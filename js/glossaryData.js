@@ -452,5 +452,40 @@ export const CONCEPTS = {
         nedir: 'Seçili ürünün sınıfını (Kripto, Emtia, BIST Hisse, ABD/Global Hisse, Döviz/Endeks) otomatik tanıyıp o ürünü etkileyen gerçek makro, fonlama, korelasyon, bilanço, portföy yoğunlaşması ve canlı haber akışını tek bir -10 / +10 etki puanında toplar.',
         neSoyler: 'Her dış etkenin ve her haber başlığının seçili formasyon yönüne göre (Long/Short) fiyatı destekleyip desteklemediğini doğrudan OLUMLU / OLUMSUZ / NÖTR etiketi ve sade Türkçe gerekçeyle gösterir.',
         nasil: '• Üst araç çubuğundaki "Dış Etki" kutusu açıkken Birleşik Güven Skoruna kontrollü (-10 ile +6 puan) katkı sağlar; kapatıldığında yalnızca bilgi amaçlı görünür.\n• Hisse/emtia haber ve bilanço takvimi için Worker kodunun güncel (/news destekli) olması gerekir; kripto fonlama, korku endeksi ve korelasyon doğrudan tarayıcıda çalışır.'
+    },
+    rsi_period: {
+        title: 'RSI Periyodu (5–30)',
+        category: 'RSI & MTF',
+        nedir: 'Alt paneldeki Wilder RSI momentum göstergesinin kaç mumluk pencere üzerinden hesaplanacağını belirler (varsayılan 14).',
+        neSoyler: 'Daha düşük değerler (7–10) hızlı tepki verip kısa vadeli dönüşleri erken gösterir; daha yüksek değerler (14–21) gürültüyü azaltır.',
+        nasil: '• Standart ve en dengeli ayar 14\'tür.\n• Değiştirdiğinizde hem alt RSI grafiği hem de uyumsuzluk taraması anında yeni periyoda göre güncellenir.'
+    },
+    opt_trend: {
+        title: 'Trend / Formasyon Çizgileri Katmanı',
+        category: 'Grafik & Ölçek',
+        nedir: 'Tespit edilen fiyat formasyonunun (üçgen, takoz, kanal, bayrak, OBO/TOBO, ikili/üçlü tepe-dip, çanak) destek/direnç çizgilerini ve kırılım okunu grafikte gösterir.',
+        neSoyler: 'Fiyatın hangi sınır içinde sıkıştığını ve kırılımın tam hangi mumda gerçekleştiğini görsel olarak netleştirir.',
+        nasil: '• İşaret kutusunu kapatarak yalnızca çıplak mum grafiğini inceleyebilirsiniz; arka plandaki analiz ve skorlama çalışmaya devam eder.'
+    },
+    opt_candle: {
+        title: 'Mum & Hacim Teyit İşaretleri Katmanı',
+        category: 'Mum & Hacim',
+        nedir: 'Kırılım veya dönüş bölgesinde tespit edilen 22 kurumsal mum formasyonunu (Marubozu, Yutan, Çekiç, Sabah/Akşam Yıldızı, Fakey vb.) grafikte ok ve etiketle işaretler.',
+        neSoyler: 'Kırılımın veya dönüşün güçlü gövde ve hacimle mi yoksa zayıf bir fitille mi gerçekleştiğini tek bakışta görmenizi sağlar.',
+        nasil: '• Grafikte kalabalık istemediğinizde kapatabilirsiniz; sağdaki "2. Mum & Hacim Teyidi" kartı ayrıntıyı göstermeye devam eder.'
+    },
+    opt_rsi_div: {
+        title: 'RSI Uyumsuzluk Çizgileri Katmanı',
+        category: 'RSI & MTF',
+        nedir: 'Fiyat tepeleri/dipleri ile RSI tepeleri/dipleri arasındaki uyuşmazlıkları (Boğa/Ayı ve Gizli Uyumsuzluk) hem fiyat hem RSI grafiğine çizgi olarak ekler.',
+        neSoyler: 'Görüş hattı (Line-of-Sight) kuralıyla sahte dalgaları eleyerek gerçek momentum zayıflamasını veya trend devam gücünü gösterir.',
+        nasil: '• Kesikli çizgiler fiyat ve RSI grafiğinde aynı mumları birbirine bağlar; istemediğinizde bu kutudan gizleyebilirsiniz.'
+    },
+    opt_trade_plan: {
+        title: 'Giriş / Stop-Loss / TP1 / TP2 Çizgileri',
+        category: 'Karar & Skorlama',
+        nedir: 'İşlem Planı kartında hesaplanan Giriş (veya kırılım öncesi Beklenen Tetik), Kırılan Çizgi + ATR Stop-Loss, TP1 (%61.8) ve TP2 (Ana Hedef) seviyelerini grafiğe yatay çizgi olarak çizer.',
+        neSoyler: 'Risk/ödül mesafesini ve hedeflerin geçmiş destek-direnç bölgeleriyle hizalanmasını grafik üzerinde doğrudan görmenizi sağlar.',
+        nasil: '• Sadece formasyonu incelemek istediğinizde kutuyu kapatıp yatay plan çizgilerini geçici olarak gizleyebilirsiniz.'
     }
 };

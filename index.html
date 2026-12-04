@@ -55,6 +55,12 @@
             cursor: pointer; transition: all 0.15s ease; vertical-align: middle;
         }
         .help-dot:hover { background: #38bdf8; color: #0b1120; transform: scale(1.08); }
+        .help-dot-xs {
+            width: 14px; height: 14px; min-width: 14px; font-size: 9px;
+            background: rgba(56, 189, 248, 0.10); border-color: rgba(56, 189, 248, 0.35);
+            color: #94a3b8;
+        }
+        .help-dot-xs:hover { background: #38bdf8; border-color: #38bdf8; color: #0b1120; }
         input[type="range"] { accent-color: #38bdf8; }
     </style>
 </head>
@@ -189,28 +195,59 @@
                     </label>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <div class="flex items-center gap-1.5 bg-appbg/80 px-2 py-1 rounded-lg border border-borderc">
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                    <div class="flex items-center gap-1.5 bg-appbg/80 px-2 py-1 rounded-lg border border-borderc" data-tip-title="Pivot Hassasiyeti (3–10)" data-tip="Tepe/dip hassasiyetini ayarlar. Düşük değer kısa vadeli, yüksek değer ana formasyonları yakalar.">
                         <label for="pivotSlider" class="text-[11px] text-slate-400">Pivot:</label>
                         <input id="pivotSlider" type="range" min="3" max="10" value="5" class="w-16 h-1.5 cursor-pointer">
                         <span id="pivotValText" class="font-mono text-xs font-bold text-white w-4 text-center">5</span>
                         <button type="button" data-concept="pivot_sensitivity" class="help-dot" title="Pivot Hassasiyeti" aria-label="Pivot hassasiyeti açıklaması">?</button>
                     </div>
-                    <div class="flex items-center gap-1.5 bg-appbg/80 px-2 py-1 rounded-lg border border-borderc">
+                    <div class="flex items-center gap-1.5 bg-appbg/80 px-2 py-1 rounded-lg border border-borderc" data-tip-title="RSI Periyodu (5–30)" data-tip="Wilder RSI hesaplama dönemini ayarlar (varsayılan 14). Düşük değer daha hızlı, yüksek değer daha sakin sinyal verir.">
                         <label for="rsiPeriodInput" class="text-[11px] text-slate-400">RSI:</label>
                         <input id="rsiPeriodInput" type="number" min="5" max="30" value="14" class="w-11 bg-panel border border-borderc rounded px-1.5 py-0.5 text-xs font-mono font-bold text-white text-center">
+                        <button type="button" data-concept="rsi_period" class="help-dot" title="RSI Periyodu Nedir?" aria-label="RSI periyodu açıklaması">?</button>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-200 select-none">
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkTrend" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>Trend</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkCandle" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>Mum</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkRsiDiv" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>RSI Uyum.</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkPlan" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>Giriş/SL/TP</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkMtf" type="checkbox" checked class="accent-sky-400"><span>MTF Filtresi</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkMtfWalls" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>MTF Duvarları</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkEma" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>EMA 50/200</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkPocVwap" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>POC/VWAP</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkBench" type="checkbox" checked class="accent-sky-400"><span>Endeks Rüzgarı</span></label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkImpact" type="checkbox" checked class="accent-sky-400"><span>Dış Etki</span></label>
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-200 select-none">
+                        <span class="inline-flex items-center gap-1" data-tip-title="Trend / Formasyon Çizgileri" data-tip="Üçgen, takoz, kanal, OBO/TOBO ve çanak çizgileri ile kırılım okunu grafikte açıp kapatır.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkTrend" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>Trend</span></label>
+                            <button type="button" data-concept="opt_trend" class="help-dot help-dot-xs" aria-label="Trend katmanı açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Mum &amp; Hacim Teyidi" data-tip="Kırılım/dönüş anındaki mum formasyonu (Marubozu, Yutan, Çekiç, Fakey vb.) işaretlerini grafikte gösterir veya gizler.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkCandle" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>Mum</span></label>
+                            <button type="button" data-concept="opt_candle" class="help-dot help-dot-xs" aria-label="Mum teyidi katmanı açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="RSI Uyumsuzluk Çizgileri" data-tip="Fiyat ile RSI arasındaki pozitif/negatif uyumsuzluk bağlantı çizgilerini iki grafikte birden açıp kapatır.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkRsiDiv" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>RSI Uyum.</span></label>
+                            <button type="button" data-concept="opt_rsi_div" class="help-dot help-dot-xs" aria-label="RSI uyumsuzluk katmanı açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Giriş / Stop-Loss / TP Çizgileri" data-tip="Grafikteki Giriş (veya Beklenen Tetik), Stop-Loss, TP1 (%61.8) ve TP2 hedef çizgilerini açıp kapatır.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkPlan" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>Giriş/SL/TP</span></label>
+                            <button type="button" data-concept="opt_trade_plan" class="help-dot help-dot-xs" aria-label="Giriş SL TP katmanı açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Üst Zaman Dilimi (MTF) Filtresi" data-tip="Bir üst periyottaki (örn. 1D → 1W) ana trendi kontrol edip skora yansıtır; kapatılırsa üst periyot filtresi devre dışı kalır.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkMtf" type="checkbox" checked class="accent-sky-400"><span>MTF Filtresi</span></label>
+                            <button type="button" data-concept="mtf" class="help-dot help-dot-xs" aria-label="MTF Filtresi açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="MTF Direnç / Destek Duvarları" data-tip="Üst zaman diliminin en yakın majör destek ve direnç seviyelerini grafiğe çizer ve hedefleri bu duvarlara göre korur.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkMtfWalls" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>MTF Duvarları</span></label>
+                            <button type="button" data-concept="mtf_wall" class="help-dot help-dot-xs" aria-label="MTF Duvarları açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="EMA 50 / EMA 200 Ortalamaları" data-tip="50 ve 200 periyotluk üssel hareketli ortalamaları grafikte açıp kapatarak orta/uzun vadeli trend yönünü gösterir.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkEma" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>EMA 50/200</span></label>
+                            <button type="button" data-concept="ema_50_200" class="help-dot help-dot-xs" aria-label="EMA 50 200 açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Hacim Profili (POC) &amp; VWAP" data-tip="Son 120 barın en yoğun hacim seviyesi olan POC çizgisini ve kurumsal maliyet ortalaması VWAP'ı grafikte gösterir.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkPocVwap" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>POC/VWAP</span></label>
+                            <button type="button" data-concept="poc_vwap" class="help-dot help-dot-xs" aria-label="POC VWAP açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Lider Endeks Rüzgarı" data-tip="Ana piyasa liderinin (BTCUSDT, XU100.IS veya SPY) trendini kontrol ederek akıntıya ters tuzaklarda skoru dengeler.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkBench" type="checkbox" checked class="accent-sky-400"><span>Endeks Rüzgarı</span></label>
+                            <button type="button" data-concept="market_tailwind" class="help-dot help-dot-xs" aria-label="Endeks Rüzgarı açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Dış Etki (Makro, Fonlama &amp; Haber)" data-tip="Potansiyel Etki Analizi puanını (-10 / +6) Birleşik Güven Skoruna dahil eder; kapatılırsa yalnızca bilgi olarak gösterilir.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkImpact" type="checkbox" checked class="accent-sky-400"><span>Dış Etki</span></label>
+                            <button type="button" data-concept="potential_impact" class="help-dot help-dot-xs" aria-label="Dış Etki açıklaması">?</button>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -871,6 +908,13 @@
                 <div class="text-center py-8 text-slate-400">Henüz takibe alınmış sinyal yok. İşlem Planı kartındaki "📌 Takibe Al" butonuyla ekleyin.</div>
             </div>
         </div>
+    </div>
+
+    <!-- Anlık Araç Çubuğu Açıklama Balonu -->
+    <div id="uiHoverTooltip" role="tooltip" class="hidden fixed z-50 pointer-events-none bg-panel border border-sky-500/50 rounded-xl shadow-2xl px-3 py-2 max-w-[270px] text-[11px] leading-relaxed">
+        <div id="uiHoverTooltipTitle" class="font-bold text-sky-300 mb-0.5"></div>
+        <div id="uiHoverTooltipBody" class="text-slate-200"></div>
+        <div class="text-[10px] text-slate-400 mt-1">Detaylı açıklama için <span class="text-sky-300 font-mono font-bold">?</span> simgesine tıklayın</div>
     </div>
 
     <!-- Toast -->

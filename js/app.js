@@ -2597,10 +2597,61 @@ function bindEvents() {
     });
     $('copyWorkerCodeBtn').addEventListener('click', () => copyText(WORKER_CODE));
 
+    // Anlık Araç Çubuğu Açıklama Balonu (Hover / Klavye Odak)
+    const hoverTip = $('uiHoverTooltip');
+    const hoverTipTitle = $('uiHoverTooltipTitle');
+    const hoverTipBody = $('uiHoverTooltipBody');
+    let activeTipEl = null;
+
+    function hideHoverTip() {
+        activeTipEl = null;
+        if (hoverTip) hoverTip.classList.add('hidden');
+    }
+
+    function showHoverTip(el) {
+        if (!hoverTip || !el) return;
+        const body = el.getAttribute('data-tip');
+        if (!body) return;
+        activeTipEl = el;
+        hoverTipTitle.textContent = el.getAttribute('data-tip-title') || '';
+        hoverTipBody.textContent = body;
+        hoverTip.classList.remove('hidden');
+        const rect = el.getBoundingClientRect();
+        const tw = hoverTip.offsetWidth || 250;
+        const th = hoverTip.offsetHeight || 72;
+        const pad = 12;
+        let left = rect.left + rect.width / 2 - tw / 2;
+        left = Math.max(pad, Math.min(left, window.innerWidth - tw - pad));
+        let top = rect.bottom + 8;
+        if (top + th > window.innerHeight - pad) top = Math.max(pad, rect.top - th - 8);
+        hoverTip.style.left = `${Math.round(left)}px`;
+        hoverTip.style.top = `${Math.round(top)}px`;
+    }
+
+    document.addEventListener('mouseover', e => {
+        const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (el) {
+            if (el !== activeTipEl) showHoverTip(el);
+        } else if (activeTipEl) {
+            hideHoverTip();
+        }
+    });
+    document.addEventListener('focusin', e => {
+        const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (el) showHoverTip(el);
+    });
+    document.addEventListener('focusout', e => {
+        if (activeTipEl && (!e.relatedTarget || !activeTipEl.contains(e.relatedTarget))) hideHoverTip();
+    });
+    window.addEventListener('scroll', hideHoverTip, true);
+
     // Kavram (?) & Rehber Modalları
     document.addEventListener('click', e => {
         const h = e.target.closest('[data-concept]');
-        if (h && h.dataset.concept) openConceptModal(h.dataset.concept);
+        if (h && h.dataset.concept) {
+            hideHoverTip();
+            openConceptModal(h.dataset.concept);
+        }
     });
     $('closeConceptTopBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
     $('closeConceptBottomBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));

@@ -1489,6 +1489,11 @@ test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling, and 1000-Bar Min
     assert.equal(typeof bt.winRate, 'number');
     assert.equal(typeof bt.netR, 'number');
     assert.ok(elapsedMs < 2000, `1000-bar runMiniBacktest should finish rapidly, took ${elapsedMs}ms`);
+
+    // 4) All toolbar filter glossary concepts exist with complete Turkish guidance
+    for (const k of ['pivot_sensitivity', 'rsi_period', 'opt_trend', 'opt_candle', 'opt_rsi_div', 'opt_trade_plan', 'mtf', 'mtf_wall', 'ema_50_200', 'poc_vwap', 'market_tailwind', 'potential_impact']) {
+        assert.ok(CONCEPTS[k] && CONCEPTS[k].title && CONCEPTS[k].nedir && CONCEPTS[k].neSoyler, `Missing glossary concept: ${k}`);
+    }
 });
 
 
