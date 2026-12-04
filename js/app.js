@@ -1293,7 +1293,7 @@ function updateUI() {
         $('btNetRVal').textContent = '0.00R';
         $('btNetRVal').className = 'text-slate-400 font-bold text-xs block mt-0.5';
         $('btWinBar').style.width = '0%';
-        $('btTradesList').innerHTML = '<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son 300 barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>';
+        $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
     }
 }
 
@@ -1421,7 +1421,7 @@ async function loadSymbol(sym, tf) {
         state.lastUpdatedTs = Date.now();
         $('hudSource').textContent = label;
         runAnalysis();
-        if (state.charts) state.charts.fitAll();
+        if (state.charts) state.charts.fitRecent(200);
         $('chartLoaderOverlay').classList.add('hidden');
         scheduleAutoRefresh();
     } catch (err) {
@@ -1535,7 +1535,7 @@ function handleCsvUpload(file) {
             $('chartErrorOverlay').classList.add('hidden');
             updateLiveBadge();
             runAnalysis();
-            if (state.charts) state.charts.fitAll();
+            if (state.charts) state.charts.fitRecent(200);
             showToast(`CSV yüklendi (${state.bars.length} bar).`);
         } catch (err) {
             showToast(err.message || 'CSV okunamadı.', 'err');

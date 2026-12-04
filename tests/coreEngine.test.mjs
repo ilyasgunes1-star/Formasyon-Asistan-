@@ -31,7 +31,7 @@ import {
     buildImpactReport
 } from '../js/impactEngine.js';
 import { rankSuggestions } from '../js/autocompleteService.js';
-import { parseCsvText } from '../js/dataService.js';
+import { MAX_HISTORY_BARS, parseCsvText, parseYahooJson, resampleBars } from '../js/dataService.js';
 import { CONCEPTS } from '../js/glossaryData.js';
 
 /**
@@ -1433,6 +1433,62 @@ test('Potential Impact Engine: Correlation/Beta, Asset Classification, Rule-Base
     assert.ok(nvdaRep.netScore <= -4);
     assert.ok(CONCEPTS.potential_impact, 'Glossary must include potential_impact');
     assert.equal(analyzePortfolioConcentration([], 'NVDA', 'global_stock', 'bull').sameDirPeers, 0);
+});
+
+test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling, and 1000-Bar Mini Backtest', () => {
+    assert.equal(MAX_HISTORY_BARS, 1000);
+
+    // 1) CSV with 1150 bars must preserve the latest 1000 bars
+    const baseTime = 1700000000;
+    const rows = ['time,open,high,low,close,volume'];
+    for (let i = 0; i < 1150; i++) {
+        const c = 100 + Math.sin(i / 18) * 12 + i * 0.03;
+        rows.push(`${baseTime + i * 3600},${(c - 0.3).toFixed(2)},${(c + 1.2).toFixed(2)},${(c - 1.2).toFixed(2)},${c.toFixed(2)},${100000 + (i % 50) * 1000}`);
+    }
+    const parsedCsv = parseCsvText(rows.join('\n'));
+    assert.equal(parsedCsv.length, 1000);
+    assert.equal(parsedCsv[0].time, baseTime + 150 * 3600);
+    assert.equal(parsedCsv[999].time, baseTime + 1149 * 3600);
+
+    // 2) Yahoo JSON default limit = 1000, and 4H rawLimit = 4000 before resampling -> 1000 4H bars
+    const rawCount = 4200;
+    const timestamps = [];
+    const opens = [];
+    const highs = [];
+    const lows = [];
+    const closes = [];
+    const volumes = [];
+    for (let i = 0; i < rawCount; i++) {
+        const c = 50 + Math.sin(i / 25) * 6 + i * 0.005;
+        timestamps.push(baseTime + i * 3600);
+        opens.push(c - 0.2);
+        highs.push(c + 0.8);
+        lows.push(c - 0.8);
+        closes.push(c);
+        volumes.push(50000);
+    }
+    const mockYahoo = {
+        chart: {
+            result: [{
+                timestamp: timestamps,
+                indicators: { quote: [{ open: opens, high: highs, low: lows, close: closes, volume: volumes }] }
+            }]
+        }
+    };
+    assert.equal(parseYahooJson(mockYahoo).length, 1000);
+    const raw4h = parseYahooJson(mockYahoo, MAX_HISTORY_BARS * 4);
+    assert.equal(raw4h.length, 4000);
+    const resampled4h = resampleBars(raw4h, 4).slice(-MAX_HISTORY_BARS);
+    assert.equal(resampled4h.length, 1000);
+
+    // 3) Mini Backtest runs cleanly and fast on 1000 bars
+    const atrArr = calcATR(parsedCsv, 14);
+    const t0 = Date.now();
+    const bt = runMiniBacktest(parsedCsv, 4, atrArr, 'log');
+    const elapsedMs = Date.now() - t0;
+    assert.equal(typeof bt.winRate, 'number');
+    assert.equal(typeof bt.netR, 'number');
+    assert.ok(elapsedMs < 2000, `1000-bar runMiniBacktest should finish rapidly, took ${elapsedMs}ms`);
 });
 
 

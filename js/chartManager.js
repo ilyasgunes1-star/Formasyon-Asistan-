@@ -41,6 +41,7 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
     let rsiOverlays = [];
     let isSyncingRange = false;
     let resizeObserver = null;
+    let lastBarCount = 0;
 
     function init(scaleMode = 'log') {
         const LWC = window.LightweightCharts;
@@ -222,6 +223,24 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
         });
     }
 
+    function fitRecent(visibleBars = 200) {
+        if (!priceChart || !rsiChart) return;
+        if (!lastBarCount || lastBarCount <= visibleBars) {
+            fitAll();
+            return;
+        }
+        const range = {
+            from: Math.max(0, lastBarCount - visibleBars),
+            to: lastBarCount + 6
+        };
+        requestAnimationFrame(() => {
+            try {
+                priceChart.timeScale().setVisibleLogicalRange(range);
+                rsiChart.timeScale().setVisibleLogicalRange(range);
+            } catch (e) {}
+        });
+    }
+
     function getVisibleRange() {
         if (!priceChart) return null;
         try {
@@ -245,6 +264,7 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
         if (!priceChart || !bars || !bars.length || !analysis) return;
         const a = analysis;
         const n = bars.length;
+        lastBarCount = n;
         const isLog = scaleMode === 'log';
         clearOverlays();
 
@@ -568,6 +588,7 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
         setScaleMode,
         render,
         fitAll,
+        fitRecent,
         getVisibleRange,
         setVisibleRange
     };

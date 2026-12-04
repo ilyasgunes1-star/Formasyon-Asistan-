@@ -299,10 +299,12 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log') {
     const trades = [];
     let lastTradeEntryIdx = -999;
 
-    const startT = Math.max(45, n - 220);
+    const lookbackSpan = Math.min(n - 45, 750);
+    const startT = Math.max(45, n - lookbackSpan);
     const endT = n - 6;
+    const step = n > 450 ? 3 : 2;
 
-    for (let t = startT; t <= endT; t += 2) {
+    for (let t = startT; t <= endT; t += step) {
         if (t - lastTradeEntryIdx < 8) continue;
 
         const causalH = [];

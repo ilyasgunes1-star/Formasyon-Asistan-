@@ -158,7 +158,9 @@ export function resampleBars(bars, groupN) {
     return out;
 }
 
-export function parseYahooJson(json) {
+export const MAX_HISTORY_BARS = 1000;
+
+export function parseYahooJson(json, maxBars = MAX_HISTORY_BARS) {
     const res = json && json.chart && json.chart.result && json.chart.result[0];
     if (!res || !Array.isArray(res.timestamp)) {
         throw new Error('Yahoo yanıtı geçersiz veya sembol bulunamadı.');
@@ -181,7 +183,7 @@ export function parseYahooJson(json) {
     }
     clean.sort((a, b) => a.time - b.time);
     if (clean.length < 20) throw new Error('Yetersiz mum verisi.');
-    return clean.slice(-300);
+    return clean.slice(-maxBars);
 }
 
 export async function fetchYahooBars(sym, tf, workerUrl, customRange) {
@@ -189,20 +191,21 @@ export async function fetchYahooBars(sym, tf, workerUrl, customRange) {
         throw new Error('BIST/ABD hisseleri için önce sağ üstten Cloudflare Worker adresinizi kaydedin.');
     }
     const map = {
-        '15m': { interval: '15m', range: '1mo' },
-        '1h':  { interval: '60m', range: '3mo' },
-        '4h':  { interval: '60m', range: '6mo' },
-        '1d':  { interval: '1d',  range: '2y' },
-        '1w':  { interval: '1wk', range: '5y' }
-    }[tf] || { interval: '1d', range: '2y' };
+        '15m': { interval: '15m', range: '60d' },
+        '1h':  { interval: '60m', range: '1y' },
+        '4h':  { interval: '60m', range: '2y' },
+        '1d':  { interval: '1d',  range: '5y' },
+        '1w':  { interval: '1wk', range: '20y' }
+    }[tf] || { interval: '1d', range: '5y' };
     const base = workerUrl.replace(/\/+$/, '');
     const url = `${base}/?symbol=${encodeURIComponent(sym)}&interval=${map.interval}&range=${customRange || map.range}`;
     const r = await fetchWithTimeout(url, 10000);
     if (!r.ok) throw new Error(`Worker HTTP ${r.status}`);
     const json = await r.json();
-    let bars = parseYahooJson(json);
+    const rawLimit = tf === '4h' ? MAX_HISTORY_BARS * 4 : MAX_HISTORY_BARS;
+    let bars = parseYahooJson(json, rawLimit);
     if (tf === '4h') bars = resampleBars(bars, 4);
-    return bars.slice(-300);
+    return bars.slice(-MAX_HISTORY_BARS);
 }
 
 export async function fetchBinanceBars(sym, tf, workerUrl = '') {
@@ -216,7 +219,7 @@ export async function fetchBinanceBars(sym, tf, workerUrl = '') {
     let lastErr = '';
     for (const host of hosts) {
         try {
-            const url = `${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=300`;
+            const url = `${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=${MAX_HISTORY_BARS}`;
             const r = await fetchWithTimeout(url, 8000);
             if (!r.ok) { lastErr = `HTTP ${r.status}`; continue; }
             const raw = await r.json();
@@ -295,7 +298,7 @@ export function parseCsvText(csvText) {
     if (bars.length < 25) {
         throw new Error('CSV içinde en az 25 geçerli OHLC satırı bulunmalıdır.');
     }
-    return bars.slice(-300);
+    return bars.slice(-MAX_HISTORY_BARS);
 }
 
 // =====================================================================

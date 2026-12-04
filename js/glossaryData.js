@@ -405,9 +405,9 @@ export const CONCEPTS = {
         nasil: '• İşlem yönü lider endeksle aynıysa +5 puan rüzgar desteği eklenir.\n• Lider endeks ters yöndeyse -10 puan kesilir ve kalkan uyarısı çıkar.'
     },
     mini_backtest: {
-        title: '300 Barlık Mini Backtest Karnesi',
+        title: '1000 Barlık Mini Backtest Karnesi',
         category: 'Karar & Skorlama',
-        nedir: 'Ekrandaki 300 barın geçmişinde aynı formasyon + Kırılan Çizgi ATR Stop + kademeli TP1/TP2 kurallarının geleceği görmeden (sıfır lookahead) simüle edilmesidir.',
+        nedir: 'Ekrandaki 1000 barın geçmişinde aynı formasyon + Kırılan Çizgi ATR Stop + kademeli TP1/TP2 kurallarının geleceği görmeden (sıfır lookahead) simüle edilmesidir.',
         neSoyler: 'Algoritmanın bu spesifik hisse/coin ve zaman diliminde tarihsel olarak yüzde kaç başarı ve kaç R getiri ürettiğini rakamla gösterir.',
         nasil: '• TP2: Tam hedefe ulaşan işlem (+R).\n• TP1: %61.8 hedefe ulaşıp kalanı Breakeven kapanan güvenli kâr.\n• SL: Stop-Loss olan işlem (-1.0R).'
     },
@@ -428,7 +428,7 @@ export const CONCEPTS = {
     adaptive_backtest: {
         title: 'Sembole Özel Uyarlanabilir Geçmiş Puanı',
         category: 'Karar & Skorlama',
-        nedir: '300 barlık Mini Backtest sonuçlarını (önce aktif formasyon bazında, yeterli örnek yoksa sembol genelinde) Birleşik Güven Skoruna geri besler.',
+        nedir: '1000 barlık Mini Backtest sonuçlarını (önce aktif formasyon bazında, yeterli örnek yoksa sembol genelinde) Birleşik Güven Skoruna geri besler.',
         neSoyler: 'Aynı kurulumun bu spesifik varlıkta geçmişte gerçekten para kazandırıp kazandırmadığını objektif biçimde skora yansıtır.',
         nasil: '• Geçmiş isabeti ≥ %62 ve net R pozitifse +5 puan bonus, isabet ≤ %38 veya net R ≤ -1.5R ise -6 puan kesinti uygulanır.'
     },
