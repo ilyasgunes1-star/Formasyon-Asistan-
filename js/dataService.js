@@ -1,0 +1,437 @@
+// =====================================================================
+// VERİ SERVİSİ (BINANCE ÇOKLU UÇ NOKTA + CLOUDFLARE WORKER / YAHOO + CSV + ÖNBELLEK)
+// =====================================================================
+
+import { summarizeMacroBars } from './impactEngine.js';
+
+export const STORAGE_WORKER_KEY = 'fta_worker_url';
+export const STORAGE_SCALE_KEY = 'fta_scale_mode';
+export const STORAGE_FAV_KEY = 'fta_favorites_v1';
+export const STORAGE_RISK_KEY = 'fta_risk_cfg_v1';
+export const STORAGE_JOURNAL_KEY = 'fta_journal_v1';
+export const DEFAULT_FAVORITES = ['BTCUSDT', 'THYAO.IS', 'NVDA', 'AAPL', 'GLD', 'XU100.IS'];
+export const MTF_CACHE_TTL = 15 * 60 * 1000;
+export const REFRESH_MS_CRYPTO = 10000;
+export const REFRESH_MS_YAHOO = 30000;
+export const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
+
+export const WORKER_CODE = `export default {
+  async fetch(request) {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type"
+    };
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    const url = new URL(request.url);
+    const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
+
+    if (url.pathname === "/search") {
+      const q = (url.searchParams.get("q") || "").trim();
+      if (!q) return new Response(JSON.stringify({ quotes: [] }), { headers: { ...cors, "Content-Type": "application/json" } });
+      for (const h of hosts) {
+        try {
+          const r = await fetch(\`https://\${h}/v1/finance/search?q=\${encodeURIComponent(q)}&quotesCount=14&newsCount=0&enableFuzzyQuery=true\`, {
+            headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+          });
+          if (r.ok) return new Response(await r.text(), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
+        } catch (e) {}
+      }
+      return new Response(JSON.stringify({ quotes: [] }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });
+    }
+
+    if (url.pathname === "/news") {
+      const sym = (url.searchParams.get("symbol") || "").trim();
+      if (!sym) return new Response(JSON.stringify({ ok: false, news: [], earningsDate: null }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      let news = [];
+      let earningsDate = null;
+      for (const h of hosts) {
+        try {
+          const r = await fetch(\`https://\${h}/v1/finance/search?q=\${encodeURIComponent(sym)}&quotesCount=1&newsCount=8&enableFuzzyQuery=false\`, {
+            headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+          });
+          if (r.ok) {
+            const j = await r.json();
+            if (Array.isArray(j.news)) {
+              news = j.news.map(n => ({
+                title: n.title || "",
+                publisher: n.publisher || "Yahoo Finance",
+                url: n.link || "",
+                publishedAt: Number(n.providerPublishTime) || 0
+              })).filter(n => n.title);
+            }
+            break;
+          }
+        } catch (e) {}
+      }
+      for (const h of hosts) {
+        try {
+          const r = await fetch(\`https://\${h}/v10/finance/quoteSummary/\${encodeURIComponent(sym)}?modules=calendarEvents\`, {
+            headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+          });
+          if (r.ok) {
+            const j = await r.json();
+            const ev = j?.quoteSummary?.result?.[0]?.calendarEvents?.earnings?.earningsDate;
+            if (Array.isArray(ev) && ev.length && Number.isFinite(ev[0]?.raw)) {
+              earningsDate = Number(ev[0].raw);
+            }
+            break;
+          }
+        } catch (e) {}
+      }
+      return new Response(JSON.stringify({ ok: true, symbol: sym, news, earningsDate }), {
+        headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=600" }
+      });
+    }
+
+    const sym = (url.searchParams.get("symbol") || "").trim();
+    const interval = url.searchParams.get("interval") || "1d";
+    const range = url.searchParams.get("range") || "1y";
+    if (!sym) return new Response(JSON.stringify({ error: "symbol gerekli" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+
+    for (const h of hosts) {
+      try {
+        const r = await fetch(\`https://\${h}/v8/finance/chart/\${encodeURIComponent(sym)}?interval=\${encodeURIComponent(interval)}&range=\${encodeURIComponent(range)}\`, {
+          headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+        });
+        if (r.ok) return new Response(await r.text(), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=20" } });
+      } catch (e) {}
+    }
+    return new Response(JSON.stringify({ error: "Yahoo Finance erisilemedi" }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });
+  }
+};`;
+
+const mtfCache = new Map();
+const benchCache = new Map();
+const macroCache = new Map();
+const fundingCache = new Map();
+const newsCache = new Map();
+let fngCache = { ts: 0, data: null };
+
+export function isCrypto(sym) {
+    const s = (sym || '').toUpperCase().trim();
+    if (s.includes('.') || s.includes('=') || s.startsWith('^')) return false;
+    return /(USDT|USDC|BUSD|FDUSD|BTC|ETH|TRY)$/.test(s) && s.length >= 5;
+}
+
+export function resolveSource(sym, sourceMode = 'auto') {
+    if (sourceMode === 'binance') return 'binance';
+    if (sourceMode === 'yahoo') return 'yahoo';
+    return isCrypto(sym) ? 'binance' : 'yahoo';
+}
+
+export function getUpperTf(tf) {
+    return { '15m': '1h', '1h': '4h', '4h': '1d', '1d': '1w', '1w': '1w' }[tf] || '1w';
+}
+
+export function getBenchmarkSpec(sym) {
+    const s = (sym || '').toUpperCase().trim();
+    if (isCrypto(s)) return { symbol: 'BTCUSDT', src: 'binance', market: 'Kripto Lideri' };
+    if (s.endsWith('.IS')) return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST Lideri' };
+    return { symbol: 'SPY', src: 'yahoo', market: 'ABD / Global Lider' };
+}
+
+export async function fetchWithTimeout(url, ms = 8000) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try {
+        return await fetch(url, { signal: ctrl.signal });
+    } finally {
+        clearTimeout(t);
+    }
+}
+
+export function resampleBars(bars, groupN) {
+    const out = [];
+    for (let i = 0; i < bars.length; i += groupN) {
+        const g = bars.slice(i, i + groupN);
+        if (!g.length) continue;
+        out.push({
+            time: g[0].time,
+            open: g[0].open,
+            high: Math.max(...g.map(x => x.high)),
+            low: Math.min(...g.map(x => x.low)),
+            close: g[g.length - 1].close,
+            volume: g.reduce((a, x) => a + x.volume, 0)
+        });
+    }
+    return out;
+}
+
+export function parseYahooJson(json) {
+    const res = json && json.chart && json.chart.result && json.chart.result[0];
+    if (!res || !Array.isArray(res.timestamp)) {
+        throw new Error('Yahoo yanıtı geçersiz veya sembol bulunamadı.');
+    }
+    const q = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+    const ts = res.timestamp;
+    const clean = [];
+    const seen = new Set();
+    for (let i = 0; i < ts.length; i++) {
+        const t = Number(ts[i]);
+        const o = Number(q.open && q.open[i]);
+        const h = Number(q.high && q.high[i]);
+        const l = Number(q.low && q.low[i]);
+        const c = Number(q.close && q.close[i]);
+        const v = Number(q.volume && q.volume[i]) || 0;
+        if (!Number.isFinite(t) || !Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
+        if (o <= 0 || h <= 0 || l <= 0 || c <= 0 || seen.has(t)) continue;
+        seen.add(t);
+        clean.push({ time: t, open: o, high: h, low: l, close: c, volume: v });
+    }
+    clean.sort((a, b) => a.time - b.time);
+    if (clean.length < 20) throw new Error('Yetersiz mum verisi.');
+    return clean.slice(-300);
+}
+
+export async function fetchYahooBars(sym, tf, workerUrl, customRange) {
+    if (!workerUrl) {
+        throw new Error('BIST/ABD hisseleri için önce sağ üstten Cloudflare Worker adresinizi kaydedin.');
+    }
+    const map = {
+        '15m': { interval: '15m', range: '1mo' },
+        '1h':  { interval: '60m', range: '3mo' },
+        '4h':  { interval: '60m', range: '6mo' },
+        '1d':  { interval: '1d',  range: '2y' },
+        '1w':  { interval: '1wk', range: '5y' }
+    }[tf] || { interval: '1d', range: '2y' };
+    const base = workerUrl.replace(/\/+$/, '');
+    const url = `${base}/?symbol=${encodeURIComponent(sym)}&interval=${map.interval}&range=${customRange || map.range}`;
+    const r = await fetchWithTimeout(url, 10000);
+    if (!r.ok) throw new Error(`Worker HTTP ${r.status}`);
+    const json = await r.json();
+    let bars = parseYahooJson(json);
+    if (tf === '4h') bars = resampleBars(bars, 4);
+    return bars.slice(-300);
+}
+
+export async function fetchBinanceBars(sym, tf, workerUrl = '') {
+    const interval = { '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1d', '1w': '1w' }[tf] || '1d';
+    const hosts = [
+        'https://data-api.binance.vision',
+        'https://api.binance.com',
+        'https://api1.binance.com',
+        'https://api3.binance.com'
+    ];
+    let lastErr = '';
+    for (const host of hosts) {
+        try {
+            const url = `${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=300`;
+            const r = await fetchWithTimeout(url, 8000);
+            if (!r.ok) { lastErr = `HTTP ${r.status}`; continue; }
+            const raw = await r.json();
+            if (!Array.isArray(raw) || raw.length < 20) { lastErr = 'Yetersiz mum verisi.'; continue; }
+            const bars = raw.map(k => ({
+                time: Math.floor(Number(k[0]) / 1000),
+                open: Number(k[1]),
+                high: Number(k[2]),
+                low: Number(k[3]),
+                close: Number(k[4]),
+                volume: Number(k[5]) || 0
+            })).filter(b => Number.isFinite(b.time) && Number.isFinite(b.close) && b.close > 0);
+            if (bars.length >= 20) return bars;
+        } catch (e) {
+            lastErr = (e && e.message) || 'Ağ hatası';
+        }
+    }
+    // Worker yedeği (BTCUSDT -> BTC-USD)
+    if (workerUrl && sym.endsWith('USDT')) {
+        const ySym = sym.replace(/USDT$/, '-USD');
+        try {
+            return await fetchYahooBars(ySym, tf, workerUrl);
+        } catch (e) {}
+    }
+    throw new Error(`Binance verisi alınamadı (${lastErr}).`);
+}
+
+export async function fetchBars(src, sym, tf, workerUrl = '') {
+    return src === 'binance' ? fetchBinanceBars(sym, tf, workerUrl) : fetchYahooBars(sym, tf, workerUrl);
+}
+
+export async function fetchMtfCached(src, sym, upperTf, workerUrl = '') {
+    const k = `${src}:${sym}:${upperTf}`;
+    const c = mtfCache.get(k);
+    if (c && Date.now() - c.ts < MTF_CACHE_TTL) return c.bars;
+    const bars = await fetchBars(src, sym, upperTf, workerUrl);
+    mtfCache.set(k, { ts: Date.now(), bars });
+    return bars;
+}
+
+export async function fetchBenchmarkCached(spec, tf, workerUrl = '') {
+    const k = `${spec.src}:${spec.symbol}:${tf}`;
+    const c = benchCache.get(k);
+    if (c && Date.now() - c.ts < MTF_CACHE_TTL) return c.bars;
+    const bars = await fetchBars(spec.src, spec.symbol, tf, workerUrl);
+    benchCache.set(k, { ts: Date.now(), bars });
+    return bars;
+}
+
+export function parseCsvText(csvText) {
+    const lines = String(csvText || '').trim().split(/\r?\n/);
+    const bars = [];
+    const seen = new Set();
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const cols = line.split(/[;,]/).map(s => s.trim());
+        if (cols.length < 5) continue;
+        // Başlık satırını atla
+        const rawTs = cols[0];
+        const o = Number(cols[1]);
+        const h = Number(cols[2]);
+        const l = Number(cols[3]);
+        const c = Number(cols[4]);
+        const v = Number(cols[5]) || 0;
+        if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c) || c <= 0) continue;
+        const numTs = Number(rawTs);
+        const ts = Number.isFinite(numTs) && rawTs !== ''
+            ? (numTs > 1e12 ? Math.floor(numTs / 1000) : Math.floor(numTs))
+            : Math.floor(Date.parse(rawTs) / 1000);
+        if (!Number.isFinite(ts) || seen.has(ts)) continue;
+        seen.add(ts);
+        bars.push({ time: ts, open: o, high: h, low: l, close: c, volume: v });
+    }
+    bars.sort((a, b) => a.time - b.time);
+    if (bars.length < 25) {
+        throw new Error('CSV içinde en az 25 geçerli OHLC satırı bulunmalıdır.');
+    }
+    return bars.slice(-300);
+}
+
+// =====================================================================
+// DIŞ ETKİ VERİ SERVİSLERİ (TARAYICI-DOĞRUDAN + WORKER + ÖNBELLEK)
+// =====================================================================
+
+export async function fetchCryptoFearGreedCached() {
+    if (fngCache.data && Date.now() - fngCache.ts < 30 * 60 * 1000) {
+        return fngCache.data;
+    }
+    try {
+        const r = await fetchWithTimeout('https://api.alternative.me/fng/?limit=1', 6000);
+        if (!r.ok) return fngCache.data;
+        const j = await r.json();
+        const item = j && Array.isArray(j.data) && j.data[0];
+        if (!item) return fngCache.data;
+        const val = Number(item.value);
+        if (!Number.isFinite(val)) return fngCache.data;
+        const data = {
+            value: val,
+            classification: String(item.value_classification || ''),
+            timestamp: Number(item.timestamp) || 0
+        };
+        fngCache = { ts: Date.now(), data };
+        return data;
+    } catch (e) {
+        return fngCache.data;
+    }
+}
+
+export async function fetchBinanceFundingCached(sym) {
+    const clean = String(sym || '').toUpperCase().trim();
+    if (!/(USDT|USDC)$/.test(clean)) return null;
+    const c = fundingCache.get(clean);
+    if (c && Date.now() - c.ts < 5 * 60 * 1000) return c.data;
+    try {
+        const r = await fetchWithTimeout(
+            `https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${encodeURIComponent(clean)}`,
+            5000
+        );
+        if (!r.ok) {
+            fundingCache.set(clean, { ts: Date.now(), data: null });
+            return null;
+        }
+        const j = await r.json();
+        const rawRate = Number(j && j.lastFundingRate);
+        if (!Number.isFinite(rawRate)) return null;
+        const data = {
+            symbol: clean,
+            ratePct: rawRate * 100,
+            nextFundingTime: Number(j.nextFundingTime) || 0
+        };
+        fundingCache.set(clean, { ts: Date.now(), data });
+        return data;
+    } catch (e) {
+        return null;
+    }
+}
+
+export async function fetchCryptoNewsCached(baseCoin = 'BTC', workerUrl = '') {
+    const coin = String(baseCoin || 'BTC').toUpperCase().trim();
+    if (!workerUrl) {
+        return { status: 'no_worker', headlines: [], earningsDaysAway: null };
+    }
+    return fetchWorkerNewsCached(`${coin}-USD`, workerUrl);
+}
+
+export async function fetchWorkerNewsCached(sym, workerUrl = '') {
+    const clean = String(sym || '').toUpperCase().trim();
+    if (!workerUrl) {
+        return { status: 'no_worker', headlines: [], earningsDaysAway: null };
+    }
+    const key = `worker:${clean}`;
+    const c = newsCache.get(key);
+    if (c && Date.now() - c.ts < MTF_CACHE_TTL) return c.data;
+
+    const base = workerUrl.replace(/\/+$/, '');
+    try {
+        const r = await fetchWithTimeout(`${base}/news?symbol=${encodeURIComponent(clean)}`, 8000);
+        if (!r.ok) {
+            return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null };
+        }
+        const j = await r.json();
+        if (!j || j.ok !== true) {
+            return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null };
+        }
+        const headlines = Array.isArray(j.news)
+            ? j.news.slice(0, 8).map(n => ({
+                title: String(n.title || '').trim(),
+                publisher: String(n.publisher || 'Yahoo Finance'),
+                url: String(n.url || ''),
+                publishedAt: Number(n.publishedAt) || 0
+            })).filter(h => h.title)
+            : [];
+
+        let earningsDaysAway = null;
+        if (Number.isFinite(j.earningsDate) && j.earningsDate > 0) {
+            const diffDays = Math.ceil((j.earningsDate * 1000 - Date.now()) / 86400000);
+            if (diffDays >= 0 && diffDays <= 30) {
+                earningsDaysAway = diffDays;
+            }
+        }
+
+        const data = {
+            status: headlines.length ? 'ok' : 'empty',
+            headlines,
+            earningsDaysAway
+        };
+        newsCache.set(key, { ts: Date.now(), data });
+        return data;
+    } catch (e) {
+        return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null };
+    }
+}
+
+export async function fetchMacroSnapshotCached(macroSpecs = [], workerUrl = '') {
+    if (!Array.isArray(macroSpecs) || !macroSpecs.length || !workerUrl) {
+        return {};
+    }
+    const result = {};
+    await Promise.all(macroSpecs.map(async spec => {
+        const k = `macro:${spec.symbol}`;
+        const cached = macroCache.get(k);
+        if (cached && Date.now() - cached.ts < MTF_CACHE_TTL) {
+            if (cached.summary) result[spec.key] = cached.summary;
+            return;
+        }
+        try {
+            const bars = await fetchYahooBars(spec.symbol, '1d', workerUrl, '3mo');
+            const summary = summarizeMacroBars(bars, spec.key, spec.label);
+            macroCache.set(k, { ts: Date.now(), summary });
+            if (summary) result[spec.key] = summary;
+        } catch (e) {
+            macroCache.set(k, { ts: Date.now(), summary: null });
+        }
+    }));
+    return result;
+}
+

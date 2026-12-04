@@ -1,0 +1,456 @@
+// =====================================================================
+// KAVRAM REHBERİ SÖZLÜĞÜ (5 KATEGORİ)
+// =====================================================================
+
+export const GLOSSARY_CATS = [
+    'Tümü',
+    'Grafik & Ölçek',
+    'Formasyonlar',
+    'Mum & Hacim',
+    'RSI & MTF',
+    'Karar & Skorlama'
+];
+
+export const CONCEPTS = {
+    log_lin: {
+        title: 'Logaritmik (LOG) vs Lineer (LIN) Ölçek',
+        category: 'Grafik & Ölçek',
+        nedir: 'LOG ölçek fiyat eksenini eşit yüzdesel değişimlere göre, LIN ölçek ise eşit fiyat birimlerine göre böler.',
+        neSoyler: 'Sert yükselmiş veya düşmüş grafiklerde LOG ölçek gerçek trend eğimini korur; yapay sıkışma yanılsamasını engeller.',
+        nasil: '• Günlük (1D) ve Haftalık (1W) grafiklerde LOG kullanın.\n• Tüm trend çizgileri ve kırılım hesabı seçili ölçeğe göre dinamik çalışır.'
+    },
+    manual_4pt: {
+        title: 'Manuel 4 Nokta Teyit Modu',
+        category: 'Grafik & Ölçek',
+        nedir: 'Grafik üzerinde 2 üst direnç tepesi (U1, U2) ve 2 alt destek dibi (L1, L2) seçerek kendi formasyonunuzu çizmenizi sağlar.',
+        neSoyler: 'Kendi çizdiğiniz kanal veya üçgenin mum teyidi, RSI uyumu, MTF ve ATR işlem planını otomatik puanlar.',
+        nasil: '• Önce soldan sağa 2 tepeye (U1 → U2), sonra 2 dibe (L1 → L2) tıklayın.'
+    },
+    pivot_sensitivity: {
+        title: 'Pivot Hassasiyeti (3–10)',
+        category: 'Grafik & Ölçek',
+        nedir: 'Bir mumun tepe veya dip (pivot) sayılması için sağında ve solunda kaç mumdan daha yüksek/düşük olması gerektiğini belirler.',
+        neSoyler: 'Düşük değer (3–4) kısa vadeli küçük sıkışmaları, yüksek değer (7–10) büyük ana formasyonları yakalar.',
+        nasil: '• Varsayılan 5 dengeli çalışır.\n• "Formasyon Yok" görüyorsanız 3–4 veya 6–7 deneyebilirsiniz.'
+    },
+    body_wick_breach: {
+        title: 'Gövde İhlali & Fitil Toleransı + Apex Koruması',
+        category: 'Formasyonlar',
+        nedir: 'U1–U2 ve L1–L2 dahil kırılım öncesi tüm mumlarda gövde kapanışlarının trend çizgisini kesmesini tamamen yasaklar; yalnızca küçük fitil taşmalarına (%4.5 yükseklik, en fazla 2 fitil) izin verir.',
+        neSoyler: 'Mumların içinden geçen hayali çizgileri ve kesişim noktasını (Apex) aşmış süresi dolmuş üçgenleri eler.',
+        nasil: '• Kartta İhlal: G0/F1 görünüyorsa 0 gövde ihlali, 1 küçük fitil taşması vardır.'
+    },
+    vol_squeeze: {
+        title: 'Volatilite Sıkışması (BB / ATR Squeeze)',
+        category: 'Formasyonlar',
+        nedir: 'Bollinger Bant genişliğinin ve ATR(14) volatilitesinin son 50 barlık tarihsel dağılım içindeki daralma yüzdeliğini ölçer.',
+        neSoyler: 'Enerjisi gerçekten sıkışmış (düşük volatiliteli) formasyonlar kırıldığında çok daha güçlü ve hedefe giden hareketler üretir.',
+        nasil: '• ⚡ Squeeze rozeti (%35 altı daralma) formasyon kalitesine ekstra güç katar.'
+    },
+    retest_confirm: {
+        title: 'Kırılım + Retest (Onay) Tespiti',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın kırılımdan 1–6 bar sonra kırılan direnç/destek çizgisine geri dönüp çizgi üzerinde tutunmasını kontrol eder.',
+        neSoyler: 'İlk kırılımdaki stop avından kaçınmak isteyen kurumsal traderların en yüksek isabetli giriş modelidir.',
+        nasil: '• Grafikte "Retest ✓" etiketi ve skor kartında mavi rozet görünüyorsa kırılım geri dönüşle onaylanmıştır.'
+    },
+    sym_triangle: {
+        title: 'Simetrik Üçgen',
+        category: 'Formasyonlar',
+        nedir: 'Alçalan tepeler ve yükselen diplerle fiyatın daralan bir üçgen içine sıkışmasıdır.',
+        neSoyler: 'Alıcı ve satıcı dengededir; yönü kırılım mumu ve hacim belirler.',
+        nasil: '• Kırılım gelmeden yön tahmini yapmayın; hacimli kapanış ve RSI/MTF uyumu bekleyin.'
+    },
+    asc_triangle: {
+        title: 'Yükselen Üçgen',
+        category: 'Formasyonlar',
+        nedir: 'Yatay bir direnç çizgisine karşı sürekli daha yüksek dipler oluşturan boğa eğilimli sıkışmadır.',
+        neSoyler: 'Alıcıların her geri çekilmede daha yüksek fiyattan devreye girdiğini gösterir.',
+        nasil: '• Yatay direncin üzerinde güçlü yeşil gövde ve yüksek hacimle kapanış arayın.'
+    },
+    desc_triangle: {
+        title: 'Alçalan Üçgen',
+        category: 'Formasyonlar',
+        nedir: 'Yatay bir destek tabanına karşı giderek alçalan tepeler oluşturan ayı eğilimli sıkışmadır.',
+        neSoyler: 'Satış baskısının her tepkide daha aşağıdan geldiğini gösterir.',
+        nasil: '• Yatay desteğin altında hacimli kırmızı kapanış ayı teyididir.'
+    },
+    falling_wedge: {
+        title: 'Alçalan Takoz (Falling Wedge)',
+        category: 'Formasyonlar',
+        nedir: 'Hem direnç hem destek çizgisinin aşağı eğimli olduğu ancak aşağı doğru daralan boğa dönüş/devam formasyonudur.',
+        neSoyler: 'Düşüş ivmesinin zayıfladığını ve yukarı kırılım potansiyelinin arttığını gösterir.',
+        nasil: '• Üst direncin yukarı kırılması ve pozitif RSI uyumsuzluğu ile güçlü Long teyidi verir.'
+    },
+    rising_wedge: {
+        title: 'Yükselen Takoz (Rising Wedge)',
+        category: 'Formasyonlar',
+        nedir: 'İki çizginin de yukarı eğimli olup yukarı doğru daraldığı ayı eğilimli sıkışmadır.',
+        neSoyler: 'Yükseliş momentumunun tükendiğini ve aşağı kırılım riskinin arttığını gösterir.',
+        nasil: '• Alt desteğin aşağı kırılması ve negatif RSI uyumsuzluğu ile Short/kâr al sinyali üretir.'
+    },
+    horiz_channel: {
+        title: 'Yatay Kanal / Dikdörtgen',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın birbirine paralel yatay destek ve direnç bantları arasında konsolide olmasıdır.',
+        neSoyler: 'Birikim (akümülasyon) veya dağıtım (distribüsyon) bölgesini temsil eder.',
+        nasil: '• Kanal dışına hacimli kapanış yönü belirler.'
+    },
+    asc_channel: {
+        title: 'Yükselen Paralel Kanal',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın birbirine paralel yukarı eğimli destek ve direnç çizgileri arasında düzenli olarak yükselmesidir.',
+        neSoyler: 'Sağlıklı bir yükseliş trendini gösterir; kanal alt bandı destek, üst bandı kâr al/direnç bölgesidir.',
+        nasil: '• Alt bandın hacimli kırılması trend dönüşü (Short), üst bandın aşılması ise ivmelenme (Long) sinyali verir.'
+    },
+    desc_channel: {
+        title: 'Alçalan Paralel Kanal',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın birbirine paralel aşağı eğimli iki trend çizgisi arasında düşüş eğiliminde hareket etmesidir.',
+        neSoyler: 'Kontrollü bir düşüş trendini temsil eder.',
+        nasil: '• Üst kanal direncinin hacimli kırılması güçlü yükseliş dönüşü (Long) başlatabilir.'
+    },
+    bull_flag: {
+        title: 'Boğa Bayrağı (Bull Flag)',
+        category: 'Formasyonlar',
+        nedir: 'Sert bir yükseliş direğinin ardından kısa süreli, aşağı eğimli dar bir paralel kanal içinde nefes alma formasyonudur.',
+        neSoyler: 'Ana yükseliş trendinin güçlü olduğunu ve kâr realizasyonunun ardından devam etme olasılığının yüksek olduğunu gösterir.',
+        nasil: '• Bayrak üst bandının yüksek hacimle yukarı kırılması güçlü Long devam teyididir.'
+    },
+    bear_flag: {
+        title: 'Ayı Bayrağı (Bear Flag)',
+        category: 'Formasyonlar',
+        nedir: 'Sert bir düşüş direğinin ardından kısa süreli, yukarı eğimli dar bir düzeltme kanalıdır.',
+        neSoyler: 'Düşüş baskısının sürdüğünü ve tepki alımlarının zayıf kaldığını gösterir.',
+        nasil: '• Bayrak alt desteğinin hacimli aşağı kırılması düşüşün devamını (Short) teyit eder.'
+    },
+    bull_pennant: {
+        title: 'Boğa Flaması (Bull Pennant)',
+        category: 'Formasyonlar',
+        nedir: 'Güçlü bir yükseliş hareketinden sonra fiyatın kısa süreli küçük bir simetrik üçgen içinde sıkışmasıdır.',
+        neSoyler: 'Trendin hızla enerji topladığını ve yukarı yönlü devam potansiyelini gösterir.',
+        nasil: '• Daralan flama üst çizgisinin hacimli kırılmasıyla işleme girilir.'
+    },
+    bear_pennant: {
+        title: 'Ayı Flaması (Bear Pennant)',
+        category: 'Formasyonlar',
+        nedir: 'Sert bir düşüş hareketinden sonra fiyatın kısa süreli daralan üçgen içinde dinlenmesidir.',
+        neSoyler: 'Satış dalgasının ikinci ayağı öncesindeki kısa duraklamayı temsil eder.',
+        nasil: '• Flama alt çizgisinin aşağı kırılmasıyla Short yönlü teyit alınır.'
+    },
+    double_top: {
+        title: 'İkili Tepe (Double Top / M)',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın benzer direnç bölgesini iki kez test edip aşamaması ve aradaki vadi (boyun çizgisi) altına inmesiyle oluşan dönüş yapısıdır.',
+        neSoyler: 'Alıcı gücünün tükendiğini ve yükseliş trendinin düşüşe dönme riskini gösterir.',
+        nasil: '• Boyun çizgisi altında hacimli kapanışla aktif olur; hedef tepe-boyun mesafesi kadardır.'
+    },
+    double_bottom: {
+        title: 'İkili Dip (Double Bottom / W)',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın benzer destek bölgesinden iki kez güçlü alıcı tepkisi alıp aradaki tepeyi (boyun çizgisi) yukarı kırmasıdır.',
+        neSoyler: 'Satış baskısının sona erdiğini ve güçlü bir yükseliş dönüşünün başladığını gösterir.',
+        nasil: '• Boyun çizgisi üzerinde hacimli kapanış ve varsa pozitif RSI uyumsuzluğu ile yüksek güven verir.'
+    },
+    head_shoulders: {
+        title: 'Omuz Baş Omuz (OBO / H&S)',
+        category: 'Formasyonlar',
+        nedir: 'Ortada en yüksek tepe (Baş) ve iki yanında daha alçak iki tepe (Sol/Sağ Omuz) ile bunları bağlayan boyun çizgisinden oluşur.',
+        neSoyler: 'Kurumsal dağıtımın tamamlandığını ve ana yükseliş trendinin düşüşe döndüğünü gösteren en klasik ayı dönüş formasyonudur.',
+        nasil: '• Boyun çizgisi kırılmadan Short açmayın; kırılım sonrası Stop-Loss kırılan boyun çizgisi üzerinde konumlanır.'
+    },
+    inv_head_shoulders: {
+        title: 'Ters Omuz Baş Omuz (TOBO)',
+        category: 'Formasyonlar',
+        nedir: 'Ortada en derin dip (Baş) ve iki yanında daha sığ iki dip (Sol/Sağ Omuz) ile üstteki boyun çizgisinden oluşan boğa dönüş formasyonudur.',
+        neSoyler: 'Düşüş trendinin dip yaptığını ve güçlü bir yükseliş trendinin başlamak üzere olduğunu gösterir.',
+        nasil: '• Boyun çizgisi üzerinde hacimli kapanışla aktif olur; TP2 hedefi Baş–Boyun yüksekliği kadardır.'
+    },
+    cup_handle: {
+        title: 'Fincan & Kulp (Cup & Handle)',
+        category: 'Formasyonlar',
+        nedir: 'Yuvarlak tabanlı bir toparlanmanın (Fincan) ardından direnç altında sığ bir geri çekilme (Kulp) ve direnç kırılımıyla oluşan güçlü boğa yapısıdır.',
+        neSoyler: 'Uzun süreli birikimin ardından son zayıf ellerin kulpla elendiğini ve güçlü ralliye hazır olunduğunu gösterir.',
+        nasil: '• Fincan kenar direncinin hacimli aşılmasıyla aktif olur; kulp derinliği fincanın yarısını geçmemelidir.'
+    },
+    inv_cup_handle: {
+        title: 'Ters Fincan & Kulp (Inverted Cup & Handle)',
+        category: 'Formasyonlar',
+        nedir: 'Kubbe şeklinde yuvarlak bir tepe (Ters Fincan) oluşumunun ardından destek üzerinde zayıf bir tepki yükselişi (Kulp) ve desteğin aşağı kırılmasıyla oluşan güçlü ayı yapısıdır.',
+        neSoyler: 'Yükseliş ivmesinin tamamen söndüğünü, dağıtımın tamamlandığını ve sert bir düşüş dalgasının başlamak üzere olduğunu gösterir.',
+        nasil: '• Kulp sonrası alt destek çizgisinin hacimli aşağı kırılmasıyla Short teyidi alınır; sıkışma aşamasında SL ters kulp tepesinin üzerinde konumlanır.'
+    },
+    triple_top: {
+        title: 'Üçlü Tepe (Triple Top)',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın aynı direnç bölgesini üç kez test edip her defasında reddedilmesi ve aradaki destek (boyun çizgisi) altına sarkmasıyla oluşan nadir ama yüksek güvenli ayı dönüş formasyonudur.',
+        neSoyler: 'Kurumsal satıcıların direnç bölgesinde güçlü arz yığdığını ve alıcıların üç denemede de tükendiğini kanıtlar.',
+        nasil: '• Boyun çizgisi altında hacimli kapanışla aktif olur; hedef direnç–boyun mesafesi kadardır.'
+    },
+    triple_bottom: {
+        title: 'Üçlü Dip (Triple Bottom)',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın aynı destek bölgesinden üç kez güçlü alıcı tepkisi alıp aradaki direnç (boyun çizgisi) üzerine kırmasıyla oluşan yüksek güvenli boğa dönüş formasyonudur.',
+        neSoyler: 'Düşüş baskısının üçlü testte tamamen emildiğini ve güçlü bir kurumsal birikim tabanının kurulduğunu gösterir.',
+        nasil: '• Boyun çizgisi üzerinde hacimli kapanışla aktif olur; pozitif RSI uyumsuzluğu ve yüksek RVOL ile başarısı artar.'
+    },
+    broadening_wedge: {
+        title: 'Genişleyen Takoz (Megafon / Broadening)',
+        category: 'Formasyonlar',
+        nedir: 'Zirvelerin giderek yükseldiği, diplerin ise giderek alçaldığı (birbirinden uzaklaşan trend çizgileri) yüksek volatiliteli genişleme formasyonudur.',
+        neSoyler: 'Piyasada kararsızlık ve sert stop patlatmalarının arttığını, genellikle büyük bir kırılım veya trend dönüşü öncesinde oluştuğunu gösterir.',
+        nasil: '• Çizgi içi oynaklık yüksek olduğu için erken pozisyon açmayın; dış bandın hacimli ve yüksek CLV ile kırılmasını bekleyin.'
+    },
+    volume_confirm: {
+        title: 'Mum & Hacim Teyidi',
+        category: 'Mum & Hacim',
+        nedir: 'Kırılım veya çizgi teması anındaki mum gövdesinin gücü ile son 20 bar ortalamasına göre hacim katsayısını ölçer.',
+        neSoyler: 'Hacimsiz kırılımlar sıklıkla sahte (fakeout) kalır; 1.3x–1.5x+ hacim kurumsal katılımı gösterir.',
+        nasil: '• 1.5x üzeri hacimli Marubozu, Yutan veya Yıldız formasyonları en güçlü teyittir.'
+    },
+    live_candle_guard: {
+        title: 'Kapanmamış Mum Koruması',
+        category: 'Mum & Hacim',
+        nedir: 'Canlı güncellenen en sağdaki mumun süresi henüz dolmadıysa kırılımı kesin sinyal yerine "Ön Sinyal" olarak işaretler.',
+        neSoyler: 'Mum içi anlık sıçramalarda (fitil bırakıp geri dönecek hareketlerde) erken işleme girmenizi önler.',
+        nasil: '• "⏳ Ön Sinyal (Mum Kapanmadı)" rozeti varken güven skoru en fazla 68 ile sınırlanır; kapanışı bekleyin.'
+    },
+    candle_marubozu: {
+        title: 'Boğa / Ayı Marubozu',
+        category: 'Mum & Hacim',
+        nedir: 'Fitilleri neredeyse hiç olmayan, gövdesi toplam mum boyunun %72\'sinden fazlasını kaplayan güçlü momentum mumudur.',
+        neSoyler: 'Seans boyunca tek tarafın (alıcı veya satıcı) tam kontrol kurduğunu gösterir.',
+        nasil: '• Kırılım çizgisinin hemen dışında yüksek hacimli Marubozu en temiz kırılım teyididir.'
+    },
+    candle_engulfing: {
+        title: 'Boğa / Ayı Yutan (Engulfing)',
+        category: 'Mum & Hacim',
+        nedir: 'İkinci mumun gövdesinin önceki ters renkli mumun gövdesini tamamen içine alıp yuttuğu 2 mumlu dönüş/kırılım kalıbıdır.',
+        neSoyler: 'Piyasa psikolojisinin ani ve sert biçimde yön değiştirdiğini gösterir.',
+        nasil: '• Destek/direnç kırılımında 1.2x+ hacimle geldiğinde yüksek başarı oranına sahiptir.'
+    },
+    candle_morning_star: {
+        title: 'Sabah Yıldızı (Morning Star)',
+        category: 'Mum & Hacim',
+        nedir: 'Uzun kırmızı mum, ardından küçük gövdeli kararsızlık mumu (yıldız) ve ilk mumun ortasını aşan güçlü yeşil mumdan oluşan 3 mumlu boğa dönüşüdür.',
+        neSoyler: 'Satış dalgasının durduğunu ve alıcıların güçlü şekilde devraldığını teyit eder.',
+        nasil: '• Destek veya alt trend çizgisi bölgesinde görüldüğünde güçlü Long teyidi verir.'
+    },
+    candle_evening_star: {
+        title: 'Akşam Yıldızı (Evening Star)',
+        category: 'Mum & Hacim',
+        nedir: 'Uzun yeşil mum, ardından küçük gövdeli kararsızlık mumu ve ilk mumun ortasının altına inen güçlü kırmızı mumdan oluşan 3 mumlu ayı dönüşüdür.',
+        neSoyler: 'Alım momentumunun tükendiğini ve sert satış dalgasının başladığını gösterir.',
+        nasil: '• Direnç veya yükselen takoz kırılımında güçlü Short / kâr al teyididir.'
+    },
+    candle_three_soldiers: {
+        title: 'Üç Beyaz Asker (Three White Soldiers)',
+        category: 'Mum & Hacim',
+        nedir: 'Her biri önceki mumun gövdesi içinde açılıp daha yüksek seviyede kapanan 3 ardışık güçlü yeşil mum dizisidir.',
+        neSoyler: 'Kurumsal ve istikrarlı alım baskısının başladığını kanıtlar.',
+        nasil: '• RSI aşırı alıma (75+) dayanmadıysa trend devamı açısından çok güçlüdür.'
+    },
+    candle_three_crows: {
+        title: 'Üç Kara Karga (Three Black Crows)',
+        category: 'Mum & Hacim',
+        nedir: 'Her biri önceki mumun gövdesi içinde açılıp daha düşük seviyede kapanan 3 ardışık güçlü kırmızı mum dizisidir.',
+        neSoyler: 'Sürekli ve agresif satış baskısının hakim olduğunu gösterir.',
+        nasil: '• Destek veya boyun çizgisi kırılımında düşüş trendini güçlü şekilde doğrular.'
+    },
+    candle_piercing: {
+        title: 'Delen Mum (Piercing Line)',
+        category: 'Mum & Hacim',
+        nedir: 'Uzun bir kırmızı mumun ardından düşük seviyeden açılıp kırmızı gövdenin %50\'sinden yukarıda kapanan 2 mumlu boğa dönüş kalıbıdır.',
+        neSoyler: 'Satıcıların açılıştaki baskısının alıcılar tarafından sertçe kırıldığını gösterir.',
+        nasil: '• Destek veya retest bölgesinde Yutan Muma yakın güçte boğa teyidi sunar.'
+    },
+    candle_dark_cloud: {
+        title: 'Kara Bulut Örtüsü (Dark Cloud Cover)',
+        category: 'Mum & Hacim',
+        nedir: 'Uzun bir yeşil mumun ardından yüksek açılıp yeşil gövdenin %50\'sinden aşağıda kapanan 2 mumlu ayı dönüş kalıbıdır.',
+        neSoyler: 'Yukarı yönlü alım denemesinin dirençte sert satışla karşılandığını gösterir.',
+        nasil: '• Direnç tepelerinde veya yükselen kanal üst bandında ayı uyarısı verir.'
+    },
+    candle_harami: {
+        title: 'Boğa / Ayı Harami (Inside Bar)',
+        category: 'Mum & Hacim',
+        nedir: 'Önceki büyük gövdeli mumun gövde sınırları içinde tamamen hapsolmuş ters renkli küçük gövdeli mumdur.',
+        neSoyler: 'Önceki sert hareketin ivme kaybettiğini ve yön değişimi için sıkıştığını gösterir.',
+        nasil: '• Tek başına orta düzey teyittir; bir sonraki mumun yön kırılımıyla güçlenir.'
+    },
+    candle_fakey: {
+        title: 'Boğa / Ayı Fakey (Inside Bar Sahte Kırılım)',
+        category: 'Mum & Hacim',
+        nedir: 'Ana mum içinde oluşan bir Inside Bar\'ın önce bir yöne tuzak fitille kırılıp ardından aynı mumda ters yöne sert kapanmasıdır.',
+        neSoyler: 'Ters yöndeki stop emirlerinin süpürüldüğünü ve kurumsal akışın kırılım yönüne döndüğünü gösteren en yüksek R:R\'lı mum yapılarındandır.',
+        nasil: '• Tuzak fitilinin ucu doğal stop noktasıdır; trend veya boyun kırılımlarında çok güçlü teyit verir.'
+    },
+    candle_three_inside: {
+        title: 'Üç İçten Yukarı / Aşağı (Three Inside Up / Down)',
+        category: 'Mum & Hacim',
+        nedir: 'Harami (Inside Bar) ikilisinin ardından gelen 3. mumun ilk ana mumun gövdesini aşarak yön değişimini kesinleştirdiği 3 mumlu dönüş kalıbıdır.',
+        neSoyler: 'Tekil Harami\'deki belirsizliği ortadan kaldırarak dönüşün teyit edildiğini gösterir.',
+        nasil: '• Destek/direnç veya formasyon sınırında yüksek güvenilirlikli teyit olarak kullanılır.'
+    },
+    candle_kicker: {
+        title: 'Boğa / Ayı Kicker (Sert Yön Değişimi)',
+        category: 'Mum & Hacim',
+        nedir: 'Güçlü bir mumun ardından fiyatın ters yönde önceki açılış seviyesinden (veya boşlukla) açılıp aksi yöne güçlü gövdeyle patladığı 2 mumlu kalıptır.',
+        neSoyler: 'Piyasa psikolojisinin ani ve agresif biçimde tersine döndüğünü gösterir; özellikle hisse/BIST açılışlarında çok etkilidir.',
+        nasil: '• Yüksek hacim (RVOL) eşlik ettiğinde en sert momentum başlangıçlarından biridir.'
+    },
+    candle_tweezer: {
+        title: 'Cımbız Dip / Cımbız Tepe (Tweezer)',
+        category: 'Mum & Hacim',
+        nedir: 'Ardışık iki ters renkli mumun neredeyse aynı dip (Cımbız Dip) veya aynı tepe (Cımbız Tepe) seviyesinden geri dönmesidir.',
+        neSoyler: 'O fiyat seviyesinde güçlü bir alıcı duvarı (veya satıcı duvarı) bulunduğunu gösterir.',
+        nasil: '• Trend çizgisi veya MTF desteği/direnci üzerinde oluştuğunda yüksek güvenilirlik sağlar.'
+    },
+    candle_hammer: {
+        title: 'Çekiç / Pin Bar & Ters Çekiç',
+        category: 'Mum & Hacim',
+        nedir: 'Küçük gövdeye karşılık gövdenin en az 2 katı uzunlukta tek yönlü fitil bırakan reddedilme mumudur.',
+        neSoyler: 'Çekiç destekten sert alım tepkisini, Ters Çekiç ise düşüş sonrası alıcı yoklamasını gösterir.',
+        nasil: '• Destek veya kırılım retestinde oluştuğunda yüksek R:R\'lı giriş fırsatı sunar.'
+    },
+    candle_shooting_star: {
+        title: 'Kayan Yıldız (Shooting Star)',
+        category: 'Mum & Hacim',
+        nedir: 'Direnç bölgesinde uzun üst fitil (gövdenin en az 2 katı) ve tabanda küçük gövde bırakan ayı reddedilme mumudur.',
+        neSoyler: 'Yukarı itilen fiyatın satıcılar tarafından sert biçimde geri bastırıldığını gösterir.',
+        nasil: '• Direnç temaslarında veya sahte yukarı kırılım tuzaklarında erken uyarı verir.'
+    },
+    candle_doji: {
+        title: 'Yusufçuk & Mezar Taşı Doji',
+        category: 'Mum & Hacim',
+        nedir: 'Açılış ve kapanışın neredeyse aynı olduğu, ancak tek yönde çok uzun fitil bırakan yüksek gerilimli dönüş mumlarıdır.',
+        neSoyler: 'Yusufçuk Doji (uzun alt fitil) alıcı savunmasını, Mezar Taşı Doji (uzun üst fitil) satıcı reddedişini gösterir.',
+        nasil: '• Trend çizgisi, boyun çizgisi veya aşırı RSI bölgelerinde dönüş teyidi olarak kullanılır.'
+    },
+    line_of_sight: {
+        title: 'RSI Görüş Hattı (Line-of-Sight) Kuralı',
+        category: 'RSI & MTF',
+        nedir: 'RSI uyumsuzluğunda bağlanan iki tepe veya dip arasında, başka bir RSI veya fiyat mumunun bağlantı doğrusunu delmemesini zorunlu kılar.',
+        neSoyler: 'Birbirinden kopuk veya araya başka dalgaların girdiği sahte uyumsuzlukları tamamen eler.',
+        nasil: '• Uyumsuzluklar 5–50 bar dalga penceresi içinde ve yalnızca temiz görüş hattıyla onaylanır.'
+    },
+    mtf: {
+        title: 'Üst Zaman Dilimi (MTF) Filtresi',
+        category: 'RSI & MTF',
+        nedir: 'İncelediğiniz grafiğin bir üst periyodundaki (örn. 1H → 4H, 1D → 1W) ana trendi kontrol eder.',
+        neSoyler: 'Ana akıntıya karşı işlem açma riskini azaltır.',
+        nasil: '• Üst periyot yönüyle uyumlu kırılım +12 puan, ters kırılım -18 puan alır.'
+    },
+    ema_50_200: {
+        title: 'EMA 50 & EMA 200 Trend Çizgileri',
+        category: 'RSI & MTF',
+        nedir: '50 ve 200 periyotluk üssel hareketli ortalamalardır.',
+        neSoyler: 'EMA50 > EMA200 boğa piyasası yapısını, EMA50 < EMA200 ayı piyasası yapısını temsil eder.',
+        nasil: '• Fiyat her iki ortalamanın üzerindeyken Long kurulumların başarı oranı belirgin şekilde yükselir.'
+    },
+    mtf_wall: {
+        title: 'MTF Direnç / Destek Duvarı Koruması',
+        category: 'RSI & MTF',
+        nedir: 'Üst zaman dilimindeki en yakın majör swing tepe ve dip seviyelerini grafiğe yatay duvar olarak çizer.',
+        neSoyler: 'Kırılım hedefinize (TP1/TP2) giden yolda büyük bir üst periyot engeli olup olmadığını gösterir.',
+        nasil: '• Hedefin önünde yakın bir MTF duvarı varsa uygulama hedefi otomatik olarak duvarın hemen önüne çeker.'
+    },
+    adx_regime: {
+        title: 'ADX(14) Trend & Yatay Piyasa Rejimi',
+        category: 'RSI & MTF',
+        nedir: 'Wilder ADX(14) ile piyasanın güçlü trend (ADX ≥ 25), gelişen trend (20–25) veya yatay/testere (ADX < 20) rejiminde olduğunu ölçer; +DI ve -DI trend yönünü gösterir.',
+        neSoyler: 'Yatay/testere piyasalarda (ADX < 20) kırılım tuzakları sık yaşanır; güçlü trend rejiminde yön uyumlu kırılımların başarı oranı belirgin şekilde artar.',
+        nasil: '• Devam/kırılım formasyonlarında güçlü uyumlu trend (+6 puan), yatay testere piyasası (-8 puan) olarak skora yansır.\n• Dönüş formasyonları (OBO/TOBO/İkili Tepe-Dip) ve Yatay Kanallar rejim cezasından muaftır.'
+    },
+    liquidity_sweep: {
+        title: 'Likidite Süpürme (Stop Hunt / Fakeout)',
+        category: 'Formasyonlar',
+        nedir: 'Kırılım öncesinde fiyatın karşı trend çizgisini fitille delip stopları temizledikten sonra aynı mumda formasyon içine geri kapanmasıdır.',
+        neSoyler: 'Ters yöndeki zayıf ellerin elendiğini ve kurumsal emirlerin kırılım yönünde toplandığını gösterir.',
+        nasil: '• Kırılım yönünün karşı kenarında oluşan temiz likidite süpürmesi (+6 puan) güçlü kurumsal onay olarak işaretlenir.'
+    },
+    clv_rvol: {
+        title: 'Kapanış Gücü (CLV) & Göreceli Hacim (RVOL)',
+        category: 'Mum & Hacim',
+        nedir: 'CLV (Close Location Value) kırılım mumunun gün içi aralığının neresinde kapandığını (0–100%), RVOL ise kırılım hacminin son 20 bar ortalamasına oranını ölçer.',
+        neSoyler: 'LONG kırılımda mumun en üst %25\'inde (SHORT\'ta en alt %25\'inde) ve ≥ 1.5x hacimle kapanış gerçek katılımı kanıtlar; tersi fitilli zayıf kapanış tuzak kırılım uyarısıdır.',
+        nasil: '• Güçlü Kapanış + Yüksek RVOL (+6 puan) skoru artırır.\n• Uzun reddedilme fitilli zayıf kırılım kapanışı (-8 puan) tuzak riski olarak işaretlenir.'
+    },
+    atr_stop: {
+        title: 'Kırılan Çizgi + ATR(14) Stop-Loss & Minimum R:R',
+        category: 'Karar & Skorlama',
+        nedir: 'Kırılım sonrası Stop-Loss\'u karşıdaki uzaklaşan çizgiye değil, doğrudan kırılan trend çizgisinin kırılım mumundaki değerine ve kırılım anındaki ATR(14) tamponuna (0.5x ATR, min. 0.8x ATR mesafe) bağlar.',
+        neSoyler: 'Özellikle Yükselen/Alçalan Takoz kırılımlarında stopun boşluğa doğru açılmasını engelleyip gerçekçi R:R sunar.',
+        nasil: '• Risk/Ödül oranı 1:1.5 altındaysa sistem uyarı verir ve yüksek güven skorunu kilitler.'
+    },
+    tp1_tp2: {
+        title: 'Kırılıma Sabitlenen Hedefler: TP1 (%61.8) & TP2 (Ana Hedef)',
+        category: 'Karar & Skorlama',
+        nedir: 'Kırılım gerçekleştiğinde Giriş (ENTRY) kırılım mumunun kapanışına sabitlenir; TP1 (%61.8) ve TP2 (%100 / Log oranlı) canlı fiyat oynadıkça kaymadan bu sabit giriş üzerinden hesaplanır.',
+        neSoyler: 'Fiyat hedefin büyük kısmını zaten gitmişse "Geç Giriş / Retest bekle" uyarısıyla tepe/dip kovalamanızı engeller.',
+        nasil: '• Fiyat TP1\'e ulaştığında pozisyonun yarısını kapatıp Stop-Loss\'u giriş fiyatına (Breakeven) çekmek istikrarı artırır.'
+    },
+    confidence_score: {
+        title: 'Birleşik Güven Skoru (0–100)',
+        category: 'Karar & Skorlama',
+        nedir: 'Formasyon kalitesi (%35), mum & hacim teyidi (%35), RSI uyumu (%30), MTF katsayısı (-18/+12) ve Lider Endeks Rüzgarının (-10/+5) toplamıdır.',
+        neSoyler: 'Sinyalin tek bir göstergeye değil, çoklu teknik ve makro katmanlara ne kadar dayandığını gösterir.',
+        nasil: '• 75–100: Katmanlar uyumlu; işlem planı değerlendirilebilir.\n• 50–74: Eksik teyit veya kapanmamış mum; ek onay bekleyin.\n• 0–49: Çelişkili veya zayıf kurulum; pas geçin.'
+    },
+    market_tailwind: {
+        title: 'Lider Endeks Rüzgarı (BTC / XU100 / SPY)',
+        category: 'Karar & Skorlama',
+        nedir: 'İncelenen varlığın bağlı olduğu ana piyasa liderinin (Kriptoda BTCUSDT, BIST\'te XU100.IS, ABD/Globalde SPY) trend yönünü kontrol eder.',
+        neSoyler: 'Ana piyasa sert düşerken tekil hissede/coinde çıkan Long tuzaklarını (veya boğa piyasasındaki Short tuzaklarını) erken uyarır.',
+        nasil: '• İşlem yönü lider endeksle aynıysa +5 puan rüzgar desteği eklenir.\n• Lider endeks ters yöndeyse -10 puan kesilir ve kalkan uyarısı çıkar.'
+    },
+    mini_backtest: {
+        title: '300 Barlık Mini Backtest Karnesi',
+        category: 'Karar & Skorlama',
+        nedir: 'Ekrandaki 300 barın geçmişinde aynı formasyon + Kırılan Çizgi ATR Stop + kademeli TP1/TP2 kurallarının geleceği görmeden (sıfır lookahead) simüle edilmesidir.',
+        neSoyler: 'Algoritmanın bu spesifik hisse/coin ve zaman diliminde tarihsel olarak yüzde kaç başarı ve kaç R getiri ürettiğini rakamla gösterir.',
+        nasil: '• TP2: Tam hedefe ulaşan işlem (+R).\n• TP1: %61.8 hedefe ulaşıp kalanı Breakeven kapanan güvenli kâr.\n• SL: Stop-Loss olan işlem (-1.0R).'
+    },
+    poc_vwap: {
+        title: 'Hacim Profili (POC) & Kurumsal VWAP',
+        category: 'Mum & Hacim',
+        nedir: 'POC (Point of Control) son 120 barda en yoğun işlemin döndüğü fiyat seviyesini, VWAP ise hacim ağırlıklı kurumsal ortalama maliyeti gösterir.',
+        neSoyler: 'Fiyatın önünde (Giriş ile TP1 arasında) kalın bir POC hacim düğümü varsa o bölge gizli satış/alış duvarı gibi çalışabilir; VWAP üstünde Long, altında Short kurulumlar kurumsal akışla uyumludur.',
+        nasil: '• Kırılım önünde POC duvarı tespit edilirse -6 puan uyarısı çıkar.\n• Fiyat VWAP ile yön uyumluysa +4 puan kurumsal destek eklenir.'
+    },
+    obv_divergence: {
+        title: 'OBV (Hacim Akışı) Uyumsuzluğu',
+        category: 'Mum & Hacim',
+        nedir: 'On-Balance Volume (OBV) yükselen mumların hacmini ekleyip düşen mumların hacmini çıkararak gizli para giriş-çıkışını ölçer.',
+        neSoyler: 'Fiyat yeni dip veya yatay dip yaparken OBV yükseliyorsa (Pozitif Uyumsuzluk) büyük oyuncular sessizce toplama yapıyor demektir; tersi gizli dağıtım işaretidir.',
+        nasil: '• Formasyon yönüyle uyumlu OBV uyumsuzluğu +5 puan bonus, ters OBV uyumsuzluğu -5 puan uyarı verir.'
+    },
+    adaptive_backtest: {
+        title: 'Sembole Özel Uyarlanabilir Geçmiş Puanı',
+        category: 'Karar & Skorlama',
+        nedir: '300 barlık Mini Backtest sonuçlarını (önce aktif formasyon bazında, yeterli örnek yoksa sembol genelinde) Birleşik Güven Skoruna geri besler.',
+        neSoyler: 'Aynı kurulumun bu spesifik varlıkta geçmişte gerçekten para kazandırıp kazandırmadığını objektif biçimde skora yansıtır.',
+        nasil: '• Geçmiş isabeti ≥ %62 ve net R pozitifse +5 puan bonus, isabet ≤ %38 veya net R ≤ -1.5R ise -6 puan kesinti uygulanır.'
+    },
+    position_sizing: {
+        title: 'R-Bazlı Pozisyon Boyutu & Breakeven Planı',
+        category: 'Karar & Skorlama',
+        nedir: 'Kasa tutarınız ve işlem başı maksimum risk yüzdeniz (%1–%2) ile Giriş–Stop mesafesine göre tam kaç adet/lot almanız gerektiğini hesaplar.',
+        neSoyler: 'Stop mesafesi ne kadar geniş veya dar olursa olsun, stop olduğunuzda kasanızın her zaman yalnızca belirlediğiniz sabit tutarı kadar risk almanızı sağlar.',
+        nasil: '• TP1\'e ulaşıldığında pozisyonun yarısında kâr alıp kalan yarının stopunu Giriş fiyatına (Breakeven) çekerek işlemi risksiz hale getirin.'
+    },
+    trade_journal: {
+        title: 'Sinyal Günlüğü (Takibe Al)',
+        category: 'Karar & Skorlama',
+        nedir: 'Beğendiğiniz kurulumları tek tıkla tarayıcınıza (localStorage) kaydedip canlı fiyat güncellemeleriyle TP1, TP2 ve Stop sonuçlarını takip etmenizi sağlar.',
+        neSoyler: 'Kendi gerçek takip geçmişinizde hangi formasyon, zaman dilimi ve skorda en yüksek Net R elde ettiğinizi ölçmenize yardım eder.',
+        nasil: '• İşlem Planı kartındaki "📌 Takibe Al" ile ekleyin, üst menüdeki "📒 Günlük" penceresinden tek tıkla canlı fiyatları güncelleyin.'
+    },
+    potential_impact: {
+        title: 'Olumlu / Olumsuz Potansiyel Etki Analizi',
+        category: 'Karar & Skorlama',
+        nedir: 'Seçili ürünün sınıfını (Kripto, Emtia, BIST Hisse, ABD/Global Hisse, Döviz/Endeks) otomatik tanıyıp o ürünü etkileyen gerçek makro, fonlama, korelasyon, bilanço, portföy yoğunlaşması ve canlı haber akışını tek bir -10 / +10 etki puanında toplar.',
+        neSoyler: 'Her dış etkenin ve her haber başlığının seçili formasyon yönüne göre (Long/Short) fiyatı destekleyip desteklemediğini doğrudan OLUMLU / OLUMSUZ / NÖTR etiketi ve sade Türkçe gerekçeyle gösterir.',
+        nasil: '• Üst araç çubuğundaki "Dış Etki" kutusu açıkken Birleşik Güven Skoruna kontrollü (-10 ile +6 puan) katkı sağlar; kapatıldığında yalnızca bilgi amaçlı görünür.\n• Hisse/emtia haber ve bilanço takvimi için Worker kodunun güncel (/news destekli) olması gerekir; kripto fonlama, korku endeksi ve korelasyon doğrudan tarayıcıda çalışır.'
+    }
+};

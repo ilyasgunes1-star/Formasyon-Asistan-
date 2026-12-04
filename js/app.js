@@ -1,0 +1,2718 @@
+// =====================================================================
+// ANA UYGULAMA ORKESTRATÖRÜ (DURUM YÖNETİMİ, OLAYLAR, SESSİZ GÜNCELLEME, UI)
+// =====================================================================
+
+import {
+    STORAGE_WORKER_KEY,
+    STORAGE_SCALE_KEY,
+    STORAGE_FAV_KEY,
+    STORAGE_RISK_KEY,
+    STORAGE_JOURNAL_KEY,
+    DEFAULT_FAVORITES,
+    REFRESH_MS_CRYPTO,
+    REFRESH_MS_YAHOO,
+    TF_SECONDS,
+    WORKER_CODE,
+    resolveSource,
+    getUpperTf,
+    getBenchmarkSpec,
+    fetchWithTimeout,
+    fetchBars,
+    fetchYahooBars,
+    fetchMtfCached,
+    fetchBenchmarkCached,
+    fetchCryptoFearGreedCached,
+    fetchBinanceFundingCached,
+    fetchCryptoNewsCached,
+    fetchWorkerNewsCached,
+    fetchMacroSnapshotCached,
+    parseCsvText
+} from './dataService.js';
+
+import {
+    classifyAsset,
+    buildImpactReport
+} from './impactEngine.js';
+
+import {
+    normTr,
+    preloadBinanceCatalog,
+    rankSuggestions,
+    searchRemoteYahoo
+} from './autocompleteService.js';
+
+import {
+    calcEMA,
+    calcATR,
+    calcADX,
+    calcVolatilitySqueeze,
+    calcVolumeProfileAndVWAP,
+    analyzePocVwapAlignment,
+    analyzeOBV
+} from './indicators.js';
+
+import {
+    evaluateCandidate,
+    detectAutoPattern,
+    detectCandleConfirm,
+    calcSignalQualityModifiers
+} from './patternEngine.js';
+
+import { analyzeRSI } from './rsiEngine.js';
+
+import {
+    analyzeMtf,
+    analyzeBenchmark,
+    buildTradePlan,
+    runMiniBacktest,
+    calcBacktestFeedback,
+    calcPositionSizing,
+    evaluateJournalEntry,
+    calcJournalSummary
+} from './tradePlanAndBacktest.js';
+
+import {
+    loadLightweightChartsLib,
+    createChartManager
+} from './chartManager.js';
+
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js';
+
+const $ = id => document.getElementById(id);
+
+// =====================================================================
+// UYGULAMA DURUMU
+// =====================================================================
+const state = {
+    symbol: 'BTCUSDT',
+    timeframe: '1d',
+    sourceMode: 'auto',
+    activeSource: 'Binance',
+    scaleMode: localStorage.getItem(STORAGE_SCALE_KEY) || 'log',
+    mode: 'auto',
+    pivotN: 5,
+    rsiPeriod: 14,
+    workerUrl: (localStorage.getItem(STORAGE_WORKER_KEY) || '').trim(),
+    favorites: [],
+    binanceCatalog: [],
+    bars: [],
+    hasVolume: true,
+    mtfData: null,
+    benchData: null,
+    benchBars: null,
+    impactFeed: {
+        loading: false,
+        macroMap: {},
+        fearGreed: null,
+        fundingRate: null,
+        newsData: null
+    },
+    impactTab: 'all',
+    impactExpanded: false,
+    manualPoints: [],
+    analysis: null,
+    loadSeq: 0,
+    refreshTimer: null,
+    countdownTimer: null,
+    nextRefreshAt: 0,
+    isSilentRefreshing: false,
+    lastUpdatedTs: 0,
+    acItems: [],
+    acIndex: -1,
+    acDebounce: null,
+    acSeq: 0,
+    glossaryCat: 'Tümü',
+    charts: null,
+    radarResults: [],
+    radarScanning: false,
+    radarSeq: 0,
+    radarAutoTimer: null,
+    radarAlertedKeys: new Set(),
+    riskEquity: 10000,
+    riskPct: 1,
+    journal: []
+};
+
+// =====================================================================
+// BİÇİMLENDİRME & YARDIMCILAR
+// =====================================================================
+function fmtPrice(v) {
+    if (!Number.isFinite(v)) return '-';
+    const a = Math.abs(v);
+    if (a >= 1000) return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (a >= 1) return v.toFixed(2);
+    if (a >= 0.01) return v.toFixed(4);
+    return v.toFixed(6);
+}
+
+function fmtVol(v) {
+    if (!Number.isFinite(v) || v <= 0) return '-';
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+    if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+    if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+    return v.toFixed(0);
+}
+
+function fmtDate(sec, intraday) {
+    if (!Number.isFinite(sec)) return '-';
+    const d = new Date(sec * 1000);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = d.getFullYear();
+    if (!intraday) return `${dd}.${mm}.${yy}`;
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}.${mm} ${hh}:${mi}`;
+}
+
+function escHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function safeExternalUrl(raw) {
+    const s = String(raw || '').trim();
+    if (/^https?:\/\//i.test(s)) return s;
+    return '';
+}
+
+function fmtTimeAgo(epochSec) {
+    if (!Number.isFinite(epochSec) || epochSec <= 0) return '';
+    const diffMin = Math.max(0, Math.floor((Date.now() / 1000 - epochSec) / 60));
+    if (diffMin < 60) return `${diffMin}dk önce`;
+    const diffH = Math.floor(diffMin / 60);
+    if (diffH < 24) return `${diffH}sa önce`;
+    const diffD = Math.floor(diffH / 24);
+    return `${diffD}g önce`;
+}
+
+function showToast(msg, tone) {
+    const box = $('toastBox');
+    if (!box) return;
+    box.textContent = msg;
+    box.className = `fixed bottom-5 right-4 z-50 px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs border ${
+        tone === 'err' ? 'bg-rose-950/95 border-rose-500/50 text-rose-200' :
+        tone === 'warn' ? 'bg-amber-950/95 border-amber-500/50 text-amber-200' :
+        'bg-card border-sky-500/45 text-white'
+    }`;
+    box.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => box.classList.add('hidden'), 3200);
+}
+
+function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(
+            () => showToast('Panoya kopyalandı.'),
+            () => fallbackCopy(text)
+        );
+        return;
+    }
+    fallbackCopy(text);
+}
+
+function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+        document.execCommand('copy');
+        showToast('Panoya kopyalandı.');
+    } catch (e) {
+        showToast('Kopyalama başarısız.', 'err');
+    }
+    document.body.removeChild(ta);
+}
+
+// =====================================================================
+// FAVORİLER YÖNETİMİ
+// =====================================================================
+function loadFavorites() {
+    try {
+        const raw = localStorage.getItem(STORAGE_FAV_KEY);
+        if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length) {
+                state.favorites = [...new Set(arr.map(x => String(x).toUpperCase().trim()).filter(Boolean))];
+                return;
+            }
+        }
+    } catch (e) {}
+    state.favorites = [...DEFAULT_FAVORITES];
+}
+
+function saveFavorites() {
+    try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) {}
+    renderFavoritesBar();
+    updateCurFavButtons();
+    renderFavModalList();
+}
+
+function isFav(sym) {
+    return state.favorites.includes((sym || '').toUpperCase().trim());
+}
+
+function toggleFavorite(sym) {
+    const s = (sym || '').toUpperCase().trim();
+    if (!s) return;
+    const idx = state.favorites.indexOf(s);
+    if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast(`${s} favorilerden çıkarıldı.`);
+    } else {
+        state.favorites.push(s);
+        showToast(`${s} favorilere eklendi.`);
+    }
+    saveFavorites();
+}
+
+function renderFavoritesBar() {
+    const box = $('favoritesBarList');
+    if (!box) return;
+    box.innerHTML = state.favorites.map(s => {
+        const active = s === state.symbol;
+        return `<button type="button" data-fav-sym="${s}" class="px-2 py-1 rounded-lg font-mono text-[11px] font-semibold border transition ${
+            active ? 'bg-sky-400/20 text-sky-200 border-sky-400/60' : 'bg-card hover:bg-hoverc text-slate-200 border-borderc'
+        }">${s}</button>`;
+    }).join('');
+}
+
+function updateCurFavButtons() {
+    const f = isFav(state.symbol);
+    if ($('toggleCurFavIcon')) $('toggleCurFavIcon').textContent = f ? '★' : '☆';
+    if ($('toggleCurFavText')) $('toggleCurFavText').textContent = f ? 'Favoride' : 'Ekle';
+    if ($('hudFavStarBtn')) {
+        $('hudFavStarBtn').textContent = f ? '★' : '☆';
+        $('hudFavStarBtn').className = `text-sm leading-none transition ${f ? 'text-amber-400' : 'text-slate-400 hover:text-amber-300'}`;
+    }
+}
+
+function renderFavModalList() {
+    const box = $('favModalListContainer');
+    if (!box) return;
+    if (!state.favorites.length) {
+        box.innerHTML = '<div class="text-slate-400 text-center py-4">Henüz favori eklenmedi.</div>';
+        return;
+    }
+    box.innerHTML = state.favorites.map((s, i) => `
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-appbg border border-borderc">
+            <button type="button" data-fav-open="${s}" class="font-mono font-bold text-white hover:text-sky-300 text-left flex-1">${s}</button>
+            <div class="flex items-center gap-1">
+                <button type="button" data-fav-up="${i}" aria-label="${s} yukarı taşı" class="px-2 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 ${i === 0 ? 'opacity-40' : ''}">↑</button>
+                <button type="button" data-fav-down="${i}" aria-label="${s} aşağı taşı" class="px-2 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 ${i === state.favorites.length - 1 ? 'opacity-40' : ''}">↓</button>
+                <button type="button" data-fav-del="${s}" aria-label="${s} favoriden çıkar" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300">✕</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+// =====================================================================
+// AUTOCOMPLETE UI
+// =====================================================================
+function renderAc(items, footerText) {
+    state.acItems = items;
+    state.acIndex = -1;
+    const dd = $('acDropdown');
+    const list = $('acList');
+    const foot = $('acFooter');
+    if (!items.length && !footerText) {
+        dd.classList.add('hidden');
+        return;
+    }
+    list.innerHTML = items.length ? items.map((it, idx) => {
+        const fav = isFav(it.symbol);
+        return `
+        <div data-ac-idx="${idx}" class="px-3 py-2 hover:bg-hoverc cursor-pointer flex items-center justify-between gap-2 transition">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="font-mono font-bold text-xs text-white">${it.symbol}</span>
+                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${it.exch || it.cat || ''}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 truncate">${it.name || ''}</div>
+            </div>
+            <button type="button" data-ac-fav="${it.symbol}" title="Favoriye Ekle / Çıkar" aria-label="${it.symbol} favori"
+                class="px-2 py-1 rounded-lg hover:bg-panel text-sm ${fav ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}">${fav ? '★' : '☆'}</button>
+        </div>`;
+    }).join('') : '<div class="px-3 py-3 text-xs text-slate-400 text-center">Eşleşen sembol bulunamadı.</div>';
+
+    if (footerText) {
+        foot.textContent = footerText;
+        foot.classList.remove('hidden');
+    } else {
+        foot.classList.add('hidden');
+    }
+    dd.classList.remove('hidden');
+}
+
+function highlightAcRow() {
+    const rows = $('acList').querySelectorAll('[data-ac-idx]');
+    rows.forEach((row, idx) => {
+        row.classList.toggle('bg-hoverc', idx === state.acIndex);
+    });
+}
+
+function triggerAutocomplete(val) {
+    const q = (val || '').trim();
+    const local = rankSuggestions(q, state.binanceCatalog, []);
+    const needWorkerMsg = (!state.workerUrl && q.length >= 2)
+        ? 'Dünya borsaları canlı araması için Worker Ayarla üzerinden /search kodunu ekleyin.'
+        : '';
+    renderAc(local, needWorkerMsg);
+
+    clearTimeout(state.acDebounce);
+    if (!state.workerUrl || q.length < 2) {
+        $('acLoadingBar').classList.add('hidden');
+        return;
+    }
+
+    const seq = ++state.acSeq;
+    state.acDebounce = setTimeout(async () => {
+        $('acLoadingBar').classList.remove('hidden');
+        try {
+            const remote = await searchRemoteYahoo(state.workerUrl, q);
+            if (seq === state.acSeq) {
+                renderAc(rankSuggestions(q, state.binanceCatalog, remote), '');
+            }
+        } catch (e) {} finally {
+            if (seq === state.acSeq) $('acLoadingBar').classList.add('hidden');
+        }
+    }, 260);
+}
+
+// =====================================================================
+// BİRLEŞİK ANALİZ ORKESTRASYONU
+// =====================================================================
+function getChartOptions() {
+    return {
+        showTrend: $('chkTrend').checked,
+        showCandle: $('chkCandle').checked,
+        showRsiDiv: $('chkRsiDiv').checked,
+        showPlan: $('chkPlan').checked,
+        showMtfWalls: $('chkMtfWalls').checked,
+        showEma: $('chkEma').checked,
+        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : true
+    };
+}
+
+function runAnalysis() {
+    const bars = state.bars;
+    if (!bars || bars.length < 25) return;
+    const n = bars.length;
+
+    const ema50 = calcEMA(bars, 50);
+    const ema200 = calcEMA(bars, 200);
+    const atrArr = calcATR(bars, 14);
+    const lastAtr = atrArr[n - 1] || (bars[n - 1].close * 0.02);
+    const squeeze = calcVolatilitySqueeze(bars, atrArr);
+    const adx = calcADX(bars, 14);
+    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
+    const obvData = analyzeOBV(bars, 90);
+
+    // Canlı (kapanmamış) son mum tespiti
+    const tfSec = TF_SECONDS[state.timeframe] || 86400;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const liveLastBar = state.activeSource !== 'CSV' && (nowSec - bars[n - 1].time) < tfSec;
+
+    let pat = null;
+    if (state.mode === 'manual') {
+        if (state.manualPoints.length === 4) {
+            const [u1, u2, l1, l2] = state.manualPoints;
+            const sU = u1.idx <= u2.idx ? [u1, u2] : [u2, u1];
+            const sL = l1.idx <= l2.idx ? [l1, l2] : [l2, l1];
+            pat = evaluateCandidate(
+                bars,
+                sU[0],
+                sU[1],
+                sL[0],
+                sL[1],
+                true,
+                atrArr,
+                squeeze,
+                liveLastBar,
+                state.scaleMode
+            );
+        }
+    } else {
+        pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode);
+    }
+
+    const candle = detectCandleConfirm(bars, pat);
+    const rsi = analyzeRSI(bars, state.rsiPeriod);
+
+    // İşlem Yönü
+    let dir = null;
+    if (pat) {
+        if (pat.breakoutDir) dir = pat.breakoutDir;
+        else if (pat.bias === 'BOĞA') dir = 'bull';
+        else if (pat.bias === 'AYI') dir = 'bear';
+        else if (candle.dir) dir = candle.dir;
+    }
+
+    // RSI Puanlama (%30) & Çelişki Tespiti
+    let rsiScore = 15;
+    let conflict = false;
+    if (dir && Number.isFinite(rsi.lastRSI)) {
+        if (dir === 'bull') {
+            rsiScore = rsi.lastRSI >= 50 && rsi.lastRSI <= 72 ? 22 : rsi.lastRSI > 75 ? 10 : 14;
+            if (rsi.signals.some(s => s.dir === 'bull')) rsiScore = Math.min(30, rsiScore + 8);
+            if (rsi.signals.some(s => s.dir === 'bear')) { rsiScore = Math.max(0, rsiScore - 12); conflict = true; }
+        } else {
+            rsiScore = rsi.lastRSI <= 50 && rsi.lastRSI >= 28 ? 22 : rsi.lastRSI < 25 ? 10 : 14;
+            if (rsi.signals.some(s => s.dir === 'bear')) rsiScore = Math.min(30, rsiScore + 8);
+            if (rsi.signals.some(s => s.dir === 'bull')) { rsiScore = Math.max(0, rsiScore - 12); conflict = true; }
+        }
+    }
+
+    // MTF Katsayısı (-18 / +12)
+    let mtfMod = 0;
+    if ($('chkMtf').checked && state.mtfData && dir) {
+        if ((dir === 'bull' && state.mtfData.trend === 'BOĞA') || (dir === 'bear' && state.mtfData.trend === 'AYI')) {
+            mtfMod = 12;
+        } else if ((dir === 'bull' && state.mtfData.trend === 'AYI') || (dir === 'bear' && state.mtfData.trend === 'BOĞA')) {
+            mtfMod = -18;
+        }
+    }
+
+    // Lider Endeks Rüzgarı Katsayısı (-10 / +5)
+    let benchMod = 0;
+    let benchStatus = 'neutral';
+    if ($('chkBench').checked && state.benchData && !state.benchData.isSelf && dir) {
+        if ((dir === 'bull' && state.benchData.trend === 'BOĞA') || (dir === 'bear' && state.benchData.trend === 'AYI')) {
+            benchMod = 5;
+            benchStatus = 'tailwind';
+        } else if ((dir === 'bull' && state.benchData.trend === 'AYI') || (dir === 'bear' && state.benchData.trend === 'BOĞA')) {
+            benchMod = -10;
+            benchStatus = 'headwind';
+        }
+    }
+
+    // İşlem Planı (Düzeltme 1 + Düzeltme 2)
+    const plan = buildTradePlan({
+        bars,
+        pat,
+        dir,
+        atrArr,
+        lastAtr,
+        scaleMode: state.scaleMode,
+        mtfData: state.mtfData,
+        useMtfWalls: $('chkMtfWalls').checked
+    });
+
+    const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode);
+    const btFeedback = calcBacktestFeedback(backtest, pat ? pat.conceptKey : null);
+    const pocVwapAlign = (plan && volProfile.hasVolume)
+        ? analyzePocVwapAlignment({
+            dir,
+            entry: plan.entry,
+            tp1: plan.tp1,
+            lastClose: bars[n - 1].close,
+            poc: volProfile.poc,
+            vwap: volProfile.lastVwap
+        })
+        : null;
+
+    const qualMods = calcSignalQualityModifiers({
+        pat,
+        dir,
+        adxLast: adx.last,
+        pocVwapAlign,
+        obvData,
+        btFeedback
+    });
+
+    const impactReport = buildImpactReport({
+        symbol: state.symbol,
+        source: resolveSource(state.symbol, state.sourceMode),
+        dir,
+        hasPattern: Boolean(pat),
+        bars,
+        benchData: state.benchData,
+        benchBars: state.benchBars,
+        macroMap: state.impactFeed.macroMap,
+        fearGreed: state.impactFeed.fearGreed,
+        fundingRate: state.impactFeed.fundingRate,
+        newsData: state.impactFeed.newsData,
+        journal: state.journal,
+        isCsv: state.activeSource === 'CSV'
+    });
+    const impactEnabled = !$('chkImpact') || $('chkImpact').checked;
+    const impactMod = impactEnabled ? impactReport.scoreMod : 0;
+
+    const patScore = pat ? pat.score : 0;
+    const cdlScore = candle.score;
+    let totalScore = pat
+        ? Math.max(0, Math.min(100, patScore + cdlScore + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
+        : 0;
+
+    const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
+    if (isPreliminary) totalScore = Math.min(totalScore, 68);
+    if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
+    if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
+
+    state.analysis = {
+        pat,
+        candle,
+        rsi,
+        adx,
+        volProfile,
+        pocVwapAlign,
+        obvData,
+        btFeedback,
+        qualMods,
+        impactReport,
+        impactMod,
+        ema50,
+        ema200,
+        lastAtr,
+        squeeze,
+        liveLastBar,
+        patScore,
+        cdlScore,
+        rsiScore,
+        mtfMod,
+        benchMod,
+        benchStatus,
+        totalScore,
+        conflict,
+        isPreliminary,
+        plan,
+        backtest,
+        rsiByTime: rsi.rsiByTime
+    };
+
+    // Aktif sembolün açık günlük kayıtlarını son mum fiyatıyla sessizce güncelle
+    syncJournalForActiveSymbol(state.symbol, bars[n - 1]);
+
+    if (state.charts) {
+        state.charts.render({
+            bars: state.bars,
+            analysis: state.analysis,
+            mtfData: state.mtfData,
+            mode: state.mode,
+            manualPoints: state.manualPoints,
+            scaleMode: state.scaleMode,
+            options: getChartOptions()
+        });
+    }
+    updateUI();
+}
+
+// =====================================================================
+// ARAYÜZ GÜNCELLEME
+// =====================================================================
+function updateHudOhlcv(b) {
+    const el = $('hudOhlcv');
+    if (!el || !b) return;
+    const col = b.close >= b.open ? 'text-emerald-400' : 'text-rose-400';
+    el.innerHTML = `
+        <span>A: <b class="${col}">${fmtPrice(b.open)}</b></span>
+        <span>Y: <b class="${col}">${fmtPrice(b.high)}</b></span>
+        <span>D: <b class="${col}">${fmtPrice(b.low)}</b></span>
+        <span>K: <b class="${col}">${fmtPrice(b.close)}</b></span>
+        <span>H: <b class="text-slate-200">${fmtVol(b.volume)}</b></span>`;
+}
+
+function getPriceStatusBadgeClasses(tone) {
+    switch (tone) {
+        case 'purple':
+            return 'bg-purple-500/15 border-purple-500/40 text-purple-200';
+        case 'emerald':
+            return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
+        case 'amber':
+            return 'bg-amber-500/15 border-amber-500/40 text-amber-200';
+        case 'rose':
+            return 'bg-rose-500/15 border-rose-500/40 text-rose-200';
+        case 'sky':
+            return 'bg-sky-500/15 border-sky-500/40 text-sky-200';
+        default:
+            return 'bg-card border-borderc text-slate-300';
+    }
+}
+
+function renderImpactCard() {
+    const a = state.analysis;
+    const rep = a && a.impactReport;
+    if (!rep || !$('impactCard')) return;
+
+    const loading = Boolean(state.impactFeed && state.impactFeed.loading);
+    const impactEnabled = !$('chkImpact') || $('chkImpact').checked;
+
+    $('impactAssetClassText').textContent = rep.asset.labelTr;
+    const vEl = $('impactVerdictText');
+    vEl.textContent = loading && !rep.factors.length ? 'YÜKLENİYOR' : rep.verdictLabel;
+    vEl.className = `font-bold ${
+        rep.verdictTone === 'positive' ? 'text-emerald-400' :
+        rep.verdictTone === 'negative' ? 'text-rose-400' :
+        'text-slate-300'
+    }`;
+
+    const scoreEl = $('impactNetScoreVal');
+    scoreEl.textContent = `${rep.netScore > 0 ? '+' : ''}${rep.netScore}`;
+    scoreEl.className = `text-2xl font-bold ${
+        rep.netScore >= 2 ? 'text-emerald-400' :
+        rep.netScore <= -2 ? 'text-rose-400' :
+        'text-white'
+    }`;
+
+    const perspSuffix = impactEnabled ? '' : ' · Skor kapalı';
+    $('impactPerspectiveText').textContent = `${rep.dirPerspectiveTr}${perspSuffix}`;
+
+    const barEl = $('impactBarFill');
+    const magPct = Math.min(50, (Math.abs(rep.netScore) / 10) * 50);
+    if (rep.netScore > 0) {
+        barEl.style.left = '50%';
+        barEl.style.width = `${magPct}%`;
+        barEl.className = 'absolute top-0 bottom-0 bg-emerald-400 transition-all duration-300';
+    } else if (rep.netScore < 0) {
+        barEl.style.left = `${50 - magPct}%`;
+        barEl.style.width = `${magPct}%`;
+        barEl.className = 'absolute top-0 bottom-0 bg-rose-400 transition-all duration-300';
+    } else {
+        barEl.style.left = '50%';
+        barEl.style.width = '0%';
+        barEl.className = 'absolute top-0 bottom-0 bg-slate-500 transition-all duration-300';
+    }
+
+    $('impactSummaryText').textContent = loading && !rep.factors.length
+        ? 'Seçili ürün için dış makro, fonlama ve haber verileri çekiliyor...'
+        : rep.summaryTr;
+
+    // Filtre sekme etiketleri (canlı sayılarla)
+    const tabCounts = {
+        all: rep.factors.length,
+        positive: rep.posCount,
+        negative: rep.negCount,
+        news: rep.headlines.length
+    };
+    const tabLabels = {
+        all: `Tümü (${tabCounts.all})`,
+        positive: `Olumlu (${tabCounts.positive})`,
+        negative: `Olumsuz (${tabCounts.negative})`,
+        news: `Haberler (${tabCounts.news})`
+    };
+    document.querySelectorAll('.impact-tab-btn').forEach(btn => {
+        const t = btn.dataset.impactTab;
+        btn.textContent = tabLabels[t] || t;
+        const active = state.impactTab === t;
+        btn.className = `impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md whitespace-nowrap shrink-0 transition ${
+            active
+                ? 'bg-card text-white shadow-sm'
+                : t === 'positive'
+                ? 'text-slate-400 hover:text-emerald-300'
+                : t === 'negative'
+                ? 'text-slate-400 hover:text-rose-300'
+                : 'text-slate-400 hover:text-sky-300'
+        }`;
+    });
+
+    const toggleBtn = $('impactToggleDetailsBtn');
+    if (toggleBtn) {
+        toggleBtn.textContent = state.impactExpanded ? 'Daralt' : 'Detayları Aç';
+        toggleBtn.setAttribute('aria-expanded', state.impactExpanded ? 'true' : 'false');
+    }
+
+    const listEl = $('impactListContainer');
+    if (!listEl) return;
+
+    if (loading && !rep.factors.length && state.impactTab !== 'news') {
+        listEl.innerHTML = `
+            <div class="py-3 space-y-2 animate-pulse">
+                <div class="h-3 bg-card rounded w-2/3"></div>
+                <div class="h-2.5 bg-card/70 rounded w-full"></div>
+                <div class="h-3 bg-card rounded w-1/2 mt-2"></div>
+            </div>`;
+        return;
+    }
+
+    if (state.impactTab === 'news') {
+        if (!rep.headlines.length) {
+            if (rep.newsStatus === 'csv_mode') {
+                listEl.innerHTML = '<div class="py-3 text-[11px] text-slate-400">CSV modunda canlı haber akışı kapalıdır. Canlı bir sembol açarak haber tonunu izleyebilirsiniz.</div>';
+            } else if (rep.newsStatus === 'no_worker' || rep.newsStatus === 'worker_upgrade_needed') {
+                const msg = rep.newsStatus === 'no_worker'
+                    ? 'Canlı haber başlıkları ve bilanço takvimi için ücretsiz Cloudflare Worker adresinizi kaydedin.'
+                    : 'Haber ve bilanço akışı (/news) için Worker kodunuzu güncelleyin.';
+                listEl.innerHTML = `
+                    <div class="py-3 space-y-2 text-[11px] text-slate-300">
+                        <p>${escHtml(msg)}</p>
+                        <button type="button" data-open-worker="1" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 font-semibold transition">
+                            Worker Ayarla / Güncelle
+                        </button>
+                    </div>`;
+            } else {
+                listEl.innerHTML = '<div class="py-3 text-[11px] text-slate-400">Bu sembol için güncel finansal haber başlığı bulunamadı.</div>';
+            }
+            return;
+        }
+
+        const shownNews = state.impactExpanded ? rep.headlines : rep.headlines.slice(0, 4);
+        listEl.innerHTML = shownNews.map(h => {
+            const toneCls = h.polarity === 'positive' ? 'text-emerald-400'
+                : h.polarity === 'negative' ? 'text-rose-400'
+                : 'text-slate-400';
+            const ptsStr = h.points > 0 ? `+${h.points}` : `${h.points}`;
+            const safeUrl = safeExternalUrl(h.url);
+            const ago = fmtTimeAgo(h.publishedAt);
+            const metaLine = [escHtml(h.publisher), ago].filter(Boolean).join(' · ');
+            const titleHtml = safeUrl
+                ? `<a href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="text-slate-200 hover:text-sky-300 transition underline-offset-2 hover:underline">${escHtml(h.title)}</a>`
+                : `<span class="text-slate-200">${escHtml(h.title)}</span>`;
+            return `
+                <div class="py-2 space-y-1 text-[11px]">
+                    <div class="flex items-center justify-between gap-2 font-mono tabular-nums">
+                        <span class="font-bold ${toneCls}">${escHtml(h.badgeTr)} (${ptsStr})</span>
+                        <span class="text-[10px] text-slate-500 truncate">${metaLine}</span>
+                    </div>
+                    <p class="text-slate-300 leading-snug">${escHtml(h.reasonTr)}</p>
+                    <div class="text-[11px] leading-snug">${titleHtml}</div>
+                </div>`;
+        }).join('');
+        return;
+    }
+
+    // Etkenler listesi (all / positive / negative)
+    let items = rep.factors;
+    if (state.impactTab === 'positive') items = rep.factors.filter(f => f.polarity === 'positive');
+    else if (state.impactTab === 'negative') items = rep.factors.filter(f => f.polarity === 'negative');
+
+    if (!items.length) {
+        const emptyTxt = state.impactTab === 'positive'
+            ? 'Şu an bu ürün ve yön için belirgin olumlu dış etken tespit edilmedi.'
+            : state.impactTab === 'negative'
+            ? 'Şu an bu ürün ve yön için belirgin olumsuz dış baskı tespit edilmedi.'
+            : rep.newsStatus === 'csv_mode'
+            ? 'CSV modunda yalnızca açık günlük pozisyon yoğunlaşması izlenir.'
+            : 'Henüz değerlendirilen dış etken yok.';
+        listEl.innerHTML = `<div class="py-3 text-[11px] text-slate-400">${escHtml(emptyTxt)}</div>`;
+        return;
+    }
+
+    const visibleItems = state.impactExpanded ? items : items.slice(0, 3);
+    const hiddenCount = items.length - visibleItems.length;
+    const rowsHtml = visibleItems.map(f => {
+        const toneCls = f.polarity === 'positive' ? 'text-emerald-400'
+            : f.polarity === 'negative' ? (f.badgeTr === 'DİKKAT' ? 'text-amber-400' : 'text-rose-400')
+            : 'text-slate-400';
+        const ptsStr = f.points > 0 ? `+${f.points}` : `${f.points}`;
+        return `
+            <div class="py-2 space-y-0.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="font-mono font-bold tabular-nums shrink-0 ${toneCls}">${escHtml(f.badgeTr)} (${ptsStr})</span>
+                        <span class="text-slate-600" aria-hidden="true">·</span>
+                        <span class="font-semibold text-white truncate">${escHtml(f.title)}</span>
+                    </div>
+                    <span class="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">${escHtml(f.detailVal || '')}</span>
+                </div>
+                <p class="text-slate-300 leading-snug">${escHtml(f.reasonTr)}</p>
+            </div>`;
+    }).join('');
+
+    const extraWorkerHint = (!state.impactExpanded && (rep.newsStatus === 'no_worker' || rep.newsStatus === 'worker_upgrade_needed') && rep.asset.assetClass !== 'crypto')
+        ? `<div class="py-2 flex items-center justify-between gap-2 text-[10px] text-amber-300/90">
+                <span>Haber ve bilanço verisi için Worker gerekli.</span>
+                <button type="button" data-open-worker="1" class="underline hover:text-amber-200 font-semibold shrink-0">Ayarla</button>
+           </div>`
+        : '';
+
+    const moreHint = hiddenCount > 0
+        ? `<div class="pt-1.5 text-[10px] text-slate-400">+${hiddenCount} etken daha ("Detayları Aç" ile tümünü gör)</div>`
+        : '';
+
+    listEl.innerHTML = rowsHtml + extraWorkerHint + moreHint;
+}
+
+function updateUI() {
+    const a = state.analysis;
+    const bars = state.bars;
+    if (!a || !bars.length) return;
+    const n = bars.length;
+    const last = bars[n - 1];
+    const intraday = state.timeframe === '15m' || state.timeframe === '1h' || state.timeframe === '4h';
+
+    $('hudSymbol').textContent = state.symbol;
+    $('hudTf').textContent = state.timeframe.toUpperCase();
+    $('hudScaleBadge').textContent = state.scaleMode.toUpperCase();
+    $('hudAtrBadge').textContent = `ATR: ${fmtPrice(a.lastAtr)}`;
+    const adxBadge = $('hudAdxBadge');
+    if (adxBadge && a.adx && a.adx.last) {
+        const al = a.adx.last;
+        if (Number.isFinite(al.adx)) {
+            adxBadge.textContent = `ADX: ${al.adx.toFixed(1)} • ${al.regime}`;
+            adxBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums hover:border-sky-400/60 transition ${
+                al.regime === 'TREND' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+                al.regime === 'GELİŞEN' ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' :
+                'bg-amber-500/15 text-amber-300 border-amber-500/35'
+            }`;
+        } else {
+            adxBadge.textContent = 'ADX: -';
+            adxBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition';
+        }
+    }
+    const pocBadge = $('hudPocVwapBadge');
+    if (pocBadge) {
+        if (a.volProfile && a.volProfile.hasVolume && Number.isFinite(a.volProfile.poc)) {
+            pocBadge.textContent = `POC: ${fmtPrice(a.volProfile.poc)} • VWAP: ${fmtPrice(a.volProfile.lastVwap)}`;
+            pocBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums hover:border-amber-400/60 transition ${
+                a.qualMods && a.qualMods.pocWallBlocked
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                    : a.qualMods && a.qualMods.vwapAligned
+                    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
+                    : 'bg-appbg text-slate-300 border-borderc'
+            }`;
+        } else {
+            pocBadge.textContent = 'POC: -';
+            pocBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-amber-400/60 transition';
+        }
+    }
+    const obvBadge = $('hudObvBadge');
+    if (obvBadge) {
+        if (a.obvData && a.obvData.hasVolume) {
+            const hasBull = Boolean(a.obvData.bullDiv);
+            const hasBear = Boolean(a.obvData.bearDiv);
+            obvBadge.textContent = hasBull ? 'OBV: +Uyumsuzluk' : hasBear ? 'OBV: -Uyumsuzluk' : a.obvData.obvTrend === 'bull' ? 'OBV: ↑' : 'OBV: ↓';
+            obvBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums hover:border-sky-400/60 transition ${
+                hasBull ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+                hasBear ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
+                'bg-appbg text-slate-300 border-borderc'
+            }`;
+        } else {
+            obvBadge.textContent = 'OBV: -';
+            obvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition';
+        }
+    }
+    updateHudOhlcv(last);
+    updateCurFavButtons();
+
+    const patTxt = a.pat ? `${a.pat.barCount} Bar` : 'Yok';
+    $('hudBarInfoBadge').textContent = `${n} Bar • Formasyon: ${patTxt} • ${fmtDate(bars[0].time, intraday)} - ${fmtDate(last.time, intraday)}`;
+
+    $('rsiHudPeriod').textContent = state.rsiPeriod;
+    $('rsiHudVal').textContent = Number.isFinite(a.rsi.lastRSI) ? a.rsi.lastRSI.toFixed(2) : '-';
+    $('rsiHudZone').textContent = a.rsi.zoneLabel;
+    $('rsiHudZone').className = `px-1.5 py-0.5 rounded text-[10px] bg-card border border-borderc ${a.rsi.zoneCls}`;
+
+    // MTF Kartı
+    const upTf = getUpperTf(state.timeframe).toUpperCase();
+    $('mtfCardTitle').textContent = `Üst Zaman Dilimi (${upTf})`;
+    if (!$('chkMtf').checked) {
+        $('mtfTrendBadge').textContent = 'KAPALI';
+        $('mtfTrendBadge').className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        $('mtfEmaVal').textContent = '- / -';
+        $('mtfRsiVal').textContent = '-';
+        $('mtfResVal').textContent = '-';
+        $('mtfSupVal').textContent = '-';
+    } else if (state.mtfData) {
+        const m = state.mtfData;
+        $('mtfTrendBadge').textContent = m.trend;
+        $('mtfTrendBadge').className = `text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+            m.trend === 'BOĞA' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+            m.trend === 'AYI' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
+            'bg-card text-slate-400 border-borderc'
+        }`;
+        $('mtfEmaVal').textContent = `${fmtPrice(m.e50)} / ${fmtPrice(m.e200)}`;
+        $('mtfRsiVal').textContent = Number.isFinite(m.rsi) ? m.rsi.toFixed(1) : '-';
+        $('mtfResVal').textContent = m.nearestRes ? fmtPrice(m.nearestRes) : 'Açık';
+        $('mtfSupVal').textContent = m.nearestSup ? fmtPrice(m.nearestSup) : 'Açık';
+    } else {
+        $('mtfTrendBadge').textContent = state.activeSource === 'CSV' ? 'CSV' : 'YÜKLENİYOR';
+        $('mtfEmaVal').textContent = '- / -';
+        $('mtfRsiVal').textContent = '-';
+        $('mtfResVal').textContent = '-';
+        $('mtfSupVal').textContent = '-';
+    }
+
+    // Lider Endeks Rüzgarı Kartı
+    const bd = state.benchData;
+    if (!$('chkBench').checked) {
+        $('benchTrendBadge').textContent = 'KAPALI';
+        $('benchTrendBadge').className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        $('benchSymbolVal').textContent = '-';
+        $('benchRsiVal').textContent = '-';
+        $('benchChgVal').textContent = '-';
+        $('benchImpactText').textContent = 'Endeks rüzgarı filtresi kapalı.';
+    } else if (bd) {
+        $('benchCardTitle').textContent = `Lider Endeks (${bd.market})`;
+        $('benchTrendBadge').textContent = bd.isSelf ? `LİDER (${bd.trend})` : bd.trend;
+        $('benchTrendBadge').className = `text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+            bd.trend === 'BOĞA' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+            bd.trend === 'AYI' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
+            'bg-card text-slate-400 border-borderc'
+        }`;
+        $('benchSymbolVal').textContent = bd.symbol;
+        $('benchRsiVal').textContent = Number.isFinite(bd.lastRsi) ? bd.lastRsi.toFixed(1) : '-';
+        $('benchChgVal').textContent = `${bd.chg20 >= 0 ? '+' : ''}${bd.chg20.toFixed(2)}%`;
+        $('benchChgVal').className = `font-semibold block mt-0.5 ${bd.chg20 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        if (bd.isSelf) {
+            $('benchImpactText').textContent = `Şu an doğrudan piyasa lideri (${bd.symbol}) inceleniyor; ekstra katsayı uygulanmaz.`;
+        } else if (a.benchStatus === 'tailwind') {
+            $('benchImpactText').textContent = `✓ Kurulum yönü ${bd.symbol} trendiyle uyumlu (+5 puan rüzgar desteği).`;
+        } else if (a.benchStatus === 'headwind') {
+            $('benchImpactText').textContent = `⚠ Dikkat: ${bd.symbol} ters yönde (${bd.trend}) — rüzgara karşı işlem riski (-10 puan).`;
+        } else {
+            $('benchImpactText').textContent = `${bd.symbol} nötr bölgede veya aktif formasyon yönü yok (0 puan).`;
+        }
+    } else {
+        $('benchCardTitle').textContent = 'Lider Endeks Rüzgarı';
+        $('benchTrendBadge').textContent = state.activeSource === 'CSV' ? 'CSV' : 'YÜKLENİYOR';
+        $('benchTrendBadge').className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        $('benchSymbolVal').textContent = '-';
+        $('benchRsiVal').textContent = '-';
+        $('benchChgVal').textContent = '-';
+        $('benchImpactText').textContent = state.activeSource === 'CSV'
+            ? 'CSV modunda endeks verisi devre dışıdır.'
+            : 'Lider endeks verisi çekiliyor...';
+    }
+
+    // Potansiyel Etki Kartı
+    renderImpactCard();
+
+    // Birleşik Güven Skoru
+    $('totalScoreVal').textContent = a.totalScore;
+    $('scorePatVal').textContent = `${a.patScore}/35`;
+    $('scoreCdlVal').textContent = `${a.cdlScore}/35`;
+    $('scoreRsiVal').textContent = `${a.rsiScore}/30`;
+    $('scoreMtfVal').textContent = a.mtfMod > 0 ? `+${a.mtfMod}` : `${a.mtfMod}`;
+    $('scoreMtfVal').className = a.mtfMod > 0 ? 'text-emerald-400' : a.mtfMod < 0 ? 'text-rose-400' : 'text-slate-400';
+    $('scoreBenchVal').textContent = a.benchMod > 0 ? `+${a.benchMod}` : `${a.benchMod}`;
+    $('scoreBenchVal').className = a.benchMod > 0 ? 'text-emerald-400' : a.benchMod < 0 ? 'text-rose-400' : 'text-slate-400';
+    const qMod = a.qualMods ? a.qualMods.totalMod : 0;
+    if ($('scoreQualityVal')) {
+        $('scoreQualityVal').textContent = qMod > 0 ? `+${qMod}` : `${qMod}`;
+        $('scoreQualityVal').className = qMod > 0 ? 'text-emerald-400' : qMod < 0 ? 'text-rose-400' : 'text-slate-400';
+    }
+    const iMod = Number(a.impactMod) || 0;
+    if ($('scoreImpactVal')) {
+        $('scoreImpactVal').textContent = (!$('chkImpact') || $('chkImpact').checked)
+            ? (iMod > 0 ? `+${iMod}` : `${iMod}`)
+            : '0 (Kapalı)';
+        $('scoreImpactVal').className = iMod > 0 ? 'text-emerald-400' : iMod < 0 ? 'text-rose-400' : 'text-slate-400';
+    }
+    $('totalScoreBar').style.width = `${a.totalScore}%`;
+    $('totalScoreBar').className = `h-full rounded-full transition-all duration-300 ${
+        a.totalScore >= 75 ? 'bg-emerald-400' : a.totalScore >= 50 ? 'bg-amber-400' : 'bg-rose-400'
+    }`;
+
+    // Kalkan Rozetleri
+    const badges = [];
+    if (a.isPreliminary) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⏳ Ön Sinyal (Mum Kapanmadı)</span>');
+    if (a.pat && a.pat.retestConfirmed) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/40">✓ Retest Onaylı</span>');
+    if (a.pat && a.pat.liquiditySweep && a.plan && a.pat.liquiditySweep.dir === a.plan.dir) {
+        badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">🎯 Likidite Süpürme</span>');
+    }
+    if (a.pat && a.pat.isStrongBreakoutClose) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">🔥 Güçlü Kapanış (${Math.round(a.pat.clv * 100)}% • ${a.pat.rvol}x)</span>`);
+    }
+    if (a.qualMods && a.qualMods.regimeAligned && a.adx && Number.isFinite(a.adx.last.adx)) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ADX Trend (${a.adx.last.adx.toFixed(0)})</span>`);
+    }
+    if (a.squeeze && a.squeeze.isSqueeze) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">⚡ Squeeze (%${a.squeeze.pct})</span>`);
+    if (a.benchStatus === 'tailwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ${bd.symbol} Uyumlu</span>`);
+    if (a.benchStatus === 'headwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${bd.symbol} Ters Rüzgar</span>`);
+    if (a.qualMods && a.qualMods.isChoppyMarket && a.adx && Number.isFinite(a.adx.last.adx)) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Yatay Testere (ADX ${a.adx.last.adx.toFixed(0)})</span>`);
+    }
+    if (a.qualMods && a.qualMods.vwapAligned) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/40">✓ VWAP Uyumlu</span>');
+    if (a.qualMods && a.qualMods.obvAligned) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ OBV ${a.plan && a.plan.dir === 'bear' ? 'Dağıtım' : 'Birikim'}</span>`);
+    if (a.qualMods && a.qualMods.btStatus === 'strong' && a.qualMods.btLabel) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/40">${a.qualMods.btLabel}</span>`);
+    }
+    if (a.qualMods && a.qualMods.pocWallBlocked) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ POC Hacim Duvarı</span>');
+    if (a.qualMods && a.qualMods.obvOpposed) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ OBV Ters Uyumsuz</span>');
+    if (a.qualMods && a.qualMods.btStatus === 'weak' && a.qualMods.btLabel) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">${a.qualMods.btLabel}</span>`);
+    }
+    if (a.impactReport && Array.isArray(a.impactReport.shields)) {
+        a.impactReport.shields.forEach(sh => {
+            const cls = sh.tone === 'emerald'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                : sh.tone === 'amber'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                : 'bg-rose-500/15 text-rose-300 border-rose-500/40';
+            badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${cls}">${escHtml(sh.text)}</span>`);
+        });
+    }
+    if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
+    if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
+    if (a.plan && a.plan.lowRR) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Düşük R:R (<1.5)</span>');
+    $('shieldBadgesRow').innerHTML = badges.join('');
+
+    const vBadge = $('verdictBadge');
+    const vBox = $('verdictNoticeBox');
+    if (!a.pat) {
+        vBadge.textContent = 'PAS GEÇ / FORMASYON YOK';
+        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400';
+        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-card border-borderc text-xs text-slate-300 leading-snug';
+        vBox.textContent = state.mode === 'manual'
+            ? 'Grafik üzerinde 4 nokta (U1, U2, L1, L2) seçerek manuel formasyonunuzu teyit edin.'
+            : 'Sıkı gövde ihlali, Apex ve örtüşme kurallarını geçen temiz bir sıkışma bulunamadı. Pivot hassasiyetini değiştirebilir veya Manuel 4 Nokta kullanabilirsiniz.';
+    } else if (a.totalScore >= 75) {
+        vBadge.textContent = 'YÜKSEK GÜVEN';
+        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
+        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-500/35 text-xs text-emerald-200 leading-snug';
+        vBox.textContent = `✓ Katmanlar uyumlu (${a.pat.name} + ${a.candle.name} + RSI/MTF). İşlem planındaki Kırılan Çizgi+ATR SL ve sabit TP1/TP2 seviyeleri değerlendirilebilir.`;
+    } else if (a.totalScore >= 50) {
+        vBadge.textContent = a.isPreliminary ? 'ÖN SİNYAL (BEKLE)' : 'ORTA GÜVEN / EK ONAY';
+        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300';
+        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-amber-500/10 border-amber-500/35 text-xs text-amber-200 leading-snug';
+        vBox.textContent = a.isPreliminary
+            ? '⏳ Kırılım henüz kapanmamış canlı mumda oluştu. Sahte kırılım riskine karşı mum kapanışını bekleyin.'
+            : 'Formasyon geçerli ancak kırılım hacmi, R:R oranı, MTF veya Endeks Rüzgarı katmanlarından biri tam onay vermiyor.';
+    } else {
+        vBadge.textContent = 'ZAYIF / ÇELİŞKİLİ';
+        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/40 text-rose-300';
+        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-rose-500/10 border-rose-500/35 text-xs text-rose-200 leading-snug';
+        vBox.textContent = a.conflict
+            ? '⚠ Fiyat yönü ile RSI uyumsuzluğu çelişiyor; sahte kırılım riski yüksek.'
+            : 'Üst zaman dilimi veya endeks rüzgarı ters yönde / teyit zayıf. İşlemden kaçının.';
+    }
+
+    // 1. Fiyat Formasyonu Kartı
+    const patHelp = $('activePatternHelpBtn');
+    if (a.pat) {
+        $('patternStatusBadge').textContent = a.pat.breakoutDir ? 'Kırılım Var' : 'Sıkışma';
+        $('patternStatusBadge').className = `text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+            a.pat.breakoutDir
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+        }`;
+        $('patternNameText').textContent = a.pat.name;
+        patHelp.dataset.concept = a.pat.conceptKey;
+        patHelp.classList.remove('hidden');
+        $('patternBiasBadge').textContent = a.pat.bias;
+        $('patternMetricsLine').textContent = `Kalite: %${a.pat.quality} • Örtüşme: %${a.pat.overlapPct} • Temas: Üst ${a.pat.upperTouch} / Alt ${a.pat.lowerTouch} • İhlal: G${a.pat.bodyBreach}/F${a.pat.wickBreach} • Hacim Daralması: %${a.pat.volContractPct}`;
+        const clvTxt = a.pat.breakoutDir && Number.isFinite(a.pat.clv)
+            ? ` • CLV: %${Math.round(a.pat.clv * 100)} (${a.pat.rvol}x RVOL)`
+            : '';
+        $('patternShieldLine').textContent = `Squeeze: ${a.squeeze.isSqueeze ? 'Aktif (%' + a.squeeze.pct + ')' : 'Normal (%' + a.squeeze.pct + ')'} • Kırılım: ${a.pat.breakoutDir ? a.pat.breakoutAtrRatio.toFixed(2) + 'x ATR' : '-'}${clvTxt} • Retest: ${a.pat.retestConfirmed ? 'Onaylı ✓' : 'Yok'}`;
+        const isRev = Boolean(a.pat.chartShape && a.pat.chartShape.kind === 'reversal');
+        const dispRes = isRev && a.pat.chartShape.dir === 'bear'
+            ? (a.pat.conceptKey === 'inv_cup_handle' && a.pat.u2 ? a.pat.u2.price : a.pat.initRes)
+            : a.pat.curRes;
+        const dispSup = isRev && a.pat.chartShape.dir === 'bull'
+            ? (a.pat.conceptKey === 'cup_handle' && a.pat.l2 ? a.pat.l2.price : a.pat.initSup)
+            : a.pat.curSup;
+        $('patResPrice').textContent = fmtPrice(dispRes);
+        $('patSupPrice').textContent = fmtPrice(dispSup);
+    } else {
+        $('patternStatusBadge').textContent = 'Pas Geç';
+        $('patternStatusBadge').className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc';
+        $('patternNameText').textContent = state.mode === 'manual' ? '4 Nokta Seçimi Bekleniyor' : 'Temiz Formasyon Yok';
+        patHelp.classList.add('hidden');
+        $('patternBiasBadge').textContent = 'NÖTR';
+        $('patternMetricsLine').textContent = 'Kalite: %0 • Örtüşme: - • Temas: - • İhlal: G0/F0';
+        $('patternShieldLine').textContent = `Squeeze: ${a.squeeze.isSqueeze ? 'Aktif (%' + a.squeeze.pct + ')' : 'Normal (%' + a.squeeze.pct + ')'} • Kırılım Gücü: - • Retest: -`;
+        $('patResPrice').textContent = '-';
+        $('patSupPrice').textContent = '-';
+    }
+
+    // 2. Mum & Hacim Teyidi Kartı
+    const cdlHelp = $('activeCandleHelpBtn');
+    $('candleStatusBadge').textContent = a.candle.found ? 'Teyit Alındı' : 'Bekleniyor';
+    $('candleStatusBadge').className = `text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+        a.candle.found
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+            : 'bg-card text-slate-400 border-borderc'
+    }`;
+    $('candleNameText').textContent = a.candle.name;
+    if (cdlHelp) {
+        if (a.candle.found && a.candle.conceptKey) {
+            cdlHelp.dataset.concept = a.candle.conceptKey;
+            cdlHelp.classList.remove('hidden');
+        } else {
+            cdlHelp.classList.add('hidden');
+        }
+    }
+    $('candleVolBadge').textContent = a.candle.found ? `${a.candle.volRatio.toFixed(2)}x Hacim` : 'Hacim: -';
+    $('candleDescText').textContent = a.candle.desc;
+
+    // 3. RSI Kartı
+    $('rsiCardValBadge').textContent = Number.isFinite(a.rsi.lastRSI) ? `RSI: ${a.rsi.lastRSI.toFixed(1)}` : 'RSI: -';
+    $('rsiZoneText').textContent = a.rsi.zoneLabel;
+    $('rsiZoneText').className = `font-semibold block mt-0.5 ${a.rsi.zoneCls}`;
+    $('rsiMom50Text').textContent = Number.isFinite(a.rsi.lastRSI) ? (a.rsi.lastRSI >= 50 ? '50 Üstü Boğa' : '50 Altı Ayı') : '-';
+    $('rsiSignalsList').innerHTML = a.rsi.signals.length
+        ? a.rsi.signals.map(s => `
+            <div class="p-2 rounded-xl border text-[11px] ${
+                s.dir === 'bull'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+            }">
+                <div class="font-bold">${s.title}</div>
+                <div class="opacity-85 mt-0.5">${s.desc}</div>
+            </div>`).join('')
+        : '<div class="text-[11px] text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Görüş hattı temiz aktif RSI uyumsuzluğu yok.</div>';
+
+    // 4. İşlem Planı Kartı (Düzeltme 1 + Düzeltme 2)
+    const guardBox = $('planGuardNotice');
+    const statusBox = $('planPriceStatusBox');
+    const entryLabelEl = $('planEntryLabel');
+    const slLabelEl = $('planSlLabel');
+
+    if (a.plan) {
+        const pl = a.plan;
+        $('planDirBadge').textContent = pl.dir === 'bull' ? 'LONG' : 'SHORT';
+        $('planDirBadge').className = `font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${
+            pl.dir === 'bull'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+        }`;
+        if (entryLabelEl) entryLabelEl.textContent = pl.entryLabel;
+        if (slLabelEl) {
+            slLabelEl.textContent = pl.hasBreakout ? 'STOP-LOSS (KIRILAN ÇİZGİ+ATR)' : 'STOP-LOSS (YAPISAL+ATR)';
+        }
+        $('planEntryVal').textContent = fmtPrice(pl.entry);
+        $('planAtrInfo').textContent = pl.hasBreakout
+            ? `Kırılım ATR: ${fmtPrice(pl.refAtr)}`
+            : `ATR(14): ${fmtPrice(pl.refAtr)}`;
+        $('planSlVal').textContent = fmtPrice(pl.sl);
+        $('planSlPct').textContent = `${pl.slPct >= 0 ? '+' : ''}${pl.slPct.toFixed(2)}%`;
+        $('planTp1Val').textContent = fmtPrice(pl.tp1);
+        $('planTp1Pct').textContent = `${pl.tp1Pct >= 0 ? '+' : ''}${pl.tp1Pct.toFixed(2)}%`;
+        $('planRr1Val').textContent = `R:R 1:${pl.rr1.toFixed(2)}`;
+        $('planTp2Val').textContent = fmtPrice(pl.tp2);
+        $('planTp2Pct').textContent = `${pl.tp2Pct >= 0 ? '+' : ''}${pl.tp2Pct.toFixed(2)}%`;
+        $('planRr2Val').textContent = `R:R 1:${pl.rr2.toFixed(2)}`;
+
+        if (statusBox && pl.priceStatus) {
+            const ps = pl.priceStatus;
+            const liveDiffStr = pl.hasBreakout
+                ? `Canlı: ${fmtPrice(pl.lastClose)} (${ps.diffPct >= 0 ? '+' : ''}${ps.diffPct.toFixed(2)}%)`
+                : `Canlı: ${fmtPrice(pl.lastClose)}`;
+            statusBox.innerHTML = `
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-semibold">${ps.text}</span>
+                    <span class="font-mono text-[10px] opacity-90 tabular-nums">${liveDiffStr}</span>
+                </div>`;
+            statusBox.className = `mt-2 p-2 rounded-xl border text-[11px] leading-snug ${getPriceStatusBadgeClasses(ps.tone)}`;
+            statusBox.classList.remove('hidden');
+        }
+
+        const notes = [];
+        if (pl.lowRR) notes.push('⚠ Risk/Ödül oranı 1:1.5 altında; profesyonel kurala göre bu kurulumda risk yüksek.');
+        if (pl.mtfCapped) notes.push('ℹ Hedef, önünde yer alan yakın MTF Direnç/Destek duvarına göre otomatik sınırlandı.');
+        if (notes.length) {
+            guardBox.textContent = notes.join(' ');
+            guardBox.className = `mt-2 p-2 rounded-xl border text-[11px] leading-snug ${
+                pl.lowRR ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
+            }`;
+            guardBox.classList.remove('hidden');
+        } else {
+            guardBox.classList.add('hidden');
+        }
+    } else {
+        $('planDirBadge').textContent = 'BEKLE';
+        $('planDirBadge').className = 'font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        if (entryLabelEl) entryLabelEl.textContent = 'GİRİŞ (ENTRY)';
+        if (slLabelEl) slLabelEl.textContent = 'STOP-LOSS (KIRILAN ÇİZGİ+ATR)';
+        $('planEntryVal').textContent = '-';
+        $('planAtrInfo').textContent = `ATR(14): ${fmtPrice(a.lastAtr)}`;
+        $('planSlVal').textContent = '-';
+        $('planSlPct').textContent = '-%';
+        $('planTp1Val').textContent = '-';
+        $('planTp1Pct').textContent = '-%';
+        $('planRr1Val').textContent = 'R:R -';
+        $('planTp2Val').textContent = '-';
+        $('planTp2Pct').textContent = '-%';
+        $('planRr2Val').textContent = 'R:R -';
+        if (statusBox) statusBox.classList.add('hidden');
+        guardBox.classList.add('hidden');
+    }
+    const trackBtn = $('trackSignalBtn');
+    if (trackBtn) trackBtn.disabled = !a.plan;
+    updateRiskSizingUI();
+
+    // 5. Mini Backtest Karnesi
+    const btAdapt = $('btAdaptiveNotice');
+    if (btAdapt) {
+        const bf = a.btFeedback;
+        if (bf && bf.status !== 'neutral' && bf.label) {
+            btAdapt.textContent = `${bf.label} (${bf.closed} kapalı işlem • Net ${bf.netR >= 0 ? '+' : ''}${bf.netR.toFixed(2)}R • Skor etkisi: ${bf.mod > 0 ? '+' : ''}${bf.mod})`;
+            btAdapt.className = `mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug ${
+                bf.status === 'strong'
+                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+                    : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+            }`;
+            btAdapt.classList.remove('hidden');
+        } else {
+            btAdapt.classList.add('hidden');
+        }
+    }
+    const bt = a.backtest;
+    if (bt && bt.total > 0) {
+        $('btWinRateBadge').textContent = bt.closed > 0 ? `İsabet: %${bt.winRate}` : 'Açık İşlem';
+        $('btWinRateBadge').className = `font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+            bt.winRate >= 55 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+            bt.winRate >= 40 ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' :
+            'bg-rose-500/15 text-rose-300 border-rose-500/35'
+        }`;
+        $('btTotalVal').textContent = `${bt.total} (${bt.closed} kapalı)`;
+        $('btSplitVal').textContent = `${bt.tp2} / ${bt.tp1} / ${bt.sl}`;
+        $('btNetRVal').textContent = `${bt.netR >= 0 ? '+' : ''}${bt.netR.toFixed(2)}R`;
+        $('btNetRVal').className = `font-bold text-xs block mt-0.5 ${
+            bt.netR > 0 ? 'text-emerald-400' : bt.netR < 0 ? 'text-rose-400' : 'text-slate-300'
+        }`;
+        $('btWinBar').style.width = `${bt.winRate}%`;
+        $('btWinBar').className = `h-full rounded-full transition-all duration-300 ${
+            bt.winRate >= 55 ? 'bg-emerald-400' : bt.winRate >= 40 ? 'bg-amber-400' : 'bg-rose-400'
+        }`;
+
+        $('btTradesList').innerHTML = bt.trades.map(tr => {
+            const outCls = tr.outcome === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
+                tr.outcome === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+                tr.outcome === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
+                'bg-card text-slate-300 border-borderc';
+            const outTxt = tr.outcome === 'TP2' ? 'TP2 ✓' : tr.outcome === 'TP1' ? 'TP1 ✓' : tr.outcome === 'SL' ? 'SL ✕' : 'AÇIK';
+            return `
+            <div class="px-2.5 py-1.5 rounded-xl bg-appbg/80 border border-borderc/70 flex items-center justify-between gap-2 font-mono">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold ${tr.dir === 'bull' ? 'text-emerald-400' : 'text-rose-400'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
+                        <span class="text-slate-200 font-sans font-semibold truncate">${tr.name}</span>
+                    </div>
+                    <span class="text-[10px] text-slate-500">${fmtDate(tr.time, intraday)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[10px] font-bold ${tr.rVal > 0 ? 'text-emerald-400' : tr.rVal < 0 ? 'text-rose-400' : 'text-slate-400'}">${tr.rVal > 0 ? '+' : ''}${tr.rVal.toFixed(2)}R</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${outCls}">${outTxt}</span>
+                </div>
+            </div>`;
+        }).join('');
+    } else {
+        $('btWinRateBadge').textContent = 'Sinyal Yok';
+        $('btWinRateBadge').className = 'font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        $('btTotalVal').textContent = '0';
+        $('btSplitVal').textContent = '0 / 0 / 0';
+        $('btNetRVal').textContent = '0.00R';
+        $('btNetRVal').className = 'text-slate-400 font-bold text-xs block mt-0.5';
+        $('btWinBar').style.width = '0%';
+        $('btTradesList').innerHTML = '<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son 300 barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>';
+    }
+}
+
+// =====================================================================
+// AKILLI SESSİZ CANLI GÜNCELLEME & GERİ SAYIM
+// =====================================================================
+function stopAutoRefresh() {
+    clearTimeout(state.refreshTimer);
+    clearInterval(state.countdownTimer);
+    state.refreshTimer = null;
+    state.countdownTimer = null;
+}
+
+function updateLiveBadge() {
+    const badge = $('liveSourceBadge');
+    if (!badge) return;
+    if (state.activeSource === 'CSV') {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>CSV (Sabit)</span>';
+        return;
+    }
+    if (state.isSilentRefreshing) {
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping"></span><span>${state.activeSource} • Güncelleniyor...</span>`;
+        return;
+    }
+    const rem = Math.max(0, Math.ceil((state.nextRefreshAt - Date.now()) / 1000));
+    badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>${state.activeSource} • ${rem}sn</span>`;
+}
+
+function scheduleAutoRefresh() {
+    stopAutoRefresh();
+    if (state.activeSource === 'CSV') {
+        updateLiveBadge();
+        return;
+    }
+    const intervalMs = state.activeSource === 'Binance' ? REFRESH_MS_CRYPTO : REFRESH_MS_YAHOO;
+    state.nextRefreshAt = Date.now() + intervalMs;
+    updateLiveBadge();
+
+    state.countdownTimer = setInterval(updateLiveBadge, 1000);
+    state.refreshTimer = setTimeout(async () => {
+        if (document.hidden || state.activeSource === 'CSV') return;
+        await silentRefresh();
+    }, intervalMs);
+}
+
+async function silentRefresh() {
+    if (state.isSilentRefreshing || state.activeSource === 'CSV' || !state.bars.length) return;
+    state.isSilentRefreshing = true;
+    updateLiveBadge();
+    const seq = state.loadSeq;
+    const prevRange = state.charts ? state.charts.getVisibleRange() : null;
+    try {
+        const src = resolveSource(state.symbol, state.sourceMode);
+        const bars = await fetchBars(src, state.symbol, state.timeframe, state.workerUrl);
+        if (seq !== state.loadSeq) return;
+        state.bars = bars;
+        state.lastUpdatedTs = Date.now();
+        runAnalysis();
+        if (prevRange && state.charts) {
+            state.charts.setVisibleRange(prevRange);
+        }
+    } catch (e) {} finally {
+        state.isSilentRefreshing = false;
+        if (seq === state.loadSeq) scheduleAutoRefresh();
+    }
+}
+
+// =====================================================================
+// ANA YÜKLEME AKIŞI
+// =====================================================================
+async function loadSymbol(sym, tf) {
+    const clean = (sym || state.symbol || 'BTCUSDT').toUpperCase().trim();
+    const t = tf || state.timeframe;
+    state.symbol = clean;
+    state.timeframe = t;
+    $('symbolInput').value = clean;
+    $('acDropdown').classList.add('hidden');
+    state.manualPoints = [];
+    updateManualBanner();
+    renderFavoritesBar();
+    updateCurFavButtons();
+
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+        const act = btn.dataset.tf === t;
+        btn.className = `tf-btn px-2.5 py-1.5 text-xs font-mono rounded-lg transition ${
+            act ? 'font-bold bg-sky-400 text-slate-950' : 'font-semibold text-slate-400 hover:text-white'
+        }`;
+    });
+
+    const seq = ++state.loadSeq;
+    stopAutoRefresh();
+    $('chartErrorOverlay').classList.add('hidden');
+    $('chartLoaderText').textContent = `${clean} (${t.toUpperCase()}) verisi çekiliyor...`;
+    $('chartLoaderOverlay').classList.remove('hidden');
+
+    const src = resolveSource(clean, state.sourceMode);
+    const label = src === 'binance' ? 'Binance' : 'Worker / Yahoo';
+    let bars;
+    try {
+        bars = await fetchBars(src, clean, t, state.workerUrl);
+    } catch (err) {
+        if (seq !== state.loadSeq) return;
+        $('chartLoaderOverlay').classList.add('hidden');
+        $('chartErrorTitle').textContent = 'Piyasa Verisi Alınamadı';
+        $('chartErrorMsg').textContent = (err && err.message) || String(err);
+        $('chartErrorOverlay').classList.remove('hidden');
+        return;
+    }
+    if (seq !== state.loadSeq) return;
+
+    try {
+        state.bars = bars;
+        state.hasVolume = bars.some(b => b.volume > 0);
+        state.mtfData = null;
+        state.benchData = null;
+        state.benchBars = null;
+        state.impactFeed = {
+            loading: true,
+            macroMap: {},
+            fearGreed: null,
+            fundingRate: null,
+            newsData: null
+        };
+        state.activeSource = label;
+        state.lastUpdatedTs = Date.now();
+        $('hudSource').textContent = label;
+        runAnalysis();
+        if (state.charts) state.charts.fitAll();
+        $('chartLoaderOverlay').classList.add('hidden');
+        scheduleAutoRefresh();
+    } catch (err) {
+        $('chartLoaderOverlay').classList.add('hidden');
+        $('chartErrorTitle').textContent = 'Grafik / Analiz Hatası';
+        $('chartErrorMsg').textContent = (err && err.message) || String(err);
+        $('chartErrorOverlay').classList.remove('hidden');
+        return;
+    }
+
+    // Arka planda MTF + Lider Endeks + Dış Etki (Makro, Fonlama, Duygu, Haber/Bilanço)
+    const extraTasks = [];
+    if ($('chkMtf').checked) {
+        const upTf = getUpperTf(t);
+        extraTasks.push(
+            fetchMtfCached(src, clean, upTf, state.workerUrl)
+                .then(mtfBars => {
+                    if (seq !== state.loadSeq) return;
+                    state.mtfData = analyzeMtf(mtfBars, bars[bars.length - 1].close, upTf);
+                })
+                .catch(() => {})
+        );
+    }
+    if ($('chkBench').checked) {
+        const spec = getBenchmarkSpec(clean);
+        if (spec.symbol === clean) {
+            state.benchData = analyzeBenchmark(bars, spec, true);
+            state.benchBars = bars;
+        } else {
+            extraTasks.push(
+                fetchBenchmarkCached(spec, t, state.workerUrl)
+                    .then(bBars => {
+                        if (seq !== state.loadSeq) return;
+                        state.benchData = analyzeBenchmark(bBars, spec, false);
+                        state.benchBars = bBars;
+                    })
+                    .catch(() => {})
+            );
+        }
+    }
+
+    // Varlık sınıfına göre dış etki akışlarını paralel ve önbellekli çek
+    const assetSpec = classifyAsset(clean, src);
+    if (assetSpec.assetClass === 'crypto') {
+        extraTasks.push(
+            fetchCryptoFearGreedCached().then(fng => {
+                if (seq === state.loadSeq) state.impactFeed.fearGreed = fng;
+            }).catch(() => {}),
+            fetchBinanceFundingCached(clean).then(fr => {
+                if (seq === state.loadSeq) state.impactFeed.fundingRate = fr;
+            }).catch(() => {}),
+            fetchCryptoNewsCached(assetSpec.baseCoin || 'BTC', state.workerUrl).then(nd => {
+                if (seq === state.loadSeq) state.impactFeed.newsData = nd;
+            }).catch(() => {})
+        );
+    } else {
+        if (assetSpec.macroSpecs && assetSpec.macroSpecs.length) {
+            extraTasks.push(
+                fetchMacroSnapshotCached(assetSpec.macroSpecs, state.workerUrl).then(mm => {
+                    if (seq === state.loadSeq) state.impactFeed.macroMap = mm || {};
+                }).catch(() => {})
+            );
+        }
+        extraTasks.push(
+            fetchWorkerNewsCached(clean, state.workerUrl).then(nd => {
+                if (seq === state.loadSeq) state.impactFeed.newsData = nd;
+            }).catch(() => {})
+        );
+    }
+
+    if (extraTasks.length) {
+        await Promise.all(extraTasks);
+        if (seq === state.loadSeq) {
+            state.impactFeed.loading = false;
+            runAnalysis();
+        }
+    } else {
+        state.impactFeed.loading = false;
+        runAnalysis();
+    }
+}
+
+// =====================================================================
+// CSV YÜKLEYİCİ
+// =====================================================================
+function handleCsvUpload(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const bars = parseCsvText(String(reader.result || ''));
+            stopAutoRefresh();
+            state.symbol = file.name.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 14);
+            state.bars = bars;
+            state.hasVolume = bars.some(b => b.volume > 0);
+            state.activeSource = 'CSV';
+            state.mtfData = null;
+            state.benchData = null;
+            state.benchBars = null;
+            state.impactFeed = {
+                loading: false,
+                macroMap: {},
+                fearGreed: null,
+                fundingRate: null,
+                newsData: { status: 'csv_mode', headlines: [], earningsDaysAway: null }
+            };
+            state.manualPoints = [];
+            updateManualBanner();
+            $('symbolInput').value = state.symbol;
+            $('hudSource').textContent = 'CSV';
+            $('chartErrorOverlay').classList.add('hidden');
+            updateLiveBadge();
+            runAnalysis();
+            if (state.charts) state.charts.fitAll();
+            showToast(`CSV yüklendi (${state.bars.length} bar).`);
+        } catch (err) {
+            showToast(err.message || 'CSV okunamadı.', 'err');
+        }
+    };
+    reader.readAsText(file);
+}
+
+// =====================================================================
+// MODALLAR, REHBER, WORKER TEST & OLAY BAĞLAYICILARI
+// =====================================================================
+function updateWorkerUi() {
+    const ok = Boolean(state.workerUrl);
+    $('workerStatusDot').className = `w-2 h-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}`;
+    $('workerStatusText').textContent = ok ? 'Worker Aktif' : 'Worker Ayarla';
+    $('workerUrlInput').value = state.workerUrl;
+    $('workerCodePreview').textContent = WORKER_CODE;
+}
+
+async function testWorkerConnection() {
+    const url = $('workerUrlInput').value.trim().replace(/\/+$/, '');
+    const st = $('workerTestStatus');
+    if (!url) {
+        st.textContent = 'Önce geçerli bir HTTPS Worker adresi girin.';
+        st.className = 'p-2.5 rounded-xl border text-xs bg-amber-500/10 border-amber-500/35 text-amber-200';
+        st.classList.remove('hidden');
+        return;
+    }
+    st.textContent = 'AAPL grafiği ve /search bağlantısı test ediliyor...';
+    st.className = 'p-2.5 rounded-xl border text-xs bg-card border-borderc text-sky-300';
+    st.classList.remove('hidden');
+    try {
+        const bars = await fetchYahooBars('AAPL', '1d', url, '2mo');
+        let searchOk = false;
+        let newsOk = false;
+        try {
+            const sr = await fetchWithTimeout(`${url}/search?q=nvidia`, 5000);
+            if (sr.ok) {
+                const sj = await sr.json();
+                searchOk = Array.isArray(sj.quotes) && sj.quotes.length > 0;
+            }
+        } catch (e) {}
+        try {
+            const nr = await fetchWithTimeout(`${url}/news?symbol=AAPL`, 6000);
+            if (nr.ok) {
+                const nj = await nr.json();
+                newsOk = Boolean(nj && nj.ok === true);
+            }
+        } catch (e) {}
+        st.textContent = `✓ Bağlantı başarılı! AAPL: ${bars.length} mum • Global Arama: ${searchOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Haber/Bilanço (/news): ${newsOk ? 'Aktif ✓' : 'Eski Worker kodu (Kodu Kopyala ile güncelleyin)'}`;
+        st.className = 'p-2.5 rounded-xl border text-xs bg-emerald-500/10 border-emerald-500/35 text-emerald-200';
+    } catch (err) {
+        st.textContent = `✕ Bağlantı hatası: ${(err && err.message) || err}`;
+        st.className = 'p-2.5 rounded-xl border text-xs bg-rose-500/10 border-rose-500/35 text-rose-200';
+    }
+}
+
+function openConceptModal(key) {
+    const c = CONCEPTS[key];
+    if (!c) return;
+    $('conceptCatBadge').textContent = c.category;
+    $('conceptTitle').textContent = c.title;
+    $('conceptNedir').textContent = c.nedir;
+    $('conceptNeSoyler').textContent = c.neSoyler;
+    $('conceptNasil').textContent = c.nasil;
+    $('conceptModal').classList.remove('hidden');
+}
+
+function renderGlossaryTabs() {
+    $('glossaryCatTabs').innerHTML = GLOSSARY_CATS.map(cat => `
+        <button type="button" data-gcat="${cat}" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+            state.glossaryCat === cat
+                ? 'bg-sky-400 text-slate-950 border-sky-400'
+                : 'bg-card text-slate-300 border-borderc hover:text-white'
+        }">${cat}</button>`).join('');
+}
+
+function renderGlossaryList() {
+    const q = normTr($('glossarySearchInput').value).trim();
+    const items = Object.entries(CONCEPTS).filter(([, c]) => {
+        if (state.glossaryCat !== 'Tümü' && c.category !== state.glossaryCat) return false;
+        if (!q) return true;
+        return normTr(`${c.title} ${c.category} ${c.nedir} ${c.neSoyler} ${c.nasil}`).includes(q);
+    });
+    $('glossaryListContainer').innerHTML = items.length
+        ? items.map(([, c]) => `
+            <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-1.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                    <h4 class="font-bold text-white">${c.title}</h4>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-appbg border border-borderc text-sky-300">${c.category}</span>
+                </div>
+                <p class="text-slate-300"><b class="text-sky-400">Nedir:</b> ${c.nedir}</p>
+                <p class="text-slate-300"><b class="text-emerald-400">Ne Söyler:</b> ${c.neSoyler}</p>
+                <p class="text-slate-300 whitespace-pre-line"><b class="text-amber-400">Kullanım:</b> ${c.nasil}</p>
+            </div>`).join('')
+        : '<div class="text-center text-slate-400 py-8 text-xs">Aramanızla eşleşen kavram bulunamadı.</div>';
+}
+
+function updateManualBanner() {
+    const b = $('manualBanner');
+    if (state.mode !== 'manual') {
+        b.classList.add('hidden');
+        return;
+    }
+    b.classList.remove('hidden');
+    const steps = [
+        '1/4: Üst direnç için 1. tepeye (U1) tıklayın.',
+        '2/4: Üst direnç için 2. tepeye (U2) tıklayın.',
+        '3/4: Alt destek için 1. dibe (L1) tıklayın.',
+        '4/4: Alt destek için 2. dibe (L2) tıklayın.',
+        '✓ 4 nokta tamamlandı — formasyon analiz edildi.'
+    ];
+    $('manualStepText').textContent = steps[Math.min(4, state.manualPoints.length)];
+}
+
+function setScaleMode(mode) {
+    state.scaleMode = mode;
+    try { localStorage.setItem(STORAGE_SCALE_KEY, mode); } catch (e) {}
+    $('scaleLogBtn').className = `px-2.5 py-1.5 text-xs font-mono rounded-lg transition ${
+        mode === 'log' ? 'font-bold bg-sky-400 text-slate-950' : 'font-semibold text-slate-400 hover:text-white'
+    }`;
+    $('scaleLinBtn').className = `px-2.5 py-1.5 text-xs font-mono rounded-lg transition ${
+        mode === 'lin' ? 'font-bold bg-sky-400 text-slate-950' : 'font-semibold text-slate-400 hover:text-white'
+    }`;
+    if (state.charts) state.charts.setScaleMode(mode);
+    if (state.bars.length) runAnalysis();
+}
+
+function setMode(m) {
+    state.mode = m;
+    state.manualPoints = [];
+    $('modeAutoBtn').className = `px-2.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition ${
+        m === 'auto' ? 'bg-card text-white border border-borderc' : 'text-slate-400 hover:text-white'
+    }`;
+    $('modeManualBtn').className = `px-2.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition ${
+        m === 'manual' ? 'bg-card text-white border border-borderc' : 'text-slate-400 hover:text-white'
+    }`;
+    updateManualBanner();
+    if (state.bars.length) runAnalysis();
+}
+
+async function onMtfToggle() {
+    if (!state.bars.length) return;
+    if ($('chkMtf').checked && !state.mtfData && state.activeSource !== 'CSV') {
+        try {
+            const up = getUpperTf(state.timeframe);
+            const mb = await fetchMtfCached(resolveSource(state.symbol, state.sourceMode), state.symbol, up, state.workerUrl);
+            state.mtfData = analyzeMtf(mb, state.bars[state.bars.length - 1].close, up);
+        } catch (e) {}
+    }
+    runAnalysis();
+}
+
+async function onBenchToggle() {
+    if (!state.bars.length) return;
+    if ($('chkBench').checked && !state.benchData && state.activeSource !== 'CSV') {
+        const spec = getBenchmarkSpec(state.symbol);
+        if (spec.symbol === state.symbol) {
+            state.benchData = analyzeBenchmark(state.bars, spec, true);
+            state.benchBars = state.bars;
+        } else {
+            try {
+                const bb = await fetchBenchmarkCached(spec, state.timeframe, state.workerUrl);
+                state.benchData = analyzeBenchmark(bb, spec, false);
+                state.benchBars = bb;
+            } catch (e) {}
+        }
+    }
+    runAnalysis();
+}
+
+// =====================================================================
+// FAVORİLER SİNYAL RADARI (ÇOKLU SEMBOL TARAYICI)
+// =====================================================================
+function evaluateRadarBars(sym, bars, sourceLabel) {
+    const n = bars.length;
+    const atrArr = calcATR(bars, 14);
+    const lastAtr = atrArr[n - 1] || (bars[n - 1].close * 0.02);
+    const squeeze = calcVolatilitySqueeze(bars, atrArr);
+    const adx = calcADX(bars, 14);
+
+    const tfSec = TF_SECONDS[state.timeframe] || 86400;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const liveLastBar = (nowSec - bars[n - 1].time) < tfSec;
+
+    const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode);
+    const candle = detectCandleConfirm(bars, pat);
+    const rsi = analyzeRSI(bars, state.rsiPeriod);
+
+    let dir = null;
+    if (pat) {
+        if (pat.breakoutDir) dir = pat.breakoutDir;
+        else if (pat.bias === 'BOĞA') dir = 'bull';
+        else if (pat.bias === 'AYI') dir = 'bear';
+        else if (candle.dir) dir = candle.dir;
+    }
+
+    let rsiScore = 15;
+    if (dir && Number.isFinite(rsi.lastRSI)) {
+        if (dir === 'bull') {
+            rsiScore = rsi.lastRSI >= 50 && rsi.lastRSI <= 72 ? 22 : rsi.lastRSI > 75 ? 10 : 14;
+            if (rsi.signals.some(s => s.dir === 'bull')) rsiScore = Math.min(30, rsiScore + 8);
+            if (rsi.signals.some(s => s.dir === 'bear')) rsiScore = Math.max(0, rsiScore - 12);
+        } else {
+            rsiScore = rsi.lastRSI <= 50 && rsi.lastRSI >= 28 ? 22 : rsi.lastRSI < 25 ? 10 : 14;
+            if (rsi.signals.some(s => s.dir === 'bear')) rsiScore = Math.min(30, rsiScore + 8);
+            if (rsi.signals.some(s => s.dir === 'bull')) rsiScore = Math.max(0, rsiScore - 12);
+        }
+    }
+
+    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
+    const obvData = analyzeOBV(bars, 90);
+    const plan = buildTradePlan({
+        bars,
+        pat,
+        dir,
+        atrArr,
+        lastAtr,
+        scaleMode: state.scaleMode,
+        mtfData: null,
+        useMtfWalls: false
+    });
+    const pocVwapAlign = (plan && volProfile.hasVolume)
+        ? analyzePocVwapAlignment({
+            dir,
+            entry: plan.entry,
+            tp1: plan.tp1,
+            lastClose: bars[n - 1].close,
+            poc: volProfile.poc,
+            vwap: volProfile.lastVwap
+        })
+        : null;
+    const qualMods = calcSignalQualityModifiers({
+        pat,
+        dir,
+        adxLast: adx.last,
+        pocVwapAlign,
+        obvData
+    });
+
+    const patScore = pat ? pat.score : 0;
+    const cdlScore = candle.score;
+    let totalScore = pat
+        ? Math.max(0, Math.min(100, patScore + cdlScore + rsiScore + qualMods.totalMod))
+        : 0;
+    const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
+    if (isPreliminary) totalScore = Math.min(totalScore, 68);
+    if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
+    if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
+
+    return {
+        symbol: sym,
+        source: sourceLabel,
+        error: null,
+        price: bars[n - 1].close,
+        pat,
+        candle,
+        adxLast: adx.last,
+        dir,
+        plan,
+        totalScore,
+        isPreliminary,
+        pocWallBlocked: Boolean(qualMods.pocWallBlocked),
+        obvAligned: Boolean(qualMods.obvAligned),
+        hasBreakout: Boolean(pat && pat.breakoutDir),
+        retestConfirmed: Boolean(pat && pat.retestConfirmed),
+        liquiditySweep: Boolean(pat && pat.liquiditySweep && dir && pat.liquiditySweep.dir === dir),
+        isStrongBreakoutClose: Boolean(pat && pat.isStrongBreakoutClose)
+    };
+}
+
+function renderRadarResults() {
+    const box = $('radarResultsContainer');
+    if (!box) return;
+    const onlyHigh = $('radarFilterHighOnly') && $('radarFilterHighOnly').checked;
+    let list = [...state.radarResults];
+
+    list.sort((a, b) => {
+        if (a.error && !b.error) return 1;
+        if (!a.error && b.error) return -1;
+        if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+        return Number(b.hasBreakout) - Number(a.hasBreakout);
+    });
+
+    if (onlyHigh) {
+        list = list.filter(x => !x.error && (x.totalScore >= 65 || x.hasBreakout));
+    }
+
+    if (!list.length) {
+        box.innerHTML = state.radarScanning
+            ? '<div class="text-center py-8 text-sky-300">Favoriler taranıyor...</div>'
+            : '<div class="text-center py-8 text-slate-400">Seçili filtreye uyan fırsat bulunamadı. Filtreyi kapatarak tüm favorileri görebilirsiniz.</div>';
+        return;
+    }
+
+    box.innerHTML = list.map(item => {
+        if (item.error) {
+            return `
+            <div class="px-3.5 py-2.5 rounded-xl bg-appbg/70 border border-borderc/70 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-mono font-bold text-white">${item.symbol}</span>
+                    <span class="text-[11px] text-slate-400 truncate">${item.error}</span>
+                </div>
+                <button type="button" data-radar-open="${item.symbol}" class="px-2.5 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-slate-300 text-[11px] font-semibold shrink-0">Aç</button>
+            </div>`;
+        }
+
+        const scoreCls = item.totalScore >= 75
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : item.totalScore >= 50
+            ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+            : 'bg-card text-slate-400 border-borderc';
+        const dirBadge = item.dir === 'bull'
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">LONG</span>'
+            : item.dir === 'bear'
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 font-mono text-[10px] font-bold">SHORT</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[10px]">NÖTR</span>';
+
+        const tags = [];
+        if (item.hasBreakout) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Kırılım</span>');
+        if (item.retestConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">Retest ✓</span>');
+        if (item.liquiditySweep) tags.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-mono">Likidite</span>');
+        if (item.isStrongBreakoutClose) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">CLV+RVOL</span>');
+        if (item.obvAligned) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">OBV ✓</span>');
+        if (item.pocWallBlocked) tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono">⚠ POC</span>');
+
+        const adxTxt = item.adxLast && Number.isFinite(item.adxLast.adx)
+            ? `ADX ${item.adxLast.adx.toFixed(0)} (${item.adxLast.regime})`
+            : 'ADX -';
+        const rrTxt = item.plan ? `R:R 1:${item.plan.rr2.toFixed(1)}` : 'R:R -';
+        const patName = item.pat ? item.pat.name : 'Temiz Formasyon Yok';
+        const cdlName = item.candle && item.candle.found ? item.candle.name : 'Mum Teyidi Yok';
+
+        return `
+        <div class="px-3.5 py-2.5 rounded-xl bg-appbg/80 hover:bg-card/80 border border-borderc flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition">
+            <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-mono font-bold text-sm text-white">${item.symbol}</span>
+                    <span class="font-mono text-[11px] text-slate-400 tabular-nums">${fmtPrice(item.price)}</span>
+                    ${dirBadge}
+                    ${tags.join('')}
+                </div>
+                <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-white">${patName}</span>
+                    <span class="text-slate-500">•</span>
+                    <span class="text-slate-400">${cdlName}</span>
+                    <span class="text-slate-500">•</span>
+                    <span class="font-mono text-[10px] text-sky-300">${adxTxt}</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+                <div class="text-right font-mono">
+                    <div class="text-[10px] text-slate-400">${rrTxt}</div>
+                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-md border font-bold text-xs tabular-nums ${scoreCls}">${item.totalScore} / 100</span>
+                </div>
+                <button type="button" data-radar-open="${item.symbol}" class="px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] transition">Grafiği Aç</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function runFavoritesRadar() {
+    const syms = [...state.favorites];
+    if (!syms.length) {
+        $('radarProgressText').textContent = 'Favori listesi boş';
+        renderRadarResults();
+        return;
+    }
+
+    const seq = ++state.radarSeq;
+    state.radarScanning = true;
+    state.radarResults = [];
+    $('radarTfBadge').textContent = state.timeframe.toUpperCase();
+    $('runRadarScanBtn').disabled = true;
+    $('runRadarScanBtn').textContent = 'Taranıyor...';
+    $('radarProgressText').textContent = `0 / ${syms.length} tarandı`;
+    renderRadarResults();
+
+    let completed = 0;
+    let cursor = 0;
+    const concurrency = 3;
+
+    async function worker() {
+        while (cursor < syms.length && seq === state.radarSeq) {
+            const sym = syms[cursor++];
+            try {
+                const src = resolveSource(sym, state.sourceMode);
+                const label = src === 'binance' ? 'Binance' : 'Worker / Yahoo';
+                let bars;
+                if (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV') {
+                    bars = state.bars;
+                } else {
+                    bars = await fetchBars(src, sym, state.timeframe, state.workerUrl);
+                }
+                if (seq !== state.radarSeq) return;
+                state.radarResults.push(evaluateRadarBars(sym, bars, label));
+            } catch (err) {
+                if (seq !== state.radarSeq) return;
+                const msg = (err && err.message) ? err.message : 'Veri alınamadı';
+                const shortMsg = msg.includes('Worker') ? 'Hisse/BIST taraması için Worker URL gerekli' : msg;
+                state.radarResults.push({ symbol: sym, error: shortMsg, totalScore: -1, hasBreakout: false });
+            }
+            completed++;
+            if (seq === state.radarSeq) {
+                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı`;
+                renderRadarResults();
+            }
+        }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
+
+    if (seq === state.radarSeq) {
+        state.radarScanning = false;
+        $('runRadarScanBtn').disabled = false;
+        $('runRadarScanBtn').textContent = 'Yeniden Tara';
+        const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
+        $('radarProgressText').textContent = `${syms.length} sembol tarandı • ${strongCount} güçlü fırsat`;
+        renderRadarResults();
+        checkRadarAudioAlerts(state.radarResults);
+    }
+}
+
+// =====================================================================
+// RADAR SESLİ ALARM (WEB AUDIO API) & OTOMATİK TARAMA
+// =====================================================================
+function playRadarChime() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const notes = [587.33, 880.0, 1174.66]; // D5 - A5 - D6 temiz harmonik akor
+        notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.11 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.11);
+            osc.stop(now + idx * 0.11 + 0.3);
+        });
+        setTimeout(() => { try { ctx.close(); } catch (e) {} }, 800);
+    } catch (e) {}
+}
+
+function checkRadarAudioAlerts(results) {
+    const soundChk = $('radarSoundAlarm');
+    if (!soundChk || !soundChk.checked) return;
+    const freshHigh = results.filter(x => {
+        if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat) return false;
+        const key = `${x.symbol}|${state.timeframe}|${x.pat.conceptKey}|${x.pat.breakoutIdx ?? 'sq'}`;
+        if (state.radarAlertedKeys.has(key)) return false;
+        state.radarAlertedKeys.add(key);
+        return true;
+    });
+    if (freshHigh.length) {
+        playRadarChime();
+        const names = freshHigh.slice(0, 3).map(x => `${x.symbol} (${x.totalScore})`).join(', ');
+        showToast(`🔔 75+ Yüksek Güven Sinyali: ${names}`);
+    }
+}
+
+function stopRadarAutoScan() {
+    if (state.radarAutoTimer) {
+        clearInterval(state.radarAutoTimer);
+        state.radarAutoTimer = null;
+    }
+}
+
+function syncRadarAutoScan() {
+    stopRadarAutoScan();
+    const chk = $('radarAutoScan');
+    const modal = $('radarModal');
+    if (chk && chk.checked && modal && !modal.classList.contains('hidden')) {
+        state.radarAutoTimer = setInterval(() => {
+            if (!document.hidden && !state.radarScanning && !$('radarModal').classList.contains('hidden')) {
+                runFavoritesRadar();
+            }
+        }, 120000);
+    }
+}
+
+// =====================================================================
+// R-BAZLI POZİSYON BOYUTU & BREAKEVEN HESAPLAYICI
+// =====================================================================
+function loadRiskConfig() {
+    try {
+        const raw = localStorage.getItem(STORAGE_RISK_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Number.isFinite(parsed.equity) && parsed.equity > 0) state.riskEquity = parsed.equity;
+            if (Number.isFinite(parsed.riskPct) && parsed.riskPct > 0) state.riskPct = parsed.riskPct;
+        }
+    } catch (e) {}
+    if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
+    if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
+}
+
+function saveRiskConfig() {
+    try {
+        localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({
+            equity: state.riskEquity,
+            riskPct: state.riskPct
+        }));
+    } catch (e) {}
+}
+
+function fmtMoney(v) {
+    if (!Number.isFinite(v)) return '-';
+    return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtQty(q) {
+    if (!Number.isFinite(q)) return '-';
+    if (q >= 100) return q.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    if (q >= 1) return q.toFixed(3);
+    return q.toFixed(5);
+}
+
+function updateRiskSizingUI() {
+    const qtyEl = $('riskQtyVal');
+    const riskEl = $('riskAmountVal');
+    const posEl = $('riskPosVal');
+    const beEl = $('riskBreakevenLine');
+    if (!qtyEl || !riskEl || !posEl || !beEl) return;
+
+    const pl = state.analysis ? state.analysis.plan : null;
+    if (!pl) {
+        qtyEl.textContent = '-';
+        riskEl.textContent = '-';
+        posEl.textContent = '-';
+        beEl.textContent = 'Aktif işlem planı oluştuğunda adet ve TP1 %50 Breakeven planı otomatik hesaplanır.';
+        return;
+    }
+
+    const sz = calcPositionSizing({
+        equity: state.riskEquity,
+        riskPct: state.riskPct,
+        entry: pl.entry,
+        sl: pl.sl,
+        tp1: pl.tp1,
+        tp2: pl.tp2,
+        dir: pl.dir
+    });
+    if (!sz) {
+        qtyEl.textContent = '-';
+        riskEl.textContent = '-';
+        posEl.textContent = '-';
+        beEl.textContent = 'Geçerli kasa tutarı ve risk % girin.';
+        return;
+    }
+
+    qtyEl.textContent = fmtQty(sz.qty);
+    riskEl.textContent = `-${fmtMoney(sz.riskAmount)}`;
+    posEl.textContent = `${fmtMoney(sz.positionValue)} (%${sz.capitalUsagePct.toFixed(0)})`;
+    beEl.innerHTML = `<b>TP1 Planı:</b> <b>${fmtQty(sz.halfQty)}</b> adette +<b class="text-emerald-300">${fmtMoney(sz.tp1HalfProfit)}</b> kâr al, kalan yarının stopunu <b>${fmtPrice(sz.breakevenSl)}</b> (Breakeven) çek → TP2 toplam: +<b class="text-purple-300">${fmtMoney(sz.splitTotalProfit)}</b>.`;
+}
+
+// =====================================================================
+// SİNYAL GÜNLÜĞÜ (TRADE JOURNAL — localStorage)
+// =====================================================================
+function loadJournal() {
+    try {
+        const raw = localStorage.getItem(STORAGE_JOURNAL_KEY);
+        if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr)) state.journal = arr;
+        }
+    } catch (e) {
+        state.journal = [];
+    }
+    updateJournalBadge();
+}
+
+function saveJournal() {
+    try { localStorage.setItem(STORAGE_JOURNAL_KEY, JSON.stringify(state.journal)); } catch (e) {}
+    updateJournalBadge();
+}
+
+function updateJournalBadge() {
+    const b = $('journalCountBadge');
+    if (!b) return;
+    const openCount = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1').length;
+    b.textContent = openCount > 0 ? `${openCount}/${state.journal.length}` : `${state.journal.length}`;
+}
+
+function syncJournalForActiveSymbol(sym, lastBar) {
+    if (!sym || !lastBar || !state.journal.length) return;
+    let changed = false;
+    state.journal = state.journal.map(item => {
+        if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
+            changed = true;
+            return evaluateJournalEntry(item, lastBar.close, lastBar.high, lastBar.low);
+        }
+        return item;
+    });
+    if (changed) saveJournal();
+}
+
+function trackActiveSignal() {
+    const a = state.analysis;
+    if (!a || !a.plan || !a.pat) {
+        showToast('Takibe alınacak aktif işlem planı bulunamadı.', 'warn');
+        return;
+    }
+    const pl = a.plan;
+    const sz = calcPositionSizing({
+        equity: state.riskEquity,
+        riskPct: state.riskPct,
+        entry: pl.entry,
+        sl: pl.sl,
+        tp1: pl.tp1,
+        tp2: pl.tp2,
+        dir: pl.dir
+    });
+    const entryObj = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        symbol: state.symbol,
+        tf: state.timeframe,
+        dir: pl.dir,
+        patName: a.pat.name,
+        candleName: a.candle && a.candle.found ? a.candle.name : 'Mum Teyidi Yok',
+        score: a.totalScore,
+        entry: pl.entry,
+        sl: pl.sl,
+        tp1: pl.tp1,
+        tp2: pl.tp2,
+        qty: sz ? sz.qty : null,
+        riskAmount: sz ? sz.riskAmount : null,
+        status: 'OPEN',
+        hitTp1: false,
+        lastPrice: pl.lastClose,
+        liveR: 0,
+        realizedR: null,
+        createdAt: Date.now()
+    };
+    const evaluated = evaluateJournalEntry(entryObj, pl.lastClose);
+    state.journal.unshift(evaluated);
+    if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
+    saveJournal();
+    renderJournalModal();
+    showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) Sinyal Günlüğüne eklendi.`);
+}
+
+function renderJournalModal() {
+    const box = $('journalListContainer');
+    if (!box) return;
+    const sum = calcJournalSummary(state.journal);
+    if ($('journalTotalVal')) $('journalTotalVal').textContent = sum.total;
+    if ($('journalOpenVal')) $('journalOpenVal').textContent = sum.open;
+    if ($('journalWinRateVal')) $('journalWinRateVal').textContent = `%${sum.winRate}`;
+    if ($('journalNetRVal')) {
+        $('journalNetRVal').textContent = `${sum.netR >= 0 ? '+' : ''}${sum.netR.toFixed(2)}R`;
+        $('journalNetRVal').className = `font-bold text-xs block mt-0.5 ${
+            sum.netR > 0 ? 'text-emerald-400' : sum.netR < 0 ? 'text-rose-400' : 'text-slate-300'
+        }`;
+    }
+
+    if (!state.journal.length) {
+        box.innerHTML = '<div class="text-center py-8 text-slate-400">Henüz takibe alınmış sinyal yok. İşlem Planı kartındaki "📌 Takibe Al" butonuyla ekleyin.</div>';
+        return;
+    }
+
+    box.innerHTML = state.journal.map(tr => {
+        const stCls = tr.status === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
+            tr.status === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
+            tr.status === 'CLOSED' ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' :
+            tr.status === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
+            'bg-card text-amber-300 border-amber-500/35';
+        const stTxt = tr.status === 'TP2' ? 'TP2 ★' :
+            tr.status === 'TP1' ? 'TP1 ✓ (BE)' :
+            tr.status === 'CLOSED' ? 'KAPALI ✓' :
+            tr.status === 'SL' ? 'STOP ✕' : 'AÇIK';
+        const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? tr.realizedR : (tr.liveR || 0);
+        const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-400';
+        const dt = new Date(tr.createdAt);
+        const dateStr = `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+        return `
+        <div class="px-3.5 py-2.5 rounded-xl bg-appbg/80 border border-borderc flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-mono font-bold text-sm text-white">${tr.symbol}</span>
+                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${String(tr.tf || '1d').toUpperCase()}</span>
+                    <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${tr.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-rose-500/15 text-rose-300 border-rose-500/35'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
+                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${stCls} font-bold">${stTxt}</span>
+                    <span class="text-[10px] font-mono text-slate-500">${dateStr} • Skor ${tr.score}/100</span>
+                </div>
+                <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-white">${tr.patName}</span>
+                    <span class="text-slate-500">•</span>
+                    <span class="text-slate-400">${tr.candleName}</span>
+                </div>
+                <div class="font-mono text-[10px] text-slate-400 flex items-center gap-3 flex-wrap tabular-nums">
+                    <span>Giriş: <b class="text-sky-300">${fmtPrice(tr.entry)}</b></span>
+                    <span>SL: <b class="text-rose-400">${fmtPrice(tr.sl)}</b></span>
+                    <span>TP1: <b class="text-emerald-400">${fmtPrice(tr.tp1)}</b></span>
+                    <span>TP2: <b class="text-purple-300">${fmtPrice(tr.tp2)}</b></span>
+                    <span>Son: <b class="text-white">${fmtPrice(tr.lastPrice)}</b></span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-mono font-bold text-xs tabular-nums ${rCls}">${dispR >= 0 ? '+' : ''}${Number(dispR).toFixed(2)}R</span>
+                <button type="button" data-journal-open="${tr.symbol}" data-journal-tf="${tr.tf || '1d'}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold">Aç</button>
+                <button type="button" data-journal-del="${tr.id}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px]">Sil</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function refreshJournalPrices() {
+    const openEntries = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
+    if (!openEntries.length) {
+        showToast('Güncellenecek açık işlem bulunmuyor.');
+        return;
+    }
+    const btn = $('refreshJournalBtn');
+    const st = $('journalStatusText');
+    if (btn) btn.disabled = true;
+    if (st) st.textContent = 'Canlı fiyatlar çekiliyor...';
+
+    const uniquePairs = [...new Set(openEntries.map(x => `${x.symbol}|${x.tf || '1d'}`))];
+    const latestMap = new Map();
+
+    await Promise.all(uniquePairs.map(async pair => {
+        const [sym, tf] = pair.split('|');
+        try {
+            const src = resolveSource(sym, state.sourceMode);
+            const bars = await fetchBars(src, sym, tf, state.workerUrl);
+            if (bars && bars.length) latestMap.set(pair, bars[bars.length - 1]);
+        } catch (e) {}
+    }));
+
+    let updated = 0;
+    state.journal = state.journal.map(item => {
+        if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+        const bar = latestMap.get(`${item.symbol}|${item.tf || '1d'}`);
+        if (!bar) return item;
+        updated++;
+        return evaluateJournalEntry(item, bar.close, bar.high, bar.low);
+    });
+
+    saveJournal();
+    renderJournalModal();
+    if (btn) btn.disabled = false;
+    if (st) st.textContent = `${updated} açık işlem canlı fiyatla güncellendi`;
+}
+
+function bindEvents() {
+    $('scanBtn').addEventListener('click', () => loadSymbol($('symbolInput').value, state.timeframe));
+    $('sourceSelect').addEventListener('change', e => {
+        state.sourceMode = e.target.value;
+        loadSymbol(state.symbol, state.timeframe);
+    });
+    $('liveSourceBadge').addEventListener('click', () => silentRefresh());
+    $('fitChartsBtn').addEventListener('click', () => { if (state.charts) state.charts.fitAll(); });
+    $('retryLoadBtn').addEventListener('click', () => loadSymbol(state.symbol, state.timeframe));
+    $('errWorkerBtn').addEventListener('click', () => $('workerModal').classList.remove('hidden'));
+    $('errCsvBtn').addEventListener('click', () => $('csvFileInput').click());
+
+    // Zaman dilimi butonları
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+        btn.addEventListener('click', () => loadSymbol(state.symbol, btn.dataset.tf));
+    });
+
+    // Ölçek & Mod
+    $('scaleLogBtn').addEventListener('click', () => setScaleMode('log'));
+    $('scaleLinBtn').addEventListener('click', () => setScaleMode('lin'));
+    $('modeAutoBtn').addEventListener('click', () => setMode('auto'));
+    $('modeManualBtn').addEventListener('click', () => setMode('manual'));
+    $('undoManualBtn').addEventListener('click', () => {
+        state.manualPoints.pop();
+        updateManualBanner();
+        runAnalysis();
+    });
+    $('clearManualBtn').addEventListener('click', () => {
+        state.manualPoints = [];
+        updateManualBanner();
+        runAnalysis();
+    });
+
+    // Arama & Autocomplete
+    const symInp = $('symbolInput');
+    symInp.addEventListener('input', e => triggerAutocomplete(e.target.value));
+    symInp.addEventListener('focus', e => triggerAutocomplete(e.target.value));
+    symInp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (state.acIndex >= 0 && state.acItems[state.acIndex]) {
+                loadSymbol(state.acItems[state.acIndex].symbol, state.timeframe);
+            } else {
+                loadSymbol(symInp.value, state.timeframe);
+            }
+        } else if (e.key === 'ArrowDown' && state.acItems.length) {
+            e.preventDefault();
+            state.acIndex = (state.acIndex + 1) % state.acItems.length;
+            highlightAcRow();
+        } else if (e.key === 'ArrowUp' && state.acItems.length) {
+            e.preventDefault();
+            state.acIndex = (state.acIndex - 1 + state.acItems.length) % state.acItems.length;
+            highlightAcRow();
+        } else if (e.key === 'Escape') {
+            $('acDropdown').classList.add('hidden');
+        }
+    });
+
+    $('acList').addEventListener('click', e => {
+        const favBtn = e.target.closest('[data-ac-fav]');
+        if (favBtn) {
+            e.stopPropagation();
+            toggleFavorite(favBtn.dataset.acFav);
+            renderAc(state.acItems, '');
+            return;
+        }
+        const row = e.target.closest('[data-ac-idx]');
+        if (row) {
+            const it = state.acItems[Number(row.dataset.acIdx)];
+            if (it) loadSymbol(it.symbol, state.timeframe);
+        }
+    });
+
+    document.addEventListener('click', e => {
+        if (!e.target.closest('#acDropdown') && e.target !== symInp) {
+            $('acDropdown').classList.add('hidden');
+        }
+    });
+
+    // Favoriler
+    $('favoritesBarList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-fav-sym]');
+        if (btn) loadSymbol(btn.dataset.favSym, state.timeframe);
+    });
+    $('toggleCurFavBtn').addEventListener('click', () => toggleFavorite(state.symbol));
+    $('hudFavStarBtn').addEventListener('click', () => toggleFavorite(state.symbol));
+    $('openFavModalBtn').addEventListener('click', () => {
+        renderFavModalList();
+        $('favModal').classList.remove('hidden');
+    });
+    $('closeFavModalBtn').addEventListener('click', () => $('favModal').classList.add('hidden'));
+    $('favModalAddBtn').addEventListener('click', () => {
+        const v = $('favModalAddInput').value.toUpperCase().trim();
+        if (!v) return;
+        if (!isFav(v)) {
+            state.favorites.push(v);
+            saveFavorites();
+        }
+        $('favModalAddInput').value = '';
+    });
+    $('favModalListContainer').addEventListener('click', e => {
+        const openBtn = e.target.closest('[data-fav-open]');
+        if (openBtn) {
+            $('favModal').classList.add('hidden');
+            loadSymbol(openBtn.dataset.favOpen, state.timeframe);
+            return;
+        }
+        const delBtn = e.target.closest('[data-fav-del]');
+        if (delBtn) {
+            toggleFavorite(delBtn.dataset.favDel);
+            return;
+        }
+        const upBtn = e.target.closest('[data-fav-up]');
+        if (upBtn) {
+            const i = Number(upBtn.dataset.favUp);
+            if (i > 0) {
+                [state.favorites[i - 1], state.favorites[i]] = [state.favorites[i], state.favorites[i - 1]];
+                saveFavorites();
+            }
+            return;
+        }
+        const dnBtn = e.target.closest('[data-fav-down]');
+        if (dnBtn) {
+            const i = Number(dnBtn.dataset.favDown);
+            if (i < state.favorites.length - 1) {
+                [state.favorites[i + 1], state.favorites[i]] = [state.favorites[i], state.favorites[i + 1]];
+                saveFavorites();
+            }
+        }
+    });
+    $('copyFavShareLinkBtn').addEventListener('click', () => {
+        const u = new URL(window.location.href);
+        if (state.workerUrl) u.searchParams.set('worker', state.workerUrl);
+        u.searchParams.set('fav', state.favorites.join(','));
+        copyText(u.toString());
+    });
+    $('resetDefaultFavBtn').addEventListener('click', () => {
+        state.favorites = [...DEFAULT_FAVORITES];
+        saveFavorites();
+        showToast('Favoriler varsayılana sıfırlandı.');
+    });
+
+    // Favoriler Sinyal Radarı
+    $('openRadarBtn').addEventListener('click', () => {
+        $('radarTfBadge').textContent = state.timeframe.toUpperCase();
+        $('radarModal').classList.remove('hidden');
+        syncRadarAutoScan();
+        if (!state.radarScanning) runFavoritesRadar();
+    });
+    $('closeRadarBtn').addEventListener('click', () => {
+        state.radarSeq++;
+        state.radarScanning = false;
+        stopRadarAutoScan();
+        $('radarModal').classList.add('hidden');
+    });
+    $('runRadarScanBtn').addEventListener('click', () => {
+        if (!state.radarScanning) runFavoritesRadar();
+    });
+    $('radarFilterHighOnly').addEventListener('change', renderRadarResults);
+    if ($('radarAutoScan')) $('radarAutoScan').addEventListener('change', syncRadarAutoScan);
+    if ($('testRadarAlarmBtn')) {
+        $('testRadarAlarmBtn').addEventListener('click', () => {
+            playRadarChime();
+            showToast('🔔 Radar alarm sesi aktif.');
+        });
+    }
+    $('radarResultsContainer').addEventListener('click', e => {
+        const btn = e.target.closest('[data-radar-open]');
+        if (btn) {
+            stopRadarAutoScan();
+            $('radarModal').classList.add('hidden');
+            loadSymbol(btn.dataset.radarOpen, state.timeframe);
+        }
+    });
+
+    // R-Bazlı Pozisyon Boyutu Girdileri
+    if ($('riskEquityInput')) {
+        $('riskEquityInput').addEventListener('input', e => {
+            const v = Number(e.target.value);
+            if (Number.isFinite(v) && v > 0) {
+                state.riskEquity = v;
+                saveRiskConfig();
+                updateRiskSizingUI();
+            }
+        });
+    }
+    if ($('riskPctInput')) {
+        $('riskPctInput').addEventListener('input', e => {
+            const v = Number(e.target.value);
+            if (Number.isFinite(v) && v > 0) {
+                state.riskPct = Math.max(0.1, Math.min(25, v));
+                saveRiskConfig();
+                updateRiskSizingUI();
+            }
+        });
+    }
+
+    // Sinyal Günlüğü (Trade Journal)
+    if ($('trackSignalBtn')) $('trackSignalBtn').addEventListener('click', trackActiveSignal);
+    if ($('openJournalBtn')) {
+        $('openJournalBtn').addEventListener('click', () => {
+            renderJournalModal();
+            $('journalModal').classList.remove('hidden');
+        });
+    }
+    if ($('closeJournalBtn')) $('closeJournalBtn').addEventListener('click', () => $('journalModal').classList.add('hidden'));
+    if ($('refreshJournalBtn')) $('refreshJournalBtn').addEventListener('click', refreshJournalPrices);
+    if ($('clearClosedJournalBtn')) {
+        $('clearClosedJournalBtn').addEventListener('click', () => {
+            state.journal = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
+            saveJournal();
+            renderJournalModal();
+            showToast('Kapalı işlemler günlükten temizlendi.');
+        });
+    }
+    if ($('journalListContainer')) {
+        $('journalListContainer').addEventListener('click', e => {
+            const openBtn = e.target.closest('[data-journal-open]');
+            if (openBtn) {
+                $('journalModal').classList.add('hidden');
+                loadSymbol(openBtn.dataset.journalOpen, openBtn.dataset.journalTf || state.timeframe);
+                return;
+            }
+            const delBtn = e.target.closest('[data-journal-del]');
+            if (delBtn) {
+                state.journal = state.journal.filter(x => x.id !== delBtn.dataset.journalDel);
+                saveJournal();
+                renderJournalModal();
+            }
+        });
+    }
+
+    // CSV
+    $('csvFileInput').addEventListener('change', e => {
+        handleCsvUpload(e.target.files[0]);
+        e.target.value = '';
+    });
+
+    // Parametreler & Checkboxlar
+    $('pivotSlider').addEventListener('input', e => {
+        state.pivotN = Number(e.target.value) || 5;
+        $('pivotValText').textContent = state.pivotN;
+        if (state.bars.length) runAnalysis();
+    });
+    $('rsiPeriodInput').addEventListener('change', e => {
+        state.rsiPeriod = Math.max(5, Math.min(30, Number(e.target.value) || 14));
+        e.target.value = state.rsiPeriod;
+        if (state.bars.length) runAnalysis();
+    });
+    document.querySelectorAll('.chart-opt-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+            if (state.bars.length) runAnalysis();
+        });
+    });
+    $('chkMtf').addEventListener('change', onMtfToggle);
+    $('chkBench').addEventListener('change', onBenchToggle);
+    if ($('chkImpact')) {
+        $('chkImpact').addEventListener('change', () => {
+            if (state.bars.length) runAnalysis();
+        });
+    }
+    if ($('impactTabsRow')) {
+        $('impactTabsRow').addEventListener('click', e => {
+            const btn = e.target.closest('[data-impact-tab]');
+            if (!btn) return;
+            state.impactTab = btn.dataset.impactTab || 'all';
+            renderImpactCard();
+        });
+    }
+    if ($('impactToggleDetailsBtn')) {
+        $('impactToggleDetailsBtn').addEventListener('click', () => {
+            state.impactExpanded = !state.impactExpanded;
+            renderImpactCard();
+        });
+    }
+    if ($('impactListContainer')) {
+        $('impactListContainer').addEventListener('click', e => {
+            if (e.target.closest('[data-open-worker]')) {
+                updateWorkerUi();
+                $('workerTestStatus').classList.add('hidden');
+                $('workerModal').classList.remove('hidden');
+            }
+        });
+    }
+
+    // Worker Modalı
+    $('openWorkerBtn').addEventListener('click', () => {
+        updateWorkerUi();
+        $('workerTestStatus').classList.add('hidden');
+        $('workerModal').classList.remove('hidden');
+    });
+    $('closeWorkerBtn').addEventListener('click', () => $('workerModal').classList.add('hidden'));
+    $('workerTestBtn').addEventListener('click', testWorkerConnection);
+    $('saveWorkerBtn').addEventListener('click', () => {
+        const v = $('workerUrlInput').value.trim().replace(/\/+$/, '');
+        state.workerUrl = v;
+        try { localStorage.setItem(STORAGE_WORKER_KEY, v); } catch (e) {}
+        updateWorkerUi();
+        $('workerModal').classList.add('hidden');
+        showToast('Worker adresi kaydedildi.');
+    });
+    $('clearWorkerBtn').addEventListener('click', () => {
+        state.workerUrl = '';
+        try { localStorage.removeItem(STORAGE_WORKER_KEY); } catch (e) {}
+        updateWorkerUi();
+        showToast('Worker adresi temizlendi.', 'warn');
+    });
+    $('copyWorkerCodeBtn').addEventListener('click', () => copyText(WORKER_CODE));
+
+    // Kavram (?) & Rehber Modalları
+    document.addEventListener('click', e => {
+        const h = e.target.closest('[data-concept]');
+        if (h && h.dataset.concept) openConceptModal(h.dataset.concept);
+    });
+    $('closeConceptTopBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
+    $('closeConceptBottomBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
+    $('openGlossaryFromConceptBtn').addEventListener('click', () => {
+        $('conceptModal').classList.add('hidden');
+        renderGlossaryTabs();
+        renderGlossaryList();
+        $('glossaryModal').classList.remove('hidden');
+    });
+    $('openGlossaryBtn').addEventListener('click', () => {
+        renderGlossaryTabs();
+        renderGlossaryList();
+        $('glossaryModal').classList.remove('hidden');
+    });
+    $('closeGlossaryBtn').addEventListener('click', () => $('glossaryModal').classList.add('hidden'));
+    $('glossarySearchInput').addEventListener('input', renderGlossaryList);
+    $('glossaryCatTabs').addEventListener('click', e => {
+        const b = e.target.closest('[data-gcat]');
+        if (b) {
+            state.glossaryCat = b.dataset.gcat;
+            renderGlossaryTabs();
+            renderGlossaryList();
+        }
+    });
+
+    // Arka plan sekme koruması
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stopAutoRefresh();
+        else if (state.bars.length && state.activeSource !== 'CSV') silentRefresh();
+    });
+}
+
+// =====================================================================
+// BAŞLATMA
+// =====================================================================
+async function bootApp() {
+    try {
+        // URL parametrelerinden ?worker=... ve ?fav=... otomatik al
+        const params = new URLSearchParams(window.location.search);
+        const urlW = (params.get('worker') || '').trim().replace(/\/+$/, '');
+        if (urlW && urlW.startsWith('http')) {
+            state.workerUrl = urlW;
+            try { localStorage.setItem(STORAGE_WORKER_KEY, urlW); } catch (e) {}
+        }
+        loadFavorites();
+        const urlFav = (params.get('fav') || '').trim();
+        if (urlFav) {
+            const arr = urlFav.split(',').map(x => x.toUpperCase().trim()).filter(Boolean);
+            if (arr.length) {
+                state.favorites = [...new Set(arr)];
+                try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) {}
+            }
+        }
+
+        loadRiskConfig();
+        loadJournal();
+        updateWorkerUi();
+        renderFavoritesBar();
+        updateCurFavButtons();
+        bindEvents();
+        setScaleMode(state.scaleMode);
+
+        $('chartLoaderText').textContent = 'Grafik motoru yükleniyor...';
+        $('chartLoaderOverlay').classList.remove('hidden');
+
+        await loadLightweightChartsLib();
+
+        state.charts = createChartManager({
+            priceContainer: $('priceChartContainer'),
+            rsiContainer: $('rsiChartContainer'),
+            onCrosshairMove: time => {
+                const bar = state.bars.find(b => b.time === time);
+                if (bar) updateHudOhlcv(bar);
+                if (state.analysis && state.analysis.rsiByTime) {
+                    const rv = state.analysis.rsiByTime.get(time);
+                    if (Number.isFinite(rv)) {
+                        $('rsiHudVal').textContent = rv.toFixed(2);
+                        return rv;
+                    }
+                }
+                return null;
+            },
+            onChartClick: time => {
+                if (state.mode !== 'manual' || !state.bars.length) return;
+                const idx = state.bars.findIndex(b => b.time === time);
+                if (idx < 0) return;
+                const b = state.bars[idx];
+                const step = state.manualPoints.length;
+                if (step >= 4) return;
+                const price = step < 2 ? b.high : b.low;
+                state.manualPoints.push({ idx, time: b.time, price });
+                updateManualBanner();
+                runAnalysis();
+            }
+        });
+        state.charts.init(state.scaleMode);
+
+        preloadBinanceCatalog().then(list => {
+            if (Array.isArray(list) && list.length) state.binanceCatalog = list;
+        });
+
+        await loadSymbol('BTCUSDT', '1d');
+    } catch (err) {
+        $('chartLoaderOverlay').classList.add('hidden');
+        $('chartErrorTitle').textContent = 'Başlatma Hatası';
+        $('chartErrorMsg').textContent = (err && err.message) || String(err);
+        $('chartErrorOverlay').classList.remove('hidden');
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootApp);
+} else {
+    bootApp();
+}

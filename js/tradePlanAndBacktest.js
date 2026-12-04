@@ -1,0 +1,716 @@
+// =====================================================================
+// İŞLEM PLANI (KIRILAN ÇİZGİ + ATR STOP, KIRILIMA SABİT ENTRY/TP1/TP2)
+// + MTF / LİDER ENDEKS ANALİZİ
+// + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
+// =====================================================================
+
+import { calcEMA, calcWilderRSI, calcADX, findPivots } from './indicators.js';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js';
+
+export function analyzeMtf(mtfBars, refPrice, upperTf) {
+    if (!mtfBars || mtfBars.length < 25) return null;
+    const n = mtfBars.length;
+    const e50 = calcEMA(mtfBars, 50)[n - 1];
+    const e200 = calcEMA(mtfBars, 200)[n - 1];
+    const rsi = calcWilderRSI(mtfBars, 14)[n - 1];
+    const lastC = mtfBars[n - 1].close;
+
+    let trend = 'NÖTR';
+    if (Number.isFinite(e50) && Number.isFinite(e200)) {
+        if (lastC > e50 && e50 > e200) trend = 'BOĞA';
+        else if (lastC < e50 && e50 < e200) trend = 'AYI';
+    } else if (Number.isFinite(e50)) {
+        trend = lastC > e50 ? 'BOĞA' : 'AYI';
+    }
+
+    const { highs, lows } = findPivots(mtfBars, 4);
+    const above = highs.map(x => x.price).filter(p => p > refPrice * 1.005).sort((a, b) => a - b);
+    const below = lows.map(x => x.price).filter(p => p < refPrice * 0.995).sort((a, b) => b - a);
+    return { upperTf, trend, e50, e200, rsi, nearestRes: above[0] || null, nearestSup: below[0] || null };
+}
+
+export function analyzeBenchmark(bars, spec, isSelf) {
+    if (!bars || bars.length < 25) return null;
+    const n = bars.length;
+    const ema50 = calcEMA(bars, 50);
+    const ema200 = calcEMA(bars, 200);
+    const rsi = calcWilderRSI(bars, 14);
+    const lastClose = bars[n - 1].close;
+    const prev20 = bars[Math.max(0, n - 21)].close;
+    const chg20 = prev20 > 0 ? ((lastClose - prev20) / prev20) * 100 : 0;
+    const e50 = ema50[n - 1];
+    const e200 = ema200[n - 1];
+    const lastRsi = rsi[n - 1];
+
+    let trend = 'NÖTR';
+    if (Number.isFinite(e50) && Number.isFinite(e200)) {
+        if (lastClose > e50 && e50 > e200 && lastRsi >= 48) trend = 'BOĞA';
+        else if (lastClose < e50 && e50 < e200 && lastRsi <= 52) trend = 'AYI';
+        else if (lastClose > e50 && chg20 > 1.5) trend = 'BOĞA';
+        else if (lastClose < e50 && chg20 < -1.5) trend = 'AYI';
+    } else if (Number.isFinite(e50)) {
+        trend = lastClose > e50 ? 'BOĞA' : 'AYI';
+    }
+    return { symbol: spec.symbol, market: spec.market, isSelf, trend, lastRsi, chg20, lastClose };
+}
+
+/**
+ * Düzeltme 1 & Düzeltme 2:
+ * - Kırılım gerçekleşmişse (pat.breakoutIdx !== null):
+ *   - ENTRY kırılım mumunun kapanışına (bars[pat.breakoutIdx].close) sabitlenir.
+ *   - SL kırılan çizginin kırılım mumundaki değeri (brokenLine) ve kırılım mumunun low/high
+ *     değeriyle yapısal anchor oluşturur + 0.5 * atrAtBo (min 0.8 * atrAtBo güvenlik mesafesi).
+ *   - TP1 (%61.8) ve TP2 (%100 / Log oranlı) sabit ENTRY üzerinden hesaplanır, canlı fiyatla kaymaz.
+ *   - Güncel fiyat (lastClose) ile sabit ENTRY farkına göre canlı durum etiketi üretilir.
+ * - Henüz kırılım yoksa (pat.breakoutIdx === null):
+ *   - Etiket "BEKLENEN TETİK" olur; ENTRY kırılım eşiğinden (LONG: curRes, SHORT: curSup),
+ *     SL ise karşı kenar (curSup / curRes) +/- 0.5 * lastAtr üzerinden hesaplanır.
+ */
+export function buildTradePlan({
+    bars,
+    pat,
+    dir,
+    atrArr,
+    lastAtr,
+    scaleMode = 'log',
+    mtfData = null,
+    useMtfWalls = true
+}) {
+    if (!bars || !bars.length || !pat || !dir) return null;
+
+    const n = bars.length;
+    const isLog = scaleMode === 'log';
+    const lastClose = bars[n - 1].close;
+    const hasBreakout = pat.breakoutIdx !== null && pat.breakoutIdx >= 0 && pat.breakoutIdx < n;
+
+    const linH = Math.abs(pat.initRes - pat.initSup);
+    const logRatio = Math.max(1.01, pat.initRes / Math.max(pat.initSup, 1e-9));
+
+    let entry;
+    let refAtr;
+    let sl;
+    let tp1;
+    let tp2;
+    let brokenLine = null;
+    let anchor = null;
+    let mtfCapped = false;
+
+    if (hasBreakout) {
+        const boIdx = pat.breakoutIdx;
+        entry = bars[boIdx].close;
+        refAtr = (atrArr && Number.isFinite(atrArr[boIdx]) && atrArr[boIdx] > 0)
+            ? atrArr[boIdx]
+            : (Number.isFinite(lastAtr) && lastAtr > 0 ? lastAtr : entry * 0.02);
+
+        if (dir === 'bull') {
+            brokenLine = lineValAt(pat.u1, pat.u2, boIdx, isLog);
+            anchor = Math.min(bars[boIdx].low, brokenLine);
+            sl = anchor - 0.5 * refAtr;
+            if (sl > entry - 0.8 * refAtr) sl = entry - 0.8 * refAtr;
+            if (sl <= 0) sl = entry * 0.5;
+        } else {
+            brokenLine = lineValAt(pat.l1, pat.l2, boIdx, isLog);
+            anchor = Math.max(bars[boIdx].high, brokenLine);
+            sl = anchor + 0.5 * refAtr;
+            if (sl < entry + 0.8 * refAtr) sl = entry + 0.8 * refAtr;
+        }
+    } else {
+        // Sıkışma aşaması: Beklenen Tetik üzerinden hesaplama
+        entry = dir === 'bull' ? pat.curRes : pat.curSup;
+        refAtr = (Number.isFinite(lastAtr) && lastAtr > 0) ? lastAtr : (lastClose * 0.02);
+        const isReversal = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
+
+        if (dir === 'bull') {
+            anchor = isReversal
+                ? (pat.conceptKey === 'cup_handle' && pat.l2 ? pat.l2.price : pat.initSup)
+                : pat.curSup;
+            sl = anchor - 0.5 * refAtr;
+            if (sl > entry - 0.8 * refAtr) sl = entry - 0.8 * refAtr;
+            if (sl <= 0) sl = entry * 0.5;
+        } else {
+            anchor = isReversal
+                ? (pat.conceptKey === 'inv_cup_handle' && pat.u2 ? pat.u2.price : pat.initRes)
+                : pat.curRes;
+            sl = anchor + 0.5 * refAtr;
+            if (sl < entry + 0.8 * refAtr) sl = entry + 0.8 * refAtr;
+        }
+    }
+
+    // Sabit ENTRY (veya Beklenen Tetik) üzerinden TP1 (%61.8) ve TP2 (%100 / Log oranlı)
+    if (dir === 'bull') {
+        const raw1 = entry + linH * 0.618;
+        const raw2 = Math.max(entry + linH, entry * logRatio);
+        tp1 = Math.min(raw1, raw2);
+        tp2 = Math.max(raw1, raw2);
+
+        if (useMtfWalls && mtfData && mtfData.nearestRes) {
+            const wall = mtfData.nearestRes * 0.996;
+            if (wall > entry * 1.005 && wall < tp2) {
+                tp2 = wall;
+                mtfCapped = true;
+            }
+            if (wall > entry * 1.005 && wall < tp1) {
+                tp1 = wall;
+                mtfCapped = true;
+            }
+        }
+    } else {
+        const raw1 = Math.max(entry * 0.05, entry - linH * 0.618);
+        const raw2 = Math.max(entry * 0.05, Math.min(entry - linH, entry / logRatio));
+        tp1 = Math.max(raw1, raw2);
+        tp2 = Math.min(raw1, raw2);
+
+        if (useMtfWalls && mtfData && mtfData.nearestSup) {
+            const wall = mtfData.nearestSup * 1.004;
+            if (wall < entry * 0.995 && wall > tp2) {
+                tp2 = wall;
+                mtfCapped = true;
+            }
+            if (wall < entry * 0.995 && wall > tp1) {
+                tp1 = wall;
+                mtfCapped = true;
+            }
+        }
+    }
+
+    const risk = Math.max(Math.abs(entry - sl), 1e-9);
+    const rr1 = Math.abs(tp1 - entry) / risk;
+    const rr2 = Math.abs(tp2 - entry) / risk;
+
+    // Canlı fiyat vs Sabit Giriş durum etiketi (Düzeltme 2)
+    let priceStatus;
+    if (hasBreakout) {
+        const boIdx = pat.breakoutIdx;
+        let postBoHigh = lastClose;
+        let postBoLow = lastClose;
+        if (boIdx < n - 1) {
+            postBoHigh = -Infinity;
+            postBoLow = Infinity;
+            for (let i = boIdx + 1; i < n; i++) {
+                if (bars[i].high > postBoHigh) postBoHigh = bars[i].high;
+                if (bars[i].low < postBoLow) postBoLow = bars[i].low;
+            }
+        }
+
+        const rawDiffPct = ((lastClose - entry) / Math.max(entry, 1e-9)) * 100;
+        const favMovePct = dir === 'bull' ? rawDiffPct : -rawDiffPct;
+        const tp1Dist = Math.abs(tp1 - entry);
+        const favDist = dir === 'bull' ? (lastClose - entry) : (entry - lastClose);
+        const progressToTp1 = tp1Dist > 0 ? favDist / tp1Dist : 0;
+
+        const hitTp2 = dir === 'bull'
+            ? (lastClose >= tp2 || (boIdx < n - 1 && postBoHigh >= tp2))
+            : (lastClose <= tp2 || (boIdx < n - 1 && postBoLow <= tp2));
+        const hitTp1 = dir === 'bull'
+            ? (lastClose >= tp1 || (boIdx < n - 1 && postBoHigh >= tp1))
+            : (lastClose <= tp1 || (boIdx < n - 1 && postBoLow <= tp1));
+        const pastSl = dir === 'bull' ? (lastClose <= sl) : (lastClose >= sl);
+
+        if (hitTp2) {
+            priceStatus = {
+                code: 'tp2_hit',
+                tone: 'purple',
+                text: 'TP2 Görüldü',
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        } else if (hitTp1) {
+            priceStatus = {
+                code: 'tp1_hit',
+                tone: 'emerald',
+                text: 'TP1 Görüldü',
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        } else if (progressToTp1 > 0.40) {
+            priceStatus = {
+                code: 'late_entry',
+                tone: 'amber',
+                text: `Geç Giriş — Fiyat kırılımdan %${Math.abs(favMovePct).toFixed(2)} ileride, Retest bekle`,
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        } else if (pastSl) {
+            priceStatus = {
+                code: 'sl_zone',
+                tone: 'rose',
+                text: `Stop Seviyesi İhlal Edildi (${rawDiffPct >= 0 ? '+' : ''}${rawDiffPct.toFixed(2)}%)`,
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        } else {
+            priceStatus = {
+                code: 'entry_retest',
+                tone: 'sky',
+                text: 'Giriş / Retest Bölgesinde',
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        }
+    } else {
+        const triggerDistPct = ((entry - lastClose) / Math.max(lastClose, 1e-9)) * 100;
+        priceStatus = {
+            code: 'awaiting_breakout',
+            tone: 'slate',
+            text: `Kırılım Bekleniyor (Tetik: ${triggerDistPct >= 0 ? '+' : ''}${triggerDistPct.toFixed(2)}%)`,
+            diffPct: triggerDistPct,
+            progressPct: 0
+        };
+    }
+
+    return {
+        dir,
+        hasBreakout,
+        breakoutIdx: hasBreakout ? pat.breakoutIdx : null,
+        entryLabel: hasBreakout ? 'GİRİŞ (ENTRY)' : 'BEKLENEN TETİK',
+        entryLineTitle: hasBreakout ? 'GİRİŞ' : 'BEKLENEN TETİK',
+        entry,
+        lastClose,
+        refAtr,
+        brokenLine,
+        anchor,
+        sl,
+        tp1,
+        tp2,
+        rr1,
+        rr2,
+        mtfCapped,
+        lowRR: rr2 < 1.5,
+        slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
+        tp1Pct: ((tp1 - entry) / Math.max(entry, 1e-9)) * 100,
+        tp2Pct: ((tp2 - entry) / Math.max(entry, 1e-9)) * 100,
+        priceStatus
+    };
+}
+
+/**
+ * 300 Barlık Sıfır Lookahead Mini Backtest Karnesi
+ * Düzeltme 1'deki "Kırılan Çizgi + 0.5x ATR (min 0.8x ATR)" stop kuralıyla tamamen uyumlu.
+ */
+export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log') {
+    const n = bars.length;
+    if (n < 70) {
+        return { total: 0, closed: 0, tp2: 0, tp1: 0, sl: 0, open: 0, winRate: 0, netR: 0, trades: [] };
+    }
+
+    const isLog = scaleMode === 'log';
+    const { highs, lows } = findPivots(bars, pivotN);
+    const adxData = calcADX(bars, 14);
+    const trades = [];
+    let lastTradeEntryIdx = -999;
+
+    const startT = Math.max(45, n - 220);
+    const endT = n - 6;
+
+    for (let t = startT; t <= endT; t += 2) {
+        if (t - lastTradeEntryIdx < 8) continue;
+
+        const causalH = [];
+        for (let i = 0; i < highs.length; i++) {
+            if (highs[i].idx <= t - pivotN) causalH.push(highs[i]);
+            else break;
+        }
+        const causalL = [];
+        for (let i = 0; i < lows.length; i++) {
+            if (lows[i].idx <= t - pivotN) causalL.push(lows[i]);
+            else break;
+        }
+        const rH = causalH.slice(-5);
+        const rL = causalL.slice(-5);
+        if (rH.length < 2 && rL.length < 2) continue;
+
+        const subBars = bars.slice(0, t + 1);
+        const subAtr = atrArr.slice(0, t + 1);
+
+        let best = null;
+        if (rH.length >= 2 && rL.length >= 2) {
+            for (let i = 0; i < rH.length; i++) {
+                for (let j = i + 1; j < rH.length; j++) {
+                    for (let k = 0; k < rL.length; k++) {
+                        for (let m = k + 1; m < rL.length; m++) {
+                            const cand = evaluateCandidate(
+                                subBars,
+                                rH[i],
+                                rH[j],
+                                rL[k],
+                                rL[m],
+                                false,
+                                subAtr,
+                                null,
+                                false,
+                                scaleMode
+                            );
+                            if (cand && cand.breakoutDir && cand.breakoutIdx !== null && (t - cand.breakoutIdx) <= 2) {
+                                if (!best || cand.quality > best.quality) best = cand;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const revCand = detectReversalPatterns(subBars, causalH, causalL, subAtr, null, false, scaleMode);
+        if (revCand && revCand.breakoutDir && revCand.breakoutIdx !== null && (t - revCand.breakoutIdx) <= 2) {
+            if (!best || revCand.quality > best.quality) best = revCand;
+        }
+
+        if (!best) continue;
+        const entryIdx = best.breakoutIdx;
+        if (entryIdx - lastTradeEntryIdx < 8 || entryIdx >= n - 2) continue;
+
+        // Kalite filtresi: fitilli zayıf tuzak kırılımları ve ölü yatay testere kırılımlarını ele
+        if (best.isWeakCloseTrap) continue;
+        const isRevOrRange = Boolean(
+            (best.chartShape && best.chartShape.kind === 'reversal') ||
+            best.conceptKey === 'horiz_channel' ||
+            best.conceptKey === 'asc_channel' ||
+            best.conceptKey === 'desc_channel'
+        );
+        const adxAtBo = adxData && adxData.adx ? adxData.adx[entryIdx] : null;
+        if (!isRevOrRange && Number.isFinite(adxAtBo) && adxAtBo < 17) continue;
+
+        const entry = bars[entryIdx].close;
+        const atrAtBo = (atrArr && Number.isFinite(atrArr[entryIdx]) && atrArr[entryIdx] > 0)
+            ? atrArr[entryIdx]
+            : (entry * 0.02);
+        const linH = Math.abs(best.initRes - best.initSup);
+        const logRatio = Math.max(1.01, best.initRes / Math.max(best.initSup, 1e-9));
+        const dir = best.breakoutDir;
+
+        let sl;
+        let tp1;
+        let tp2;
+
+        if (dir === 'bull') {
+            const brokenLine = lineValAt(best.u1, best.u2, entryIdx, isLog);
+            const anchor = Math.min(bars[entryIdx].low, brokenLine);
+            sl = anchor - 0.5 * atrAtBo;
+            if (sl > entry - 0.8 * atrAtBo) sl = entry - 0.8 * atrAtBo;
+            if (sl <= 0) sl = entry * 0.5;
+
+            const r1 = entry + linH * 0.618;
+            const r2 = Math.max(entry + linH, entry * logRatio);
+            tp1 = Math.min(r1, r2);
+            tp2 = Math.max(r1, r2);
+        } else {
+            const brokenLine = lineValAt(best.l1, best.l2, entryIdx, isLog);
+            const anchor = Math.max(bars[entryIdx].high, brokenLine);
+            sl = anchor + 0.5 * atrAtBo;
+            if (sl < entry + 0.8 * atrAtBo) sl = entry + 0.8 * atrAtBo;
+
+            const r1 = Math.max(entry * 0.05, entry - linH * 0.618);
+            const r2 = Math.max(entry * 0.05, Math.min(entry - linH, entry / logRatio));
+            tp1 = Math.max(r1, r2);
+            tp2 = Math.min(r1, r2);
+        }
+
+        const risk = Math.max(Math.abs(entry - sl), 1e-9);
+        const rr1 = Math.abs(tp1 - entry) / risk;
+        const rr2 = Math.abs(tp2 - entry) / risk;
+        if (rr2 < 1.2) continue;
+
+        let outcome = 'OPEN';
+        let rVal = 0;
+        let hitTp1 = false;
+        const maxFwd = Math.min(n - 1, entryIdx + 45);
+        for (let f = entryIdx + 1; f <= maxFwd; f++) {
+            const fb = bars[f];
+            if (dir === 'bull') {
+                if (!hitTp1 && fb.low <= sl) { outcome = 'SL'; rVal = -1.0; break; }
+                if (!hitTp1 && fb.high >= tp1) hitTp1 = true;
+                if (fb.high >= tp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
+                if (hitTp1 && fb.low <= entry) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
+            } else {
+                if (!hitTp1 && fb.high >= sl) { outcome = 'SL'; rVal = -1.0; break; }
+                if (!hitTp1 && fb.low <= tp1) hitTp1 = true;
+                if (fb.low <= tp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
+                if (hitTp1 && fb.high >= entry) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
+            }
+        }
+        if (outcome === 'OPEN' && hitTp1) {
+            outcome = 'TP1';
+            rVal = 0.5 * rr1;
+        }
+
+        lastTradeEntryIdx = entryIdx;
+        trades.push({
+            time: bars[entryIdx].time,
+            dir,
+            name: best.name,
+            conceptKey: best.conceptKey || 'unknown',
+            outcome,
+            rVal: Number(rVal.toFixed(2))
+        });
+    }
+
+    const byPattern = {};
+    for (const tr of trades) {
+        const key = tr.conceptKey || 'unknown';
+        if (!byPattern[key]) {
+            byPattern[key] = { name: tr.name, total: 0, closed: 0, wins: 0, sl: 0, winRate: 0, netR: 0 };
+        }
+        const bucket = byPattern[key];
+        bucket.total++;
+        if (tr.outcome === 'TP2' || tr.outcome === 'TP1') {
+            bucket.closed++;
+            bucket.wins++;
+        } else if (tr.outcome === 'SL') {
+            bucket.closed++;
+            bucket.sl++;
+        }
+        bucket.netR = Number((bucket.netR + tr.rVal).toFixed(2));
+    }
+    Object.values(byPattern).forEach(b => {
+        b.winRate = b.closed > 0 ? Math.round((b.wins / b.closed) * 100) : 0;
+    });
+
+    const tp2 = trades.filter(x => x.outcome === 'TP2').length;
+    const tp1 = trades.filter(x => x.outcome === 'TP1').length;
+    const sl = trades.filter(x => x.outcome === 'SL').length;
+    const open = trades.filter(x => x.outcome === 'OPEN').length;
+    const closed = tp2 + tp1 + sl;
+    const winRate = closed > 0 ? Math.round(((tp2 + tp1) / closed) * 100) : 0;
+    const netR = trades.reduce((acc, x) => acc + x.rVal, 0);
+
+    return {
+        total: trades.length,
+        closed,
+        tp2,
+        tp1,
+        sl,
+        open,
+        winRate,
+        netR,
+        byPattern,
+        trades: trades.slice(-6).reverse()
+    };
+}
+
+/**
+ * Sembole ve Aktif Formasyona Özel Adaptive Backtest Geri Beslemesi
+ */
+export function calcBacktestFeedback(bt, conceptKey) {
+    if (!bt || bt.total === 0) {
+        return { mod: 0, status: 'neutral', scope: 'none', winRate: 0, closed: 0, netR: 0, label: '' };
+    }
+
+    const patStat = conceptKey && bt.byPattern ? bt.byPattern[conceptKey] : null;
+    let stat = null;
+    let scope = 'none';
+
+    if (patStat && patStat.closed >= 3) {
+        stat = patStat;
+        scope = 'pattern';
+    } else if (bt.closed >= 4) {
+        stat = { name: 'Sembol Geneli', closed: bt.closed, winRate: bt.winRate, netR: bt.netR };
+        scope = 'symbol';
+    }
+
+    if (!stat) {
+        return {
+            mod: 0,
+            status: 'neutral',
+            scope: patStat ? 'pattern_low_sample' : 'low_sample',
+            winRate: patStat ? patStat.winRate : bt.winRate,
+            closed: patStat ? patStat.closed : bt.closed,
+            netR: patStat ? patStat.netR : bt.netR,
+            label: ''
+        };
+    }
+
+    const tagPrefix = scope === 'pattern' ? 'Formasyon Geçmişi' : 'Sembol Geçmişi';
+    if (stat.winRate >= 62 && stat.netR > 0) {
+        return {
+            mod: 5,
+            status: 'strong',
+            scope,
+            winRate: stat.winRate,
+            closed: stat.closed,
+            netR: stat.netR,
+            label: `✓ ${tagPrefix} Güçlü (%${stat.winRate})`
+        };
+    }
+    if (stat.winRate <= 38 || stat.netR <= -1.5) {
+        return {
+            mod: -6,
+            status: 'weak',
+            scope,
+            winRate: stat.winRate,
+            closed: stat.closed,
+            netR: stat.netR,
+            label: `⚠ ${tagPrefix} Zayıf (%${stat.winRate})`
+        };
+    }
+
+    return {
+        mod: 0,
+        status: 'neutral',
+        scope,
+        winRate: stat.winRate,
+        closed: stat.closed,
+        netR: stat.netR,
+        label: ''
+    };
+}
+
+/**
+ * R-Bazlı Pozisyon Boyutu & TP1 Yarı Kâr / Breakeven Planı Hesaplayıcı
+ */
+export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir }) {
+    const eq = Number(equity);
+    const rp = Number(riskPct);
+    if (!Number.isFinite(eq) || eq <= 0 || !Number.isFinite(rp) || rp <= 0) return null;
+    if (!Number.isFinite(entry) || !Number.isFinite(sl) || entry <= 0) return null;
+
+    const stopDist = Math.abs(entry - sl);
+    if (stopDist <= 1e-9) return null;
+
+    const clampedRiskPct = Math.max(0.1, Math.min(25, rp));
+    const riskAmount = eq * (clampedRiskPct / 100);
+    const qty = riskAmount / stopDist;
+    const positionValue = qty * entry;
+    const capitalUsagePct = (positionValue / eq) * 100;
+
+    const tp1Dist = Number.isFinite(tp1) ? Math.abs(tp1 - entry) : 0;
+    const tp2Dist = Number.isFinite(tp2) ? Math.abs(tp2 - entry) : 0;
+    const tp1Profit = qty * tp1Dist;
+    const tp2Profit = qty * tp2Dist;
+
+    // TP1'de %50 kâr al + kalan %50 stopunu girişe (Breakeven) çek planı
+    const halfQty = qty / 2;
+    const tp1HalfProfit = halfQty * tp1Dist;
+    const tp2HalfProfit = halfQty * tp2Dist;
+    const splitTotalProfit = tp1HalfProfit + tp2HalfProfit;
+
+    return {
+        dir: dir || 'bull',
+        equity: eq,
+        riskPct: clampedRiskPct,
+        riskAmount,
+        stopDist,
+        qty,
+        halfQty,
+        positionValue,
+        capitalUsagePct,
+        tp1Profit,
+        tp2Profit,
+        tp1HalfProfit,
+        tp2HalfProfit,
+        splitTotalProfit,
+        breakevenSl: entry
+    };
+}
+
+/**
+ * Sinyal Günlüğü (Trade Journal) kayıtlarını canlı fiyata göre günceller
+ */
+export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPrice = null) {
+    if (!item || !Number.isFinite(latestPrice)) return item;
+    if (item.status === 'TP2' || item.status === 'SL' || item.status === 'CLOSED') {
+        return { ...item, lastPrice: latestPrice };
+    }
+
+    const entry = Number(item.entry);
+    const sl = Number(item.sl);
+    const tp1 = Number(item.tp1);
+    const tp2 = Number(item.tp2);
+    const risk = Math.max(Math.abs(entry - sl), 1e-9);
+    const rr1 = Math.abs(tp1 - entry) / risk;
+    const rr2 = Math.abs(tp2 - entry) / risk;
+    const hi = Number.isFinite(highPrice) ? Math.max(highPrice, latestPrice) : latestPrice;
+    const lo = Number.isFinite(lowPrice) ? Math.min(lowPrice, latestPrice) : latestPrice;
+
+    let status = item.status || 'OPEN';
+    let hitTp1 = Boolean(item.hitTp1 || status === 'TP1');
+    let realizedR = Number.isFinite(item.realizedR) ? item.realizedR : null;
+
+    if (item.dir === 'bull') {
+        if (!hitTp1 && lo <= sl) {
+            status = 'SL';
+            realizedR = -1.0;
+        } else {
+            if (hi >= tp1) hitTp1 = true;
+            if (hi >= tp2) {
+                status = 'TP2';
+                realizedR = Number((0.5 * rr1 + 0.5 * rr2).toFixed(2));
+            } else if (hitTp1 && lo <= entry) {
+                status = 'CLOSED';
+                realizedR = Number((0.5 * rr1).toFixed(2));
+            } else if (hitTp1) {
+                status = 'TP1';
+            }
+        }
+    } else {
+        if (!hitTp1 && hi >= sl) {
+            status = 'SL';
+            realizedR = -1.0;
+        } else {
+            if (lo <= tp1) hitTp1 = true;
+            if (lo <= tp2) {
+                status = 'TP2';
+                realizedR = Number((0.5 * rr1 + 0.5 * rr2).toFixed(2));
+            } else if (hitTp1 && hi >= entry) {
+                status = 'CLOSED';
+                realizedR = Number((0.5 * rr1).toFixed(2));
+            } else if (hitTp1) {
+                status = 'TP1';
+            }
+        }
+    }
+
+    const liveR = item.dir === 'bull'
+        ? Number(((latestPrice - entry) / risk).toFixed(2))
+        : Number(((entry - latestPrice) / risk).toFixed(2));
+
+    return {
+        ...item,
+        status,
+        hitTp1,
+        lastPrice: latestPrice,
+        liveR,
+        realizedR,
+        updatedAt: Date.now()
+    };
+}
+
+/**
+ * Sinyal Günlüğü özet performans karnesi
+ */
+export function calcJournalSummary(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    let open = 0;
+    let wins = 0;
+    let losses = 0;
+    let netR = 0;
+
+    for (const e of list) {
+        if (e.status === 'TP2' || (e.status === 'CLOSED' && (e.realizedR || 0) > 0)) {
+            wins++;
+            netR += Number(e.realizedR || 0);
+        } else if (e.status === 'SL' || (e.status === 'CLOSED' && (e.realizedR || 0) <= 0)) {
+            losses++;
+            netR += Number(e.realizedR !== null && e.realizedR !== undefined ? e.realizedR : -1);
+        } else {
+            open++;
+            if (e.status === 'TP1') {
+                // TP1 ulaşılmış açık işlemde korunan kısmi R
+                const r = Number.isFinite(e.liveR) ? e.liveR : 0;
+                netR += r;
+            }
+        }
+    }
+
+    const closed = wins + losses;
+    const winRate = closed > 0 ? Math.round((wins / closed) * 100) : 0;
+
+    return {
+        total: list.length,
+        open,
+        closed,
+        wins,
+        losses,
+        winRate,
+        netR: Number(netR.toFixed(2))
+    };
+}
+

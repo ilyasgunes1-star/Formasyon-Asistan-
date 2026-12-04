@@ -1,0 +1,6 @@
+{
+  "name": "Formasyon & Mum Teyit Asistanı — RSI Pro",
+  "description": "Kripto, BIST ve global hisseler için sıkı formasyon tarayıcı, RSI uyumsuzluk, MTF filtresi, ATR işlem planı ve 300 barlık mini backtest asistanı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
