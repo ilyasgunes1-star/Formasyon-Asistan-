@@ -1,0 +1,333 @@
+// =====================================================================
+// BULUT SENKRONİZASYON SAF YARDIMCILARI (ŞEMA DOĞRULAMA & BİRLEŞTİRME)
+// firebase-blueprint.json ve firestore.rules ile birebir uyumlu sınırlar
+// =====================================================================
+
+export const OWNER_EMAIL = 'ilyasgunes1@gmail.com';
+export const MAX_FAVORITES = 60;
+export const MAX_WORKER_URL_LEN = 256;
+export const MAX_JOURNAL_ITEMS = 80;
+
+export const VALID_TFS = ['15m', '1h', '4h', '1d', '1w'];
+export const VALID_DIRS = ['bull', 'bear'];
+export const VALID_STATUSES = ['OPEN', 'TP1', 'TP2', 'SL', 'CLOSED'];
+export const TERMINAL_STATUSES = new Set(['TP2', 'SL', 'CLOSED']);
+
+export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+export const SYMBOL_REGEX = /^[A-Z0-9._=\-\^/]+$/;
+export const WORKER_URL_REGEX = /^https?:\/\/.*$/;
+
+export const DEFAULT_OPTS = {
+    trend: true,
+    candle: true,
+    rsiDiv: true,
+    plan: true,
+    mtf: true,
+    mtfWalls: true,
+    ema: true,
+    pocVwap: true,
+    bench: true,
+    impact: true,
+    strictTouches: false
+};
+
+export const OPTS_KEYS = Object.keys(DEFAULT_OPTS);
+
+const STATUS_RANK = {
+    OPEN: 0,
+    TP1: 1,
+    CLOSED: 2,
+    SL: 3,
+    TP2: 4
+};
+
+function clampNum(v, min, max, fallback) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+}
+
+function clampInt(v, min, max, fallback) {
+    return Math.round(clampNum(v, min, max, fallback));
+}
+
+export function sanitizeSymbol(raw) {
+    const s = String(raw || '').toUpperCase().trim().slice(0, 32);
+    if (!s || !SYMBOL_REGEX.test(s)) return '';
+    return s;
+}
+
+export function sanitizeFavorites(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+        const clean = sanitizeSymbol(item);
+        if (!clean || seen.has(clean)) continue;
+        seen.add(clean);
+        out.push(clean);
+        if (out.length >= MAX_FAVORITES) break;
+    }
+    return out;
+}
+
+export function sanitizeWorkerUrl(raw) {
+    const s = String(raw || '').trim().replace(/\/+$/, '').slice(0, MAX_WORKER_URL_LEN);
+    if (!s) return '';
+    return WORKER_URL_REGEX.test(s) ? s : '';
+}
+
+export function sanitizeOpts(rawOpts) {
+    const src = rawOpts && typeof rawOpts === 'object' ? rawOpts : {};
+    const out = {};
+    for (const k of OPTS_KEYS) {
+        out[k] = typeof src[k] === 'boolean' ? src[k] : DEFAULT_OPTS[k];
+    }
+    return out;
+}
+
+export function sanitizeSettingsPayload(raw, uid) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const ownerId = String(uid || src.ownerId || '').trim().slice(0, 128);
+    if (!ownerId || !ID_REGEX.test(ownerId)) {
+        throw new Error('Geçersiz ownerId');
+    }
+    return {
+        ownerId,
+        favorites: sanitizeFavorites(src.favorites),
+        workerUrl: sanitizeWorkerUrl(src.workerUrl),
+        scaleMode: src.scaleMode === 'lin' ? 'lin' : 'log',
+        riskEquity: clampNum(src.riskEquity, 1, 1000000000, 10000),
+        riskPct: Number(clampNum(src.riskPct, 0.1, 25, 1).toFixed(2)),
+        pivotN: clampInt(src.pivotN, 3, 10, 5),
+        rsiPeriod: clampInt(src.rsiPeriod, 5, 30, 14),
+        opts: sanitizeOpts(src.opts)
+    };
+}
+
+export function settingsFingerprint(settings) {
+    if (!settings || typeof settings !== 'object') return '';
+    const clean = {
+        favorites: sanitizeFavorites(settings.favorites),
+        workerUrl: sanitizeWorkerUrl(settings.workerUrl),
+        scaleMode: settings.scaleMode === 'lin' ? 'lin' : 'log',
+        riskEquity: clampNum(settings.riskEquity, 1, 1000000000, 10000),
+        riskPct: Number(clampNum(settings.riskPct, 0.1, 25, 1).toFixed(2)),
+        pivotN: clampInt(settings.pivotN, 3, 10, 5),
+        rsiPeriod: clampInt(settings.rsiPeriod, 5, 30, 14),
+        opts: sanitizeOpts(settings.opts)
+    };
+    return JSON.stringify(clean);
+}
+
+export function sanitizeSignalId(rawId) {
+    const cleaned = String(rawId || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_\-]/g, '_')
+        .slice(0, 64);
+    if (!cleaned || !ID_REGEX.test(cleaned)) return '';
+    return cleaned;
+}
+
+export function sanitizeJournalPayload(raw, uid) {
+    if (!raw || typeof raw !== 'object') return null;
+    const ownerId = String(uid || raw.ownerId || '').trim().slice(0, 128);
+    const id = sanitizeSignalId(raw.id);
+    const symbol = sanitizeSymbol(raw.symbol);
+    if (!ownerId || !ID_REGEX.test(ownerId) || !id || !symbol) return null;
+
+    const entry = Number(raw.entry);
+    const sl = Number(raw.sl);
+    const tp1 = Number(raw.tp1);
+    const tp2 = Number(raw.tp2);
+    const lastPrice = Number(raw.lastPrice);
+    if (![entry, sl, tp1, tp2, lastPrice].every(n => Number.isFinite(n) && n > 0)) {
+        return null;
+    }
+
+    const tf = VALID_TFS.includes(raw.tf) ? raw.tf : '1d';
+    const dir = VALID_DIRS.includes(raw.dir) ? raw.dir : 'bull';
+    const status = VALID_STATUSES.includes(raw.status) ? raw.status : 'OPEN';
+    const patName = (String(raw.patName || 'Formasyon').trim() || 'Formasyon').slice(0, 100);
+    const candleName = (String(raw.candleName || 'Mum Teyidi Yok').trim() || 'Mum Teyidi Yok').slice(0, 100);
+    const score = Number(clampNum(raw.score, 0, 100, 0).toFixed(2));
+    const qty = raw.qty === null || raw.qty === undefined
+        ? null
+        : (Number.isFinite(Number(raw.qty)) && Number(raw.qty) >= 0 ? Number(raw.qty) : null);
+    const riskAmount = raw.riskAmount === null || raw.riskAmount === undefined
+        ? null
+        : (Number.isFinite(Number(raw.riskAmount)) && Number(raw.riskAmount) >= 0 ? Number(raw.riskAmount) : null);
+    const hitTp1 = Boolean(raw.hitTp1 || status === 'TP1' || status === 'TP2');
+    const liveR = Number(clampNum(raw.liveR, -100, 1000, 0).toFixed(4));
+    const realizedR = raw.realizedR === null || raw.realizedR === undefined
+        ? null
+        : Number(clampNum(raw.realizedR, -100, 1000, 0).toFixed(4));
+    const createdAtMs = Number.isFinite(Number(raw.createdAtMs || raw.createdAt)) && Number(raw.createdAtMs || raw.createdAt) > 0
+        ? Math.floor(Number(raw.createdAtMs || raw.createdAt))
+        : Date.now();
+
+    return {
+        id,
+        ownerId,
+        symbol,
+        tf,
+        dir,
+        patName,
+        candleName,
+        score,
+        entry,
+        sl,
+        tp1,
+        tp2,
+        qty,
+        riskAmount,
+        status,
+        hitTp1,
+        lastPrice,
+        liveR,
+        realizedR,
+        createdAtMs
+    };
+}
+
+export function cloudDocToLocalJournal(docData) {
+    if (!docData || typeof docData !== 'object') return null;
+    const createdAtMs = Number.isFinite(Number(docData.createdAtMs)) && Number(docData.createdAtMs) > 0
+        ? Number(docData.createdAtMs)
+        : Date.now();
+    return {
+        id: docData.id,
+        symbol: docData.symbol,
+        tf: docData.tf,
+        dir: docData.dir,
+        patName: docData.patName,
+        candleName: docData.candleName,
+        score: docData.score,
+        entry: docData.entry,
+        sl: docData.sl,
+        tp1: docData.tp1,
+        tp2: docData.tp2,
+        qty: docData.qty ?? null,
+        riskAmount: docData.riskAmount ?? null,
+        status: docData.status,
+        hitTp1: Boolean(docData.hitTp1),
+        lastPrice: docData.lastPrice,
+        liveR: Number.isFinite(Number(docData.liveR)) ? Number(docData.liveR) : 0,
+        realizedR: docData.realizedR === null || docData.realizedR === undefined ? null : Number(docData.realizedR),
+        createdAt: createdAtMs
+    };
+}
+
+export function buildJournalUpdatePatch(prevEntry, nextEntry) {
+    if (!prevEntry || !nextEntry) return null;
+    // Terminal state lock: once TP2/SL/CLOSED, never emit an update
+    if (TERMINAL_STATUSES.has(prevEntry.status)) return null;
+
+    const nextStatus = VALID_STATUSES.includes(nextEntry.status) ? nextEntry.status : prevEntry.status;
+    // Prevent TP1 -> OPEN regression
+    if (prevEntry.status === 'TP1' && nextStatus === 'OPEN') return null;
+
+    const nextHitTp1 = Boolean(prevEntry.hitTp1 || nextEntry.hitTp1 || nextStatus === 'TP1' || nextStatus === 'TP2');
+    const nextLastPrice = Number(nextEntry.lastPrice);
+    if (!Number.isFinite(nextLastPrice) || nextLastPrice <= 0) return null;
+
+    const nextLiveR = Number(clampNum(nextEntry.liveR, -100, 1000, prevEntry.liveR || 0).toFixed(4));
+    const nextRealizedR = nextEntry.realizedR === null || nextEntry.realizedR === undefined
+        ? null
+        : Number(clampNum(nextEntry.realizedR, -100, 1000, 0).toFixed(4));
+
+    const prevLastPrice = Number(prevEntry.lastPrice);
+    const prevLiveR = Number(clampNum(prevEntry.liveR, -100, 1000, 0).toFixed(4));
+    const prevRealizedR = prevEntry.realizedR === null || prevEntry.realizedR === undefined
+        ? null
+        : Number(clampNum(prevEntry.realizedR, -100, 1000, 0).toFixed(4));
+
+    // Skip no-op write if status, hitTp1, realizedR, liveR, and price didn't meaningfully change
+    const priceRelDiff = prevLastPrice > 0 ? Math.abs(nextLastPrice - prevLastPrice) / prevLastPrice : 1;
+    const changed =
+        nextStatus !== prevEntry.status ||
+        nextHitTp1 !== Boolean(prevEntry.hitTp1) ||
+        nextRealizedR !== prevRealizedR ||
+        Math.abs(nextLiveR - prevLiveR) >= 0.01 ||
+        priceRelDiff >= 0.0005;
+
+    if (!changed) return null;
+
+    return {
+        status: nextStatus,
+        hitTp1: nextHitTp1,
+        lastPrice: nextLastPrice,
+        liveR: nextLiveR,
+        realizedR: nextRealizedR
+    };
+}
+
+export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_ITEMS) {
+    const byId = new Map();
+    const cloudIds = new Set();
+
+    for (const item of (Array.isArray(cloudList) ? cloudList : [])) {
+        if (!item || !item.id) continue;
+        const cleanId = sanitizeSignalId(item.id);
+        if (!cleanId) continue;
+        cloudIds.add(cleanId);
+        byId.set(cleanId, { ...item, id: cleanId });
+    }
+
+    const localOnlyToUpload = [];
+    for (const item of (Array.isArray(localList) ? localList : [])) {
+        if (!item || !item.id) continue;
+        const cleanId = sanitizeSignalId(item.id);
+        if (!cleanId) continue;
+        const normalized = { ...item, id: cleanId };
+        if (!cloudIds.has(cleanId)) {
+            byId.set(cleanId, normalized);
+            localOnlyToUpload.push(normalized);
+        } else {
+            const existing = byId.get(cleanId);
+            const locRank = STATUS_RANK[normalized.status] ?? 0;
+            const cldRank = STATUS_RANK[existing.status] ?? 0;
+            if (locRank > cldRank) {
+                byId.set(cleanId, normalized);
+            }
+        }
+    }
+
+    const merged = [...byId.values()]
+        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0))
+        .slice(0, maxItems);
+
+    const keptIds = new Set(merged.map(x => x.id));
+    return {
+        merged,
+        localOnlyToUpload: localOnlyToUpload.filter(x => keptIds.has(x.id))
+    };
+}
+
+export function mergeSettingsWithCloud(localSettings, cloudSettings) {
+    if (!cloudSettings) {
+        return {
+            resolved: localSettings,
+            shouldUploadInitial: true,
+            shouldPatchCloud: false
+        };
+    }
+    const resolved = {
+        favorites: Array.isArray(cloudSettings.favorites) && cloudSettings.favorites.length
+            ? sanitizeFavorites(cloudSettings.favorites)
+            : sanitizeFavorites(localSettings.favorites),
+        workerUrl: sanitizeWorkerUrl(cloudSettings.workerUrl) || sanitizeWorkerUrl(localSettings.workerUrl),
+        scaleMode: cloudSettings.scaleMode === 'lin' ? 'lin' : 'log',
+        riskEquity: clampNum(cloudSettings.riskEquity, 1, 1000000000, localSettings.riskEquity || 10000),
+        riskPct: Number(clampNum(cloudSettings.riskPct, 0.1, 25, localSettings.riskPct || 1).toFixed(2)),
+        pivotN: clampInt(cloudSettings.pivotN, 3, 10, localSettings.pivotN || 5),
+        rsiPeriod: clampInt(cloudSettings.rsiPeriod, 5, 30, localSettings.rsiPeriod || 14),
+        opts: sanitizeOpts(cloudSettings.opts)
+    };
+    const shouldPatchCloud = settingsFingerprint(resolved) !== settingsFingerprint(cloudSettings);
+    return {
+        resolved,
+        shouldUploadInitial: false,
+        shouldPatchCloud
+    };
+}

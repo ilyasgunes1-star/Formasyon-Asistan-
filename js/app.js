@@ -77,8 +77,24 @@ import {
 } from './chartManager.js';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js';
+import {
+    initCloudSync,
+    signInWithGoogle,
+    signOutCloud,
+    isCloudSynced,
+    scheduleSettingsSync,
+    syncJournalCreate,
+    syncJournalUpdate,
+    syncJournalDelete,
+    syncJournalDeleteMany,
+    forcePullSync
+} from './cloudSync.js';
 
 const $ = id => document.getElementById(id);
+const STORAGE_OPTS_KEY = 'fmt_opts_v1';
+let applyingRemoteState = false;
+let cloudUiState = { status: 'signed_out', detail: 'Yerel mod', user: null, configAvailable: false };
 
 // =====================================================================
 // UYGULAMA DURUMU
@@ -253,6 +269,7 @@ function saveFavorites() {
     renderFavoritesBar();
     updateCurFavButtons();
     renderFavModalList();
+    if (!applyingRemoteState) triggerSettingsCloudSync();
 }
 
 function isFav(sym) {
@@ -420,6 +437,7 @@ function runAnalysis() {
     const nowSec = Math.floor(Date.now() / 1000);
     const liveLastBar = state.activeSource !== 'CSV' && (nowSec - bars[n - 1].time) < tfSec;
 
+    const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     let pat = null;
     if (state.mode === 'manual') {
         if (state.manualPoints.length === 4) {
@@ -440,7 +458,7 @@ function runAnalysis() {
             );
         }
     } else {
-        pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode);
+        pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
     }
 
     const candle = detectCandleConfirm(bars, pat);
@@ -505,7 +523,7 @@ function runAnalysis() {
         useMtfWalls: $('chkMtfWalls').checked
     });
 
-    const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode);
+    const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
     const btFeedback = calcBacktestFeedback(backtest, pat ? pat.conceptKey : null);
     const pocVwapAlign = (plan && volProfile.hasVolume)
         ? analyzePocVwapAlignment({
@@ -1651,7 +1669,7 @@ function updateManualBanner() {
     $('manualStepText').textContent = steps[Math.min(4, state.manualPoints.length)];
 }
 
-function setScaleMode(mode) {
+function setScaleMode(mode, skipAnalysis) {
     state.scaleMode = mode;
     try { localStorage.setItem(STORAGE_SCALE_KEY, mode); } catch (e) {}
     $('scaleLogBtn').className = `px-2.5 py-1.5 text-xs font-mono rounded-lg transition ${
@@ -1661,7 +1679,8 @@ function setScaleMode(mode) {
         mode === 'lin' ? 'font-bold bg-sky-400 text-slate-950' : 'font-semibold text-slate-400 hover:text-white'
     }`;
     if (state.charts) state.charts.setScaleMode(mode);
-    if (state.bars.length) runAnalysis();
+    if (!applyingRemoteState) triggerSettingsCloudSync();
+    if (!skipAnalysis && state.bars.length) runAnalysis();
 }
 
 function setMode(m) {
@@ -1721,7 +1740,8 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
     const nowSec = Math.floor(Date.now() / 1000);
     const liveLastBar = (nowSec - bars[n - 1].time) < tfSec;
 
-    const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode);
+    const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
+    const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
     const candle = detectCandleConfirm(bars, pat);
     const rsi = analyzeRSI(bars, state.rsiPeriod);
 
@@ -2046,6 +2066,7 @@ function saveRiskConfig() {
             riskPct: state.riskPct
         }));
     } catch (e) {}
+    if (!applyingRemoteState) triggerSettingsCloudSync();
 }
 
 function fmtMoney(v) {
@@ -2130,14 +2151,22 @@ function updateJournalBadge() {
 function syncJournalForActiveSymbol(sym, lastBar) {
     if (!sym || !lastBar || !state.journal.length) return;
     let changed = false;
+    const updatedItems = [];
     state.journal = state.journal.map(item => {
         if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
             changed = true;
-            return evaluateJournalEntry(item, lastBar.close, lastBar.high, lastBar.low);
+            const next = evaluateJournalEntry(item, lastBar.close, lastBar.high, lastBar.low);
+            updatedItems.push(next);
+            return next;
         }
         return item;
     });
-    if (changed) saveJournal();
+    if (changed) {
+        saveJournal();
+        if (!applyingRemoteState && isCloudSynced()) {
+            updatedItems.forEach(it => syncJournalUpdate(it));
+        }
+    }
 }
 
 function trackActiveSignal() {
@@ -2181,7 +2210,9 @@ function trackActiveSignal() {
     state.journal.unshift(evaluated);
     if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
     saveJournal();
+    if (isCloudSynced()) syncJournalCreate(evaluated);
     renderJournalModal();
+    updateCloudUi();
     showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) Sinyal Günlüğüne eklendi.`);
 }
 
@@ -2274,18 +2305,245 @@ async function refreshJournalPrices() {
     }));
 
     let updated = 0;
+    const updatedItems = [];
     state.journal = state.journal.map(item => {
         if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
         const bar = latestMap.get(`${item.symbol}|${item.tf || '1d'}`);
         if (!bar) return item;
         updated++;
-        return evaluateJournalEntry(item, bar.close, bar.high, bar.low);
+        const next = evaluateJournalEntry(item, bar.close, bar.high, bar.low);
+        updatedItems.push(next);
+        return next;
     });
 
     saveJournal();
+    if (isCloudSynced()) {
+        updatedItems.forEach(it => syncJournalUpdate(it));
+    }
     renderJournalModal();
     if (btn) btn.disabled = false;
     if (st) st.textContent = `${updated} açık işlem canlı fiyatla güncellendi`;
+}
+
+// =====================================================================
+// BULUT SENKRONİZASYONU (AYARLAR & GÜNLÜK KÖPRÜSÜ)
+// =====================================================================
+function readToolbarOptsFromDom() {
+    return {
+        trend: $('chkTrend') ? Boolean($('chkTrend').checked) : DEFAULT_OPTS.trend,
+        candle: $('chkCandle') ? Boolean($('chkCandle').checked) : DEFAULT_OPTS.candle,
+        rsiDiv: $('chkRsiDiv') ? Boolean($('chkRsiDiv').checked) : DEFAULT_OPTS.rsiDiv,
+        plan: $('chkPlan') ? Boolean($('chkPlan').checked) : DEFAULT_OPTS.plan,
+        mtf: $('chkMtf') ? Boolean($('chkMtf').checked) : DEFAULT_OPTS.mtf,
+        mtfWalls: $('chkMtfWalls') ? Boolean($('chkMtfWalls').checked) : DEFAULT_OPTS.mtfWalls,
+        ema: $('chkEma') ? Boolean($('chkEma').checked) : DEFAULT_OPTS.ema,
+        pocVwap: $('chkPocVwap') ? Boolean($('chkPocVwap').checked) : DEFAULT_OPTS.pocVwap,
+        bench: $('chkBench') ? Boolean($('chkBench').checked) : DEFAULT_OPTS.bench,
+        impact: $('chkImpact') ? Boolean($('chkImpact').checked) : DEFAULT_OPTS.impact,
+        strictTouches: $('chkStrictTouches') ? Boolean($('chkStrictTouches').checked) : DEFAULT_OPTS.strictTouches
+    };
+}
+
+function applyToolbarOptsToDom(opts) {
+    const o = { ...DEFAULT_OPTS, ...(opts || {}) };
+    if ($('chkTrend')) $('chkTrend').checked = Boolean(o.trend);
+    if ($('chkCandle')) $('chkCandle').checked = Boolean(o.candle);
+    if ($('chkRsiDiv')) $('chkRsiDiv').checked = Boolean(o.rsiDiv);
+    if ($('chkPlan')) $('chkPlan').checked = Boolean(o.plan);
+    if ($('chkMtf')) $('chkMtf').checked = Boolean(o.mtf);
+    if ($('chkMtfWalls')) $('chkMtfWalls').checked = Boolean(o.mtfWalls);
+    if ($('chkEma')) $('chkEma').checked = Boolean(o.ema);
+    if ($('chkPocVwap')) $('chkPocVwap').checked = Boolean(o.pocVwap);
+    if ($('chkBench')) $('chkBench').checked = Boolean(o.bench);
+    if ($('chkImpact')) $('chkImpact').checked = Boolean(o.impact);
+    if ($('chkStrictTouches')) $('chkStrictTouches').checked = Boolean(o.strictTouches);
+}
+
+function saveLocalOpts() {
+    try {
+        localStorage.setItem(STORAGE_OPTS_KEY, JSON.stringify({
+            pivotN: state.pivotN,
+            rsiPeriod: state.rsiPeriod,
+            opts: readToolbarOptsFromDom()
+        }));
+    } catch (e) {}
+}
+
+function loadLocalOpts() {
+    try {
+        const raw = localStorage.getItem(STORAGE_OPTS_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+            if (Number.isFinite(Number(parsed.pivotN))) {
+                state.pivotN = Math.max(3, Math.min(10, Math.round(Number(parsed.pivotN))));
+                if ($('pivotSlider')) $('pivotSlider').value = state.pivotN;
+                if ($('pivotValText')) $('pivotValText').textContent = state.pivotN;
+            }
+            if (Number.isFinite(Number(parsed.rsiPeriod))) {
+                state.rsiPeriod = Math.max(5, Math.min(30, Math.round(Number(parsed.rsiPeriod))));
+                if ($('rsiPeriodInput')) $('rsiPeriodInput').value = state.rsiPeriod;
+            }
+            if (parsed.opts) applyToolbarOptsToDom(parsed.opts);
+        }
+    } catch (e) {}
+}
+
+function collectCurrentSettings() {
+    return {
+        favorites: [...state.favorites],
+        workerUrl: state.workerUrl || '',
+        scaleMode: state.scaleMode === 'lin' ? 'lin' : 'log',
+        riskEquity: state.riskEquity,
+        riskPct: state.riskPct,
+        pivotN: state.pivotN,
+        rsiPeriod: state.rsiPeriod,
+        opts: readToolbarOptsFromDom()
+    };
+}
+
+function triggerSettingsCloudSync() {
+    if (applyingRemoteState) return;
+    scheduleSettingsSync(collectCurrentSettings());
+    updateCloudUi();
+}
+
+function applyCloudSettingsToApp(cloudData) {
+    if (!cloudData || typeof cloudData !== 'object') return;
+    applyingRemoteState = true;
+    try {
+        if (Array.isArray(cloudData.favorites) && cloudData.favorites.length) {
+            state.favorites = [...cloudData.favorites];
+            try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) {}
+            renderFavoritesBar();
+            updateCurFavButtons();
+            renderFavModalList();
+        }
+        if (typeof cloudData.workerUrl === 'string') {
+            state.workerUrl = cloudData.workerUrl.trim().replace(/\/+$/, '');
+            try {
+                if (state.workerUrl) localStorage.setItem(STORAGE_WORKER_KEY, state.workerUrl);
+                else localStorage.removeItem(STORAGE_WORKER_KEY);
+            } catch (e) {}
+            updateWorkerUi();
+        }
+        if (Number.isFinite(Number(cloudData.riskEquity)) && Number(cloudData.riskEquity) > 0) {
+            state.riskEquity = Number(cloudData.riskEquity);
+            if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
+        }
+        if (Number.isFinite(Number(cloudData.riskPct)) && Number(cloudData.riskPct) > 0) {
+            state.riskPct = Number(cloudData.riskPct);
+            if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
+        }
+        try {
+            localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({ equity: state.riskEquity, riskPct: state.riskPct }));
+        } catch (e) {}
+        updateRiskSizingUI();
+
+        if (Number.isFinite(Number(cloudData.pivotN))) {
+            state.pivotN = Math.max(3, Math.min(10, Math.round(Number(cloudData.pivotN))));
+            if ($('pivotSlider')) $('pivotSlider').value = state.pivotN;
+            if ($('pivotValText')) $('pivotValText').textContent = state.pivotN;
+        }
+        if (Number.isFinite(Number(cloudData.rsiPeriod))) {
+            state.rsiPeriod = Math.max(5, Math.min(30, Math.round(Number(cloudData.rsiPeriod))));
+            if ($('rsiPeriodInput')) $('rsiPeriodInput').value = state.rsiPeriod;
+        }
+        if (cloudData.opts) {
+            applyToolbarOptsToDom(cloudData.opts);
+        }
+        saveLocalOpts();
+
+        const nextScale = cloudData.scaleMode === 'lin' ? 'lin' : 'log';
+        if (nextScale !== state.scaleMode) {
+            setScaleMode(nextScale, true);
+        }
+    } finally {
+        applyingRemoteState = false;
+    }
+
+    updateCloudUi();
+    if (state.bars.length) runAnalysis();
+}
+
+function applyCloudJournalToApp(mergedJournal) {
+    if (!Array.isArray(mergedJournal)) return;
+    applyingRemoteState = true;
+    try {
+        state.journal = mergedJournal;
+        saveJournal();
+        if ($('journalModal') && !$('journalModal').classList.contains('hidden')) {
+            renderJournalModal();
+        }
+    } finally {
+        applyingRemoteState = false;
+    }
+    updateCloudUi();
+}
+
+function updateCloudUi() {
+    const dot = $('cloudStatusDot');
+    const txt = $('cloudStatusText');
+    const btn = $('openCloudBtn');
+    const signedOutView = $('cloudSignedOutView');
+    const signedInView = $('cloudSignedInView');
+    const userNameEl = $('cloudUserName');
+    const userEmailEl = $('cloudUserEmail');
+    const modalBadge = $('cloudModalBadge');
+    const favCountEl = $('cloudFavCountVal');
+    const jCountEl = $('cloudJournalCountVal');
+    const detailNote = $('cloudDetailNote');
+    const journalSt = $('journalStatusText');
+
+    const st = cloudUiState.status;
+    const u = cloudUiState.user;
+
+    if (dot && txt) {
+        if (st === 'synced') {
+            dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            txt.textContent = 'Bulut Aktif';
+            if (btn) btn.title = `Bulut senkron aktif: ${u ? u.email : ''}`;
+        } else if (st === 'syncing' || st === 'signing_in') {
+            dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+            txt.textContent = st === 'signing_in' ? 'Giriş...' : 'Eşitleniyor...';
+        } else if (st === 'error' || st === 'unauthorized') {
+            dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+            txt.textContent = 'Bulut Hata';
+        } else {
+            dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+            txt.textContent = 'Bulut Giriş';
+            if (btn) btn.title = 'Google ile bulut senkronizasyonu (Sinyal Günlüğü, Favoriler, Kasa & Ayarlar)';
+        }
+    }
+
+    if (signedOutView && signedInView) {
+        const loggedIn = Boolean(u && (st === 'synced' || st === 'syncing'));
+        signedOutView.classList.toggle('hidden', loggedIn);
+        signedInView.classList.toggle('hidden', !loggedIn);
+        if (loggedIn && u) {
+            if (userNameEl) userNameEl.textContent = u.displayName || 'Google Hesabı';
+            if (userEmailEl) userEmailEl.textContent = u.email || '';
+            if (modalBadge) {
+                modalBadge.textContent = st === 'syncing' ? 'Eşitleniyor...' : 'Senkron Aktif';
+                modalBadge.className = `shrink-0 text-[10px] font-mono font-bold px-2 py-1 rounded-lg border ${
+                    st === 'syncing'
+                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                }`;
+            }
+            if (favCountEl) favCountEl.textContent = String(state.favorites.length);
+            if (jCountEl) jCountEl.textContent = String(state.journal.length);
+            if (detailNote && cloudUiState.detail) {
+                detailNote.textContent = `${cloudUiState.detail} • Değişiklikler diğer açık cihazlarınıza otomatik yansır.`;
+            }
+        }
+    }
+
+    if (journalSt && !journalSt.textContent.includes('canlı fiyatla güncellendi')) {
+        journalSt.textContent = st === 'synced'
+            ? 'Bulut senkron aktif (Google)'
+            : 'Yerel kayıt (localStorage)';
+    }
 }
 
 function bindEvents() {
@@ -2497,9 +2755,14 @@ function bindEvents() {
     if ($('refreshJournalBtn')) $('refreshJournalBtn').addEventListener('click', refreshJournalPrices);
     if ($('clearClosedJournalBtn')) {
         $('clearClosedJournalBtn').addEventListener('click', () => {
+            const removedIds = state.journal
+                .filter(x => x.status !== 'OPEN' && x.status !== 'TP1')
+                .map(x => x.id);
             state.journal = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
             saveJournal();
+            if (removedIds.length && isCloudSynced()) syncJournalDeleteMany(removedIds);
             renderJournalModal();
+            updateCloudUi();
             showToast('Kapalı işlemler günlükten temizlendi.');
         });
     }
@@ -2513,9 +2776,12 @@ function bindEvents() {
             }
             const delBtn = e.target.closest('[data-journal-del]');
             if (delBtn) {
-                state.journal = state.journal.filter(x => x.id !== delBtn.dataset.journalDel);
+                const delId = delBtn.dataset.journalDel;
+                state.journal = state.journal.filter(x => x.id !== delId);
                 saveJournal();
+                if (delId && isCloudSynced()) syncJournalDelete(delId);
                 renderJournalModal();
+                updateCloudUi();
             }
         });
     }
@@ -2530,22 +2796,38 @@ function bindEvents() {
     $('pivotSlider').addEventListener('input', e => {
         state.pivotN = Number(e.target.value) || 5;
         $('pivotValText').textContent = state.pivotN;
+        saveLocalOpts();
+        triggerSettingsCloudSync();
         if (state.bars.length) runAnalysis();
     });
     $('rsiPeriodInput').addEventListener('change', e => {
         state.rsiPeriod = Math.max(5, Math.min(30, Number(e.target.value) || 14));
         e.target.value = state.rsiPeriod;
+        saveLocalOpts();
+        triggerSettingsCloudSync();
         if (state.bars.length) runAnalysis();
     });
     document.querySelectorAll('.chart-opt-chk').forEach(chk => {
         chk.addEventListener('change', () => {
+            saveLocalOpts();
+            triggerSettingsCloudSync();
             if (state.bars.length) runAnalysis();
         });
     });
-    $('chkMtf').addEventListener('change', onMtfToggle);
-    $('chkBench').addEventListener('change', onBenchToggle);
+    $('chkMtf').addEventListener('change', () => {
+        saveLocalOpts();
+        triggerSettingsCloudSync();
+        onMtfToggle();
+    });
+    $('chkBench').addEventListener('change', () => {
+        saveLocalOpts();
+        triggerSettingsCloudSync();
+        onBenchToggle();
+    });
     if ($('chkImpact')) {
         $('chkImpact').addEventListener('change', () => {
+            saveLocalOpts();
+            triggerSettingsCloudSync();
             if (state.bars.length) runAnalysis();
         });
     }
@@ -2586,6 +2868,7 @@ function bindEvents() {
         state.workerUrl = v;
         try { localStorage.setItem(STORAGE_WORKER_KEY, v); } catch (e) {}
         updateWorkerUi();
+        triggerSettingsCloudSync();
         $('workerModal').classList.add('hidden');
         showToast('Worker adresi kaydedildi.');
     });
@@ -2593,9 +2876,40 @@ function bindEvents() {
         state.workerUrl = '';
         try { localStorage.removeItem(STORAGE_WORKER_KEY); } catch (e) {}
         updateWorkerUi();
+        triggerSettingsCloudSync();
         showToast('Worker adresi temizlendi.', 'warn');
     });
     $('copyWorkerCodeBtn').addEventListener('click', () => copyText(WORKER_CODE));
+
+    // Bulut Senkronizasyon Modalı
+    if ($('openCloudBtn')) {
+        $('openCloudBtn').addEventListener('click', () => {
+            updateCloudUi();
+            $('cloudSyncModal').classList.remove('hidden');
+        });
+    }
+    if ($('closeCloudModalBtn')) {
+        $('closeCloudModalBtn').addEventListener('click', () => $('cloudSyncModal').classList.add('hidden'));
+    }
+    if ($('cloudSignInBtn')) {
+        $('cloudSignInBtn').addEventListener('click', async () => {
+            const ok = await signInWithGoogle();
+            if (ok) showToast('Google hesabıyla giriş yapıldı, bulut eşitleniyor...');
+        });
+    }
+    if ($('cloudSignOutBtn')) {
+        $('cloudSignOutBtn').addEventListener('click', async () => {
+            await signOutCloud();
+            $('cloudSyncModal').classList.add('hidden');
+            showToast('Bulut oturumu kapatıldı. Yerel modda devam ediliyor.');
+        });
+    }
+    if ($('cloudForceSyncBtn')) {
+        $('cloudForceSyncBtn').addEventListener('click', async () => {
+            const ok = await forcePullSync();
+            if (ok) showToast('Bulut verileri güncellendi.');
+        });
+    }
 
     // Anlık Araç Çubuğu Açıklama Balonu (Hover / Klavye Odak)
     const hoverTip = $('uiHoverTooltip');
@@ -2707,12 +3021,27 @@ async function bootApp() {
         }
 
         loadRiskConfig();
+        loadLocalOpts();
         loadJournal();
         updateWorkerUi();
         renderFavoritesBar();
         updateCurFavButtons();
         bindEvents();
-        setScaleMode(state.scaleMode);
+        setScaleMode(state.scaleMode, true);
+        updateCloudUi();
+
+        // Bulut senkronizasyonunu arka planda başlat (yerel yüklemeyi bloklamaz)
+        initCloudSync({
+            getLocalSettings: collectCurrentSettings,
+            getLocalJournal: () => [...state.journal],
+            applyCloudSettings: applyCloudSettingsToApp,
+            applyCloudJournal: applyCloudJournalToApp,
+            onStatusChange: info => {
+                cloudUiState = info;
+                updateCloudUi();
+            },
+            onNotice: (msg, tone) => showToast(msg, tone)
+        });
 
         $('chartLoaderText').textContent = 'Grafik motoru yükleniyor...';
         $('chartLoaderOverlay').classList.remove('hidden');

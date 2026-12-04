@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Cloud-synced trading workspace preferences (favorites, worker URL, risk sizing, scale mode, and indicator options) owned by a single verified user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "favorites": {
+          "type": "array",
+          "description": "Ordered list of up to 60 favorite ticker symbols."
+        },
+        "workerUrl": {
+          "type": "string",
+          "description": "Optional Cloudflare Worker proxy base URL (empty or https URL).",
+          "maxLength": 256
+        },
+        "scaleMode": {
+          "type": "string",
+          "description": "Price chart scale mode.",
+          "enum": ["log", "lin"],
+          "maxLength": 8
+        },
+        "riskEquity": {
+          "type": "number",
+          "description": "Account equity used for R-based position sizing."
+        },
+        "riskPct": {
+          "type": "number",
+          "description": "Per-trade risk percentage (0.1 to 25)."
+        },
+        "pivotN": {
+          "type": "integer",
+          "description": "Pivot sensitivity parameter (3 to 10)."
+        },
+        "rsiPeriod": {
+          "type": "integer",
+          "description": "RSI calculation period (5 to 30)."
+        },
+        "opts": {
+          "type": "object",
+          "description": "Boolean map of the 11 toolbar analysis/chart options."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "favorites",
+        "workerUrl",
+        "scaleMode",
+        "riskEquity",
+        "riskPct",
+        "pivotN",
+        "rsiPeriod",
+        "opts",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalSignal": {
+      "title": "JournalSignal",
+      "description": "A tracked trading setup in the user's Trade Journal (Sinyal Günlüğü) with live TP1/TP2/SL tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique signal document ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Ticker symbol (e.g. BTCUSDT, THYAO.IS, AAPL).",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9._=\\-\\^/]+$"
+        },
+        "tf": {
+          "type": "string",
+          "description": "Chart timeframe.",
+          "enum": ["15m", "1h", "4h", "1d", "1w"],
+          "maxLength": 8
+        },
+        "dir": {
+          "type": "string",
+          "description": "Trade direction.",
+          "enum": ["bull", "bear"],
+          "maxLength": 8
+        },
+        "patName": {
+          "type": "string",
+          "description": "Detected chart pattern name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "candleName": {
+          "type": "string",
+          "description": "Detected candlestick confirmation name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "score": {
+          "type": "number",
+          "description": "Combined confidence score (0 to 100)."
+        },
+        "entry": {
+          "type": "number",
+          "description": "Entry trigger price."
+        },
+        "sl": {
+          "type": "number",
+          "description": "Stop-loss price."
+        },
+        "tp1": {
+          "type": "number",
+          "description": "First take-profit target price."
+        },
+        "tp2": {
+          "type": "number",
+          "description": "Second take-profit target price."
+        },
+        "qty": {
+          "type": "number",
+          "description": "Optional calculated position size quantity (nullable)."
+        },
+        "riskAmount": {
+          "type": "number",
+          "description": "Optional calculated dollar/currency risk amount (nullable)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Signal tracking status.",
+          "enum": ["OPEN", "TP1", "TP2", "SL", "CLOSED"],
+          "maxLength": 12
+        },
+        "hitTp1": {
+          "type": "boolean",
+          "description": "Whether TP1 has been reached."
+        },
+        "lastPrice": {
+          "type": "number",
+          "description": "Most recent observed market price."
+        },
+        "liveR": {
+          "type": "number",
+          "description": "Current unrealized R multiple."
+        },
+        "realizedR": {
+          "type": "number",
+          "description": "Final realized R multiple when closed (nullable)."
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Original signal creation epoch in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "symbol",
+        "tf",
+        "dir",
+        "patName",
+        "candleName",
+        "score",
+        "entry",
+        "sl",
+        "tp1",
+        "tp2",
+        "qty",
+        "riskAmount",
+        "status",
+        "hitTp1",
+        "lastPrice",
+        "liveR",
+        "realizedR",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserSettings"
+      },
+      "description": "Private workspace settings document for the verified account owner."
+    },
+    "/users/{userId}/journal/{signalId}": {
+      "schema": {
+        "$ref": "#/entities/JournalSignal"
+      },
+      "description": "Subcollection of tracked trade signals belonging to the parent user workspace."
+    }
+  }
+}

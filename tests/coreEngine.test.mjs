@@ -1491,9 +1491,54 @@ test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling, and 1000-Bar Min
     assert.ok(elapsedMs < 2000, `1000-bar runMiniBacktest should finish rapidly, took ${elapsedMs}ms`);
 
     // 4) All toolbar filter glossary concepts exist with complete Turkish guidance
-    for (const k of ['pivot_sensitivity', 'rsi_period', 'opt_trend', 'opt_candle', 'opt_rsi_div', 'opt_trade_plan', 'mtf', 'mtf_wall', 'ema_50_200', 'poc_vwap', 'market_tailwind', 'potential_impact']) {
+    for (const k of ['pivot_sensitivity', 'rsi_period', 'opt_trend', 'opt_candle', 'opt_rsi_div', 'opt_trade_plan', 'mtf', 'mtf_wall', 'ema_50_200', 'poc_vwap', 'market_tailwind', 'potential_impact', 'strict_touches']) {
         assert.ok(CONCEPTS[k] && CONCEPTS[k].title && CONCEPTS[k].nedir && CONCEPTS[k].neSoyler, `Missing glossary concept: ${k}`);
     }
+});
+
+test('5+ Temas (strictTouches) Filter: Filters 4-Touch Patterns, Keeps 5+-Touch Patterns & Updates Mini Backtest', () => {
+    const sc = buildRisingWedgeScenario();
+    const atr = calcATR(sc.bars, 14);
+
+    // 1) Base rising wedge has exactly 2 upper + 2 lower distinct touches (4 total)
+    const normalPat = evaluateCandidate(sc.bars, sc.u1, sc.u2, sc.l1, sc.l2, false, atr, null, false, 'log', false);
+    assert.ok(normalPat, '4-touch rising wedge must pass in normal mode');
+    assert.equal(normalPat.upperTouch + normalPat.lowerTouch, 4);
+
+    const strictRejected = evaluateCandidate(sc.bars, sc.u1, sc.u2, sc.l1, sc.l2, false, atr, null, false, 'log', true);
+    assert.equal(strictRejected, null, '4-touch rising wedge must be rejected when strictTouches=true');
+
+    // 2) Add a genuine 3rd upper touch halfway between u1 and u2 (>=3 bars away from both)
+    const bars5 = sc.bars.map(b => ({ ...b }));
+    const midTouchIdx = Math.round((sc.u1.idx + sc.u2.idx) / 2);
+    const midRes = lineValAt(sc.u1, sc.u2, midTouchIdx, true);
+    bars5[midTouchIdx].high = Number(midRes.toFixed(4));
+    bars5[midTouchIdx].close = Number((midRes * 0.992).toFixed(4));
+    bars5[midTouchIdx].open = Number((midRes * 0.988).toFixed(4));
+    const atr5 = calcATR(bars5, 14);
+
+    const strictAccepted = evaluateCandidate(bars5, sc.u1, sc.u2, sc.l1, sc.l2, false, atr5, null, false, 'log', true);
+    assert.ok(strictAccepted, '5-touch (3+2) rising wedge must pass when strictTouches=true');
+    assert.ok(strictAccepted.upperTouch >= 3 && strictAccepted.upperTouch + strictAccepted.lowerTouch >= 5);
+
+    // 3) Mini backtest with strictTouches=true must run cleanly and never exceed normal trade count
+    const baseTime = 1700000000;
+    const waveBars = [];
+    for (let i = 0; i < 320; i++) {
+        const c = 100 + Math.sin(i / 14) * 10 + i * 0.04;
+        waveBars.push({
+            time: baseTime + i * 3600,
+            open: c - 0.3,
+            high: c + 1.1,
+            low: c - 1.1,
+            close: c,
+            volume: 100000
+        });
+    }
+    const waveAtr = calcATR(waveBars, 14);
+    const btNormal = runMiniBacktest(waveBars, 4, waveAtr, 'log', false);
+    const btStrict = runMiniBacktest(waveBars, 4, waveAtr, 'log', true);
+    assert.ok(btStrict.total <= btNormal.total, `Strict 5+ touch backtest (${btStrict.total}) must be <= normal (${btNormal.total})`);
 });
 
 

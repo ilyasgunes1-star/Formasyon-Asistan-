@@ -284,10 +284,10 @@ export function buildTradePlan({
 }
 
 /**
- * 300 Barlık Sıfır Lookahead Mini Backtest Karnesi
+ * 1000 Barlık Sıfır Lookahead Mini Backtest Karnesi
  * Düzeltme 1'deki "Kırılan Çizgi + 0.5x ATR (min 0.8x ATR)" stop kuralıyla tamamen uyumlu.
  */
-export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log') {
+export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false) {
     const n = bars.length;
     if (n < 70) {
         return { total: 0, closed: 0, tp2: 0, tp1: 0, sl: 0, open: 0, winRate: 0, netR: 0, trades: [] };
@@ -340,7 +340,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log') {
                                 subAtr,
                                 null,
                                 false,
-                                scaleMode
+                                scaleMode,
+                                strictTouches
                             );
                             if (cand && cand.breakoutDir && cand.breakoutIdx !== null && (t - cand.breakoutIdx) <= 2) {
                                 if (!best || cand.quality > best.quality) best = cand;
@@ -351,7 +352,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log') {
             }
         }
 
-        const revCand = detectReversalPatterns(subBars, causalH, causalL, subAtr, null, false, scaleMode);
+        const revCand = detectReversalPatterns(subBars, causalH, causalL, subAtr, null, false, scaleMode, strictTouches);
         if (revCand && revCand.breakoutDir && revCand.breakoutIdx !== null && (t - revCand.breakoutIdx) <= 2) {
             if (!best || revCand.quality > best.quality) best = revCand;
         }

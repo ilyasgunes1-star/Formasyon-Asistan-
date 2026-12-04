@@ -1,0 +1,280 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'ilyasgunes1@gmail.com';
+    }
+
+    function isAuthorizedOwner(userId) {
+      return isVerifiedOwnerEmail() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSignalId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidParentWorkspace(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // =========================================================
+    // VALIDATION BLUEPRINTS (Anti-Update-Gap)
+    // =========================================================
+    function isValidOptsMap(opts) {
+      return opts is map
+        && opts.keys().hasAll([
+          'trend', 'candle', 'rsiDiv', 'plan', 'mtf',
+          'mtfWalls', 'ema', 'pocVwap', 'bench', 'impact', 'strictTouches'
+        ])
+        && opts.keys().hasOnly([
+          'trend', 'candle', 'rsiDiv', 'plan', 'mtf',
+          'mtfWalls', 'ema', 'pocVwap', 'bench', 'impact', 'strictTouches'
+        ])
+        && opts.trend is bool
+        && opts.candle is bool
+        && opts.rsiDiv is bool
+        && opts.plan is bool
+        && opts.mtf is bool
+        && opts.mtfWalls is bool
+        && opts.ema is bool
+        && opts.pocVwap is bool
+        && opts.bench is bool
+        && opts.impact is bool
+        && opts.strictTouches is bool;
+    }
+
+    function isValidFavoritesList(favs) {
+      return favs is list
+        && favs.size() <= 60
+        && (favs.size() == 0 || (favs[0] is string && favs[0].size() >= 1 && favs[0].size() <= 32));
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'favorites', 'workerUrl', 'scaleMode',
+          'riskEquity', 'riskPct', 'pivotN', 'rsiPeriod',
+          'opts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'favorites', 'workerUrl', 'scaleMode',
+          'riskEquity', 'riskPct', 'pivotN', 'rsiPeriod',
+          'opts', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidFavoritesList(data.favorites)
+        && data.workerUrl is string
+        && data.workerUrl.size() <= 256
+        && (data.workerUrl.size() == 0 || data.workerUrl.matches('^https?://.*$'))
+        && data.scaleMode is string
+        && data.scaleMode.size() <= 8
+        && data.scaleMode in ['log', 'lin']
+        && data.riskEquity is number
+        && data.riskEquity > 0
+        && data.riskEquity <= 1000000000
+        && data.riskPct is number
+        && data.riskPct >= 0.1
+        && data.riskPct <= 25
+        && data.pivotN is int
+        && data.pivotN >= 3
+        && data.pivotN <= 10
+        && data.rsiPeriod is int
+        && data.rsiPeriod >= 5
+        && data.rsiPeriod <= 30
+        && isValidOptsMap(data.opts)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalSignal(data, userId, signalId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'symbol', 'tf', 'dir',
+          'patName', 'candleName', 'score',
+          'entry', 'sl', 'tp1', 'tp2',
+          'qty', 'riskAmount', 'status', 'hitTp1',
+          'lastPrice', 'liveR', 'realizedR',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'symbol', 'tf', 'dir',
+          'patName', 'candleName', 'score',
+          'entry', 'sl', 'tp1', 'tp2',
+          'qty', 'riskAmount', 'status', 'hitTp1',
+          'lastPrice', 'liveR', 'realizedR',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidSignalId(data.id)
+        && data.id == signalId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.symbol is string
+        && data.symbol.size() >= 1
+        && data.symbol.size() <= 32
+        && data.symbol.matches('^[A-Z0-9._=\\-\\^/]+$')
+        && data.tf is string
+        && data.tf.size() <= 8
+        && data.tf in ['15m', '1h', '4h', '1d', '1w']
+        && data.dir is string
+        && data.dir.size() <= 8
+        && data.dir in ['bull', 'bear']
+        && data.patName is string
+        && data.patName.size() >= 1
+        && data.patName.size() <= 100
+        && data.candleName is string
+        && data.candleName.size() >= 1
+        && data.candleName.size() <= 100
+        && data.score is number
+        && data.score >= 0
+        && data.score <= 100
+        && data.entry is number
+        && data.entry > 0
+        && data.sl is number
+        && data.sl > 0
+        && data.tp1 is number
+        && data.tp1 > 0
+        && data.tp2 is number
+        && data.tp2 > 0
+        && (data.qty == null || (data.qty is number && data.qty >= 0))
+        && (data.riskAmount == null || (data.riskAmount is number && data.riskAmount >= 0))
+        && data.status is string
+        && data.status.size() <= 12
+        && data.status in ['OPEN', 'TP1', 'TP2', 'SL', 'CLOSED']
+        && data.hitTp1 is bool
+        && data.lastPrice is number
+        && data.lastPrice > 0
+        && data.liveR is number
+        && data.liveR >= -100
+        && data.liveR <= 1000
+        && (data.realizedR == null || (data.realizedR is number && data.realizedR >= -100 && data.realizedR <= 1000))
+        && data.createdAtMs is number
+        && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isSignalActiveStatus(st) {
+      return st in ['OPEN', 'TP1'];
+    }
+
+    // =========================================================
+    // COLLECTION: /users/{userId} (Workspace Settings)
+    // =========================================================
+    match /users/{userId} {
+      allow get: if isAuthorizedOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update workspace settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'favorites', 'workerUrl', 'scaleMode', 'riskEquity',
+            'riskPct', 'pivotN', 'rsiPeriod', 'opts', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAuthorizedOwner(userId) && isValidId(userId);
+
+      // =========================================================
+      // SUBCOLLECTION: /users/{userId}/journal/{signalId}
+      // =========================================================
+      match /journal/{signalId} {
+        allow get: if isAuthorizedOwner(userId)
+          && isValidId(userId)
+          && isValidSignalId(signalId)
+          && hasValidParentWorkspace(userId);
+
+        allow list: if isAuthorizedOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid
+          && hasValidParentWorkspace(userId);
+
+        allow create: if isAuthorizedOwner(userId)
+          && isValidId(userId)
+          && isValidSignalId(signalId)
+          && isValidJournalSignal(incoming(), userId, signalId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentWorkspace(userId);
+
+        allow update: if isAuthorizedOwner(userId)
+          && isValidId(userId)
+          && isValidSignalId(signalId)
+          && isValidJournalSignal(incoming(), userId, signalId)
+          && isSignalActiveStatus(existing().status)
+          && !(existing().status == 'TP1' && incoming().status == 'OPEN')
+          && !(existing().hitTp1 == true && incoming().hitTp1 == false)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().symbol == existing().symbol
+          && incoming().tf == existing().tf
+          && incoming().dir == existing().dir
+          && incoming().patName == existing().patName
+          && incoming().candleName == existing().candleName
+          && incoming().score == existing().score
+          && incoming().entry == existing().entry
+          && incoming().sl == existing().sl
+          && incoming().tp1 == existing().tp1
+          && incoming().tp2 == existing().tp2
+          && incoming().qty == existing().qty
+          && incoming().riskAmount == existing().riskAmount
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Live market evaluation update (price / R / status transition)
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'hitTp1', 'lastPrice', 'liveR', 'realizedR', 'updatedAt'
+            ])
+          )
+          && hasValidParentWorkspace(userId);
+
+        allow delete: if isAuthorizedOwner(userId)
+          && isValidId(userId)
+          && isValidSignalId(signalId)
+          && hasValidParentWorkspace(userId);
+      }
+    }
+  }
+}

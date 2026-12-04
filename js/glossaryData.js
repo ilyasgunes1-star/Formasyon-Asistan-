@@ -487,5 +487,19 @@ export const CONCEPTS = {
         nedir: 'İşlem Planı kartında hesaplanan Giriş (veya kırılım öncesi Beklenen Tetik), Kırılan Çizgi + ATR Stop-Loss, TP1 (%61.8) ve TP2 (Ana Hedef) seviyelerini grafiğe yatay çizgi olarak çizer.',
         neSoyler: 'Risk/ödül mesafesini ve hedeflerin geçmiş destek-direnç bölgeleriyle hizalanmasını grafik üzerinde doğrudan görmenizi sağlar.',
         nasil: '• Sadece formasyonu incelemek istediğinizde kutuyu kapatıp yatay plan çizgilerini geçici olarak gizleyebilirsiniz.'
+    },
+    strict_touches: {
+        title: '5+ Temas Filtresi (Sıkı Formasyon Modu)',
+        category: 'Formasyonlar',
+        nedir: 'Çizgileri yine 4 noktayla (U1–U2 ve L1–L2) kurar, ancak iki sınırda toplam en az 5 ayrı temas (3+2 veya 2+3) taşımayan formasyonları eler; dönüş yapılarında OBO/TOBO, Üçlü Tepe/Dip ve Çanak&Kulp kalır, 4 temaslı İkili Tepe/Dip elenir.',
+        neSoyler: 'Tesadüfi iki tepe veya dipten doğan zayıf çizgileri temizleyerek piyasa tarafından en az bir kenarda 3. kez test edilip kanıtlanmış güçlü kırılımları öne çıkarır.',
+        nasil: '• Üst çubuktan açıp kapatarak hem canlı formasyon taramasında hem de 1000 barlık Mini Backtest Karnesindeki isabet oranı ve Net R farkını anında karşılaştırabilirsiniz.'
+    },
+    cloud_sync: {
+        title: 'Bulut Senkronizasyonu (Google + Firestore)',
+        category: 'Karar & Skorlama',
+        nedir: 'Sinyal Günlüğü, Favori Listesi, Kasa/Risk ayarları, Worker adresi ve araç çubuğu tercihlerini Firebase Firestore üzerinden tüm cihazlarınız arasında anlık olarak senkronize eder.',
+        neSoyler: 'Bilgisayarda takibe aldığınız bir hisseyi telefonunuzdan açtığınızda aynı giriş, stop, hedef ve canlı R karnesiyle görmenizi sağlar.',
+        nasil: '• Google girişi yalnızca kimlik doğrulama için kullanılır; Gmail/Drive erişimi istemez.\n• Güvenlik kuralları yalnızca hesap sahibinin doğrulanmış Google hesabına kilitlidir; giriş yapmazsanız uygulama yerel (localStorage) modda çalışmaya devam eder.'
     }
 };

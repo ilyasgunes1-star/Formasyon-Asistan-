@@ -245,6 +245,20 @@ function detectImpulsePole(bars, patStartIdx, atrArr) {
     return null;
 }
 
+function countDistinctTouches(indices, minGap = 3) {
+    if (!indices.length) return 0;
+    const sorted = indices.slice().sort((a, b) => a - b);
+    let count = 1;
+    let last = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i] - last >= minGap) {
+            count++;
+            last = sorted[i];
+        }
+    }
+    return count;
+}
+
 /**
  * 2 çizgili sıkışma / kanal / bayrak / flama adayını değerlendirir.
  */
@@ -258,7 +272,8 @@ export function evaluateCandidate(
     atrArr,
     squeeze,
     liveLastBar,
-    scaleMode = 'log'
+    scaleMode = 'log',
+    strictTouches = false
 ) {
     const n = bars.length;
     if (u2.idx <= u1.idx || l2.idx <= l1.idx) return null;
@@ -317,8 +332,8 @@ export function evaluateCandidate(
     // Tam Aralık Gövde İhlali & Fitil Toleransı (U1'den / L1'den checkEnd'e)
     let bodyBreach = 0;
     let wickBreach = 0;
-    let upperTouch = 0;
-    let lowerTouch = 0;
+    const rawUTouches = [u1.idx, u2.idx];
+    const rawLTouches = [l1.idx, l2.idx];
     const wickTol = 0.045;
     const touchTol = 0.035;
 
@@ -329,7 +344,7 @@ export function evaluateCandidate(
         const bodyHi = Math.max(bars[i].open, bars[i].close);
         if (bodyHi > r + locH * 0.008) bodyBreach++;
         else if (bars[i].high > r + locH * wickTol) wickBreach++;
-        if (Math.abs(bars[i].high - r) <= locH * touchTol) upperTouch++;
+        if (Math.abs(bars[i].high - r) <= locH * touchTol) rawUTouches.push(i);
     }
 
     for (let i = l1.idx; i <= checkEnd; i++) {
@@ -339,12 +354,16 @@ export function evaluateCandidate(
         const bodyLo = Math.min(bars[i].open, bars[i].close);
         if (bodyLo < s - locH * 0.008) bodyBreach++;
         else if (bars[i].low < s - locH * wickTol) wickBreach++;
-        if (Math.abs(bars[i].low - s) <= locH * touchTol) lowerTouch++;
+        if (Math.abs(bars[i].low - s) <= locH * touchTol) rawLTouches.push(i);
     }
+
+    const upperTouch = Math.max(2, countDistinctTouches(rawUTouches, 3));
+    const lowerTouch = Math.max(2, countDistinctTouches(rawLTouches, 3));
 
     if (!isManual) {
         if (bodyBreach > 0) return null;
         if (wickBreach > 2) return null;
+        if (strictTouches && (upperTouch + lowerTouch) < 5) return null;
     }
 
     // Eğimler & Formasyon Sınıflandırması (12 iki-çizgili yapı)
@@ -760,7 +779,7 @@ function buildReversalCandidate({
  * - İkili Dip (Double Bottom / W)
  * - Fincan & Kulp (Cup & Handle)
  */
-export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode = 'log') {
+export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false) {
     const n = bars.length;
     if (n < 35) return null;
     const rH = highs.slice(-8);
@@ -769,7 +788,9 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     let best = null;
 
     function consider(cand) {
-        if (cand && (!best || cand.quality > best.quality)) best = cand;
+        if (!cand) return;
+        if (strictTouches && ((cand.upperTouch || 0) + (cand.lowerTouch || 0)) < 5) return;
+        if (!best || cand.quality > best.quality) best = cand;
     }
 
     function minBarBetween(aIdx, bIdx) {
@@ -1272,7 +1293,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     return best;
 }
 
-export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode = 'log') {
+export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false) {
     const { highs, lows } = findPivots(bars, pivotN);
     const rH = highs.slice(-6);
     const rL = lows.slice(-6);
@@ -1293,7 +1314,8 @@ export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, sc
                             atrArr,
                             squeeze,
                             liveLastBar,
-                            scaleMode
+                            scaleMode,
+                            strictTouches
                         );
                         if (cand && (!best || cand.quality > best.quality)) best = cand;
                     }
@@ -1302,7 +1324,7 @@ export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, sc
         }
     }
 
-    const revCand = detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode);
+    const revCand = detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode, strictTouches);
     if (revCand && (!best || revCand.quality > best.quality)) {
         best = revCand;
     }

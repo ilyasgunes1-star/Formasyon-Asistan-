@@ -26,6 +26,11 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const fbCfgSrc = path.resolve(__dirname, 'firebase-applet-config.json');
+          const fbCfgDist = path.resolve(distDir, 'firebase-applet-config.json');
+          if (fs.existsSync(distDir) && fs.existsSync(fbCfgSrc)) {
+            fs.copyFileSync(fbCfgSrc, fbCfgDist);
+          }
         },
       },
     ],
