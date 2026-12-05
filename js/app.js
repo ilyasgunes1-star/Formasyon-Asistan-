@@ -2230,6 +2230,86 @@ function renderTrackedSignalCards() {
     grid.innerHTML = filtered
         .map(tr => renderTrackedSignalCardHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml))
         .join('');
+    renderExpandedCardModalIfOpen();
+}
+
+function ensureExpandedCardModal() {
+    let modal = $('trackedCardExpandModal');
+    let content = $('trackedCardExpandContent');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'trackedCardExpandModal';
+        modal.className = 'hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5';
+        modal.innerHTML = '<div id="trackedCardExpandContent" class="bg-panel border border-borderc rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"></div>';
+        document.body.appendChild(modal);
+        bindExpandedModalEvents(modal);
+        content = $('trackedCardExpandContent');
+    }
+    return { modal, content };
+}
+
+function openExpandedCardModal(cardId) {
+    const { modal, content } = ensureExpandedCardModal();
+    if (!modal || !content) return;
+    const tr = state.journal.find(x => String(x.id) === String(cardId));
+    if (!tr) return;
+    state.expandedCardId = String(tr.id);
+    content.innerHTML = renderExpandedSignalModalHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml);
+    modal.classList.remove('hidden');
+}
+
+function closeExpandedCardModal() {
+    const modal = $('trackedCardExpandModal');
+    if (modal) modal.classList.add('hidden');
+    state.expandedCardId = null;
+}
+
+function renderExpandedCardModalIfOpen() {
+    if (!state.expandedCardId) return;
+    const modal = $('trackedCardExpandModal');
+    const content = $('trackedCardExpandContent');
+    if (!modal || !content || modal.classList.contains('hidden')) return;
+    const tr = state.journal.find(x => String(x.id) === String(state.expandedCardId));
+    if (!tr) {
+        closeExpandedCardModal();
+        return;
+    }
+    content.innerHTML = renderExpandedSignalModalHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml);
+}
+
+function bindExpandedModalEvents(modal) {
+    if (!modal || modal.dataset.bound === '1') return;
+    modal.dataset.bound = '1';
+    modal.addEventListener('click', e => {
+        if (e.target === modal || e.target.closest('#closeExpandModalBtn')) {
+            closeExpandedCardModal();
+            return;
+        }
+        const refreshBtn = e.target.closest('[data-expand-refresh]');
+        if (refreshBtn) {
+            refreshJournalPrices();
+            return;
+        }
+        const openBtn = e.target.closest('[data-expand-open]');
+        if (openBtn) {
+            closeExpandedCardModal();
+            loadSymbol(openBtn.dataset.expandOpen, openBtn.dataset.expandTf || state.timeframe);
+            const chartEl = $('priceChartContainer');
+            if (chartEl) chartEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
+        const delBtn = e.target.closest('[data-expand-del]');
+        if (delBtn) {
+            const delId = delBtn.dataset.expandDel;
+            closeExpandedCardModal();
+            state.journal = state.journal.filter(x => String(x.id) !== String(delId));
+            saveJournal();
+            if (delId && isCloudSynced()) syncJournalDelete(delId);
+            renderJournalModal();
+            updateCloudUi();
+            showToast('Sinyal takip listesinden kaldırıldı.');
+        }
+    });
 }
 
 function syncJournalForActiveSymbol(sym, lastBar) {
@@ -2923,7 +3003,7 @@ function bindEvents() {
             const delBtn = e.target.closest('[data-card-del]');
             if (delBtn) {
                 const delId = delBtn.dataset.cardDel;
-                state.journal = state.journal.filter(x => x.id !== delId);
+                state.journal = state.journal.filter(x => String(x.id) !== String(delId));
                 saveJournal();
                 if (delId && isCloudSynced()) syncJournalDelete(delId);
                 renderJournalModal();
@@ -2939,36 +3019,7 @@ function bindEvents() {
     }
 
     if ($('trackedCardExpandModal')) {
-        $('trackedCardExpandModal').addEventListener('click', e => {
-            if (e.target === $('trackedCardExpandModal') || e.target.closest('#closeExpandModalBtn')) {
-                closeExpandedCardModal();
-                return;
-            }
-            const refreshBtn = e.target.closest('[data-expand-refresh]');
-            if (refreshBtn) {
-                refreshJournalPrices();
-                return;
-            }
-            const openBtn = e.target.closest('[data-expand-open]');
-            if (openBtn) {
-                closeExpandedCardModal();
-                loadSymbol(openBtn.dataset.expandOpen, openBtn.dataset.expandTf || state.timeframe);
-                const chartEl = $('priceChartContainer');
-                if (chartEl) chartEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-            }
-            const delBtn = e.target.closest('[data-expand-del]');
-            if (delBtn) {
-                const delId = delBtn.dataset.expandDel;
-                closeExpandedCardModal();
-                state.journal = state.journal.filter(x => x.id !== delId);
-                saveJournal();
-                if (delId && isCloudSynced()) syncJournalDelete(delId);
-                renderJournalModal();
-                updateCloudUi();
-                showToast('Sinyal takip listesinden kaldırıldı.');
-            }
-        });
+        bindExpandedModalEvents($('trackedCardExpandModal'));
     }
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && state.expandedCardId) {
