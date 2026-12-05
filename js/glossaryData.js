@@ -550,5 +550,12 @@ export const CONCEPTS = {
         nedir: 'Sinyal Günlüğündeki geçmiş işlemlerinizi ve (varsa) Toplu Geçmiş Testi sonuçlarınızı inceleyerek size özel performans teşhisi yapan hafızalı koç ajanıdır.',
         neSoyler: 'Hangi piyasa, zaman dilimi, yön (LONG/SHORT) ve formasyonda gerçekten kazandığınızı; 70 altı skor, geç giriş, tahmin çatışması veya kayıp serisi gibi para kaçıran alışkanlıklarınızı net rakamlarla ortaya çıkarır.',
         nasil: '• Sinyal Günlüğü penceresinden "🎓 Kişisel Koç Raporu" butonuna bastığınızda 4 adımda karnenizi ve size özel "5 Altın Kural" listesini çıkarır.\n• Ayrıca yeni bir grafik açtığınızda geçmiş günlüğünüzde o formasyona veya yöne dair birikmiş veriniz varsa İşlem Planı altında canlı Koç Hafızası ipucu/uyarısı gösterir.'
+    },
+    self_audit: {
+        title: 'Sistem Öz-Denetim Ajanı (Canlı Sinyal Karnesi)',
+        category: 'Karar & Skorlama',
+        nedir: 'Sistemin hem ana grafikte hem de Sinyal Radarında ürettiği tüm taze 70+ onaylı kırılım sinyallerini insan seçimine bırakmadan arka planda otomatik kaydeden ve aradaki gerçek mumlarla kronolojik doğrulayan bağımsız denetim ajanıdır.',
+        neSoyler: 'Sistemin gerçek piyasada kaç sinyal ürettiğini, kaçının TP2 / TP1+Başabaş / Stop / Süre Aşımı olduğunu, kıl payı fitille patlayan stop (Stop Avı) oranını, Çifte Onay ve diğer rozetlerin gerçek A/B katkısını, Tahmin Motorunun canlı isabetini ve son dönem performans kaymasını (Drift) gösterir.',
+        nasil: '• Siz grafikleri veya Radarı kullandıkça taze 70+ kırılımlar otomatik olarak mühürlenir (aynı sinyal tekrar yazılmaz).\n• Tarayıcı günlerce kapalı kalsa bile "🔄 Mumlarla Doğrula" dediğinizde aradaki tüm mumlar sırayla okunup önce Stop mu yoksa Hedef mi gerçekleştiği %100 eksiksiz işlenir.\n• "🤖 Sistem İyileştirme Raporu" biriken veriye göre somut ayar önerileri sunar; "Excel (CSV)" ve "Yedekle" ile defterinizi güvenle saklayabilirsiniz.'
     }
 };
