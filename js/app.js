@@ -28,7 +28,7 @@ import {
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
     parseCsvText
-} from './dataService.js';
+} from './dataService.js?v=20261205ai2';
 
 import {
     classifyAsset,
@@ -113,6 +113,12 @@ import {
 } from './radarUniverses.js';
 
 import { createDrawingOverlay } from './chartDrawings.js?v=20261205d2';
+import {
+    STORAGE_AI_PROVIDER_KEY,
+    buildAnalystContext,
+    fetchAiWorkerStatus,
+    requestAiAnalysis
+} from './aiAnalyst.js?v=20261205ai2';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -177,7 +183,19 @@ const state = {
     journal: [],
     journalSnapshots: {},
     trackedFilter: 'all',
-    expandedCardId: null
+    expandedCardId: null,
+    aiProvider: (() => {
+        try {
+            const p = localStorage.getItem(STORAGE_AI_PROVIDER_KEY);
+            return ['auto', 'gemini', 'openai'].includes(p) ? p : 'auto';
+        } catch (e) {
+            return 'auto';
+        }
+    })(),
+    aiLoading: false,
+    aiSeq: 0,
+    aiCache: new Map(),
+    aiLastError: null
 };
 
 // =====================================================================
@@ -1492,6 +1510,218 @@ function updateUI() {
         $('btWinBar').style.width = '0%';
         $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
     }
+    renderAiAnalystCard();
+}
+
+// =====================================================================
+// YAPAY ZEKA ANALİST YORUMU (CLOUDFLARE WORKER -> GEMINI / CHATGPT)
+// =====================================================================
+function getAiCacheKey() {
+    const lastTime = state.bars && state.bars.length ? state.bars[state.bars.length - 1].time : 0;
+    return `${state.symbol}|${state.timeframe}|${state.aiProvider}|${lastTime}`;
+}
+
+function updateAiProviderButtonsUI() {
+    document.querySelectorAll('.ai-prov-btn').forEach(btn => {
+        const active = btn.dataset.aiProvider === state.aiProvider;
+        btn.className = active
+            ? 'ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition'
+            : 'ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition';
+    });
+}
+
+function renderAiAnalystCard() {
+    const out = $('aiAnalystOutput');
+    const btn = $('runAiAnalysisBtn');
+    const btnTxt = $('runAiAnalysisBtnText');
+    if (!out) return;
+    updateAiProviderButtonsUI();
+
+    const key = getAiCacheKey();
+    const cached = state.aiCache.get(key);
+    const hasData = Boolean(state.analysis && state.bars && state.bars.length >= 20);
+
+    if (btn) btn.disabled = state.aiLoading || !hasData;
+    if (btnTxt) {
+        btnTxt.textContent = state.aiLoading
+            ? 'Analist İnceliyor...'
+            : cached
+            ? 'Yorumu Yenile'
+            : 'Yapay Zeka ile Yorumla';
+    }
+
+    if (state.aiLoading) {
+        const provLabel = state.aiProvider === 'gemini' ? 'Gemini' : state.aiProvider === 'openai' ? 'ChatGPT' : 'Oto (Gemini / ChatGPT)';
+        out.innerHTML = `
+            <div class="space-y-2 py-1 animate-pulse">
+                <div class="flex items-center gap-2 text-purple-200 font-semibold text-[11px]">
+                    <span class="w-3 h-3 border-2 border-purple-400/30 border-t-purple-300 rounded-full animate-spin inline-block"></span>
+                    <span>${escHtml(state.symbol)} (${escHtml(state.timeframe.toUpperCase())}) verileri ${escHtml(provLabel)} ile yorumlanıyor...</span>
+                </div>
+                <div class="h-2.5 bg-card rounded w-5/6"></div>
+                <div class="h-2.5 bg-card rounded w-full"></div>
+                <div class="h-2.5 bg-card rounded w-2/3"></div>
+            </div>`;
+        return;
+    }
+
+    if (state.aiLastError && state.aiLastError.key === key) {
+        const err = state.aiLastError;
+        const needsSetup = err.code === 'NO_WORKER' || err.code === 'WORKER_UPGRADE_NEEDED' || err.code === 'NO_API_KEY';
+        out.innerHTML = `
+            <div class="space-y-2 text-[11px]">
+                <div class="text-rose-300 font-semibold">⚠ ${escHtml(err.message)}</div>
+                ${needsSetup ? `
+                <button type="button" data-open-worker="1" class="px-2.5 py-1.5 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200 font-bold transition">
+                    ⚙ Worker &amp; YZ Kurulumunu Aç
+                </button>` : ''}
+            </div>`;
+        return;
+    }
+
+    if (!cached) {
+        out.innerHTML = `
+            <div class="text-[11px] text-slate-400 leading-relaxed">
+                Tek tıkla <b class="text-slate-200">${escHtml(state.symbol || 'bu grafik')}</b> için formasyonu, son mum izlerini, gizli birikim/tuzak sinyallerini ve haberleri okuyup <b class="text-purple-200">GİR / BEKLE / PAS GEÇ</b> kararıyla birlikte <b class="text-cyan-300">gözden kaçabilecek fırsatları ve kör noktaları</b> çıkarır.
+            </div>`;
+        return;
+    }
+
+    const p = cached.parsed;
+    const decStyle = p.decision === 'GİR'
+        ? { icon: '✅', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45' }
+        : p.decision === 'PAS GEÇ'
+        ? { icon: '⛔', cls: 'bg-rose-500/20 text-rose-200 border-rose-500/45' }
+        : { icon: '⏳', cls: 'bg-amber-500/20 text-amber-200 border-amber-500/45' };
+
+    const confCls = p.confidence === 'Yüksek'
+        ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
+        : p.confidence === 'Düşük'
+        ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
+        : 'text-sky-300 bg-sky-500/10 border-sky-500/30';
+
+    const provName = cached.provider === 'openai' ? 'ChatGPT' : 'Gemini';
+    const timeStr = new Date(cached.generatedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+    const strengthsHtml = p.strengths && p.strengths.length ? `
+        <div class="p-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 space-y-1">
+            <div class="text-[10px] font-bold text-emerald-300 uppercase tracking-wider">💪 Güçlü Yanlar</div>
+            <ul class="space-y-1 text-[11px] text-slate-200">
+                ${p.strengths.map(item => `<li class="flex items-start gap-1.5"><span class="text-emerald-400 shrink-0">•</span><span>${escHtml(item)}</span></li>`).join('')}
+            </ul>
+        </div>` : '';
+
+    const hiddenOppHtml = p.hiddenOpportunities && p.hiddenOpportunities.length ? `
+        <div class="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 space-y-1">
+            <div class="text-[10px] font-bold text-cyan-300 uppercase tracking-wider">👁️ Gözden Kaçabilecek Fırsatlar</div>
+            <ul class="space-y-1 text-[11px] text-slate-200">
+                ${p.hiddenOpportunities.map(item => `<li class="flex items-start gap-1.5"><span class="text-cyan-400 shrink-0">✦</span><span>${escHtml(item)}</span></li>`).join('')}
+            </ul>
+        </div>` : '';
+
+    const risksHtml = p.risks && p.risks.length ? `
+        <div class="p-2.5 rounded-xl bg-rose-500/8 border border-rose-500/25 space-y-1">
+            <div class="text-[10px] font-bold text-rose-300 uppercase tracking-wider">⚠️ Açık Riskler</div>
+            <ul class="space-y-1 text-[11px] text-slate-200">
+                ${p.risks.map(item => `<li class="flex items-start gap-1.5"><span class="text-rose-400 shrink-0">•</span><span>${escHtml(item)}</span></li>`).join('')}
+            </ul>
+        </div>` : '';
+
+    const blindSpotsHtml = p.blindSpots && p.blindSpots.length ? `
+        <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+            <div class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">🕵️ Kör Noktalar &amp; Gizli Tuzaklar</div>
+            <ul class="space-y-1 text-[11px] text-slate-200">
+                ${p.blindSpots.map(item => `<li class="flex items-start gap-1.5"><span class="text-amber-400 shrink-0">!</span><span>${escHtml(item)}</span></li>`).join('')}
+            </ul>
+        </div>` : '';
+
+    const actionHtml = p.actionPlan ? `
+        <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-0.5">
+            <div class="text-[10px] font-bold text-sky-300 uppercase tracking-wider">🎯 Uygulama Notu</div>
+            <p class="text-[11px] text-slate-200 leading-snug">${escHtml(p.actionPlan)}</p>
+        </div>` : '';
+
+    const altScenarioHtml = p.alternativeScenario ? `
+        <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 space-y-0.5">
+            <div class="text-[10px] font-bold text-purple-300 uppercase tracking-wider">🔄 B Planı (Alternatif Senaryo)</div>
+            <p class="text-[11px] text-slate-200 leading-snug">${escHtml(p.alternativeScenario)}</p>
+        </div>` : '';
+
+    const newsHtml = p.newsNote ? `
+        <div class="p-2 rounded-xl bg-card/80 border border-borderc/80 text-[11px] text-slate-300 leading-snug">
+            <span class="font-bold text-cyan-300">📰 Haber &amp; Piyasa:</span> ${escHtml(p.newsNote)}
+        </div>` : '';
+
+    out.innerHTML = `
+        <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold ${decStyle.cls}">${decStyle.icon} ${escHtml(p.decision)}</span>
+                    <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${confCls}">Güven: ${escHtml(p.confidence)}</span>
+                </div>
+                <span class="font-mono text-[10px] text-slate-400">${escHtml(provName)}${cached.model ? ` · ${escHtml(cached.model)}` : ''} · ${timeStr}</span>
+            </div>
+            <div class="space-y-1">
+                <div class="font-bold text-white text-xs leading-snug">${escHtml(p.headline)}</div>
+                <p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(p.summary)}</p>
+            </div>
+            ${strengthsHtml}
+            ${hiddenOppHtml}
+            ${risksHtml}
+            ${blindSpotsHtml}
+            ${actionHtml}
+            ${altScenarioHtml}
+            ${newsHtml}
+            <div class="text-[10px] text-slate-500 pt-0.5">Karar destek ve eğitim amaçlıdır; yatırım tavsiyesi değildir.</div>
+        </div>`;
+}
+
+async function runAiAnalyst(forceRefresh = false) {
+    if (!state.analysis || !state.bars || state.bars.length < 20) {
+        showToast('Önce bir grafiğin yüklenmesini bekleyin.', 'err');
+        return;
+    }
+    const key = getAiCacheKey();
+    if (!forceRefresh && state.aiCache.has(key)) {
+        state.aiCache.delete(key);
+    }
+
+    const seq = ++state.aiSeq;
+    state.aiLoading = true;
+    state.aiLastError = null;
+    renderAiAnalystCard();
+
+    try {
+        const context = buildAnalystContext({
+            symbol: state.symbol,
+            timeframe: state.timeframe,
+            source: state.activeSource,
+            scaleMode: state.scaleMode,
+            bars: state.bars,
+            analysis: state.analysis,
+            mtfData: state.mtfData,
+            benchData: state.benchData,
+            impactFeed: state.impactFeed
+        });
+        const result = await requestAiAnalysis({
+            workerUrl: state.workerUrl,
+            provider: state.aiProvider,
+            context
+        });
+        if (seq !== state.aiSeq) return;
+        state.aiCache.set(key, result);
+        state.aiLoading = false;
+        renderAiAnalystCard();
+    } catch (err) {
+        if (seq !== state.aiSeq) return;
+        state.aiLoading = false;
+        state.aiLastError = {
+            key,
+            code: (err && err.code) || 'ERROR',
+            message: (err && err.message) || 'Yapay zeka yorumu alınamadı.'
+        };
+        renderAiAnalystCard();
+    }
 }
 
 // =====================================================================
@@ -1582,6 +1812,9 @@ async function loadSymbol(sym, tf) {
     });
 
     const seq = ++state.loadSeq;
+    state.aiSeq++;
+    state.aiLoading = false;
+    state.aiLastError = null;
     stopAutoRefresh();
     $('chartErrorOverlay').classList.add('hidden');
     $('chartLoaderText').textContent = `${clean} (${t.toUpperCase()}) verisi çekiliyor...`;
@@ -1775,7 +2008,7 @@ async function testWorkerConnection() {
         st.classList.remove('hidden');
         return;
     }
-    st.textContent = 'AAPL grafiği ve /search bağlantısı test ediliyor...';
+    st.textContent = 'AAPL grafiği, haber ve Yapay Zeka bağlantısı test ediliyor...';
     st.className = 'p-2.5 rounded-xl border text-xs bg-card border-borderc text-sky-300';
     st.classList.remove('hidden');
     try {
@@ -1796,7 +2029,17 @@ async function testWorkerConnection() {
                 newsOk = Boolean(nj && nj.ok === true);
             }
         } catch (e) {}
-        st.textContent = `✓ Bağlantı başarılı! AAPL: ${bars.length} mum • Global Arama: ${searchOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Haber/Bilanço (/news): ${newsOk ? 'Aktif ✓' : 'Eski Worker kodu (Kodu Kopyala ile güncelleyin)'}`;
+        const aiSt = await fetchAiWorkerStatus(url);
+        let aiSummary = 'Eski Worker kodu (Kodu Kopyala ile güncelleyin)';
+        if (aiSt.supported) {
+            const activeList = [];
+            if (aiSt.gemini) activeList.push('Gemini ✓');
+            if (aiSt.openai) activeList.push('ChatGPT ✓');
+            aiSummary = activeList.length
+                ? activeList.join(' + ')
+                : 'Kod güncel, fakat Cloudflare Secrets içinde GEMINI_API_KEY / OPENAI_API_KEY eksik';
+        }
+        st.textContent = `✓ Bağlantı başarılı! AAPL: ${bars.length} mum • Global Arama: ${searchOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Haber (/news): ${newsOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Yapay Zeka: ${aiSummary}`;
         st.className = 'p-2.5 rounded-xl border text-xs bg-emerald-500/10 border-emerald-500/35 text-emerald-200';
     } catch (err) {
         st.textContent = `✕ Bağlantı hatası: ${(err && err.message) || err}`;
@@ -3907,6 +4150,40 @@ function bindEvents() {
     }
     if ($('impactListContainer')) {
         $('impactListContainer').addEventListener('click', e => {
+            if (e.target.closest('[data-open-worker]')) {
+                updateWorkerUi();
+                $('workerTestStatus').classList.add('hidden');
+                $('workerModal').classList.remove('hidden');
+            }
+        });
+    }
+
+    // Yapay Zeka Analist Kartı Olayları
+    if ($('runAiAnalysisBtn')) {
+        $('runAiAnalysisBtn').addEventListener('click', () => {
+            if (!state.aiLoading) runAiAnalyst(false);
+        });
+    }
+    if ($('openAiSetupBtn')) {
+        $('openAiSetupBtn').addEventListener('click', () => {
+            updateWorkerUi();
+            $('workerTestStatus').classList.add('hidden');
+            $('workerModal').classList.remove('hidden');
+        });
+    }
+    if ($('aiProviderSwitcher')) {
+        $('aiProviderSwitcher').addEventListener('click', e => {
+            const btn = e.target.closest('[data-ai-provider]');
+            if (!btn) return;
+            const next = btn.dataset.aiProvider;
+            if (!['auto', 'gemini', 'openai'].includes(next)) return;
+            state.aiProvider = next;
+            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, next); } catch (err) {}
+            renderAiAnalystCard();
+        });
+    }
+    if ($('aiAnalystOutput')) {
+        $('aiAnalystOutput').addEventListener('click', e => {
             if (e.target.closest('[data-open-worker]')) {
                 updateWorkerUi();
                 $('workerTestStatus').classList.add('hidden');

@@ -17,15 +17,138 @@ export const REFRESH_MS_YAHOO = 30000;
 export const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
 
 export const WORKER_CODE = `export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const cors = {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type"
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
+
+    if (url.pathname === "/ai-status") {
+      const hasGemini = Boolean(env && env.GEMINI_API_KEY);
+      const hasOpenAI = Boolean(env && env.OPENAI_API_KEY);
+      return new Response(JSON.stringify({
+        ok: true,
+        providers: { gemini: hasGemini, openai: hasOpenAI },
+        models: {
+          gemini: (env && env.GEMINI_MODEL) || "gemini-2.5-flash",
+          openai: (env && env.OPENAI_MODEL) || "gpt-4o-mini"
+        }
+      }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    }
+
+    if (url.pathname === "/ai-analyze") {
+      if (request.method !== "POST") {
+        return new Response(JSON.stringify({ ok: false, error: "Sadece POST desteklenir." }), { status: 405, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+      let body;
+      try {
+        body = await request.json();
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: "Gecersiz JSON istegi." }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+      const reqProv = (body && body.provider) || "auto";
+      const systemPrompt = String((body && body.systemPrompt) || "").slice(0, 6000);
+      const userPrompt = String((body && body.userPrompt) || "").slice(0, 16000);
+      if (!userPrompt) {
+        return new Response(JSON.stringify({ ok: false, error: "Analiz verisi bos." }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+
+      const hasGemini = Boolean(env && env.GEMINI_API_KEY);
+      const hasOpenAI = Boolean(env && env.OPENAI_API_KEY);
+      let chosen = null;
+      if (reqProv === "gemini") {
+        if (hasGemini) chosen = "gemini";
+      } else if (reqProv === "openai") {
+        if (hasOpenAI) chosen = "openai";
+      } else {
+        chosen = hasGemini ? "gemini" : (hasOpenAI ? "openai" : null);
+      }
+
+      if (!chosen) {
+        const missingMsg = reqProv === "gemini"
+          ? "Cloudflare Worker ayarlarinda GEMINI_API_KEY tanimli degil."
+          : reqProv === "openai"
+          ? "Cloudflare Worker ayarlarinda OPENAI_API_KEY tanimli degil."
+          : "Cloudflare Worker ayarlarinda GEMINI_API_KEY veya OPENAI_API_KEY tanimli degil.";
+        return new Response(JSON.stringify({ ok: false, errorCode: "NO_API_KEY", error: missingMsg }), {
+          status: 503,
+          headers: { ...cors, "Content-Type": "application/json" }
+        });
+      }
+
+      try {
+        if (chosen === "gemini") {
+          const model = (env && env.GEMINI_MODEL) || "gemini-2.5-flash";
+          const gUrl = \`https://generativelanguage.googleapis.com/v1beta/models/\${encodeURIComponent(model)}:generateContent?key=\${encodeURIComponent(env.GEMINI_API_KEY)}\`;
+          const gRes = await fetch(gUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              system_instruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+              contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+              generationConfig: {
+                temperature: 0.35,
+                maxOutputTokens: 1800,
+                responseMimeType: "application/json"
+              }
+            })
+          });
+          const gJson = await gRes.json();
+          if (!gRes.ok) {
+            const detail = (gJson && gJson.error && gJson.error.message) || \`HTTP \${gRes.status}\`;
+            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: \`Gemini hatasi: \${detail}\` }), {
+              status: gRes.status === 429 ? 429 : 502,
+              headers: { ...cors, "Content-Type": "application/json" }
+            });
+          }
+          const parts = gJson?.candidates?.[0]?.content?.parts || [];
+          const rawText = parts.map(p => p.text || "").join("").trim();
+          return new Response(JSON.stringify({ ok: true, provider: "gemini", model, rawText }), {
+            headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+          });
+        } else {
+          const model = (env && env.OPENAI_MODEL) || "gpt-4o-mini";
+          const oRes = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": \`Bearer \${env.OPENAI_API_KEY}\`
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.35,
+              max_tokens: 1800,
+              response_format: { type: "json_object" },
+              messages: [
+                ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+                { role: "user", content: userPrompt }
+              ]
+            })
+          });
+          const oJson = await oRes.json();
+          if (!oRes.ok) {
+            const detail = (oJson && oJson.error && oJson.error.message) || \`HTTP \${oRes.status}\`;
+            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: \`OpenAI hatasi: \${detail}\` }), {
+              status: oRes.status === 429 ? 429 : 502,
+              headers: { ...cors, "Content-Type": "application/json" }
+            });
+          }
+          const rawText = String(oJson?.choices?.[0]?.message?.content || "").trim();
+          return new Response(JSON.stringify({ ok: true, provider: "openai", model, rawText }), {
+            headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+          });
+        }
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_EXCEPTION", error: \`Yapay zeka baglanti hatasi: \${(e && e.message) || e}\` }), {
+          status: 502,
+          headers: { ...cors, "Content-Type": "application/json" }
+        });
+      }
+    }
 
     if (url.pathname === "/search") {
       const q = (url.searchParams.get("q") || "").trim();
