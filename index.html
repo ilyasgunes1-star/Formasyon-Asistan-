@@ -287,7 +287,10 @@
                 <div class="px-3.5 py-2.5 bg-card/90 border-b border-borderc flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span id="hudSymbol" class="font-mono font-bold text-white text-sm">BTCUSDT</span>
+                        <span id="hudSymbolName" class="text-[11px] font-medium text-slate-300 max-w-[200px] sm:max-w-[260px] truncate" title="Bitcoin / USDT">Bitcoin / USDT</span>
                         <button id="hudFavStarBtn" type="button" title="Favorilere Ekle / Çıkar" aria-label="Favorilere Ekle veya Çıkar" class="text-sm leading-none text-slate-400 hover:text-amber-300 transition">☆</button>
+                        <span id="hudCurrencyBadge" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35" title="İşlem Para Birimi">₮ USDT</span>
+                        <span id="hudExchangeTypeBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30" title="Borsa ve Varlık Türü">Binance · Kripto</span>
                         <span class="text-slate-500">•</span>
                         <span id="hudTf" class="font-mono font-bold text-sky-300">1D</span>
                         <span id="hudSource" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">Binance</span>
@@ -750,9 +753,10 @@
             <!-- 8. İŞLEM PLANI (KIRILAN ÇİZGİ + ATR STOP & KIRILIMA SABİT ENTRY/TP1/TP2) -->
             <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
                 <div class="flex items-center justify-between gap-2 mb-2.5">
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="w-5 h-5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold flex items-center justify-center">8</span>
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">İşlem Planı (ATR + MTF)</h2>
+                        <span id="planCurrencyBadge" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35" title="İşlem Planı Para Birimi">₮ USDT</span>
                         <button type="button" data-concept="atr_stop" class="help-dot" title="Kırılan Çizgi + ATR(14) Stop-Loss &amp; Min R:R" aria-label="ATR Stop açıklaması">?</button>
                         <button type="button" data-concept="tp1_tp2" class="help-dot" title="Kırılıma Sabitlenen TP1 (%61.8) &amp; TP2 Ana Hedef" aria-label="TP1 ve TP2 açıklaması">?</button>
                     </div>
@@ -1152,6 +1156,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261205imp2"></script>
+    <script type="module" src="./js/app.js?v=20261205sym1"></script>
 </body>
 </html>
