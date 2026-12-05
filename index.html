@@ -296,6 +296,8 @@
                         <button id="hudAdxBadge" type="button" data-concept="adx_regime" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition" title="ADX(14) Trend Gücü ve Piyasa Rejimi">ADX: -</button>
                         <button id="hudPocVwapBadge" type="button" data-concept="poc_vwap" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-amber-400/60 transition" title="Hacim Profili POC & Kurumsal VWAP">POC: -</button>
                         <button id="hudObvBadge" type="button" data-concept="obv_divergence" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition" title="OBV Hacim Akışı & Gizli Uyumsuzluk">OBV: -</button>
+                        <button id="hudTrendVcpBadge" type="button" data-concept="trend_vcp" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-emerald-400/60 transition" title="Trend Şablonu & Daralan Oynaklık (VCP)">Şablon: -</button>
+                        <button id="hudStructureBadge" type="button" data-concept="market_structure" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-purple-400/60 transition" title="Gerçek Piyasa Yapısı (BOS / CHoCH) & Fiyat Boşluğu">Yapı: -</button>
                         <div id="hudOhlcv" class="flex items-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums ml-1">
                             <span>A: <b class="text-slate-200">-</b></span>
                             <span>Y: <b class="text-slate-200">-</b></span>
@@ -576,6 +578,13 @@
                         <span id="benchChgVal" class="text-slate-300 font-semibold block mt-0.5">-</span>
                     </div>
                 </div>
+                <div id="benchRsRow" class="mt-2 px-2.5 py-1.5 rounded-xl bg-appbg/80 border border-borderc/70 flex items-center justify-between gap-2 text-[11px]">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-slate-400 font-semibold">Göreceli Güç (RS)</span>
+                        <button type="button" data-concept="relative_strength" class="help-dot help-dot-xs" title="Piyasayı Yenen Göreceli Güç Nedir?" aria-label="Göreceli Güç açıklaması">?</button>
+                    </div>
+                    <span id="benchRsVal" class="font-mono font-bold text-slate-300 tabular-nums">-</span>
+                </div>
                 <p id="benchImpactText" class="text-[11px] text-slate-400 mt-2 leading-snug">Lider endeks yönü kontrol ediliyor...</p>
             </div>
 
@@ -642,6 +651,7 @@
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">Mini Backtest Karnesi</h2>
                         <button type="button" data-concept="mini_backtest" class="help-dot" title="1000 Barlık Mini Backtest Karnesi Nedir?" aria-label="Mini Backtest açıklaması">?</button>
                         <button type="button" data-concept="adaptive_backtest" class="help-dot" title="Sembole Özel Uyarlanabilir Geçmiş Puanı" aria-label="Uyarlanabilir geçmiş puanı açıklaması">?</button>
+                        <button type="button" data-concept="profit_factor" class="help-dot" title="Kâr Faktörü, Beklenti &amp; Maksimum Düşüş" aria-label="Kâr Faktörü açıklaması">?</button>
                     </div>
                     <span id="btWinRateBadge" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">İsabet: -</span>
                 </div>
@@ -657,6 +667,20 @@
                     <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
                         <span class="font-sans text-[10px] text-slate-400 block">Net Getiri (R)</span>
                         <span id="btNetRVal" class="text-slate-300 font-bold text-xs block mt-0.5">0.0R</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums mb-2">
+                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Toplam kazanç / Toplam kayıp (komisyon dahil; 1.5+ güçlü)">
+                        <span class="font-sans text-[10px] text-slate-400 block">Kâr Faktörü</span>
+                        <span id="btPfVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
+                    </div>
+                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Her kapalı işlem başına ortalama R getirisi">
+                        <span class="font-sans text-[10px] text-slate-400 block">İşlem Başı Ort.</span>
+                        <span id="btExpVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
+                    </div>
+                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Zirveden en büyük R düşüşü ve en uzun kayıp serisi">
+                        <span class="font-sans text-[10px] text-slate-400 block">Maks. Düşüş</span>
+                        <span id="btDdVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
                     </div>
                 </div>
                 <div id="btAdaptiveNotice" class="hidden mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug"></div>
