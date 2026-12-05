@@ -131,8 +131,10 @@ service cloud.firestore {
           'entry', 'sl', 'tp1', 'tp2',
           'qty', 'riskAmount', 'status', 'hitTp1',
           'lastPrice', 'liveR', 'realizedR',
-          'createdAtMs', 'createdAt', 'updatedAt'
+          'createdAtMs', 'createdAt', 'updatedAt',
+          'snapshotJson'
         ])
+        && (!('snapshotJson' in data) || (data.snapshotJson is string && data.snapshotJson.size() <= 16384))
         && isValidSignalId(data.id)
         && data.id == signalId
         && isValidId(data.ownerId)

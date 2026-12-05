@@ -185,6 +185,11 @@
           "type": "string",
           "format": "date-time",
           "description": "Server last-updated timestamp."
+        },
+        "snapshotJson": {
+          "type": "string",
+          "description": "Optional compact JSON snapshot of candles, pattern lines, and metadata for cross-device mini chart rendering.",
+          "maxLength": 16384
         }
       },
       "required": [
