@@ -1192,15 +1192,18 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     // 5. FİNCAN & KULP (Cup & Handle - BOĞA)
     if (rH.length >= 2) {
         const rightRim = rH[rH.length - 1];
-        // Sağ kenardan sonra 4–22 barlık kulp alanı olmalı
+        // Sağ kenardan sonra 4–24 barlık kulp alanı olmalı
         const afterRim = n - 1 - rightRim.idx;
         if (afterRim >= 4 && afterRim <= 24) {
             for (let i = rH.length - 2; i >= Math.max(0, rH.length - 5); i--) {
                 const leftRim = rH[i];
+                if (leftRim.idx < 6) continue;
                 const cupSpan = rightRim.idx - leftRim.idx;
                 if (cupSpan < 14 || cupSpan > 95) continue;
+                if (afterRim > Math.max(8, Math.floor(cupSpan * 0.65))) continue;
+                // İki kenar birbirine yakın hizada olmalı (en fazla %2.5 fark)
                 const rimDiff = Math.abs(leftRim.price - rightRim.price) / Math.max(leftRim.price, rightRim.price);
-                if (rimDiff > 0.038) continue;
+                if (rimDiff > 0.025) continue;
 
                 const cupBottom = minBarBetween(leftRim.idx, rightRim.idx);
                 // Dip fincanın orta bölgesinde (yuvarlak taban) olmalı
@@ -1210,15 +1213,41 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 const rimPrice = Math.max(leftRim.price, rightRim.price);
                 const cupDepth = rimPrice - cupBottom.price;
                 if (cupDepth < Math.max(rimPrice * 0.06, lastAtr * 2.2)) continue;
+                // Aşırı derin (%50+ çöküş) tabanlar klasik fincan sayılmaz
+                if (cupDepth / rimPrice > 0.50) continue;
 
-                // Fincan içi kapanışlar kenarı delmemeli
+                // Devam formasyonu öncül trend şartı: sol kenar öncesinde belirgin yükseliş olmalı
+                // ve hemen öncesinde sol kenardan çok daha yüksek bir düşüş tepesi bulunmamalı
+                const priorRiseStart = Math.max(0, leftRim.idx - 45);
+                let priorMin = Infinity;
+                for (let k = priorRiseStart; k <= leftRim.idx; k++) {
+                    if (bars[k].low < priorMin) priorMin = bars[k].low;
+                }
+                if (leftRim.price - priorMin < Math.max(cupDepth * 0.45, leftRim.price * 0.03)) continue;
+
+                const priorCapStart = Math.max(0, leftRim.idx - 25);
+                let priorMax = -Infinity;
+                for (let k = priorCapStart; k < leftRim.idx; k++) {
+                    if (bars[k].high > priorMax) priorMax = bars[k].high;
+                }
+                if (priorMax > rimPrice * 1.04) continue;
+
+                // Fincan içi kapanışlar kenarı delmemeli + keskin V-dibi yerine yuvarlak taban kontrolü
                 let rimBreach = false;
+                let baseBars35 = 0;
+                let baseBars20 = 0;
+                const thresh35 = cupBottom.price + cupDepth * 0.35;
+                const thresh20 = cupBottom.price + cupDepth * 0.20;
                 for (let k = leftRim.idx + 1; k < rightRim.idx; k++) {
                     if (bars[k].close > rimPrice * 1.005) { rimBreach = true; break; }
+                    if (bars[k].low <= thresh35) baseBars35++;
+                    if (bars[k].low <= thresh20) baseBars20++;
                 }
                 if (rimBreach) continue;
+                if (baseBars35 < Math.max(4, Math.floor(cupSpan * 0.22))) continue;
+                if (baseBars20 < Math.max(2, Math.floor(cupSpan * 0.10))) continue;
 
-                // Kulp (rightRim.idx + 1 .. n - 1): sığ geri çekilme (fincan derinliğinin %12 - %50'si)
+                // Kulp (rightRim.idx + 1 .. n - 1): fincanın üst yarısında sığ geri çekilme (%12 - %48)
                 let handleLow = Infinity;
                 let handleIdx = rightRim.idx + 1;
                 for (let k = rightRim.idx + 1; k < n; k++) {
@@ -1226,10 +1255,10 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     if (bars[k].close > rimPrice * 1.002 && k > rightRim.idx + 2) break;
                 }
                 const handlePullback = (rimPrice - handleLow) / cupDepth;
-                if (handlePullback < 0.12 || handlePullback > 0.52) continue;
+                if (handlePullback < 0.12 || handlePullback > 0.48) continue;
 
                 const handlePt = { idx: handleIdx, time: bars[handleIdx].time, price: handleLow };
-                const symBonus = Math.round((1 - rimDiff / 0.038) * 12);
+                const symBonus = Math.round((1 - rimDiff / 0.025) * 12);
                 consider(buildReversalCandidate({
                     bars,
                     name: 'Fincan & Kulp',
@@ -1269,10 +1298,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         if (afterRim >= 4 && afterRim <= 24) {
             for (let i = rL.length - 2; i >= Math.max(0, rL.length - 5); i--) {
                 const leftRim = rL[i];
+                if (leftRim.idx < 6) continue;
                 const cupSpan = rightRim.idx - leftRim.idx;
                 if (cupSpan < 14 || cupSpan > 95) continue;
+                if (afterRim > Math.max(8, Math.floor(cupSpan * 0.65))) continue;
                 const rimDiff = Math.abs(leftRim.price - rightRim.price) / Math.max(leftRim.price, rightRim.price);
-                if (rimDiff > 0.038) continue;
+                if (rimDiff > 0.025) continue;
 
                 const cupTop = maxBarBetween(leftRim.idx, rightRim.idx);
                 const topRelPos = (cupTop.idx - leftRim.idx) / cupSpan;
@@ -1281,12 +1312,37 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 const rimPrice = Math.min(leftRim.price, rightRim.price);
                 const cupHeight = cupTop.price - rimPrice;
                 if (cupHeight < Math.max(rimPrice * 0.06, lastAtr * 2.2)) continue;
+                if (cupHeight / cupTop.price > 0.50) continue;
+
+                // Öncül düşüş trendi şartı: sol kenar öncesinde belirgin düşüş olmalı
+                // ve hemen öncesinde sol kenardan çok daha derin bir dip bulunmamalı
+                const priorDropStart = Math.max(0, leftRim.idx - 45);
+                let priorMax = -Infinity;
+                for (let k = priorDropStart; k <= leftRim.idx; k++) {
+                    if (bars[k].high > priorMax) priorMax = bars[k].high;
+                }
+                if (priorMax - leftRim.price < Math.max(cupHeight * 0.45, leftRim.price * 0.03)) continue;
+
+                const priorFloorStart = Math.max(0, leftRim.idx - 25);
+                let priorMin = Infinity;
+                for (let k = priorFloorStart; k < leftRim.idx; k++) {
+                    if (bars[k].low < priorMin) priorMin = bars[k].low;
+                }
+                if (priorMin < rimPrice * 0.96) continue;
 
                 let rimBreach = false;
+                let domeBars35 = 0;
+                let domeBars20 = 0;
+                const thresh35 = cupTop.price - cupHeight * 0.35;
+                const thresh20 = cupTop.price - cupHeight * 0.20;
                 for (let k = leftRim.idx + 1; k < rightRim.idx; k++) {
                     if (bars[k].close < rimPrice * 0.995) { rimBreach = true; break; }
+                    if (bars[k].high >= thresh35) domeBars35++;
+                    if (bars[k].high >= thresh20) domeBars20++;
                 }
                 if (rimBreach) continue;
+                if (domeBars35 < Math.max(4, Math.floor(cupSpan * 0.22))) continue;
+                if (domeBars20 < Math.max(2, Math.floor(cupSpan * 0.10))) continue;
 
                 let handleHigh = -Infinity;
                 let handleIdx = rightRim.idx + 1;
@@ -1295,10 +1351,10 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     if (bars[k].close < rimPrice * 0.998 && k > rightRim.idx + 2) break;
                 }
                 const handleBounce = (handleHigh - rimPrice) / cupHeight;
-                if (handleBounce < 0.12 || handleBounce > 0.52) continue;
+                if (handleBounce < 0.12 || handleBounce > 0.48) continue;
 
                 const handlePt = { idx: handleIdx, time: bars[handleIdx].time, price: handleHigh };
-                const symBonus = Math.round((1 - rimDiff / 0.038) * 12);
+                const symBonus = Math.round((1 - rimDiff / 0.025) * 12);
                 consider(buildReversalCandidate({
                     bars,
                     name: 'Ters Fincan & Kulp',

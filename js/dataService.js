@@ -125,11 +125,46 @@ export function getUpperTf(tf) {
     return { '15m': '1h', '1h': '4h', '4h': '1d', '1d': '1w', '1w': '1w' }[tf] || '1w';
 }
 
+const GOLD_BENCH_SELF = new Set([
+    'GC=F', 'GLD', 'IAU', 'SGOL', 'XAUUSD=X', 'XAUUSD', 'PAXGUSDT', 'XAUTUSDT'
+]);
+const PRECIOUS_METALS_VS_GOLD = new Set([
+    'SI=F', 'SLV', 'PL=F', 'PA=F', 'PPLT', 'PALL', 'XAGUSD=X', 'XAGUSD'
+]);
+const US_EQUITY_FUTURES = new Set(['ES=F', 'NQ=F', 'YM=F', 'RTY=F']);
+const US_EQUITY_SELF = new Set(['SPY', '^GSPC']);
+const MACRO_EXEMPT = new Set(['DX-Y.NYB', 'DXY', '^VIX', '^TNX', '^TYX', '^IRX', '^FVX']);
+const COMMODITY_ETFS = new Set([
+    'USO', 'BNO', 'UNG', 'CPER', 'DBC', 'GSG', 'WEAT', 'CORN', 'DBA', 'DBO'
+]);
+
 export function getBenchmarkSpec(sym) {
     const s = (sym || '').toUpperCase().trim();
-    if (isCrypto(s)) return { symbol: 'BTCUSDT', src: 'binance', market: 'Kripto Lideri' };
-    if (s.endsWith('.IS')) return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST Lideri' };
-    return { symbol: 'SPY', src: 'yahoo', market: 'ABD / Global Lider' };
+    if (GOLD_BENCH_SELF.has(s)) {
+        return { symbol: s, src: isCrypto(s) ? 'binance' : 'yahoo', market: 'Değerli Metal Lideri', isSelf: true, exempt: false };
+    }
+    if (PRECIOUS_METALS_VS_GOLD.has(s)) {
+        return { symbol: 'GC=F', src: 'yahoo', market: 'Değerli Metal Lideri', isSelf: false, exempt: false };
+    }
+    if (MACRO_EXEMPT.has(s)) {
+        return { symbol: null, src: null, market: 'Makro Gösterge', isSelf: false, exempt: true };
+    }
+    if (s.endsWith('=X')) {
+        return { symbol: null, src: null, market: 'Bağımsız Döviz', isSelf: false, exempt: true };
+    }
+    if ((s.endsWith('=F') && !US_EQUITY_FUTURES.has(s)) || COMMODITY_ETFS.has(s)) {
+        return { symbol: null, src: null, market: 'Bağımsız Emtia', isSelf: false, exempt: true };
+    }
+    if (isCrypto(s)) {
+        return { symbol: 'BTCUSDT', src: 'binance', market: 'Kripto Lideri', isSelf: s === 'BTCUSDT', exempt: false };
+    }
+    if (s.endsWith('.IS')) {
+        return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST Lideri', isSelf: s === 'XU100.IS', exempt: false };
+    }
+    if (US_EQUITY_SELF.has(s)) {
+        return { symbol: s, src: 'yahoo', market: 'ABD / Global Lider', isSelf: true, exempt: false };
+    }
+    return { symbol: 'SPY', src: 'yahoo', market: 'ABD / Global Lider', isSelf: false, exempt: false };
 }
 
 export async function fetchWithTimeout(url, ms = 8000) {
@@ -262,6 +297,7 @@ export async function fetchMtfCached(src, sym, upperTf, workerUrl = '') {
 }
 
 export async function fetchBenchmarkCached(spec, tf, workerUrl = '') {
+    if (!spec || spec.exempt || !spec.symbol) return null;
     const k = `${spec.src}:${spec.symbol}:${tf}`;
     const c = benchCache.get(k);
     if (c && Date.now() - c.ts < MTF_CACHE_TTL) return c.bars;

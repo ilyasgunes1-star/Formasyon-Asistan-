@@ -516,7 +516,7 @@ function runAnalysis() {
     // Lider Endeks Rüzgarı Katsayısı (-10 / +5)
     let benchMod = 0;
     let benchStatus = 'neutral';
-    if ($('chkBench').checked && state.benchData && !state.benchData.isSelf && dir) {
+    if ($('chkBench').checked && state.benchData && !state.benchData.isSelf && !state.benchData.exempt && dir) {
         if ((dir === 'bull' && state.benchData.trend === 'BOĞA') || (dir === 'bear' && state.benchData.trend === 'AYI')) {
             benchMod = 5;
             benchStatus = 'tailwind';
@@ -553,8 +553,8 @@ function runAnalysis() {
 
     const trendVcp = analyzeTrendTemplateAndVCP(bars);
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
-    const isBenchSelf = Boolean(state.benchData && state.benchData.isSelf);
-    const relStrength = (!isBenchSelf && $('chkBench') && $('chkBench').checked && state.benchBars)
+    const skipBenchRs = Boolean(state.benchData && (state.benchData.isSelf || state.benchData.exempt));
+    const relStrength = (!skipBenchRs && $('chkBench') && $('chkBench').checked && state.benchBars)
         ? calcRelativeStrength(bars, state.benchBars, 50)
         : null;
 
@@ -576,8 +576,8 @@ function runAnalysis() {
         dir,
         hasPattern: Boolean(pat),
         bars,
-        benchData: state.benchData,
-        benchBars: state.benchBars,
+        benchData: (state.benchData && !state.benchData.exempt) ? state.benchData : null,
+        benchBars: (state.benchData && !state.benchData.exempt) ? state.benchBars : null,
         macroMap: state.impactFeed.macroMap,
         fearGreed: state.impactFeed.fearGreed,
         fundingRate: state.impactFeed.fundingRate,
@@ -591,21 +591,27 @@ function runAnalysis() {
     const patScore = pat ? pat.score : 0;
     const cdlAlign = evaluateCandleAlignment(candle, dir);
     const cdlScore = cdlAlign.effectiveScore;
+    const cdlMod = cdlAlign.mod;
     const candleConflict = cdlAlign.conflict;
-    let totalScore = pat
-        ? Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
+    const rawScore = pat
+        ? Math.max(0, Math.min(100, patScore + cdlScore + cdlMod + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
         : 0;
+    let totalScore = rawScore;
 
     const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
     if (isPreliminary) totalScore = Math.min(totalScore, 68);
     if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
     if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
     if (candleConflict) totalScore = Math.min(totalScore, 58);
+    const scoreCapped = Boolean(pat && rawScore > totalScore);
 
     state.analysis = {
         pat,
         candle,
         candleConflict,
+        cdlMod,
+        rawScore,
+        scoreCapped,
         rsi,
         adx,
         volProfile,
@@ -1020,6 +1026,9 @@ function updateUI() {
         if (!$('chkBench').checked) {
             rsEl.textContent = 'Kapalı';
             rsEl.className = 'font-mono font-bold text-slate-400 tabular-nums';
+        } else if (bd && bd.exempt) {
+            rsEl.textContent = 'Uygulanmaz';
+            rsEl.className = 'font-mono font-bold text-slate-400 tabular-nums';
         } else if (bd && bd.isSelf) {
             rsEl.textContent = 'Doğrudan Lider';
             rsEl.className = 'font-mono font-bold text-sky-300 tabular-nums';
@@ -1042,6 +1051,15 @@ function updateUI() {
         $('benchRsiVal').textContent = '-';
         $('benchChgVal').textContent = '-';
         $('benchImpactText').textContent = 'Endeks rüzgarı filtresi kapalı.';
+    } else if (bd && bd.exempt) {
+        $('benchCardTitle').textContent = `Lider Endeks (${bd.market})`;
+        $('benchTrendBadge').textContent = 'BAĞIMSIZ';
+        $('benchTrendBadge').className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-300 border border-borderc';
+        $('benchSymbolVal').textContent = 'Yok';
+        $('benchRsiVal').textContent = '-';
+        $('benchChgVal').textContent = '-';
+        $('benchChgVal').className = 'font-semibold block mt-0.5 text-slate-400';
+        $('benchImpactText').textContent = `Bu varlık (${bd.market}) hisse endekslerinden bağımsızdır; SPY/BIST rüzgar katsayısı uygulanmaz (0 puan).`;
     } else if (bd) {
         $('benchCardTitle').textContent = `Lider Endeks (${bd.market})`;
         $('benchTrendBadge').textContent = bd.isSelf ? `LİDER (${bd.trend})` : bd.trend;
@@ -1081,7 +1099,13 @@ function updateUI() {
     // Birleşik Güven Skoru
     $('totalScoreVal').textContent = a.totalScore;
     $('scorePatVal').textContent = `${a.patScore}/35`;
-    $('scoreCdlVal').textContent = `${a.cdlScore}/35`;
+    if (a.candleConflict) {
+        $('scoreCdlVal').textContent = `${a.cdlMod}/35 (Ters)`;
+        $('scoreCdlVal').className = 'text-rose-400 font-bold';
+    } else {
+        $('scoreCdlVal').textContent = `${a.cdlScore}/35`;
+        $('scoreCdlVal').className = 'text-slate-200';
+    }
     $('scoreRsiVal').textContent = `${a.rsiScore}/30`;
     $('scoreMtfVal').textContent = a.mtfMod > 0 ? `+${a.mtfMod}` : `${a.mtfMod}`;
     $('scoreMtfVal').className = a.mtfMod > 0 ? 'text-emerald-400' : a.mtfMod < 0 ? 'text-rose-400' : 'text-slate-400';
@@ -1169,6 +1193,7 @@ function updateUI() {
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
     if (a.plan && a.plan.lowRR) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Düşük R:R (<1.5)</span>');
+    if (a.scoreCapped) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">🔒 Güvenlik Tavanı (${a.rawScore}→${a.totalScore})</span>`);
     $('shieldBadgesRow').innerHTML = badges.join('');
 
     const vBadge = $('verdictBadge');
@@ -1603,14 +1628,26 @@ async function loadSymbol(sym, tf) {
     }
     if ($('chkBench').checked) {
         const spec = getBenchmarkSpec(clean);
-        if (spec.symbol === clean) {
+        if (spec.exempt) {
+            state.benchData = {
+                symbol: null,
+                market: spec.market,
+                isSelf: false,
+                exempt: true,
+                trend: 'BAĞIMSIZ',
+                lastRsi: NaN,
+                chg20: 0,
+                lastClose: NaN
+            };
+            state.benchBars = null;
+        } else if (spec.isSelf || spec.symbol === clean) {
             state.benchData = analyzeBenchmark(bars, spec, true);
             state.benchBars = bars;
         } else {
             extraTasks.push(
                 fetchBenchmarkCached(spec, t, state.workerUrl)
                     .then(bBars => {
-                        if (seq !== state.loadSeq) return;
+                        if (seq !== state.loadSeq || !bBars) return;
                         state.benchData = analyzeBenchmark(bBars, spec, false);
                         state.benchBars = bBars;
                     })
@@ -1850,14 +1887,28 @@ async function onBenchToggle() {
     if (!state.bars.length) return;
     if ($('chkBench').checked && !state.benchData && state.activeSource !== 'CSV') {
         const spec = getBenchmarkSpec(state.symbol);
-        if (spec.symbol === state.symbol) {
+        if (spec.exempt) {
+            state.benchData = {
+                symbol: null,
+                market: spec.market,
+                isSelf: false,
+                exempt: true,
+                trend: 'BAĞIMSIZ',
+                lastRsi: NaN,
+                chg20: 0,
+                lastClose: NaN
+            };
+            state.benchBars = null;
+        } else if (spec.isSelf || spec.symbol === state.symbol) {
             state.benchData = analyzeBenchmark(state.bars, spec, true);
             state.benchBars = state.bars;
         } else {
             try {
                 const bb = await fetchBenchmarkCached(spec, state.timeframe, state.workerUrl);
-                state.benchData = analyzeBenchmark(bb, spec, false);
-                state.benchBars = bb;
+                if (bb) {
+                    state.benchData = analyzeBenchmark(bb, spec, false);
+                    state.benchBars = bb;
+                }
             } catch (e) {}
         }
     }
