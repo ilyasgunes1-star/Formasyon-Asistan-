@@ -466,6 +466,145 @@ export function buildAnalystPrompts(context) {
     return { systemPrompt, userPrompt };
 }
 
+/**
+ * Herhangi bir harici yapay zeka sohbetine (Gemini, ChatGPT, Claude vb.)
+ * doğrudan yapıştırılabilecek okunaklı, eksiksiz ve sezgisel Türkçe analiz paketi üretir.
+ */
+export function buildChatExportPrompt(context) {
+    const c = context || {};
+    const lines = [];
+    const signPct = v => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v}%` : '-');
+    const valOrDash = v => (v !== null && v !== undefined && v !== '' ? String(v) : '-');
+
+    lines.push('Sen 20 yıllık ekran tecrübesine sahip, risk yönetimini her şeyin önüne koyan, piyasa psikolojisini ve büyük oyuncu izlerini okuyabilen sezgisel bir teknik analiz uzmanısın.');
+    lines.push('Aşağıda benim teknik analiz sistemimden alınmış canlı verileri, son mumların şerit izlerini, geçmiş başarı karnesini ve güncel haberleri paylaşıyorum.');
+    lines.push('Lütfen yalnızca bu gerçek verilere dayanarak (uydurma fiyat eklemeden) sade, net Türkçe ile şu başlıklar altında değerlendirme yap:');
+    lines.push('1. Karar: GİR / BEKLE / PAS GEÇ (ve güven seviyesi)');
+    lines.push('2. Güçlü Yanlar ve Açık Riskler');
+    lines.push('3. Gözden Kaçabilecek Gizli Fırsatlar (sessiz birikim, sıkışan enerji, boşluk mıknatısı, göreceli güç vb.)');
+    lines.push('4. Kör Noktalar & Gizli Tuzaklar (üst fitilde gizli satış, ortalamadan aşırı kopma, büyük tavan, stop avı, bilanço riski vb.)');
+    lines.push('5. Somut Uygulama Notu ve B Planı (beklenen yön çalışmazsa hangi seviye tuzağı onaylar?)');
+    lines.push('6. Web araman açıksa, bu şirket/varlık hakkında bugün çıkan kritik son dakika haberi veya bilanço/sektör katalizörü olup olmadığını da kısaca kontrol et.');
+    lines.push('');
+    lines.push(`=== CANLI ANALİZ PAKETİ: ${valOrDash(c.symbol)} (${valOrDash(c.timeframe)}) ===`);
+    lines.push(`• Son Fiyat: ${valOrDash(c.lastPrice)} (Son mum: ${signPct(c.lastBarChangePct)}) | Ölçek: ${c.scaleMode === 'lin' ? 'Lineer' : 'Logaritmik'} | Kaynak: ${valOrDash(c.source)}`);
+    lines.push(`• Son Mum Durumu: ${c.liveUnclosedBar ? 'Henüz kapanmamış canlı mum (dikkat!)' : 'Kapanmış mum'}`);
+
+    if (c.scores) {
+        const sc = c.scores;
+        const capTxt = sc.capped ? ` (Ham puan ${sc.rawBeforeCaps}, kural tavanı uygulandı)` : '';
+        lines.push(`• Birleşik Güven Skoru: ${sc.total} / 100${capTxt}`);
+        lines.push(`  - Kırılım: Formasyon ${sc.pattern}/35 | Mum & Hacim ${sc.candle}/35 (Etki: ${sc.candleMod}) | RSI ${sc.rsi}/30 | Üst Z.D. ${sc.mtfMod} | Endeks ${sc.benchMod} | Kalite ${sc.qualityMod} | Dış Etki ${sc.impactMod}`);
+    }
+
+    lines.push('');
+    lines.push('--- FORMASYON & MUM TEYİDİ ---');
+    if (c.pattern) {
+        const p = c.pattern;
+        lines.push(`• Formasyon: ${p.name} | Yön: ${p.direction} | Durum: ${p.state}`);
+        lines.push(`• Kalite: %${valOrDash(p.qualityPct)} | Uzunluk: ${valOrDash(p.barCount)} bar | Retest: ${p.retestConfirmed ? 'Onaylı' : 'Yok'} | Güçlü Kırılım Kapanışı: ${p.strongBreakoutClose ? 'Evet' : 'Hayır'}${p.weakCloseTrap ? ' | ⚠ Zayıf Kapanış Tuzağı' : ''}${p.liquiditySweep ? ' | Likidite Süpürme Var' : ''}`);
+    } else {
+        lines.push('• Aktif temiz formasyon tespit edilmedi.');
+    }
+    if (c.candle) {
+        lines.push(`• Mum Teyidi: ${c.candle.name} (${c.candle.conflictWithPattern ? '⚠ Formasyonla ZIT yönde!' : 'Uyumlu'})`);
+    } else {
+        lines.push('• Mum Teyidi: Yok');
+    }
+
+    lines.push('');
+    lines.push('--- İŞLEM PLANI ---');
+    if (c.tradePlan) {
+        const pl = c.tradePlan;
+        lines.push(`• Yön: ${pl.direction} | Giriş: ${valOrDash(pl.entry)} | Stop-Loss: ${valOrDash(pl.stopLoss)} (Mesafe: %${valOrDash(pl.stopDistancePct)})`);
+        lines.push(`• Hedef 1 (TP1): ${valOrDash(pl.tp1)} (R:R 1:${valOrDash(pl.rr1)}) | Hedef 2 (TP2): ${valOrDash(pl.tp2)} (R:R 1:${valOrDash(pl.rr2)})${pl.lowRR ? ' | ⚠ Düşük R:R (<1:1.5)' : ''}`);
+        if (pl.priceStatusText) lines.push(`• Güncel Fiyat Konumu: ${pl.priceStatusText}`);
+    } else {
+        lines.push('• Aktif işlem planı oluşmadı.');
+    }
+
+    lines.push('');
+    lines.push('--- GÖSTERGELER & ÜST ZAMAN DİLİMİ ---');
+    if (c.indicators) {
+        const ind = c.indicators;
+        lines.push(`• RSI: ${valOrDash(ind.rsiValue)} (${valOrDash(ind.rsiZone)})${ind.rsiDivergences && ind.rsiDivergences.length ? ` | Uyumsuzluk: ${ind.rsiDivergences.join(', ')}` : ''}`);
+        lines.push(`• ADX: ${valOrDash(ind.adxValue)} (${valOrDash(ind.adxRegime)}) | Sıkışma (Squeeze): ${ind.squeezeOn ? 'Aktif' : 'Yok'} | VCP Daralma: ${ind.vcpConfirmed ? 'Evet' : 'Hayır'}`);
+        lines.push(`• Hacim & Yapı: VWAP ${ind.vwapAligned ? 'Uyumlu' : 'Nötr/Ters'} | OBV ${ind.obvAligned ? 'Destekli' : 'Nötr/Ters'} | POC Duvarı Engeli: ${ind.pocWallBlocked ? '⚠ VAR' : 'Yok'}${ind.marketStructureEvent ? ` | Piyasa Yapısı: ${ind.marketStructureEvent}` : ''}${ind.relativeStrengthLabel ? ` | Göreceli Güç: ${ind.relativeStrengthLabel}` : ''}`);
+    }
+    if (c.upperTimeframe) {
+        const u = c.upperTimeframe;
+        lines.push(`• Üst Zaman Dilimi (${valOrDash(u.tf)}): Trend ${valOrDash(u.trend)} | Yakın Direnç: ${valOrDash(u.nearestRes)} | Yakın Destek: ${valOrDash(u.nearestSup)}`);
+    }
+    if (c.benchmark) {
+        lines.push(`• Lider Endeks (${valOrDash(c.benchmark.symbol)}): Trend ${valOrDash(c.benchmark.trend)} (20 bar: ${signPct(c.benchmark.chg20Pct)})`);
+    }
+
+    if (c.marketTapeIntuition) {
+        const mt = c.marketTapeIntuition;
+        lines.push('');
+        lines.push('--- SEZGİSEL PİYASA İZLERİ (MUM ŞERİDİ & KONUM) ---');
+        if (mt.streak) {
+            lines.push(`• Mum Serisi: Son ${mt.streak.count} mum üst üste ${mt.streak.dir === 'green' ? 'yeşil (yükseliş)' : 'kırmızı (düşüş)'}`);
+        }
+        if (mt.wickPressureLast6) {
+            lines.push(`• Son 6 Mum Fitil Baskısı: ${mt.wickPressureLast6.upperRejects} üst fitil satışı / ${mt.wickPressureLast6.lowerAbsorbs} alt fitil dip emilimi`);
+        }
+        if (mt.emaStretch) {
+            lines.push(`• Ortalamadan Uzaklık: EMA50 (${valOrDash(mt.emaStretch.ema50)}) farkı ${signPct(mt.emaStretch.distFromEma50Pct)} | EMA200 (${valOrDash(mt.emaStretch.ema200)}) farkı ${signPct(mt.emaStretch.distFromEma200Pct)}`);
+        }
+        if (mt.macroRange200) {
+            const mr = mt.macroRange200;
+            lines.push(`• Son 200 Bar Konumu: Aralığın %${valOrDash(mr.rangePosPct)}'inde | Büyük Tavan: ${valOrDash(mr.majorHigh)} (%${valOrDash(mr.distToMajorHighPct)} yukarıda) | Büyük Taban: ${valOrDash(mr.majorLow)} (%${valOrDash(mr.distToMajorLowPct)} aşağıda)`);
+        }
+        if (Number.isFinite(mt.volatilityCompressionRatio)) {
+            lines.push(`• Volatilite Sıkışma Oranı (5 bar / 20 bar): ${mt.volatilityCompressionRatio}x ${mt.volatilityCompressionRatio < 0.75 ? '(yay sıkışmış, sert hareket potansiyeli)' : mt.volatilityCompressionRatio > 1.45 ? '(aşırı genişleme / yorulma riski)' : '(normal)'}`);
+        }
+        if (mt.volumePriceAnomaly) lines.push(`• Fiyat-Hacim Anomalisi: ${mt.volumePriceAnomaly}`);
+        if (mt.unfilledGaps && mt.unfilledGaps.length) {
+            const gapTxt = mt.unfilledGaps.map(g => `${g.from}-${g.to} (${signPct(g.distPct)})`).join(', ');
+            lines.push(`• Kapanmamış Fiyat Boşlukları (Gap Mıknatısı): ${gapTxt}`);
+        }
+        if (mt.roundNumberNote) lines.push(`• Psikolojik Seviye Notu: ${mt.roundNumberNote}`);
+        if (Array.isArray(mt.recentTape) && mt.recentTape.length) {
+            const last5 = mt.recentTape.slice(-5).map(t =>
+                `${t.barsAgo === 0 ? 'Son' : `-${t.barsAgo}`}: ${signPct(t.chgPct)} (Kapanış gücü %${t.clvPct}, ÜstFitil %${t.upWickPct}, AltFitil %${t.dnWickPct}${t.rvol !== null ? `, Hacim ${t.rvol}x` : ''})`
+            );
+            lines.push(`• Son 5 Mum Şeridi: ${last5.join(' | ')}`);
+        }
+    }
+
+    lines.push('');
+    lines.push('--- GEÇMİŞ BAŞARI KARNESİ (BU SEMBOL) ---');
+    if (c.backtest) {
+        const bt = c.backtest;
+        lines.push(`• Kapanan İşlem: ${bt.closedTrades} | İsabet: %${bt.winRatePct} | Kâr Faktörü: ${bt.profitFactor} | Ort. Beklenti: ${bt.expectancyR >= 0 ? '+' : ''}${bt.expectancyR}R | Net Getiri: ${bt.netR >= 0 ? '+' : ''}${bt.netR}R`);
+        if (bt.activePatternStat) {
+            const ps = bt.activePatternStat;
+            lines.push(`• Bu Formasyondaki Özel Geçmiş: ${ps.closed} işlem, %${ps.winRatePct} isabet, Net ${ps.netR >= 0 ? '+' : ''}${ps.netR}R`);
+        }
+    } else {
+        lines.push('• Bu sembolde yeterli kapanmış geçmiş formasyon işlemi yok.');
+    }
+
+    if (c.externalImpact) {
+        const ei = c.externalImpact;
+        lines.push('');
+        lines.push('--- DIŞ ETKİ, BİLANÇO & GÜNCEL HABERLER ---');
+        lines.push(`• Dış Etki Net Puanı: ${ei.netScore >= 0 ? '+' : ''}${ei.netScore} / 10 | Özet: ${valOrDash(ei.summary)}`);
+        if (Number.isFinite(ei.earningsDaysAway)) {
+            lines.push(`• Yaklaşan Bilanço: ${ei.earningsDaysAway === 0 ? 'BUGÜN!' : `${ei.earningsDaysAway} gün sonra`}`);
+        }
+        if (Array.isArray(ei.headlines) && ei.headlines.length) {
+            lines.push('• Son Haber Başlıkları:');
+            for (const h of ei.headlines) {
+                lines.push(`  - [${h.badge || 'NÖTR'}] ${h.title}`);
+            }
+        }
+    }
+
+    return lines.join('\n');
+}
+
 function normalizeDecision(val) {
     const up = String(val || '').toUpperCase().trim();
     if (up.includes('PAS') || up.includes('UZAK') || up.includes('GİRME') || up.includes('GIRME') || up.includes('SKIP')) {

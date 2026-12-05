@@ -116,9 +116,10 @@ import { createDrawingOverlay } from './chartDrawings.js?v=20261205d2';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
+    buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261205ai4';
+} from './aiAnalyst.js?v=20261205imp2';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -269,18 +270,18 @@ function showToast(msg, tone) {
     showToast._t = setTimeout(() => box.classList.add('hidden'), 3200);
 }
 
-function copyText(text) {
+function copyText(text, successMsg = 'Panoya kopyalandı.') {
     if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(text).then(
-            () => showToast('Panoya kopyalandı.'),
-            () => fallbackCopy(text)
+            () => showToast(successMsg),
+            () => fallbackCopy(text, successMsg)
         );
         return;
     }
-    fallbackCopy(text);
+    fallbackCopy(text, successMsg);
 }
 
-function fallbackCopy(text) {
+function fallbackCopy(text, successMsg = 'Panoya kopyalandı.') {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.position = 'fixed';
@@ -289,7 +290,7 @@ function fallbackCopy(text) {
     ta.select();
     try {
         document.execCommand('copy');
-        showToast('Panoya kopyalandı.');
+        showToast(successMsg);
     } catch (e) {
         showToast('Kopyalama başarısız.', 'err');
     }
@@ -1734,6 +1735,37 @@ async function runAiAnalyst(forceRefresh = false) {
             message: (err && err.message) || 'Yapay zeka yorumu alınamadı.'
         };
         renderAiAnalystCard();
+    }
+}
+
+function copyAiPromptForChat() {
+    if (!state.analysis || !state.bars || state.bars.length < 20) {
+        showToast('Önce bir grafiğin yüklenmesini bekleyin.', 'err');
+        return;
+    }
+    const context = buildAnalystContext({
+        symbol: state.symbol,
+        timeframe: state.timeframe,
+        source: state.activeSource,
+        scaleMode: state.scaleMode,
+        bars: state.bars,
+        analysis: state.analysis,
+        mtfData: state.mtfData,
+        benchData: state.benchData,
+        impactFeed: state.impactFeed
+    });
+    const promptText = buildChatExportPrompt(context);
+    copyText(
+        promptText,
+        `📋 ${state.symbol} analiz paketi kopyalandı! Gemini, ChatGPT veya istediğiniz sohbete yapıştırabilirsiniz.`
+    );
+    const lbl = $('copyAiPromptBtnText');
+    if (lbl) {
+        lbl.textContent = 'Kopyalandı ✓';
+        clearTimeout(copyAiPromptForChat._t);
+        copyAiPromptForChat._t = setTimeout(() => {
+            lbl.textContent = 'Sohbete Kopyala';
+        }, 2000);
     }
 }
 
@@ -4176,6 +4208,9 @@ function bindEvents() {
         $('runAiAnalysisBtn').addEventListener('click', () => {
             if (!state.aiLoading) runAiAnalyst(false);
         });
+    }
+    if ($('copyAiPromptBtn')) {
+        $('copyAiPromptBtn').addEventListener('click', copyAiPromptForChat);
     }
     if ($('openAiSetupBtn')) {
         $('openAiSetupBtn').addEventListener('click', () => {
