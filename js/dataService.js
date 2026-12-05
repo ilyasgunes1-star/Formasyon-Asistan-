@@ -492,6 +492,9 @@ export function resolveSymbolInfo(sym, source = 'auto', localSymbols = [], asset
             '.AS': { c: 'EUR', e: 'Euronext' },
             '.MI': { c: 'EUR', e: 'Borsa Italiana' },
             '.MC': { c: 'EUR', e: 'Madrid' },
+            '.HE': { c: 'EUR', e: 'Helsinki' },
+            '.BR': { c: 'EUR', e: 'Brüksel' },
+            '.CO': { c: 'DKK', e: 'Kopenhag' },
             '.L':  { c: 'GBP', e: 'Londra' },
             '.SW': { c: 'CHF', e: 'SIX' },
             '.T':  { c: 'JPY', e: 'Tokyo' },
@@ -549,7 +552,9 @@ const PRECIOUS_METALS_VS_GOLD = new Set([
 ]);
 const US_EQUITY_FUTURES = new Set(['ES=F', 'NQ=F', 'YM=F', 'RTY=F']);
 const US_EQUITY_SELF = new Set(['SPY', '^GSPC']);
-const MACRO_EXEMPT = new Set(['DX-Y.NYB', 'DXY', '^VIX', '^TNX', '^TYX', '^IRX', '^FVX']);
+const EURO_EQUITY_SELF = new Set(['^STOXX50E', '^GDAXI', '^FTSE', '^FCHI', 'FEZ', 'VGK']);
+const EURO_SUFFIXES = new Set(['.DE', '.PA', '.AS', '.MI', '.MC', '.HE', '.BR', '.CO', '.SW', '.L']);
+const MACRO_EXEMPT = new Set(['DX-Y.NYB', 'DXY', '^VIX', '^TNX', '^TYX', '^IRX', '^FVX', 'TLT', 'IEF', 'SHY', 'HYG', 'LQD']);
 const COMMODITY_ETFS = new Set([
     'USO', 'BNO', 'UNG', 'CPER', 'DBC', 'GSG', 'WEAT', 'CORN', 'DBA', 'DBO'
 ]);
@@ -576,6 +581,14 @@ export function getBenchmarkSpec(sym) {
     }
     if (s.endsWith('.IS')) {
         return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST Lideri', isSelf: s === 'XU100.IS', exempt: false };
+    }
+    if (EURO_EQUITY_SELF.has(s)) {
+        return { symbol: s, src: 'yahoo', market: 'Avrupa Lideri', isSelf: true, exempt: false };
+    }
+    const dotIdx = s.lastIndexOf('.');
+    const sfx = dotIdx > 0 ? s.slice(dotIdx) : '';
+    if (sfx && EURO_SUFFIXES.has(sfx)) {
+        return { symbol: '^STOXX50E', src: 'yahoo', market: 'Avrupa Lideri', isSelf: false, exempt: false };
     }
     if (US_EQUITY_SELF.has(s)) {
         return { symbol: s, src: 'yahoo', market: 'ABD / Global Lider', isSelf: true, exempt: false };

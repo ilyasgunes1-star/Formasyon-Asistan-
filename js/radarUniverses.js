@@ -1,7 +1,8 @@
 // =====================================================================
-// PİYASA TARAMA EVRENLERİ (FAVORİLER, NASDAQ 100, S&P 500, BIST 100, KRİPTO 50)
+// PİYASA TARAMA EVRENLERİ — KÜRESEL STANDART ENDEKSLER (13 EVREN / 5 KATEGORİ)
 // =====================================================================
 
+// 1) NASDAQ-100 (Resmî NDX — 100 hisse)
 const RAW_NASDAQ_100 = [
     'AAPL', 'MSFT', 'NVDA', 'AMZN', 'META', 'AVGO', 'GOOGL', 'GOOG', 'TSLA', 'COST',
     'NFLX', 'AMD', 'TMUS', 'CSCO', 'PEP', 'LIN', 'ADBE', 'QCOM', 'TXN', 'INTU',
@@ -12,20 +13,114 @@ const RAW_NASDAQ_100 = [
     'FAST', 'ODFL', 'EA', 'CCEP', 'VRSK', 'EXC', 'XEL', 'KHC', 'DDOG', 'IDXX',
     'TEAM', 'BKR', 'GEHC', 'CTSH', 'CSGP', 'ON', 'DXCM', 'CDW', 'GFS', 'BIIB',
     'TTWO', 'WBD', 'ILMN', 'MCHP', 'ZS', 'TTD', 'MDB', 'PDD', 'AZN', 'ARM',
-    'CEG', 'DASH', 'PLTR', 'APP', 'MSTR', 'AXON', 'SHOP', 'COIN', 'INTC', 'SMCI'
+    'CEG', 'DASH', 'PLTR', 'APP', 'MSTR', 'AXON', 'SHOP', 'COIN', 'INTC', 'MRVL'
 ];
 
-const RAW_SP500_TOP = [
-    'AAPL', 'MSFT', 'NVDA', 'AMZN', 'META', 'GOOGL', 'BRK-B', 'LLY', 'AVGO', 'JPM',
-    'TSLA', 'WMT', 'UNH', 'V', 'XOM', 'MA', 'ORCL', 'PG', 'COST', 'HD',
-    'JNJ', 'ABBV', 'BAC', 'NFLX', 'KO', 'CRM', 'CVX', 'MRK', 'AMD', 'PEP',
-    'TMO', 'LIN', 'ACN', 'MCD', 'CSCO', 'ADBE', 'WFC', 'GE', 'ABT', 'PM',
-    'IBM', 'QCOM', 'NOW', 'CAT', 'TXN', 'INTU', 'ISRG', 'GS', 'MS', 'RTX',
-    'SPGI', 'AMGN', 'PFE', 'BLK', 'HON', 'BKNG', 'NEE', 'AXP', 'LOW', 'UBER',
-    'UNP', 'C', 'SYK', 'TJX', 'ETN', 'LMT', 'PGR', 'COP', 'SCHW', 'BSX',
-    'BA', 'DE', 'BMY', 'DIS', 'SBUX', 'PANW', 'PLTR', 'CRWD', 'SO', 'DUK'
+// 2) NASDAQ NEXT GENERATION 100 (Resmî NGX / QQQJ — NDX dışındaki en büyük 100 Nasdaq hissesi)
+const RAW_NASDAQ_NEXT_100 = [
+    'ALNY', 'NTAP', 'CHRW', 'DKNG', 'DOCU', 'DOX', 'DUOL', 'ENPH', 'ENTG', 'ERIE',
+    'EWBC', 'EXPE', 'EXAS', 'EXEL', 'FFIV', 'FSLR', 'FTAI', 'GEN', 'GLPI', 'GNTX',
+    'GRAB', 'HAS', 'HBAN', 'HOLX', 'HOOD', 'HQY', 'HSIC', 'IBKR', 'ICLR', 'INCY',
+    'INSM', 'JBHT', 'JD', 'JKHY', 'LAMR', 'LNT', 'LOGI', 'LPLA', 'LSCC', 'LULU',
+    'MANH', 'MAT', 'MEDP', 'MKSI', 'MKTX', 'MNDY', 'MPWR', 'NDAQ', 'NBIX', 'NTNX',
+    'NTRS', 'NWSA', 'NXST', 'OKTA', 'OLED', 'ONB', 'OTEX', 'PAA', 'PCTY', 'PEGA',
+    'PFG', 'PODD', 'POOL', 'PTC', 'REG', 'RGEN', 'RIVN', 'RKLB', 'RMBS', 'ROKU',
+    'RPRX', 'RVMD', 'SAIA', 'SBAC', 'SFM', 'SIRI', 'SLM', 'SMCI', 'SMMT', 'SOFI',
+    'SSNC', 'STLD', 'STX', 'SWKS', 'TECH', 'TER', 'TCOM', 'TLN', 'TROW', 'TRMB',
+    'TSCO', 'TXRH', 'UAL', 'ULTA', 'UTHR', 'VRSN', 'VTRS', 'WDC', 'WWD', 'ZBRA'
 ];
 
+// 3) S&P 100 (Resmî OEX — ABD'nin en büyük 100 dev şirketi)
+const RAW_SP100_OEX = [
+    'AAPL', 'ABBV', 'ABT', 'ACN', 'ADBE', 'AIG', 'AMD', 'AMGN', 'AMT', 'AMZN',
+    'AVGO', 'AXP', 'BA', 'BAC', 'BK', 'BKNG', 'BLK', 'BMY', 'BRK-B', 'C',
+    'CAT', 'CHTR', 'CL', 'CMCSA', 'COF', 'COP', 'COST', 'CRM', 'CSCO', 'CVS',
+    'CVX', 'DE', 'DHR', 'DIS', 'DUK', 'EMR', 'FDX', 'GD', 'GE', 'GILD',
+    'GM', 'GOOG', 'GOOGL', 'GS', 'HD', 'HON', 'IBM', 'INTC', 'INTU', 'ISRG',
+    'JNJ', 'JPM', 'KHC', 'KO', 'LIN', 'LLY', 'LMT', 'LOW', 'MA', 'MCD',
+    'MDLZ', 'MDT', 'MET', 'META', 'MMM', 'MO', 'MRK', 'MS', 'MSFT', 'NEE',
+    'NFLX', 'NKE', 'NOW', 'NVDA', 'ORCL', 'PEP', 'PFE', 'PG', 'PLTR', 'PM',
+    'PYPL', 'QCOM', 'RTX', 'SBUX', 'SCHW', 'SO', 'SPG', 'T', 'TGT', 'TMO',
+    'TMUS', 'TSLA', 'TXN', 'UNH', 'UNP', 'UPS', 'USB', 'V', 'VZ', 'WMT'
+];
+
+// 4) S&P 500 TAM LİSTE (Resmî S&P 500 endeks bileşenleri — ~500 aktif Yahoo Finance hissesi)
+const RAW_SP500_FULL = [
+    'A', 'AAPL', 'ABBV', 'ABNB', 'ABT', 'ACGL', 'ACN', 'ADBE', 'ADI', 'ADM',
+    'ADP', 'ADSK', 'AEE', 'AEP', 'AES', 'AFL', 'AIG', 'AIZ', 'AJG', 'AKAM',
+    'ALB', 'ALGN', 'ALL', 'ALLE', 'AMAT', 'AMCR', 'AMD', 'AME', 'AMGN', 'AMP',
+    'AMT', 'AMZN', 'ANET', 'AON', 'AOS', 'APA', 'APD', 'APH', 'APO', 'APTV',
+    'ARE', 'ATO', 'AVB', 'AVGO', 'AVY', 'AWK', 'AXON', 'AXP', 'AZO', 'BA',
+    'BAC', 'BALL', 'BAX', 'BBY', 'BDX', 'BEN', 'BF-B', 'BG', 'BIIB', 'BK',
+    'BKNG', 'BKR', 'BLDR', 'BLK', 'BMY', 'BR', 'BRK-B', 'BRO', 'BSX', 'BX',
+    'BXP', 'C', 'CAG', 'CAH', 'CARR', 'CAT', 'CB', 'CBOE', 'CBRE', 'CCI',
+    'CCL', 'CDNS', 'CDW', 'CE', 'CEG', 'CF', 'CFG', 'CHD', 'CHRW', 'CHTR',
+    'CI', 'CINF', 'CL', 'CLX', 'CMCSA', 'CME', 'CMG', 'CMI', 'CMS', 'CNC',
+    'CNP', 'COF', 'COIN', 'COO', 'COP', 'COR', 'COST', 'CPAY', 'CPB', 'CPRT',
+    'CPT', 'CRL', 'CRM', 'CRWD', 'CSCO', 'CSGP', 'CSX', 'CTAS', 'CTRA', 'CTSH',
+    'CTVA', 'CVS', 'CVX', 'CZR', 'D', 'DAL', 'DASH', 'DAY', 'DD', 'DDOG',
+    'DE', 'DECK', 'DELL', 'DG', 'DGX', 'DHI', 'DHR', 'DIS', 'DLR', 'DLTR',
+    'DOC', 'DOV', 'DOW', 'DPZ', 'DRI', 'DTE', 'DUK', 'DVA', 'DVN', 'DXCM',
+    'EA', 'EBAY', 'ECL', 'ED', 'EFX', 'EG', 'EIX', 'EL', 'ELV', 'EMN',
+    'EMR', 'ENPH', 'EOG', 'EPAM', 'EQIX', 'EQR', 'EQT', 'ERIE', 'ES', 'ESS',
+    'ETN', 'ETR', 'EVRG', 'EW', 'EXC', 'EXE', 'EXPD', 'EXPE', 'EXR', 'F',
+    'FANG', 'FAST', 'FCX', 'FDS', 'FDX', 'FE', 'FFIV', 'FI', 'FICO', 'FIS',
+    'FITB', 'FMC', 'FOX', 'FOXA', 'FRT', 'FSLR', 'FTNT', 'FTV', 'GD', 'GDDY',
+    'GE', 'GEHC', 'GEN', 'GEV', 'GILD', 'GIS', 'GL', 'GLW', 'GM', 'GNRC',
+    'GOOG', 'GOOGL', 'GPC', 'GPN', 'GRMN', 'GS', 'GWW', 'HAL', 'HAS', 'HBAN',
+    'HCA', 'HD', 'HIG', 'HII', 'HLT', 'HOLX', 'HON', 'HPE', 'HPQ', 'HRL',
+    'HSIC', 'HST', 'HSY', 'HUBB', 'HUM', 'HWM', 'IBM', 'ICE', 'IDXX', 'IEX',
+    'IFF', 'INCY', 'INTC', 'INTU', 'INVH', 'IP', 'IQV', 'IR', 'IRM', 'ISRG',
+    'IT', 'ITW', 'IVZ', 'J', 'JBHT', 'JBL', 'JCI', 'JKHY', 'JNJ', 'JPM',
+    'KDP', 'KEY', 'KEYS', 'KHC', 'KIM', 'KKR', 'KLAC', 'KMB', 'KMI', 'KMX',
+    'KO', 'KR', 'KVUE', 'L', 'LDOS', 'LEN', 'LH', 'LHX', 'LII', 'LIN',
+    'LKQ', 'LLY', 'LMT', 'LNT', 'LOW', 'LRCX', 'LULU', 'LUV', 'LVS', 'LW',
+    'LYB', 'LYV', 'MA', 'MAA', 'MAR', 'MAS', 'MCD', 'MCHP', 'MCK', 'MCO',
+    'MDLZ', 'MDT', 'MET', 'META', 'MGM', 'MHK', 'MKC', 'MKTX', 'MLM', 'MMC',
+    'MMM', 'MNST', 'MO', 'MOH', 'MOS', 'MPC', 'MPWR', 'MRK', 'MRNA', 'MS',
+    'MSCI', 'MSFT', 'MSI', 'MTB', 'MTCH', 'MTD', 'MU', 'NCLH', 'NDAQ', 'NDSN',
+    'NEE', 'NEM', 'NFLX', 'NI', 'NKE', 'NOC', 'NOW', 'NRG', 'NSC', 'NTAP',
+    'NTRS', 'NUE', 'NVDA', 'NVR', 'NWS', 'NWSA', 'NXPI', 'O', 'ODFL', 'OKE',
+    'OMC', 'ON', 'ORCL', 'ORLY', 'OTIS', 'OXY', 'PANW', 'PAYC', 'PAYX', 'PCAR',
+    'PCG', 'PEG', 'PEP', 'PFE', 'PFG', 'PG', 'PGR', 'PH', 'PHM', 'PKG',
+    'PLD', 'PLTR', 'PM', 'PNC', 'PNR', 'PNW', 'PODD', 'POOL', 'PPG', 'PPL',
+    'PRU', 'PSA', 'PSX', 'PTC', 'PWR', 'PYPL', 'QCOM', 'RCL', 'REG', 'REGN',
+    'RF', 'RJF', 'RL', 'RMD', 'ROK', 'ROL', 'ROP', 'ROST', 'RSG', 'RTX',
+    'RVTY', 'SBAC', 'SBUX', 'SCHW', 'SHW', 'SJM', 'SLB', 'SMCI', 'SNA', 'SNPS',
+    'SO', 'SOLV', 'SPG', 'SPGI', 'SRE', 'STE', 'STLD', 'STT', 'STX', 'STZ',
+    'SW', 'SWK', 'SWKS', 'SYF', 'SYK', 'SYY', 'T', 'TAP', 'TDG', 'TDY',
+    'TECH', 'TEL', 'TER', 'TFC', 'TFX', 'TGT', 'TJX', 'TKO', 'TMO', 'TMUS',
+    'TPL', 'TPR', 'TRGP', 'TRMB', 'TROW', 'TRV', 'TSCO', 'TSLA', 'TSN', 'TT',
+    'TTD', 'TTWO', 'TXN', 'TXT', 'TYL', 'UAL', 'UBER', 'UDR', 'UHS', 'ULTA',
+    'UNH', 'UNP', 'UPS', 'URI', 'USB', 'V', 'VICI', 'VLO', 'VLTO', 'VMC',
+    'VRSK', 'VRSN', 'VRTX', 'VST', 'VTR', 'VTRS', 'VZ', 'WAB', 'WAT', 'WBD',
+    'WDAY', 'WDC', 'WEC', 'WELL', 'WFC', 'WM', 'WMB', 'WMT', 'WRB', 'WSM',
+    'WST', 'WTW', 'WY', 'WYNN', 'XEL', 'XOM', 'XYL', 'YUM', 'ZBH', 'ZBRA',
+    'ZTS'
+];
+
+// 5) ABD ORTA / KÜÇÜK ÖLÇEK LİDERLERİ (Russell 2000 & S&P MidCap 400 — 100 yüksek likiditeli büyüme/momentum hissesi)
+const RAW_US_MID_SMALL_100 = [
+    'AFRM', 'AI', 'ALAB', 'ANF', 'APPF', 'AR', 'AROC', 'ASTS', 'ATI', 'AVAV',
+    'AXSM', 'BROS', 'BURL', 'BWXT', 'CART', 'CAVA', 'CELH', 'CFLT', 'CHWY', 'CLF',
+    'CLSK', 'CNX', 'COHR', 'CRDO', 'CRS', 'CRSP', 'CVNA', 'CW', 'CYBR', 'DINO',
+    'DT', 'ELF', 'EME', 'ENVX', 'ESTC', 'EXLS', 'FICO', 'FIX', 'FIVE', 'FLEX',
+    'FN', 'FROG', 'GME', 'GTLB', 'HIMS', 'HL', 'HUT', 'IOT', 'IONQ', 'IREN',
+    'JOBY', 'KBH', 'KNSL', 'KTOS', 'KVYO', 'LITE', 'LNTH', 'LUNR', 'LYFT', 'MARA',
+    'MHO', 'MOD', 'MP', 'MTZ', 'NET', 'NVT', 'NXT', 'OKLO', 'ONON', 'OSCR',
+    'PATH', 'PCVX', 'PINS', 'PIPR', 'PL', 'PSN', 'QBTS', 'QUBT', 'RDDT', 'RGTI',
+    'RIOT', 'ROIV', 'RXRX', 'S', 'SAIC', 'SE', 'SHAK', 'SMR', 'SNAP', 'SNOW',
+    'SOUN', 'SPOT', 'XYZ', 'TOST', 'TREX', 'TWLO', 'U', 'UPST', 'WING', 'XPO'
+];
+
+// 6) BIST 30 (Resmî BIST 30 / VİOP ana hisseleri — 30 hisse)
+const RAW_BIST_30 = [
+    'AKBNK.IS', 'ALARK.IS', 'ASELS.IS', 'ASTOR.IS', 'BIMAS.IS', 'BRSAN.IS', 'DOAS.IS', 'EKGYO.IS', 'ENKAI.IS', 'EREGL.IS',
+    'FROTO.IS', 'GARAN.IS', 'GUBRF.IS', 'HEKTS.IS', 'ISCTR.IS', 'KCHOL.IS', 'KONTR.IS', 'KOZAL.IS', 'KRDMD.IS', 'MGROS.IS',
+    'OYAKC.IS', 'PETKM.IS', 'PGSUS.IS', 'SAHOL.IS', 'SASA.IS', 'SISE.IS', 'TCELL.IS', 'THYAO.IS', 'TOASO.IS', 'TUPRS.IS'
+];
+
+// 7) BIST 100 (Resmî BIST 100 endeksi — 100 hisse)
 const RAW_BIST_100 = [
     'THYAO.IS', 'GARAN.IS', 'AKBNK.IS', 'YKBNK.IS', 'ISCTR.IS', 'KCHOL.IS', 'SAHOL.IS', 'TUPRS.IS', 'ASELS.IS', 'BIMAS.IS',
     'EREGL.IS', 'SISE.IS', 'FROTO.IS', 'TOASO.IS', 'TCELL.IS', 'TTKOM.IS', 'PGSUS.IS', 'MGROS.IS', 'AEFES.IS', 'CCOLA.IS',
@@ -39,12 +134,71 @@ const RAW_BIST_100 = [
     'KMPUR.IS', 'CANTE.IS', 'BSOKE.IS', 'BTCIM.IS', 'YEOTK.IS', 'SDTTR.IS', 'CLEBI.IS', 'RGYAS.IS', 'GWIND.IS', 'BIOEN.IS'
 ];
 
+// 8) BIST GENİŞ EK 100 (BIST 100 dışındaki en likit 100 Borsa İstanbul hissesi -> Toplam BIST Geniş 200)
+const RAW_BIST_NEXT_100 = [
+    'AFYON.IS', 'AHGAZ.IS', 'AKENR.IS', 'AKFGY.IS', 'AKFYE.IS', 'ALBRK.IS', 'ALCAR.IS', 'ALGYO.IS', 'ALKIM.IS', 'ALTNY.IS',
+    'ASGYO.IS', 'ATATP.IS', 'AVPGY.IS', 'AYGAZ.IS', 'BAGFS.IS', 'BANVT.IS', 'BASGZ.IS', 'BIENY.IS', 'BIZIM.IS', 'BJKAS.IS',
+    'BOBET.IS', 'BOSSA.IS', 'BRISA.IS', 'CEMTS.IS', 'CVKMD.IS', 'DAPGM.IS', 'DARDL.IS', 'DESA.IS', 'DGATE.IS', 'DGNMO.IS',
+    'EBEBK.IS', 'ECZYT.IS', 'EGGUB.IS', 'EGPRO.IS', 'EKOS.IS', 'ENERY.IS', 'ERBOS.IS', 'ESEN.IS', 'EUREN.IS', 'FENER.IS',
+    'FORTE.IS', 'GEDIK.IS', 'GENIL.IS', 'GEREL.IS', 'GLYHO.IS', 'GOKNR.IS', 'GOLTS.IS', 'GOODY.IS', 'GOZDE.IS', 'GRSEL.IS',
+    'GSDHO.IS', 'GSRAY.IS', 'HATSN.IS', 'HLGYO.IS', 'HTTBT.IS', 'HUNER.IS', 'INDES.IS', 'INFO.IS', 'INVEO.IS', 'INVES.IS',
+    'ISFIN.IS', 'IZENR.IS', 'IZMDC.IS', 'JANTS.IS', 'KAREL.IS', 'KARSN.IS', 'KARTN.IS', 'KAYSE.IS', 'KBORU.IS', 'KFEIN.IS',
+    'KLGYO.IS', 'KLKIM.IS', 'KLMSN.IS', 'KLRHO.IS', 'KRVGD.IS', 'KTLEV.IS', 'KUTPO.IS', 'KUYAS.IS', 'LILAK.IS', 'LINK.IS',
+    'LMKDC.IS', 'MAGEN.IS', 'MEGMT.IS', 'MOGAN.IS', 'NETAS.IS', 'NTGAZ.IS', 'NTHOL.IS', 'NUHCM.IS', 'OBAMS.IS', 'ODINE.IS',
+    'ORGE.IS', 'OZKGY.IS', 'PAPIL.IS', 'PARSN.IS', 'PASEU.IS', 'PATEK.IS', 'PENTA.IS', 'PNLSN.IS', 'POLHO.IS', 'QUAGR.IS'
+];
+
+// 9) KRİPTO TOP 50 (Binance en yüksek likidite)
 const RAW_CRYPTO_50 = [
     'BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'TRXUSDT', 'AVAXUSDT', 'LINKUSDT',
     'SHIBUSDT', 'TONUSDT', 'XLMUSDT', 'SUIUSDT', 'DOTUSDT', 'HBARUSDT', 'BCHUSDT', 'LTCUSDT', 'UNIUSDT', 'NEARUSDT',
     'APTUSDT', 'ICPUSDT', 'AAVEUSDT', 'RENDERUSDT', 'FETUSDT', 'TAOUSDT', 'ARBUSDT', 'OPUSDT', 'FILUSDT', 'ATOMUSDT',
     'ETCUSDT', 'INJUSDT', 'VETUSDT', 'ALGOUSDT', 'IMXUSDT', 'STXUSDT', 'GRTUSDT', 'SEIUSDT', 'TIAUSDT', 'WLDUSDT',
     'JUPUSDT', 'PYTHUSDT', 'LDOUSDT', 'RUNEUSDT', 'PENDLEUSDT', 'ONDOUSDT', 'ENAUSDT', 'PEPEUSDT', 'WIFUSDT', 'BONKUSDT'
+];
+
+// 10) KRİPTO EK 100 (Binance aktif USDT pariteleri -> Toplam Kripto Top 150)
+const RAW_CRYPTO_NEXT_100 = [
+    'FLOKIUSDT', 'POLUSDT', 'SUSDT', 'MKRUSDT', 'CRVUSDT', 'SNXUSDT', 'COMPUSDT', 'SUSHIUSDT', '1INCHUSDT', 'DYDXUSDT',
+    'GMXUSDT', 'CAKEUSDT', 'ENSUSDT', 'QNTUSDT', 'EGLDUSDT', 'FLOWUSDT', 'MINAUSDT', 'ROSEUSDT', 'KAVAUSDT', 'ZECUSDT',
+    'DASHUSDT', 'THETAUSDT', 'TFUELUSDT', 'CHZUSDT', 'SANDUSDT', 'MANAUSDT', 'AXSUSDT', 'GALAUSDT', 'APEUSDT', 'GMTUSDT',
+    'BLURUSDT', 'MAGICUSDT', 'ILVUSDT', 'YGGUSDT', 'BEAMXUSDT', 'PIXELUSDT', 'PORTALUSDT', 'XAIUSDT', 'RONINUSDT', 'SUPERUSDT',
+    'GUSDT', 'CFXUSDT', 'CKBUSDT', 'STRKUSDT', 'ZKUSDT', 'MANTAUSDT', 'ALTUSDT', 'DYMUSDT', 'SAGAUSDT', 'OMNIUSDT',
+    'EIGENUSDT', 'ETHFIUSDT', 'REZUSDT', 'BBUSDT', 'NOTUSDT', 'IOUSDT', 'LISTAUSDT', 'ZROUSDT', 'BANANAUSDT', 'DOGSUSDT',
+    'NEIROUSDT', 'TURBOUSDT', 'BOMEUSDT', 'MEMEUSDT', 'ORDIUSDT', '1000SATSUSDT', 'JASMYUSDT', 'IOTXUSDT', 'ANKRUSDT', 'ONEUSDT',
+    'ZILUSDT', 'IOTAUSDT', 'ICXUSDT', 'ONTUSDT', 'QTUMUSDT', 'NEOUSDT', 'GASUSDT', 'KSMUSDT', 'CELOUSDT', 'SKLUSDT',
+    'MASKUSDT', 'API3USDT', 'BANDUSDT', 'UMAUSDT', 'TRBUSDT', 'RSRUSDT', 'COTIUSDT', 'CHRUSDT', 'HOTUSDT', 'STORJUSDT',
+    'ARUSDT', 'AKTUSDT', 'LPTUSDT', 'GLMUSDT', 'NMRUSDT', 'WOOUSDT', 'JTOUSDT', 'TNSRUSDT', 'WUSDT', 'TRUMPUSDT'
+];
+
+// 11) AVRUPA DEVLERİ (Euro Stoxx 50 + DAX 40 + İsviçre/İngiltere/İskandinav liderleri — 50 dev hisse)
+const RAW_EUROPE_50 = [
+    // Almanya (XETRA .DE)
+    'SAP.DE', 'SIE.DE', 'ALV.DE', 'DTE.DE', 'MUV2.DE', 'AIR.DE', 'MBG.DE', 'BMW.DE', 'VOW3.DE', 'IFX.DE',
+    'ADS.DE', 'BAS.DE', 'BAYN.DE', 'DB1.DE', 'DBK.DE', 'DHL.DE', 'RHM.DE', 'ENR.DE', 'HEN3.DE', 'BEI.DE',
+    // Fransa (Euronext Paris .PA)
+    'MC.PA', 'OR.PA', 'RMS.PA', 'SU.PA', 'TTE.PA', 'SAN.PA', 'SAF.PA', 'AI.PA', 'BNP.PA', 'CS.PA',
+    'DG.PA', 'EL.PA', 'BN.PA', 'SGO.PA', 'KER.PA',
+    // Hollanda, İspanya, İtalya, Finlandiya, Belçika
+    'ASML.AS', 'INGA.AS', 'ADYEN.AS', 'PHIA.AS', 'ITX.MC', 'SAN.MC', 'IBE.MC', 'BBVA.MC', 'UCG.MI', 'ISP.MI',
+    'ENEL.MI', 'RACE.MI', 'NOKIA.HE', 'ABI.BR',
+    // Danimarka & İsviçre
+    'NOVO-B.CO'
+];
+
+// 12) KÜRESEL EMTİA, DÖVİZ, ENDEKS & ABD SEKTÖR ETF'LERİ (50 makro gösterge)
+const RAW_GLOBAL_MACRO_50 = [
+    // Değerli Metaller & Emtialar
+    'GC=F', 'SI=F', 'PL=F', 'HG=F', 'CL=F', 'BZ=F', 'NG=F',
+    // Majör Döviz & TL Pariteleri
+    'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'USDCHF=X', 'AUDUSD=X', 'USDTRY=X', 'EURTRY=X', 'DX-Y.NYB',
+    // Küresel Ana Endeksler
+    '^GSPC', '^NDX', '^DJI', '^RUT', '^GDAXI', '^STOXX50E', 'XU100.IS', '^VIX',
+    // 11 Resmî ABD S&P Sektör ETF'i (Sektör Rotasyonu)
+    'XLK', 'XLF', 'XLE', 'XLV', 'XLI', 'XLY', 'XLP', 'XLU', 'XLB', 'XLRE', 'XLC',
+    // Majör Endeks, Tematik, Tahvil & Emtia ETF'leri
+    'SPY', 'QQQ', 'IWM', 'DIA', 'SMH', 'IGV', 'XBI', 'KRE', 'ITA', 'ARKK',
+    'GLD', 'SLV', 'GDX', 'USO', 'TLT', 'TUR'
 ];
 
 function dedupeSymbols(list) {
@@ -59,9 +213,18 @@ function dedupeSymbols(list) {
     return out;
 }
 
+export const RADAR_CATEGORIES = [
+    { id: 'favorites', label: '⭐ Favoriler' },
+    { id: 'us', label: '🇺🇸 ABD' },
+    { id: 'bist', label: '🇹🇷 BIST' },
+    { id: 'crypto', label: '🪙 Kripto' },
+    { id: 'global', label: '🌍 Avrupa & Makro' }
+];
+
 export const RADAR_UNIVERSES = [
     {
         id: 'favorites',
+        category: 'favorites',
         label: '⭐ Favorilerim',
         shortLabel: 'Favoriler',
         description: 'Kendi favori listenizdeki tüm semboller',
@@ -70,22 +233,61 @@ export const RADAR_UNIVERSES = [
     },
     {
         id: 'nasdaq100',
+        category: 'us',
         label: '🇺🇸 Nasdaq 100',
         shortLabel: 'Nasdaq 100',
-        description: 'Nasdaq-100 endeksindeki 100 büyük teknoloji ve büyüme hissesi',
+        description: 'Resmî Nasdaq-100 endeksindeki 100 büyük teknoloji ve büyüme hissesi',
         sourceHint: 'yahoo',
         symbols: dedupeSymbols(RAW_NASDAQ_100)
     },
     {
-        id: 'sp500_top',
-        label: '🏛️ S&P 500 Öne Çıkanlar',
-        shortLabel: 'S&P 500',
-        description: 'ABD S&P 500 endeksinin en yüksek hacimli 80 lider şirketi',
+        id: 'nasdaq200',
+        category: 'us',
+        label: '🇺🇸 Nasdaq 200 (NDX + Next Gen)',
+        shortLabel: 'Nasdaq 200',
+        description: 'Resmî Nasdaq-100 + Nasdaq Next Generation 100 (ilk 200 Nasdaq büyüme lideri)',
         sourceHint: 'yahoo',
-        symbols: dedupeSymbols(RAW_SP500_TOP)
+        symbols: dedupeSymbols([...RAW_NASDAQ_100, ...RAW_NASDAQ_NEXT_100])
+    },
+    {
+        id: 'sp500_top',
+        category: 'us',
+        label: '🏛️ S&P 100 (OEX Devler)',
+        shortLabel: 'S&P 100',
+        description: 'Resmî S&P 100 (OEX) endeksindeki en büyük 100 ABD şirketi (hızlı tarama)',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_SP100_OEX)
+    },
+    {
+        id: 'sp500',
+        category: 'us',
+        label: '🏛️ S&P 500 Tamamı',
+        shortLabel: 'S&P 500',
+        description: 'Resmî S&P 500 endeksinin tamamı (geniş kapsamlı ABD kurumsal piyasa taraması)',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_SP500_FULL)
+    },
+    {
+        id: 'us_mid_small',
+        category: 'us',
+        label: '🚀 ABD Orta/Küçük (Mid/Small 100)',
+        shortLabel: 'Mid/Small 100',
+        description: 'Russell 2000 & S&P MidCap 400 içindeki en yüksek hacimli 100 büyüme/momentum hissesi',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_US_MID_SMALL_100)
+    },
+    {
+        id: 'bist30',
+        category: 'bist',
+        label: '🇹🇷 BIST 30',
+        shortLabel: 'BIST 30',
+        description: 'Borsa İstanbul 30 (VİOP & en likit ana hisseler — saniyeler içinde tarar)',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_BIST_30)
     },
     {
         id: 'bist100',
+        category: 'bist',
         label: '🇹🇷 BIST 100',
         shortLabel: 'BIST 100',
         description: 'Borsa İstanbul 100 endeksindeki 100 hisse',
@@ -93,17 +295,58 @@ export const RADAR_UNIVERSES = [
         symbols: dedupeSymbols(RAW_BIST_100)
     },
     {
+        id: 'bist200',
+        category: 'bist',
+        label: '🇹🇷 BIST Geniş 200',
+        shortLabel: 'BIST 200',
+        description: 'BIST 100 + en aktif 100 yan tahta (toplam 200 Borsa İstanbul hissesi)',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols([...RAW_BIST_100, ...RAW_BIST_NEXT_100])
+    },
+    {
         id: 'crypto50',
+        category: 'crypto',
         label: '🪙 Kripto Top 50',
         shortLabel: 'Kripto 50',
         description: 'Binance üzerinde en yüksek likiditeye sahip 50 kripto para',
         sourceHint: 'binance',
         symbols: dedupeSymbols(RAW_CRYPTO_50)
+    },
+    {
+        id: 'crypto150',
+        category: 'crypto',
+        label: '🪙 Kripto Top 150',
+        shortLabel: 'Kripto 150',
+        description: 'Binance üzerinde en aktif 150 USDT spot paritesi (yüksek hızda tarama)',
+        sourceHint: 'binance',
+        symbols: dedupeSymbols([...RAW_CRYPTO_50, ...RAW_CRYPTO_NEXT_100])
+    },
+    {
+        id: 'europe50',
+        category: 'global',
+        label: '🇪🇺 Avrupa Devleri (Euro Stoxx / DAX)',
+        shortLabel: 'Avrupa 50',
+        description: 'Euro Stoxx 50, DAX 40 ve Avrupa liderlerinden 50 küresel dev hisse',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_EUROPE_50)
+    },
+    {
+        id: 'global_macro',
+        category: 'global',
+        label: '🌍 Emtia, Döviz & Sektör ETF',
+        shortLabel: 'Makro 50',
+        description: 'Altın, Gümüş, Petrol, Döviz (USD/TRY), küresel endeksler ve 11 ABD sektör ETF’i',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_GLOBAL_MACRO_50)
     }
 ];
 
 export function getRadarUniverse(universeId) {
     return RADAR_UNIVERSES.find(u => u.id === universeId) || RADAR_UNIVERSES[0];
+}
+
+export function getRadarUniversesByCategory(categoryId) {
+    return RADAR_UNIVERSES.filter(u => u.category === categoryId);
 }
 
 export function getRadarUniverseSymbols(universeId, favorites = []) {
@@ -112,6 +355,27 @@ export function getRadarUniverseSymbols(universeId, favorites = []) {
         return dedupeSymbols(Array.isArray(favorites) ? favorites : []);
     }
     return u.symbols ? [...u.symbols] : [];
+}
+
+/**
+ * Geniş evrenlerde (200–500 sembol) veri kaynağı kısıtına (HTTP 429) takılmadan
+ * dengeli hızda taramak için eşzamanlılık, bekleme ve otomatik tekrar ayarlarını döndürür.
+ */
+export function getRadarScanThrottle(universe, symbolCount = 0) {
+    const isBinance = universe && universe.sourceHint === 'binance';
+    if (isBinance) {
+        return { concurrency: 6, delayMs: 0, maxRetries: 1, retryDelayMs: 450 };
+    }
+    if (symbolCount > 250) {
+        return { concurrency: 3, delayMs: 110, maxRetries: 1, retryDelayMs: 700 };
+    }
+    if (symbolCount > 100) {
+        return { concurrency: 4, delayMs: 80, maxRetries: 1, retryDelayMs: 600 };
+    }
+    if (symbolCount > 35) {
+        return { concurrency: 4, delayMs: 60, maxRetries: 1, retryDelayMs: 550 };
+    }
+    return { concurrency: 4, delayMs: 25, maxRetries: 1, retryDelayMs: 450 };
 }
 
 const STALE_STATUS_CODES = new Set(['tp1_hit', 'tp2_hit', 'sl_zone', 'late_entry']);
@@ -344,7 +608,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
     lines.push(`=== EN GÜÇLÜ ${top.length} RADAR FIRSATI ===`);
     top.forEach((it, idx) => {
         const dirTxt = it.dir === 'bull' ? 'LONG (Alış)' : it.dir === 'bear' ? 'SHORT (Satış)' : 'NÖTR';
-        const curSym = (it.symbolInfo && it.symbolInfo.currencySymbol) || '';
+        const curSym = (it.symbolInfo && (it.symbolInfo.currencySign || it.symbolInfo.currencySymbol)) || '';
         const nameTxt = (it.symbolInfo && it.symbolInfo.name) ? ` (${it.symbolInfo.name})` : '';
         const patName = it.pat ? it.pat.name : 'Formasyon Yok';
         const cdlName = it.candle && it.candle.found ? it.candle.name : 'Mum Teyidi Yok';

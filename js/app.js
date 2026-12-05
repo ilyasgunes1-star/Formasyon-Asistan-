@@ -29,7 +29,7 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261205sym1';
+} from './dataService.js?v=20261205rad3';
 
 import {
     classifyAsset,
@@ -112,8 +112,11 @@ import {
 } from './journalCardRenderer.js';
 
 import {
+    RADAR_CATEGORIES,
     getRadarUniverse,
+    getRadarUniversesByCategory,
     getRadarUniverseSymbols,
+    getRadarScanThrottle,
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     isRadarItemWatchlist,
@@ -121,7 +124,7 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261205rad2';
+} from './radarUniverses.js?v=20261205rad3';
 
 import { createDrawingOverlay } from './chartDrawings.js?v=20261205d2';
 import {
@@ -187,6 +190,7 @@ const state = {
     charts: null,
     drawings: null,
     radarUniverse: 'favorites',
+    radarLastByCat: { favorites: 'favorites', us: 'nasdaq200', bist: 'bist100', crypto: 'crypto150', global: 'global_macro' },
     radarResults: [],
     radarScanning: false,
     radarSeq: 0,
@@ -2714,7 +2718,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
     const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
     const statusText = plan && plan.priceStatus ? plan.priceStatus.text : '';
     const statusTone = plan && plan.priceStatus ? plan.priceStatus.tone : 'slate';
-    const symbolInfo = resolveSymbolInfo(sym, bars.meta || null, sourceLabel);
+    const symbolInfo = resolveSymbolInfo(sym, sourceLabel === 'Binance' ? 'binance' : 'yahoo', LOCAL_SYMBOLS);
 
     const result = {
         symbol: sym,
@@ -2770,8 +2774,11 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
 }
 
 function updateRadarUniverseTabsUI() {
-    const tabs = $('radarUniverseTabs');
     const u = getRadarUniverse(state.radarUniverse);
+    const activeCat = (u && u.category) || 'favorites';
+    if (u && state.radarLastByCat) {
+        state.radarLastByCat[activeCat] = u.id;
+    }
     if ($('radarUniverseDesc') && u) {
         const count = getRadarUniverseSymbols(u.id, state.favorites).length;
         $('radarUniverseDesc').textContent = `${u.description} (${count} sembol)`;
@@ -2780,13 +2787,60 @@ function updateRadarUniverseTabsUI() {
     if ($('radarSmartControls')) $('radarSmartControls').classList.toggle('hidden', isBatch);
     if ($('copyRadarTopBtn')) $('copyRadarTopBtn').classList.toggle('hidden', isBatch);
     if (isBatch && $('radarMarketPulseBar')) $('radarMarketPulseBar').classList.add('hidden');
+
+    const catWrap = $('radarCategoryTabs');
+    if (catWrap) {
+        catWrap.querySelectorAll('[data-radar-cat]').forEach(btn => {
+            const active = btn.dataset.radarCat === activeCat;
+            btn.className = active
+                ? 'px-2.5 py-1 rounded-lg font-bold border transition bg-sky-400 text-slate-950 border-sky-300'
+                : 'px-2.5 py-1 rounded-lg font-semibold border transition bg-appbg/80 hover:bg-hoverc text-slate-300 border-borderc';
+        });
+    }
+
+    const tabs = $('radarUniverseTabs');
     if (!tabs) return;
-    tabs.querySelectorAll('[data-radar-universe]').forEach(btn => {
-        const active = btn.dataset.radarUniverse === state.radarUniverse;
-        btn.className = active
-            ? 'px-3 py-1.5 rounded-xl font-bold border transition bg-sky-400 text-slate-950 border-sky-300'
-            : 'px-3 py-1.5 rounded-xl font-semibold border transition bg-appbg/80 hover:bg-hoverc text-slate-300 border-borderc';
-    });
+    const list = getRadarUniversesByCategory(activeCat);
+    tabs.innerHTML = list.map(item => {
+        const count = getRadarUniverseSymbols(item.id, state.favorites).length;
+        const active = item.id === (u ? u.id : state.radarUniverse);
+        const cls = active
+            ? 'px-2.5 py-1 rounded-lg font-bold border transition bg-sky-500/25 text-sky-100 border-sky-400/70'
+            : 'px-2.5 py-1 rounded-lg font-semibold border transition bg-appbg/80 hover:bg-hoverc text-slate-300 border-borderc';
+        const cntCls = active ? 'text-sky-200/90' : 'text-slate-400';
+        return `<button type="button" data-radar-universe="${escHtml(item.id)}" class="${cls}">${escHtml(item.label)} <span class="font-mono text-[10px] ${cntCls}">(${count})</span></button>`;
+    }).join('');
+}
+
+async function fetchRadarBarsWithRetry(src, sym, tf, workerUrl, throttle, isAliveFn) {
+    const maxRetries = throttle && Number.isFinite(throttle.maxRetries) ? throttle.maxRetries : 1;
+    const retryDelayMs = throttle && Number.isFinite(throttle.retryDelayMs) ? throttle.retryDelayMs : 550;
+    let lastErr = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (isAliveFn && !isAliveFn()) return null;
+        try {
+            return await fetchBars(src, sym, tf, workerUrl);
+        } catch (err) {
+            lastErr = err;
+            const msg = (err && err.message) ? err.message : '';
+            if (msg.includes('Worker') || attempt >= maxRetries) throw err;
+            await new Promise(r => setTimeout(r, retryDelayMs * (attempt + 1)));
+        }
+    }
+    throw lastErr;
+}
+
+function fmtRadarEta(startedAt, completed, total) {
+    if (total < 40 || completed < 4 || completed >= total) return '';
+    const elapsedSec = (Date.now() - startedAt) / 1000;
+    if (elapsedSec < 1) return '';
+    const remSec = Math.max(1, Math.round((elapsedSec / completed) * (total - completed)));
+    if (remSec >= 90) {
+        const m = Math.floor(remSec / 60);
+        const s = remSec % 60;
+        return ` • ~${m} dk ${s} sn kaldı`;
+    }
+    return ` • ~${remSec} sn kaldı`;
 }
 
 function stopRadarScan(silent = false) {
@@ -3024,8 +3078,10 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
 
     let completed = 0;
     let cursor = 0;
-    const concurrency = 3;
+    const throttle = getRadarScanThrottle(u, syms.length);
+    const concurrency = Math.min(throttle.concurrency, 3);
     const cacheTtlMs = 3 * 60 * 1000;
+    const startedAt = Date.now();
     const strictTouches = $('chkStrictTouches') ? $('chkStrictTouches').checked : true;
 
     async function worker() {
@@ -3043,11 +3099,15 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
                 } else if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
                     bars = cached.bars;
                 } else {
-                    if (src === 'yahoo' && syms.length > 25) {
-                        await new Promise(r => setTimeout(r, 70));
+                    if (src === 'yahoo' && throttle.delayMs > 0) {
+                        await new Promise(r => setTimeout(r, throttle.delayMs));
                         if (seq !== state.radarSeq) return;
                     }
-                    bars = await fetchBars(src, sym, state.timeframe, state.workerUrl);
+                    bars = await fetchRadarBarsWithRetry(
+                        src, sym, state.timeframe, state.workerUrl, throttle,
+                        () => seq === state.radarSeq
+                    );
+                    if (!bars || seq !== state.radarSeq) return;
                     state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
                 }
                 if (seq !== state.radarSeq) return;
@@ -3067,8 +3127,10 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
                 if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
                 const agg = aggregateBatchBacktest(state.batchBtEntries);
                 const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
-                $('radarProgressText').textContent = `${completed} / ${syms.length} test edildi • ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt}`;
-                if (completed % 2 === 0 || completed === syms.length) {
+                const etaTxt = fmtRadarEta(startedAt, completed, syms.length);
+                $('radarProgressText').textContent = `${completed} / ${syms.length} test edildi • ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt}${etaTxt}`;
+                const refreshStep = syms.length > 200 ? 6 : 2;
+                if (completed % refreshStep === 0 || completed === syms.length) {
                     renderBatchBacktestReport();
                 }
             }
@@ -3309,9 +3371,10 @@ function renderRadarResults() {
             tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-amber-200 border border-amber-500/35 text-[10px] font-mono" title="Güvenlik tavanı nedenleri: ${escHtml(item.capReasons.join(' • '))}">🛡 ${escHtml(item.capReasons[0])}</span>`);
         }
 
-        const curSym = (item.symbolInfo && item.symbolInfo.currencySymbol) || '';
-        const compName = (item.symbolInfo && item.symbolInfo.name)
-            ? `<span class="text-[11px] text-slate-400 truncate max-w-[160px] hidden sm:inline" title="${escHtml(item.symbolInfo.name)}">${escHtml(item.symbolInfo.name)}</span>`
+        const curSym = (item.symbolInfo && (item.symbolInfo.currencySign || item.symbolInfo.currencySymbol)) || '';
+        const rawCompName = (item.symbolInfo && item.symbolInfo.name && item.symbolInfo.name !== item.symbol) ? item.symbolInfo.name : '';
+        const compName = rawCompName
+            ? `<span class="text-[11px] text-slate-400 truncate max-w-[160px] hidden sm:inline" title="${escHtml(rawCompName)}">${escHtml(rawCompName)}</span>`
             : '';
 
         const adxTxt = item.adxLast && Number.isFinite(item.adxLast.adx)
@@ -3443,9 +3506,10 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     let completed = 0;
     let strongActionable = 0;
     let cursor = 0;
-    const isBinanceUniverse = u.sourceHint === 'binance';
-    const concurrency = isBinanceUniverse ? 5 : 4;
+    const throttle = getRadarScanThrottle(u, syms.length);
+    const concurrency = throttle.concurrency;
     const cacheTtlMs = 3 * 60 * 1000;
+    const startedAt = Date.now();
 
     async function worker() {
         while (cursor < syms.length && seq === state.radarSeq) {
@@ -3464,11 +3528,15 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                 } else if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
                     bars = cached.bars;
                 } else {
-                    if (src === 'yahoo' && syms.length > 25) {
-                        await new Promise(r => setTimeout(r, 70));
+                    if (src === 'yahoo' && throttle.delayMs > 0) {
+                        await new Promise(r => setTimeout(r, throttle.delayMs));
                         if (seq !== state.radarSeq) return;
                     }
-                    bars = await fetchBars(src, sym, state.timeframe, state.workerUrl);
+                    bars = await fetchRadarBarsWithRetry(
+                        src, sym, state.timeframe, state.workerUrl, throttle,
+                        () => seq === state.radarSeq
+                    );
+                    if (!bars || seq !== state.radarSeq) return;
                     state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
                 }
                 if (seq !== state.radarSeq) return;
@@ -3494,8 +3562,10 @@ async function runMarketRadar(universeId = state.radarUniverse) {
             if (seq === state.radarSeq) {
                 const pct = Math.round((completed / syms.length) * 100);
                 if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
-                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${strongActionable} taze fırsat (70+)`;
-                if (foundStrongThisStep || completed % 4 === 0 || completed === syms.length) {
+                const etaTxt = fmtRadarEta(startedAt, completed, syms.length);
+                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${strongActionable} taze fırsat (70+)${etaTxt}`;
+                const renderStep = syms.length > 250 ? 8 : 4;
+                if (foundStrongThisStep || completed % renderStep === 0 || completed === syms.length) {
                     renderRadarResults();
                 }
             }
@@ -4429,6 +4499,24 @@ function bindEvents() {
         stopRadarAutoScan();
         $('radarModal').classList.add('hidden');
     });
+    if ($('radarCategoryTabs')) {
+        $('radarCategoryTabs').addEventListener('click', e => {
+            const btn = e.target.closest('[data-radar-cat]');
+            if (!btn) return;
+            const cat = btn.dataset.radarCat;
+            if (!cat) return;
+            const catList = getRadarUniversesByCategory(cat);
+            if (!catList.length) return;
+            const preferred = state.radarLastByCat && state.radarLastByCat[cat];
+            const nextId = catList.some(x => x.id === preferred) ? preferred : catList[0].id;
+            stopRadarScan(true);
+            if (state.radarViewMode === 'batch_bt') {
+                runBatchBacktestRadar(nextId);
+            } else {
+                runMarketRadar(nextId);
+            }
+        });
+    }
     if ($('radarUniverseTabs')) {
         $('radarUniverseTabs').addEventListener('click', e => {
             const btn = e.target.closest('[data-radar-universe]');
