@@ -103,6 +103,12 @@ import {
     renderExpandedSignalModalHtml
 } from './journalCardRenderer.js';
 
+import {
+    getRadarUniverse,
+    getRadarUniverseSymbols,
+    filterAndSortRadarResults
+} from './radarUniverses.js';
+
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
 let applyingRemoteState = false;
@@ -151,11 +157,13 @@ const state = {
     acSeq: 0,
     glossaryCat: 'Tümü',
     charts: null,
+    radarUniverse: 'favorites',
     radarResults: [],
     radarScanning: false,
     radarSeq: 0,
     radarAutoTimer: null,
     radarAlertedKeys: new Set(),
+    radarBarsCache: new Map(),
     riskEquity: 10000,
     riskPct: 1,
     journal: [],
@@ -2015,6 +2023,10 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
         isPreliminary,
         pocWallBlocked: Boolean(qualMods.pocWallBlocked),
         obvAligned: Boolean(qualMods.obvAligned),
+        trendAligned: Boolean(qualMods.trendAligned),
+        vcpConfirmed: Boolean(qualMods.vcpConfirmed),
+        structureAligned: Boolean(qualMods.structureAligned),
+        structureEventLabel: qualMods.structureEventLabel || '',
         hasBreakout: Boolean(pat && pat.breakoutDir),
         retestConfirmed: Boolean(pat && pat.retestConfirmed),
         liquiditySweep: Boolean(pat && pat.liquiditySweep && dir && pat.liquiditySweep.dir === dir),
@@ -2022,27 +2034,59 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
     };
 }
 
+function updateRadarUniverseTabsUI() {
+    const tabs = $('radarUniverseTabs');
+    const u = getRadarUniverse(state.radarUniverse);
+    if ($('radarUniverseDesc') && u) {
+        const count = getRadarUniverseSymbols(u.id, state.favorites).length;
+        $('radarUniverseDesc').textContent = `${u.description} (${count} sembol)`;
+    }
+    if (!tabs) return;
+    tabs.querySelectorAll('[data-radar-universe]').forEach(btn => {
+        const active = btn.dataset.radarUniverse === state.radarUniverse;
+        btn.className = active
+            ? 'px-3 py-1.5 rounded-xl font-bold border transition bg-sky-400 text-slate-950 border-sky-300'
+            : 'px-3 py-1.5 rounded-xl font-semibold border transition bg-appbg/80 hover:bg-hoverc text-slate-300 border-borderc';
+    });
+}
+
+function stopRadarScan(silent = false) {
+    state.radarSeq++;
+    const wasScanning = state.radarScanning;
+    state.radarScanning = false;
+    if ($('runRadarScanBtn')) {
+        $('runRadarScanBtn').disabled = false;
+        $('runRadarScanBtn').textContent = 'Yeniden Tara';
+    }
+    if ($('stopRadarScanBtn')) {
+        $('stopRadarScanBtn').classList.add('hidden');
+    }
+    if (wasScanning && !silent) {
+        const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
+        if ($('radarProgressText')) {
+            $('radarProgressText').textContent = `Durduruldu (${state.radarResults.length} tarandı • ${strongCount} fırsat 70+)`;
+        }
+        renderRadarResults();
+    }
+}
+
 function renderRadarResults() {
     const box = $('radarResultsContainer');
     if (!box) return;
-    const onlyHigh = $('radarFilterHighOnly') && $('radarFilterHighOnly').checked;
-    let list = [...state.radarResults];
-
-    list.sort((a, b) => {
-        if (a.error && !b.error) return 1;
-        if (!a.error && b.error) return -1;
-        if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
-        return Number(b.hasBreakout) - Number(a.hasBreakout);
-    });
-
-    if (onlyHigh) {
-        list = list.filter(x => !x.error && (x.totalScore >= 65 || x.hasBreakout));
-    }
+    const onlyHigh = $('radarFilterHighOnly') ? $('radarFilterHighOnly').checked : true;
+    const list = filterAndSortRadarResults(state.radarResults, { onlyStrong70: onlyHigh, minScore: 70 });
+    const u = getRadarUniverse(state.radarUniverse);
 
     if (!list.length) {
-        box.innerHTML = state.radarScanning
-            ? '<div class="text-center py-8 text-sky-300">Favoriler taranıyor...</div>'
-            : '<div class="text-center py-8 text-slate-400">Seçili filtreye uyan fırsat bulunamadı. Filtreyi kapatarak tüm favorileri görebilirsiniz.</div>';
+        if (state.radarScanning) {
+            box.innerHTML = `<div class="text-center py-8 text-sky-300">${u.label} taranıyor... 70+ puanlı güçlü fırsat bulunduğunda burada anında listelenecek.</div>`;
+        } else if (state.radarResults.length === 0) {
+            box.innerHTML = `<div class="text-center py-8 text-slate-400">${u.label} taramasını başlatmak için "Taramayı Başlat" butonuna tıklayın.</div>`;
+        } else {
+            box.innerHTML = onlyHigh
+                ? `<div class="text-center py-8 text-slate-400">${u.label} içinde şu an <b>70 ve üzeri</b> güçlü fırsat bulunamadı.<br><span class="text-[11px] text-slate-500">İsterseniz "Sadece 70+ Güçlü Fırsatlar" kutusunu kaldırarak tüm tarama sonuçlarını görebilirsiniz.</span></div>`
+                : '<div class="text-center py-8 text-slate-400">Tarama sonucu bulunamadı.</div>';
+        }
         return;
     }
 
@@ -2060,6 +2104,8 @@ function renderRadarResults() {
 
         const scoreCls = item.totalScore >= 75
             ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : item.totalScore >= 70
+            ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
             : item.totalScore >= 50
             ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
             : 'bg-card text-slate-400 border-borderc';
@@ -2072,8 +2118,11 @@ function renderRadarResults() {
         const tags = [];
         if (item.hasBreakout) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Kırılım</span>');
         if (item.retestConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">Retest ✓</span>');
+        if (item.trendAligned) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Trend ✓</span>');
+        if (item.vcpConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">VCP</span>');
+        if (item.structureAligned && item.structureEventLabel) tags.push(`<span class="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/35 text-[10px] font-mono">${item.structureEventLabel}</span>`);
         if (item.liquiditySweep) tags.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-mono">Likidite</span>');
-        if (item.isStrongBreakoutClose) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">CLV+RVOL</span>');
+        if (item.isStrongBreakoutClose) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Güçlü Hacim</span>');
         if (item.obvAligned) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">OBV ✓</span>');
         if (item.pocWallBlocked) tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono">⚠ POC</span>');
 
@@ -2083,6 +2132,7 @@ function renderRadarResults() {
         const rrTxt = item.plan ? `R:R 1:${item.plan.rr2.toFixed(1)}` : 'R:R -';
         const patName = item.pat ? item.pat.name : 'Temiz Formasyon Yok';
         const cdlName = item.candle && item.candle.found ? item.candle.name : 'Mum Teyidi Yok';
+        const isFav = state.favorites.includes(item.symbol);
 
         return `
         <div class="px-3.5 py-2.5 rounded-xl bg-appbg/80 hover:bg-card/80 border border-borderc flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition">
@@ -2101,21 +2151,29 @@ function renderRadarResults() {
                     <span class="font-mono text-[10px] text-sky-300">${adxTxt}</span>
                 </div>
             </div>
-            <div class="flex items-center gap-2.5 shrink-0">
+            <div class="flex items-center gap-2 shrink-0">
                 <div class="text-right font-mono">
                     <div class="text-[10px] text-slate-400">${rrTxt}</div>
                     <span class="inline-block mt-0.5 px-2 py-0.5 rounded-md border font-bold text-xs tabular-nums ${scoreCls}">${item.totalScore} / 100</span>
                 </div>
+                <button type="button" data-radar-fav="${item.symbol}" title="${isFav ? 'Favorilerde' : 'Favorilere ekle'}"
+                    class="px-2 py-1.5 rounded-xl border text-xs font-bold transition ${isFav ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-card hover:bg-hoverc border-borderc text-slate-400 hover:text-amber-300'}">${isFav ? '★' : '☆'}</button>
                 <button type="button" data-radar-open="${item.symbol}" class="px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] transition">Grafiği Aç</button>
             </div>
         </div>`;
     }).join('');
 }
 
-async function runFavoritesRadar() {
-    const syms = [...state.favorites];
+async function runMarketRadar(universeId = state.radarUniverse) {
+    state.radarUniverse = universeId || 'favorites';
+    updateRadarUniverseTabsUI();
+
+    const u = getRadarUniverse(state.radarUniverse);
+    const syms = getRadarUniverseSymbols(u.id, state.favorites);
     if (!syms.length) {
-        $('radarProgressText').textContent = 'Favori listesi boş';
+        $('radarProgressText').textContent = u.id === 'favorites' ? 'Favori listesi boş' : 'Tarama listesi boş';
+        if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
+        state.radarResults = [];
         renderRadarResults();
         return;
     }
@@ -2126,27 +2184,49 @@ async function runFavoritesRadar() {
     $('radarTfBadge').textContent = state.timeframe.toUpperCase();
     $('runRadarScanBtn').disabled = true;
     $('runRadarScanBtn').textContent = 'Taranıyor...';
-    $('radarProgressText').textContent = `0 / ${syms.length} tarandı`;
+    if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
+    if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
+    $('radarProgressText').textContent = `0 / ${syms.length} tarandı • 0 fırsat (70+)`;
     renderRadarResults();
 
     let completed = 0;
+    let strongFound = 0;
     let cursor = 0;
-    const concurrency = 3;
+    const isBinanceUniverse = u.sourceHint === 'binance';
+    const concurrency = isBinanceUniverse ? 5 : 4;
+    const cacheTtlMs = 3 * 60 * 1000;
 
     async function worker() {
         while (cursor < syms.length && seq === state.radarSeq) {
             const sym = syms[cursor++];
+            let foundStrongThisStep = false;
             try {
-                const src = resolveSource(sym, state.sourceMode);
+                const src = u.sourceHint === 'auto'
+                    ? resolveSource(sym, state.sourceMode)
+                    : u.sourceHint;
                 const label = src === 'binance' ? 'Binance' : 'Worker / Yahoo';
+                const cacheKey = `${src}:${sym}:${state.timeframe}`;
+                const cached = state.radarBarsCache.get(cacheKey);
                 let bars;
                 if (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV') {
                     bars = state.bars;
+                } else if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
+                    bars = cached.bars;
                 } else {
+                    if (src === 'yahoo' && syms.length > 25) {
+                        await new Promise(r => setTimeout(r, 70));
+                        if (seq !== state.radarSeq) return;
+                    }
                     bars = await fetchBars(src, sym, state.timeframe, state.workerUrl);
+                    state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
                 }
                 if (seq !== state.radarSeq) return;
-                state.radarResults.push(evaluateRadarBars(sym, bars, label));
+                const evaluated = evaluateRadarBars(sym, bars, label);
+                state.radarResults.push(evaluated);
+                if (!evaluated.error && evaluated.totalScore >= 70) {
+                    strongFound++;
+                    foundStrongThisStep = true;
+                }
             } catch (err) {
                 if (seq !== state.radarSeq) return;
                 const msg = (err && err.message) ? err.message : 'Veri alınamadı';
@@ -2155,8 +2235,12 @@ async function runFavoritesRadar() {
             }
             completed++;
             if (seq === state.radarSeq) {
-                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı`;
-                renderRadarResults();
+                const pct = Math.round((completed / syms.length) * 100);
+                if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
+                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${strongFound} fırsat (70+)`;
+                if (foundStrongThisStep || completed % 4 === 0 || completed === syms.length) {
+                    renderRadarResults();
+                }
             }
         }
     }
@@ -2167,11 +2251,17 @@ async function runFavoritesRadar() {
         state.radarScanning = false;
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = 'Yeniden Tara';
+        if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
+        if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
         const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
-        $('radarProgressText').textContent = `${syms.length} sembol tarandı • ${strongCount} güçlü fırsat`;
+        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${strongCount} güçlü fırsat (70+)`;
         renderRadarResults();
         checkRadarAudioAlerts(state.radarResults);
     }
+}
+
+function runFavoritesRadar() {
+    return runMarketRadar(state.radarUniverse || 'favorites');
 }
 
 // =====================================================================
@@ -3065,22 +3155,37 @@ function bindEvents() {
         showToast('Favoriler varsayılana sıfırlandı.');
     });
 
-    // Favoriler Sinyal Radarı
+    // Piyasa & Favori Sinyal Radarı
     $('openRadarBtn').addEventListener('click', () => {
         $('radarTfBadge').textContent = state.timeframe.toUpperCase();
+        updateRadarUniverseTabsUI();
         $('radarModal').classList.remove('hidden');
         syncRadarAutoScan();
-        if (!state.radarScanning) runFavoritesRadar();
+        if (!state.radarScanning) runMarketRadar(state.radarUniverse);
     });
     $('closeRadarBtn').addEventListener('click', () => {
-        state.radarSeq++;
-        state.radarScanning = false;
+        stopRadarScan(true);
         stopRadarAutoScan();
         $('radarModal').classList.add('hidden');
     });
+    if ($('radarUniverseTabs')) {
+        $('radarUniverseTabs').addEventListener('click', e => {
+            const btn = e.target.closest('[data-radar-universe]');
+            if (!btn) return;
+            const nextId = btn.dataset.radarUniverse;
+            if (!nextId) return;
+            stopRadarScan(true);
+            runMarketRadar(nextId);
+        });
+    }
     $('runRadarScanBtn').addEventListener('click', () => {
-        if (!state.radarScanning) runFavoritesRadar();
+        if (!state.radarScanning) runMarketRadar(state.radarUniverse);
     });
+    if ($('stopRadarScanBtn')) {
+        $('stopRadarScanBtn').addEventListener('click', () => {
+            stopRadarScan(false);
+        });
+    }
     $('radarFilterHighOnly').addEventListener('change', renderRadarResults);
     if ($('radarAutoScan')) $('radarAutoScan').addEventListener('change', syncRadarAutoScan);
     if ($('testRadarAlarmBtn')) {
@@ -3090,8 +3195,15 @@ function bindEvents() {
         });
     }
     $('radarResultsContainer').addEventListener('click', e => {
+        const favBtn = e.target.closest('[data-radar-fav]');
+        if (favBtn) {
+            toggleFavorite(favBtn.dataset.radarFav);
+            renderRadarResults();
+            return;
+        }
         const btn = e.target.closest('[data-radar-open]');
         if (btn) {
+            stopRadarScan(true);
             stopRadarAutoScan();
             $('radarModal').classList.add('hidden');
             loadSymbol(btn.dataset.radarOpen, state.timeframe);
