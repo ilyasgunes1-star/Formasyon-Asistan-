@@ -529,5 +529,12 @@ export const CONCEPTS = {
         nedir: '1000 barlık geçmiş testinde komisyon ve kayma payı düşüldükten sonra toplam kazancın toplam kayba oranını (Kâr Faktörü), işlem başı ortalama R getirisini (Beklenti) ve en kötü düşüş serisini hesaplar.',
         neSoyler: 'Tek başına kazanma yüzdesi yanıltıcı olabilir; Kâr Faktörü 1.5 üzerinde ve Beklenti pozitifse strateji o üründe gerçekten kârlı çalışıyor demektir.',
         nasil: '• Kâr Faktörü 1.6+ ve pozitif beklenti güçlü geçmiş olarak puanlanır; 0.85 altı zayıf geçmiş uyarısı verir.\n• Maksimum düşüş ve ardışık stop sayısı, o üründe psikolojik riskin ne kadar yüksek olduğunu gösterir.'
+    },
+    forecast_engine: {
+        title: 'Tahmin & Olasılık Motoru (18 Katmanlı Projeksiyon)',
+        category: 'Karar & Skorlama',
+        nedir: 'Hissenin kendi 1000 mumluk geçmişinden 4 bağımsız modeli (Çift Ölçekli Tarih Tekerrürü, Trend & Liderlik, Aşırılık Freni, Kısa Vadeli Baskı) hisseye özel öğrenen ağırlıklarla birleştirir ve 500 gerçekçi gelecek senaryosu çalıştırır.',
+        neSoyler: 'Kesin fiyat kehaneti yerine önümüzdeki 5, 10 ve 20 mum için Yükseliş/Düşüş olasılığını, Temkinli–Orta–İyimser fiyat koridorunu, Asimetri avantajını, önce TP1\'e mi Stop\'a mı değme şansının yüksek olduğunu ve tahminin bozulacağı İptal Eşiğini gösterir.',
+        nasil: '• Güven A ve B dereceleri 4 modelin uzlaştığını ve üst zaman dilimiyle uyumlu olduğunu gösterir; D derecesi veya %45–%55 aralığı piyasanın kararsız olduğuna işarettir.\n• En verimli vade yanında yıldız (★) ile işaretlenir; üst çubuktaki "Projeksiyon" kutusundan grafik çizimini açıp kapatabilirsiniz.\n• Alt satırdaki Öz Doğruluk Karnesi, motorun o hissedeki geçmiş yön isabetini ve koridor başarısını şeffaf biçimde verir.\n• İptal Eşiği seviyesi kırılırsa senaryonun erken bozulduğunu bilerek temkinli olun.'
     }
 };

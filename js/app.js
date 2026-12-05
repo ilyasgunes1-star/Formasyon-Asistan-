@@ -89,7 +89,7 @@ import {
 
 import { buildForecastReport } from './forecastEngine.js?v=20261205fc1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261205fc2';
 import { DEFAULT_OPTS } from './cloudSyncUtils.js';
 import {
     initCloudSync,
