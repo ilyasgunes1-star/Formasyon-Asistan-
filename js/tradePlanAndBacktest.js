@@ -98,96 +98,226 @@ function calcTargets({ entry, dir, initRes, initSup, isLog }) {
 }
 
 const WIDE_CHANNEL_KEYS = new Set(['asc_channel', 'desc_channel', 'horiz_channel', 'broadening_wedge']);
+const TIGHT_CONT_KEYS = new Set(['bull_flag', 'bear_flag', 'bull_pennant', 'bear_pennant']);
+
+function calcWickNoiseBonus(bars, endIdx) {
+    if (!Array.isArray(bars) || !bars.length) return { bonus: 0, wickAdjusted: false };
+    const end = Math.min(bars.length - 1, Math.max(0, endIdx));
+    const start = Math.max(0, end - 9);
+    let sumRatio = 0;
+    let cnt = 0;
+    for (let i = start; i <= end; i++) {
+        const b = bars[i];
+        if (!b) continue;
+        const rng = b.high - b.low;
+        if (rng <= 1e-9) continue;
+        const body = Math.abs(b.close - b.open);
+        sumRatio += (rng - body) / rng;
+        cnt++;
+    }
+    if (cnt < 4) return { bonus: 0, wickAdjusted: false };
+    const avgWickRatio = sumRatio / cnt;
+    if (avgWickRatio >= 0.55) {
+        return { bonus: 0.20, wickAdjusted: true };
+    }
+    return { bonus: 0, wickAdjusted: false };
+}
+
+function getPsychRoundStep(price) {
+    if (!Number.isFinite(price) || price <= 0) return 0;
+    if (price >= 10000) return 1000;
+    if (price >= 1000) return 100;
+    if (price >= 100) return 10;
+    if (price >= 20) return 5;
+    if (price >= 5) return 1;
+    if (price >= 1) return 0.5;
+    if (price >= 0.1) return 0.05;
+    return 0.01;
+}
 
 /**
- * Yapısal ve oynaklığa duyarlı Stop Loss (SL) hesaplayıcısı.
+ * Psikolojik yuvarlak sayı stop-avı mıknatısından kaçınır:
+ * - Long SL yuvarlak sayının hemen üstündeyse (0..0.35×ATR) o duvarın hafif altına kaydırır.
+ * - Short SL yuvarlak sayının hemen altındaysa (ör. 3.99 -> 4.00 duvarının hafif üstüne) kaydırır.
+ * Risk tavanını (maxAtrCap × ATR) asla aşmaz.
+ */
+export function avoidRoundNumberMagnet(sl, dir, entry, refAtr, maxAtrCap = 3.0) {
+    if (!Number.isFinite(sl) || !Number.isFinite(entry) || !Number.isFinite(refAtr) || refAtr <= 0) {
+        return { sl, roundProtected: null };
+    }
+    const step = getPsychRoundStep(sl);
+    if (step <= 0) return { sl, roundProtected: null };
+    const nearest = Number((Math.round(sl / step) * step).toFixed(4));
+    if (nearest <= 0) return { sl, roundProtected: null };
+
+    if (dir === 'bull') {
+        const aboveDist = sl - nearest;
+        if (nearest < entry && aboveDist >= 0 && aboveDist <= 0.35 * refAtr) {
+            const candidate = nearest - 0.22 * refAtr;
+            if (candidate > 0 && (entry - candidate) <= maxAtrCap * refAtr + 1e-9) {
+                return { sl: candidate, roundProtected: nearest };
+            }
+        }
+    } else {
+        const belowDist = nearest - sl;
+        if (nearest > entry && belowDist >= 0 && belowDist <= 0.35 * refAtr) {
+            const candidate = nearest + 0.22 * refAtr;
+            if ((candidate - entry) <= maxAtrCap * refAtr + 1e-9) {
+                return { sl: candidate, roundProtected: nearest };
+            }
+        }
+    }
+    return { sl, roundProtected: null };
+}
+
+/**
+ * Yüksek isabetli yapısal ve oynaklığa duyarlı Stop Loss (SL) hesaplayıcısı (v2).
  * Hem canlı işlem planında (buildTradePlan) hem geçmiş testte (runMiniBacktest) birebir ortak kullanılır:
- * 1) Kırılım sonrası: kırılan çizgi + kırılım mumu + hemen öncesindeki son 3 barlık yerel destek/direnç
- *    (makul mesafedeyse) arkasına 0.65×ATR güvenlik tamponu koyar; en az 1.0×ATR nefes payı bırakır
- *    (retest stop avına karşı) ve dev haber mumlarında riski 3.0×ATR ile dengeler.
- * 2) Kırılım öncesi (sıkışma): OBO/TOBO için Sağ Omuz, Fincan & Kulp için Kulp ucu, diğerleri için
- *    karşı yapısal kenarı baz alır; çok geniş kanallarda 3.2×ATR üst risk dengesi uygular.
+ * 1) Kırılım sonrası: kırılan çizgi (0.75×ATR tampon) + kırılım mumu + son 4 barlık yerel pivot
+ *    + formasyona özel yapısal omurga (Bayrak/Flama karşı kenarı, Kulp/Sağ Omuz) korunur.
+ * 2) Fitilli/gürültülü piyasalarda otomatik +0.20×ATR fitil koruma tamponu ekler.
+ * 3) En az 1.20×ATR (+fitil bonusu) nefes payı bırakır (erken fitil stop avını azaltır), en fazla 3.0×ATR risk tavanı uygular.
+ * 4) Psikolojik yuvarlak sayıların (4.00, 50, 100 vb.) hemen önüne düşen stopları duvarın arkasına taşır.
  */
 export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreakout, isLog }) {
     let brokenLine = null;
     let anchor = null;
+    let anchorLabel = hasBreakout ? 'Kırılan Çizgi+ATR' : 'Yapısal+ATR';
     let sl;
+    const endIdx = hasBreakout ? pat.breakoutIdx : (bars.length - 1);
+    const { bonus: wickBonus, wickAdjusted } = calcWickNoiseBonus(bars, endIdx);
+    const minAtrFloor = 1.20 + wickBonus;
+    let maxAtrCap = 3.0;
 
     if (hasBreakout) {
         const boIdx = pat.breakoutIdx;
-        const winStart = Math.max(0, boIdx - 3);
+        const winStart = Math.max(0, boIdx - 4);
+        const key = pat.conceptKey || '';
 
         if (dir === 'bull') {
             brokenLine = lineValAt(pat.u1, pat.u2, boIdx, isLog);
-            const clampedBoLow = Math.max(bars[boIdx].low, brokenLine - 1.5 * refAtr);
+            const clampedBoLow = Math.max(bars[boIdx].low, brokenLine - 1.4 * refAtr);
             let swingLow = clampedBoLow;
             for (let k = winStart; k < boIdx; k++) {
                 const lo = bars[k].low;
-                if (lo < swingLow && (brokenLine - lo) <= 1.2 * refAtr) swingLow = lo;
+                if (lo < swingLow && (brokenLine - lo) <= 1.25 * refAtr) swingLow = lo;
             }
             anchor = Math.min(brokenLine, clampedBoLow, swingLow);
-            // Çift tampon yığılmasını önle: kırılan çizgiden 0.65×ATR, kırılım dibinden 0.35×ATR,
-            // yerel 3-bar dibinden 0.25×ATR güvenlik payı al (en koruyucusunu seç)
             sl = Math.min(
-                brokenLine - 0.65 * refAtr,
+                brokenLine - (0.75 + wickBonus * 0.6) * refAtr,
                 clampedBoLow - 0.35 * refAtr,
                 swingLow - 0.25 * refAtr
             );
-            if (sl > entry - 1.0 * refAtr) sl = entry - 1.0 * refAtr;
-            if (entry - sl > 3.0 * refAtr) sl = entry - 3.0 * refAtr;
+
+            // Formasyona özel yapısal omurga (Kulp / Sağ Omuz / Bayrak alt kenarı makul mesafedeyse koru)
+            if ((key === 'cup_handle' || key === 'inv_head_shoulders') && pat.l2 && Number.isFinite(pat.l2.price)) {
+                const spineSl = pat.l2.price - (0.25 + wickBonus * 0.4) * refAtr;
+                if (spineSl < sl && (entry - spineSl) <= 2.6 * refAtr) {
+                    sl = spineSl;
+                    anchor = Math.min(anchor, pat.l2.price);
+                    anchorLabel = key === 'cup_handle' ? 'Kulp Altı' : 'Sağ Omuz Altı';
+                }
+            } else if (TIGHT_CONT_KEYS.has(key) && Number.isFinite(pat.curSup)) {
+                const flagSl = pat.curSup - (0.28 + wickBonus * 0.4) * refAtr;
+                if (flagSl < sl && (entry - flagSl) <= 2.4 * refAtr) {
+                    sl = flagSl;
+                    anchor = Math.min(anchor, pat.curSup);
+                    anchorLabel = 'Bayrak Altı';
+                }
+            }
+
+            if (sl > entry - minAtrFloor * refAtr) sl = entry - minAtrFloor * refAtr;
+            if (entry - sl > maxAtrCap * refAtr) sl = entry - maxAtrCap * refAtr;
             if (sl <= 0) sl = entry * 0.5;
         } else {
             brokenLine = lineValAt(pat.l1, pat.l2, boIdx, isLog);
-            const clampedBoHigh = Math.min(bars[boIdx].high, brokenLine + 1.5 * refAtr);
+            const clampedBoHigh = Math.min(bars[boIdx].high, brokenLine + 1.4 * refAtr);
             let swingHigh = clampedBoHigh;
             for (let k = winStart; k < boIdx; k++) {
                 const hi = bars[k].high;
-                if (hi > swingHigh && (hi - brokenLine) <= 1.2 * refAtr) swingHigh = hi;
+                if (hi > swingHigh && (hi - brokenLine) <= 1.25 * refAtr) swingHigh = hi;
             }
             anchor = Math.max(brokenLine, clampedBoHigh, swingHigh);
             sl = Math.max(
-                brokenLine + 0.65 * refAtr,
+                brokenLine + (0.75 + wickBonus * 0.6) * refAtr,
                 clampedBoHigh + 0.35 * refAtr,
                 swingHigh + 0.25 * refAtr
             );
-            if (sl < entry + 1.0 * refAtr) sl = entry + 1.0 * refAtr;
-            if (sl - entry > 3.0 * refAtr) sl = entry + 3.0 * refAtr;
+
+            if ((key === 'inv_cup_handle' || key === 'head_shoulders') && pat.u2 && Number.isFinite(pat.u2.price)) {
+                const spineSl = pat.u2.price + (0.25 + wickBonus * 0.4) * refAtr;
+                if (spineSl > sl && (spineSl - entry) <= 2.6 * refAtr) {
+                    sl = spineSl;
+                    anchor = Math.max(anchor, pat.u2.price);
+                    anchorLabel = key === 'inv_cup_handle' ? 'Ters Kulp Üstü' : 'Sağ Omuz Üstü';
+                }
+            } else if (TIGHT_CONT_KEYS.has(key) && Number.isFinite(pat.curRes)) {
+                const flagSl = pat.curRes + (0.28 + wickBonus * 0.4) * refAtr;
+                if (flagSl > sl && (flagSl - entry) <= 2.4 * refAtr) {
+                    sl = flagSl;
+                    anchor = Math.max(anchor, pat.curRes);
+                    anchorLabel = 'Bayrak Üstü';
+                }
+            }
+
+            if (sl < entry + minAtrFloor * refAtr) sl = entry + minAtrFloor * refAtr;
+            if (sl - entry > maxAtrCap * refAtr) sl = entry + maxAtrCap * refAtr;
         }
     } else {
         const isReversal = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
         const isWideChannel = WIDE_CHANNEL_KEYS.has(pat.conceptKey);
+        maxAtrCap = isWideChannel ? 3.2 : 3.5;
 
         if (dir === 'bull') {
             if (isReversal) {
                 if ((pat.conceptKey === 'cup_handle' || pat.conceptKey === 'inv_head_shoulders') && pat.l2 && Number.isFinite(pat.l2.price)) {
                     anchor = pat.l2.price;
+                    anchorLabel = pat.conceptKey === 'cup_handle' ? 'Kulp Altı' : 'Sağ Omuz Altı';
                 } else {
                     anchor = pat.initSup;
+                    anchorLabel = 'Yapı Dibi';
                 }
             } else {
                 anchor = pat.curSup;
             }
-            sl = anchor - 0.65 * refAtr;
-            if (sl > entry - 1.0 * refAtr) sl = entry - 1.0 * refAtr;
+            sl = anchor - (0.75 + wickBonus) * refAtr;
+            if (sl > entry - minAtrFloor * refAtr) sl = entry - minAtrFloor * refAtr;
             if (isWideChannel && (entry - sl) > 3.2 * refAtr) sl = entry - 3.2 * refAtr;
             if (sl <= 0) sl = entry * 0.5;
         } else {
             if (isReversal) {
                 if ((pat.conceptKey === 'inv_cup_handle' || pat.conceptKey === 'head_shoulders') && pat.u2 && Number.isFinite(pat.u2.price)) {
                     anchor = pat.u2.price;
+                    anchorLabel = pat.conceptKey === 'inv_cup_handle' ? 'Ters Kulp Üstü' : 'Sağ Omuz Üstü';
                 } else {
                     anchor = pat.initRes;
+                    anchorLabel = 'Yapı Tepesi';
                 }
             } else {
                 anchor = pat.curRes;
             }
-            sl = anchor + 0.65 * refAtr;
-            if (sl < entry + 1.0 * refAtr) sl = entry + 1.0 * refAtr;
+            sl = anchor + (0.75 + wickBonus) * refAtr;
+            if (sl < entry + minAtrFloor * refAtr) sl = entry + minAtrFloor * refAtr;
             if (isWideChannel && (sl - entry) > 3.2 * refAtr) sl = entry + 3.2 * refAtr;
         }
     }
 
-    return { sl, anchor, brokenLine };
+    // Psikolojik yuvarlak sayı stop avı koruması
+    const roundAdj = avoidRoundNumberMagnet(sl, dir, entry, refAtr, maxAtrCap);
+    sl = roundAdj.sl;
+    const atrMultiple = refAtr > 0 ? Number((Math.abs(entry - sl) / refAtr).toFixed(2)) : 0;
+
+    return {
+        sl,
+        anchor,
+        brokenLine,
+        slMeta: {
+            atrMultiple,
+            roundProtected: roundAdj.roundProtected,
+            wickAdjusted,
+            anchorLabel
+        }
+    };
 }
 
 export function buildTradePlan({
@@ -225,7 +355,7 @@ export function buildTradePlan({
         refAtr = (Number.isFinite(lastAtr) && lastAtr > 0) ? lastAtr : (lastClose * 0.02);
     }
 
-    const { sl, anchor, brokenLine } = calcStructuralStopLoss({
+    const { sl, anchor, brokenLine, slMeta } = calcStructuralStopLoss({
         bars,
         pat,
         dir,
@@ -387,6 +517,7 @@ export function buildTradePlan({
         brokenLine,
         anchor,
         sl,
+        slMeta,
         tp1,
         tp2,
         rr1,

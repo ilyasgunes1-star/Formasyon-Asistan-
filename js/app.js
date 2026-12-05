@@ -77,7 +77,7 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261205bt1';
+} from './tradePlanAndBacktest.js?v=20261205sl2';
 
 import {
     loadLightweightChartsLib,
@@ -1413,14 +1413,25 @@ function updateUI() {
         }`;
         if (entryLabelEl) entryLabelEl.textContent = pl.entryLabel;
         if (slLabelEl) {
-            slLabelEl.textContent = pl.hasBreakout ? 'STOP-LOSS (KIRILAN ÇİZGİ+ATR)' : 'STOP-LOSS (YAPISAL+ATR)';
+            const m = pl.slMeta;
+            if (m) {
+                const extras = [];
+                if (m.roundProtected) extras.push(`${m.roundProtected} Korumalı`);
+                else if (m.wickAdjusted) extras.push('Fitil Korumalı');
+                const tag = extras.length ? ` • ${extras[0]}` : '';
+                slLabelEl.textContent = `STOP-LOSS (${(m.anchorLabel || 'YAPISAL').toLocaleUpperCase('tr-TR')}${tag})`;
+                slLabelEl.title = `Stop mesafesi: ${m.atrMultiple}×ATR${m.roundProtected ? ` • ${m.roundProtected} psikolojik yuvarlak sayı arkasına alındı` : ''}${m.wickAdjusted ? ' • Fitilli/oynak piyasa tamponu eklendi' : ''}`;
+            } else {
+                slLabelEl.textContent = pl.hasBreakout ? 'STOP-LOSS (KIRILAN ÇİZGİ+ATR)' : 'STOP-LOSS (YAPISAL+ATR)';
+            }
         }
         $('planEntryVal').textContent = fmtPrice(pl.entry);
         $('planAtrInfo').textContent = pl.hasBreakout
             ? `Kırılım ATR: ${fmtPrice(pl.refAtr)}`
             : `ATR(14): ${fmtPrice(pl.refAtr)}`;
         $('planSlVal').textContent = fmtPrice(pl.sl);
-        $('planSlPct').textContent = `${pl.slPct >= 0 ? '+' : ''}${pl.slPct.toFixed(2)}%`;
+        const slAtrTxt = pl.slMeta && pl.slMeta.atrMultiple ? ` · ${pl.slMeta.atrMultiple}×ATR` : '';
+        $('planSlPct').textContent = `${pl.slPct >= 0 ? '+' : ''}${pl.slPct.toFixed(2)}%${slAtrTxt}`;
         $('planTp1Val').textContent = fmtPrice(pl.tp1);
         $('planTp1Pct').textContent = `${pl.tp1Pct >= 0 ? '+' : ''}${pl.tp1Pct.toFixed(2)}%`;
         $('planRr1Val').textContent = `R:R 1:${pl.rr1.toFixed(2)}`;
