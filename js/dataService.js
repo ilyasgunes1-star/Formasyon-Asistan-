@@ -34,7 +34,7 @@ export const WORKER_CODE = `export default {
         ok: true,
         providers: { gemini: hasGemini, openai: hasOpenAI },
         models: {
-          gemini: (env && env.GEMINI_MODEL) || "gemini-2.5-flash",
+          gemini: (env && env.GEMINI_MODEL) || "gemini-4-hydrogen",
           openai: (env && env.OPENAI_MODEL) || "gpt-4o-mini"
         }
       }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -82,33 +82,48 @@ export const WORKER_CODE = `export default {
 
       try {
         if (chosen === "gemini") {
-          const model = (env && env.GEMINI_MODEL) || "gemini-2.5-flash";
-          const gUrl = \`https://generativelanguage.googleapis.com/v1beta/models/\${encodeURIComponent(model)}:generateContent?key=\${encodeURIComponent(env.GEMINI_API_KEY)}\`;
-          const gRes = await fetch(gUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              system_instruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
-              contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-              generationConfig: {
-                temperature: 0.35,
-                maxOutputTokens: 1800,
-                responseMimeType: "application/json"
-              }
-            })
-          });
-          const gJson = await gRes.json();
-          if (!gRes.ok) {
-            const detail = (gJson && gJson.error && gJson.error.message) || \`HTTP \${gRes.status}\`;
-            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: \`Gemini hatasi: \${detail}\` }), {
-              status: gRes.status === 429 ? 429 : 502,
-              headers: { ...cors, "Content-Type": "application/json" }
+          const candidates = Array.from(new Set([
+            (env && env.GEMINI_MODEL) || "gemini-4-hydrogen",
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite"
+          ].filter(Boolean)));
+          let lastStatus = 502;
+          let lastDetail = "Gemini yanit vermedi.";
+          for (const model of candidates) {
+            const gUrl = \`https://generativelanguage.googleapis.com/v1beta/models/\${encodeURIComponent(model)}:generateContent?key=\${encodeURIComponent(env.GEMINI_API_KEY)}\`;
+            const gRes = await fetch(gUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                system_instruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                generationConfig: {
+                  temperature: 0.35,
+                  maxOutputTokens: 8192,
+                  responseMimeType: "application/json"
+                }
+              })
             });
+            const gJson = await gRes.json();
+            if (gRes.ok) {
+              const parts = gJson?.candidates?.[0]?.content?.parts || [];
+              const textParts = parts.filter(p => !p.thought && p.text);
+              const rawText = (textParts.length ? textParts : parts).map(p => p.text || "").join("").trim();
+              return new Response(JSON.stringify({ ok: true, provider: "gemini", model, rawText }), {
+                headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+              });
+            }
+            lastStatus = gRes.status === 429 ? 429 : 502;
+            lastDetail = (gJson && gJson.error && gJson.error.message) || \`HTTP \${gRes.status}\`;
+            // Model kapali, yetkisiz veya kota doluysa otomatik sonraki modele gec
+            if (![403, 404, 429].includes(gRes.status) && !String(lastDetail).toLowerCase().includes("no longer available")) {
+              break;
+            }
           }
-          const parts = gJson?.candidates?.[0]?.content?.parts || [];
-          const rawText = parts.map(p => p.text || "").join("").trim();
-          return new Response(JSON.stringify({ ok: true, provider: "gemini", model, rawText }), {
-            headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+          return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: \`Gemini hatasi: \${lastDetail}\` }), {
+            status: lastStatus,
+            headers: { ...cors, "Content-Type": "application/json" }
           });
         } else {
           const model = (env && env.OPENAI_MODEL) || "gpt-4o-mini";

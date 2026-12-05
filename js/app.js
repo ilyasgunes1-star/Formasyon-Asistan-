@@ -28,7 +28,7 @@ import {
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
     parseCsvText
-} from './dataService.js?v=20261205ai2';
+} from './dataService.js?v=20261205ai3';
 
 import {
     classifyAsset,
