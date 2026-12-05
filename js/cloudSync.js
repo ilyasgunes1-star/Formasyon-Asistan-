@@ -19,7 +19,6 @@ import {
     where,
     limit,
     getDoc,
-    getDocFromServer,
     getDocs,
     setDoc,
     updateDoc,
@@ -87,17 +86,6 @@ function handleFirestoreError(error, operationType, path) {
     };
     console.error('Firestore Error: ', JSON.stringify(errInfo));
     throw new Error(JSON.stringify(errInfo));
-}
-
-async function testConnection() {
-    if (!db) return;
-    try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-    } catch (error) {
-        if (error instanceof Error && error.message.includes('the client is offline')) {
-            console.error('Please check your Firebase configuration.');
-        }
-    }
 }
 
 function cleanupListeners() {
@@ -319,9 +307,6 @@ export async function initCloudSync(cb) {
         emitStatus('error', 'Firebase başlatılamadı');
         return false;
     }
-
-    // Başlangıç bağlantı testi
-    testConnection();
 
     onAuthStateChanged(auth, async user => {
         cleanupListeners();

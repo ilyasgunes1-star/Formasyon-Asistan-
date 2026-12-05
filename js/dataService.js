@@ -5,6 +5,7 @@
 import { summarizeMacroBars } from './impactEngine.js';
 
 export const STORAGE_WORKER_KEY = 'fta_worker_url';
+export const DEFAULT_WORKER_URL = 'https://yahoo-proxy.ilyasgunes1.workers.dev';
 export const STORAGE_SCALE_KEY = 'fta_scale_mode';
 export const STORAGE_FAV_KEY = 'fta_favorites_v1';
 export const STORAGE_RISK_KEY = 'fta_risk_cfg_v1';

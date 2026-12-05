@@ -4,6 +4,7 @@
 
 import {
     STORAGE_WORKER_KEY,
+    DEFAULT_WORKER_URL,
     STORAGE_SCALE_KEY,
     STORAGE_FAV_KEY,
     STORAGE_RISK_KEY,
@@ -91,6 +92,13 @@ import {
     forcePullSync
 } from './cloudSync.js';
 
+import {
+    STORAGE_JOURNAL_SNAPS_KEY,
+    buildSignalSnapshot,
+    renderTrackedSignalCardHtml,
+    renderExpandedSignalModalHtml
+} from './journalCardRenderer.js';
+
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
 let applyingRemoteState = false;
@@ -108,7 +116,7 @@ const state = {
     mode: 'auto',
     pivotN: 5,
     rsiPeriod: 14,
-    workerUrl: (localStorage.getItem(STORAGE_WORKER_KEY) || '').trim(),
+    workerUrl: (localStorage.getItem(STORAGE_WORKER_KEY) || DEFAULT_WORKER_URL).trim(),
     favorites: [],
     binanceCatalog: [],
     bars: [],
@@ -146,7 +154,10 @@ const state = {
     radarAlertedKeys: new Set(),
     riskEquity: 10000,
     riskPct: 1,
-    journal: []
+    journal: [],
+    journalSnapshots: {},
+    trackedFilter: 'all',
+    expandedCardId: null
 };
 
 // =====================================================================
@@ -2123,6 +2134,32 @@ function updateRiskSizingUI() {
 // =====================================================================
 // SİNYAL GÜNLÜĞÜ (TRADE JOURNAL — localStorage)
 // =====================================================================
+function loadJournalSnapshots() {
+    try {
+        const raw = localStorage.getItem(STORAGE_JOURNAL_SNAPS_KEY);
+        if (raw) {
+            const obj = JSON.parse(raw);
+            if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                state.journalSnapshots = obj;
+                return;
+            }
+        }
+    } catch (e) {}
+    state.journalSnapshots = {};
+}
+
+function saveJournalSnapshots() {
+    try {
+        const validIds = new Set(state.journal.map(x => x.id));
+        const pruned = {};
+        for (const [k, v] of Object.entries(state.journalSnapshots || {})) {
+            if (validIds.has(k) && v) pruned[k] = v;
+        }
+        state.journalSnapshots = pruned;
+        localStorage.setItem(STORAGE_JOURNAL_SNAPS_KEY, JSON.stringify(pruned));
+    } catch (e) {}
+}
+
 function loadJournal() {
     try {
         const raw = localStorage.getItem(STORAGE_JOURNAL_KEY);
@@ -2133,12 +2170,16 @@ function loadJournal() {
     } catch (e) {
         state.journal = [];
     }
+    loadJournalSnapshots();
     updateJournalBadge();
+    renderTrackedSignalCards();
 }
 
 function saveJournal() {
     try { localStorage.setItem(STORAGE_JOURNAL_KEY, JSON.stringify(state.journal)); } catch (e) {}
+    saveJournalSnapshots();
     updateJournalBadge();
+    renderTrackedSignalCards();
 }
 
 function updateJournalBadge() {
@@ -2146,6 +2187,49 @@ function updateJournalBadge() {
     if (!b) return;
     const openCount = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1').length;
     b.textContent = openCount > 0 ? `${openCount}/${state.journal.length}` : `${state.journal.length}`;
+}
+
+function renderTrackedSignalCards() {
+    const grid = $('trackedCardsGrid');
+    if (!grid) return;
+
+    const sum = calcJournalSummary(state.journal);
+    const badge = $('trackedCardsCountBadge');
+    if (badge) {
+        badge.textContent = sum.open > 0 ? `${sum.open} Açık / ${sum.total}` : `${sum.total}`;
+    }
+    const summaryEl = $('trackedCardsSummary');
+    if (summaryEl) {
+        if (sum.total > 0) {
+            const rSign = sum.netR >= 0 ? '+' : '';
+            summaryEl.textContent = `İsabet %${sum.winRate} • Net ${rSign}${sum.netR.toFixed(2)}R`;
+            summaryEl.className = `font-mono text-[11px] tabular-nums hidden sm:inline ${
+                sum.netR > 0 ? 'text-emerald-300' : sum.netR < 0 ? 'text-rose-300' : 'text-slate-400'
+            }`;
+        } else {
+            summaryEl.textContent = '';
+        }
+    }
+
+    const filtered = state.journal.filter(tr => {
+        if (state.trackedFilter === 'open') return tr.status === 'OPEN' || tr.status === 'TP1';
+        if (state.trackedFilter === 'closed') return tr.status !== 'OPEN' && tr.status !== 'TP1';
+        return true;
+    });
+
+    if (!filtered.length) {
+        const emptyMsg = state.journal.length === 0
+            ? 'Henüz takibe alınmış sinyal yok. Sağdaki <b>İşlem Planı</b> kartından <span class="text-emerald-300 font-semibold">"📌 Takibe Al"</span> butonuna tıkladığınızda, mini grafik ve tüm özet bilgileriyle burada kart olarak görünür.'
+            : (state.trackedFilter === 'open'
+                ? 'Şu anda açık durumda bekleyen takip sinyali bulunmuyor.'
+                : 'Henüz sonuçlanmış (kapalı) takip sinyali bulunmuyor.');
+        grid.innerHTML = `<div class="col-span-full text-center py-7 px-4 rounded-xl bg-appbg/60 border border-dashed border-borderc text-xs text-slate-400">${emptyMsg}</div>`;
+        return;
+    }
+
+    grid.innerHTML = filtered
+        .map(tr => renderTrackedSignalCardHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml))
+        .join('');
 }
 
 function syncJournalForActiveSymbol(sym, lastBar) {
@@ -2207,13 +2291,21 @@ function trackActiveSignal() {
         createdAt: Date.now()
     };
     const evaluated = evaluateJournalEntry(entryObj, pl.lastClose);
+    const snap = buildSignalSnapshot({
+        bars: state.bars,
+        analysis: a,
+        scaleMode: state.scaleMode
+    });
+    if (snap) {
+        state.journalSnapshots[evaluated.id] = snap;
+    }
     state.journal.unshift(evaluated);
     if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
     saveJournal();
     if (isCloudSynced()) syncJournalCreate(evaluated);
     renderJournalModal();
     updateCloudUi();
-    showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) Sinyal Günlüğüne eklendi.`);
+    showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
 }
 
 function renderJournalModal() {
@@ -2288,8 +2380,13 @@ async function refreshJournalPrices() {
         return;
     }
     const btn = $('refreshJournalBtn');
+    const cardBtn = $('trackedCardsRefreshBtn');
     const st = $('journalStatusText');
     if (btn) btn.disabled = true;
+    if (cardBtn) {
+        cardBtn.disabled = true;
+        cardBtn.textContent = '⏳ Güncelleniyor...';
+    }
     if (st) st.textContent = 'Canlı fiyatlar çekiliyor...';
 
     const uniquePairs = [...new Set(openEntries.map(x => `${x.symbol}|${x.tf || '1d'}`))];
@@ -2322,7 +2419,12 @@ async function refreshJournalPrices() {
     }
     renderJournalModal();
     if (btn) btn.disabled = false;
+    if (cardBtn) {
+        cardBtn.disabled = false;
+        cardBtn.textContent = '🔄 Güncelle';
+    }
     if (st) st.textContent = `${updated} açık işlem canlı fiyatla güncellendi`;
+    showToast(`${updated} açık sinyalin canlı fiyatı güncellendi.`);
 }
 
 // =====================================================================
@@ -2420,9 +2522,10 @@ function applyCloudSettingsToApp(cloudData) {
             renderFavModalList();
         }
         if (typeof cloudData.workerUrl === 'string') {
-            state.workerUrl = cloudData.workerUrl.trim().replace(/\/+$/, '');
+            const remoteW = cloudData.workerUrl.trim().replace(/\/+$/, '');
+            state.workerUrl = remoteW || DEFAULT_WORKER_URL;
             try {
-                if (state.workerUrl) localStorage.setItem(STORAGE_WORKER_KEY, state.workerUrl);
+                if (remoteW) localStorage.setItem(STORAGE_WORKER_KEY, remoteW);
                 else localStorage.removeItem(STORAGE_WORKER_KEY);
             } catch (e) {}
             updateWorkerUi();
@@ -2786,6 +2889,93 @@ function bindEvents() {
         });
     }
 
+    // Ana grafik altı Takibe Alınan Sinyaller kart paneli olayları
+    if ($('trackedCardsRefreshBtn')) {
+        $('trackedCardsRefreshBtn').addEventListener('click', refreshJournalPrices);
+    }
+    if ($('trackedCardsOpenModalBtn')) {
+        $('trackedCardsOpenModalBtn').addEventListener('click', () => {
+            renderJournalModal();
+            $('journalModal').classList.remove('hidden');
+        });
+    }
+    document.querySelectorAll('.tracked-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.trackedFilter = btn.dataset.trackedFilter || 'all';
+            document.querySelectorAll('.tracked-filter-btn').forEach(b => {
+                const active = b.dataset.trackedFilter === state.trackedFilter;
+                b.className = `tracked-filter-btn px-2 py-0.5 rounded-md font-semibold transition ${
+                    active ? 'bg-card text-white' : 'text-slate-400 hover:text-white'
+                }`;
+            });
+            renderTrackedSignalCards();
+        });
+    });
+    if ($('trackedCardsGrid')) {
+        $('trackedCardsGrid').addEventListener('click', e => {
+            const openBtn = e.target.closest('[data-card-open]');
+            if (openBtn) {
+                loadSymbol(openBtn.dataset.cardOpen, openBtn.dataset.cardTf || state.timeframe);
+                const chartEl = $('priceChartContainer');
+                if (chartEl) chartEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            const delBtn = e.target.closest('[data-card-del]');
+            if (delBtn) {
+                const delId = delBtn.dataset.cardDel;
+                state.journal = state.journal.filter(x => x.id !== delId);
+                saveJournal();
+                if (delId && isCloudSynced()) syncJournalDelete(delId);
+                renderJournalModal();
+                updateCloudUi();
+                showToast('Sinyal takip listesinden kaldırıldı.');
+                return;
+            }
+            const expandEl = e.target.closest('[data-card-expand]');
+            if (expandEl) {
+                openExpandedCardModal(expandEl.dataset.cardExpand);
+            }
+        });
+    }
+
+    if ($('trackedCardExpandModal')) {
+        $('trackedCardExpandModal').addEventListener('click', e => {
+            if (e.target === $('trackedCardExpandModal') || e.target.closest('#closeExpandModalBtn')) {
+                closeExpandedCardModal();
+                return;
+            }
+            const refreshBtn = e.target.closest('[data-expand-refresh]');
+            if (refreshBtn) {
+                refreshJournalPrices();
+                return;
+            }
+            const openBtn = e.target.closest('[data-expand-open]');
+            if (openBtn) {
+                closeExpandedCardModal();
+                loadSymbol(openBtn.dataset.expandOpen, openBtn.dataset.expandTf || state.timeframe);
+                const chartEl = $('priceChartContainer');
+                if (chartEl) chartEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            const delBtn = e.target.closest('[data-expand-del]');
+            if (delBtn) {
+                const delId = delBtn.dataset.expandDel;
+                closeExpandedCardModal();
+                state.journal = state.journal.filter(x => x.id !== delId);
+                saveJournal();
+                if (delId && isCloudSynced()) syncJournalDelete(delId);
+                renderJournalModal();
+                updateCloudUi();
+                showToast('Sinyal takip listesinden kaldırıldı.');
+            }
+        });
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && state.expandedCardId) {
+            closeExpandedCardModal();
+        }
+    });
+
     // CSV
     $('csvFileInput').addEventListener('change', e => {
         handleCsvUpload(e.target.files[0]);
@@ -2865,19 +3055,22 @@ function bindEvents() {
     $('workerTestBtn').addEventListener('click', testWorkerConnection);
     $('saveWorkerBtn').addEventListener('click', () => {
         const v = $('workerUrlInput').value.trim().replace(/\/+$/, '');
-        state.workerUrl = v;
-        try { localStorage.setItem(STORAGE_WORKER_KEY, v); } catch (e) {}
+        state.workerUrl = v || DEFAULT_WORKER_URL;
+        try {
+            if (v) localStorage.setItem(STORAGE_WORKER_KEY, v);
+            else localStorage.removeItem(STORAGE_WORKER_KEY);
+        } catch (e) {}
         updateWorkerUi();
         triggerSettingsCloudSync();
         $('workerModal').classList.add('hidden');
         showToast('Worker adresi kaydedildi.');
     });
     $('clearWorkerBtn').addEventListener('click', () => {
-        state.workerUrl = '';
+        state.workerUrl = DEFAULT_WORKER_URL;
         try { localStorage.removeItem(STORAGE_WORKER_KEY); } catch (e) {}
         updateWorkerUi();
         triggerSettingsCloudSync();
-        showToast('Worker adresi temizlendi.', 'warn');
+        showToast('Varsayılan Worker adresine sıfırlandı.');
     });
     $('copyWorkerCodeBtn').addEventListener('click', () => copyText(WORKER_CODE));
 
