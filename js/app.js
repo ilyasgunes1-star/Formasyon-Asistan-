@@ -55,17 +55,20 @@ import {
     analyzeTrendTemplateAndVCP,
     analyzeMarketStructure,
     calcRelativeStrength
-} from './indicators.js';
+} from './indicators.js?v=20261205sig3';
 
 import {
     evaluateCandidate,
     detectAutoPattern,
     detectCandleConfirm,
     evaluateCandleAlignment,
-    calcSignalQualityModifiers
-} from './patternEngine.js';
+    calcSignalQualityModifiers,
+    calcEmaStretch,
+    calcRsiScoreAndConflict,
+    applySignalSafetyCaps
+} from './patternEngine.js?v=20261205sig3';
 
-import { analyzeRSI } from './rsiEngine.js';
+import { analyzeRSI } from './rsiEngine.js?v=20261205sig3';
 
 import {
     analyzeMtf,
@@ -77,7 +80,7 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261205sl2';
+} from './tradePlanAndBacktest.js?v=20261205sig3';
 
 import {
     loadLightweightChartsLib,
@@ -526,20 +529,8 @@ function runAnalysis() {
         else if (candle.dir) dir = candle.dir;
     }
 
-    // RSI Puanlama (%30) & Çelişki Tespiti
-    let rsiScore = 15;
-    let conflict = false;
-    if (dir && Number.isFinite(rsi.lastRSI)) {
-        if (dir === 'bull') {
-            rsiScore = rsi.lastRSI >= 50 && rsi.lastRSI <= 72 ? 22 : rsi.lastRSI > 75 ? 10 : 14;
-            if (rsi.signals.some(s => s.dir === 'bull')) rsiScore = Math.min(30, rsiScore + 8);
-            if (rsi.signals.some(s => s.dir === 'bear')) { rsiScore = Math.max(0, rsiScore - 12); conflict = true; }
-        } else {
-            rsiScore = rsi.lastRSI <= 50 && rsi.lastRSI >= 28 ? 22 : rsi.lastRSI < 25 ? 10 : 14;
-            if (rsi.signals.some(s => s.dir === 'bear')) rsiScore = Math.min(30, rsiScore + 8);
-            if (rsi.signals.some(s => s.dir === 'bull')) { rsiScore = Math.max(0, rsiScore - 12); conflict = true; }
-        }
-    }
+    // RSI Puanlama (%30), Tazelik, Momentum Kırılımı & Çelişki Tespiti
+    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir);
 
     // MTF Katsayısı (-18 / +12)
     let mtfMod = 0;
@@ -564,7 +555,7 @@ function runAnalysis() {
         }
     }
 
-    // İşlem Planı (Düzeltme 1 + Düzeltme 2)
+    // İşlem Planı (Düzeltme 1 + Düzeltme 2 + Stop-Loss v2)
     const plan = buildTradePlan({
         bars,
         pat,
@@ -591,6 +582,13 @@ function runAnalysis() {
 
     const trendVcp = analyzeTrendTemplateAndVCP(bars);
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
+    const emaStretch = calcEmaStretch({
+        lastClose: bars[n - 1].close,
+        e50: ema50[n - 1],
+        e200: ema200[n - 1],
+        lastAtr,
+        dir
+    });
     const skipBenchRs = Boolean(state.benchData && (state.benchData.isSelf || state.benchData.exempt));
     const relStrength = (!skipBenchRs && $('chkBench') && $('chkBench').checked && state.benchBars)
         ? calcRelativeStrength(bars, state.benchBars, 50)
@@ -605,7 +603,9 @@ function runAnalysis() {
         btFeedback,
         trendVcp,
         marketStructure,
-        relStrength
+        relStrength,
+        emaStretch,
+        postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
     });
 
     const impactReport = buildImpactReport({
@@ -635,14 +635,18 @@ function runAnalysis() {
     const rawScore = pat
         ? Math.max(0, Math.min(100, patScore + cdlScore + cdlMod + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
         : 0;
-    let totalScore = rawScore;
 
     const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
-    if (isPreliminary) totalScore = Math.min(totalScore, 68);
-    if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
-    if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
-    if (candleConflict) totalScore = Math.min(totalScore, 58);
-    const scoreCapped = Boolean(pat && rawScore > totalScore);
+    const { totalScore, scoreCapped, capReasons } = applySignalSafetyCaps({
+        rawScore,
+        pat,
+        plan,
+        qualMods,
+        cdlAlign,
+        candle,
+        conflict,
+        mtfMod
+    });
 
     state.analysis = {
         pat,
@@ -651,6 +655,8 @@ function runAnalysis() {
         cdlMod,
         rawScore,
         scoreCapped,
+        capReasons,
+        emaStretch,
         rsi,
         adx,
         volProfile,
@@ -1279,12 +1285,27 @@ function updateUI() {
     if (a.qualMods && a.qualMods.rsLaggard && a.relStrength) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Piyasadan Zayıf (RS ${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
     }
+    if (a.rsi && a.rsi.momentumShift) {
+        const ms = a.rsi.momentumShift;
+        const msAligned = a.plan && ms.dir === a.plan.dir;
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${msAligned ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/15 text-amber-300 border-amber-500/40'}">${msAligned ? '✓' : '⚠'} ${escHtml(ms.label)}</span>`);
+    }
+    if (a.qualMods && a.qualMods.isOverextended && a.emaStretch) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ EMA50'den Aşırı Uzamış (${a.emaStretch.distAtr50}×ATR)</span>`);
+    }
+    if (a.candle && a.candle.postBreakoutWarning) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})</span>`);
+    }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
-    if (a.plan && a.plan.lowRR) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Düşük R:R (<1.5)</span>');
-    if (a.scoreCapped) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">🔒 Güvenlik Tavanı (${a.rawScore}→${a.totalScore})</span>`);
+    if (a.pat && a.pat.isExhaustionBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Tükeniş Kırılımı (Retest Bekle)</span>');
+    if (a.plan && a.plan.lowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${a.plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük R:R (<1.5)'}</span>`);
+    if (a.scoreCapped) {
+        const capHint = a.capReasons && a.capReasons.length ? `: ${escHtml(a.capReasons[0])}` : '';
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="${escHtml((a.capReasons || []).join(' • '))}">🔒 Güvenlik Tavanı (${a.rawScore}→${a.totalScore}${capHint})</span>`);
+    }
     $('shieldBadgesRow').innerHTML = badges.join('');
 
     const vBadge = $('verdictBadge');
@@ -1302,13 +1323,20 @@ function updateUI() {
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-500/35 text-xs text-emerald-200 leading-snug';
         vBox.textContent = `✓ Katmanlar uyumlu (${a.pat.name} + ${a.candle.name} + RSI/MTF). İşlem planındaki Kırılan Çizgi+ATR SL ve sabit TP1/TP2 seviyeleri değerlendirilebilir.`;
     } else if (a.totalScore >= 50) {
-        vBadge.textContent = a.isPreliminary ? 'ÖN SİNYAL (BEKLE)' : 'ORTA GÜVEN / EK ONAY';
+        const waitingBreakout = Boolean(a.pat && a.pat.breakoutIdx === null);
+        vBadge.textContent = a.isPreliminary ? 'ÖN SİNYAL (BEKLE)' : waitingBreakout ? 'İZLEME (KIRILIM BEKLİYOR)' : 'ORTA GÜVEN / EK ONAY';
         vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300';
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-amber-500/10 border-amber-500/35 text-xs text-amber-200 leading-snug';
         vBox.textContent = a.isPreliminary
             ? '⏳ Kırılım henüz kapanmamış canlı mumda oluştu. Sahte kırılım riskine karşı mum kapanışını bekleyin.'
+            : waitingBreakout
+            ? '👀 Formasyon hazır ancak henüz teyitli kırılım gerçekleşmedi. Kırılım kapanışı gelmeden erken giriş yapmayın.'
+            : a.candle && a.candle.postBreakoutWarning
+            ? `⚠ Kırılım sonrası son mumda ters dönüş uyarısı (${a.candle.postBreakoutWarning.name}) oluştu; temkinli olun.`
             : a.candleConflict
             ? '⚠ Son mum formasyon yönünün tersine işaret veriyor; ek onay ve temiz kapanış bekleyin.'
+            : (a.capReasons && a.capReasons.length)
+            ? `⚠ Güvenlik süzgeci devrede (${a.capReasons.join(' • ')}). Ek teyit veya daha temiz giriş bekleyin.`
             : 'Formasyon geçerli ancak kırılım hacmi, R:R oranı, MTF veya Endeks Rüzgarı katmanlarından biri tam onay vermiyor.';
     } else {
         vBadge.textContent = 'ZAYIF / ÇELİŞKİLİ';
@@ -2307,18 +2335,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         else if (candle.dir) dir = candle.dir;
     }
 
-    let rsiScore = 15;
-    if (dir && Number.isFinite(rsi.lastRSI)) {
-        if (dir === 'bull') {
-            rsiScore = rsi.lastRSI >= 50 && rsi.lastRSI <= 72 ? 22 : rsi.lastRSI > 75 ? 10 : 14;
-            if (rsi.signals.some(s => s.dir === 'bull')) rsiScore = Math.min(30, rsiScore + 8);
-            if (rsi.signals.some(s => s.dir === 'bear')) rsiScore = Math.max(0, rsiScore - 12);
-        } else {
-            rsiScore = rsi.lastRSI <= 50 && rsi.lastRSI >= 28 ? 22 : rsi.lastRSI < 25 ? 10 : 14;
-            if (rsi.signals.some(s => s.dir === 'bear')) rsiScore = Math.min(30, rsiScore + 8);
-            if (rsi.signals.some(s => s.dir === 'bull')) rsiScore = Math.max(0, rsiScore - 12);
-        }
-    }
+    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir);
 
     // 1) Yerel üst zaman dilimi (MTF) hesabı — ek API isteği olmadan ana grafikle birebir MTF puanı ve duvarları
     let mtfData = null;
@@ -2381,6 +2398,15 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         : null;
     const trendVcp = analyzeTrendTemplateAndVCP(bars);
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
+    const ema50 = calcEMA(bars, 50);
+    const ema200 = calcEMA(bars, 200);
+    const emaStretch = calcEmaStretch({
+        lastClose: bars[n - 1].close,
+        e50: ema50[n - 1],
+        e200: ema200[n - 1],
+        lastAtr,
+        dir
+    });
 
     let qualMods = calcSignalQualityModifiers({
         pat,
@@ -2390,7 +2416,9 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         obvData,
         trendVcp,
         marketStructure,
-        relStrength
+        relStrength,
+        emaStretch,
+        postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
     });
 
     const patScore = pat ? pat.score : 0;
@@ -2399,12 +2427,17 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
 
     const computeFinalScore = qm => {
         if (!pat) return 0;
-        let sc = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod));
-        if (Boolean(pat.isPreliminaryBreakout)) sc = Math.min(sc, 68);
-        if (plan && plan.lowRR) sc = Math.min(sc, 64);
-        if (pat.isWeakCloseTrap) sc = Math.min(sc, 62);
-        if (cdlAlign.conflict) sc = Math.min(sc, 58);
-        return sc;
+        const raw = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod));
+        return applySignalSafetyCaps({
+            rawScore: raw,
+            pat,
+            plan,
+            qualMods: qm,
+            cdlAlign,
+            candle,
+            conflict,
+            mtfMod
+        }).totalScore;
     };
 
     let totalScore = computeFinalScore(qualMods);
@@ -2424,7 +2457,9 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
                 btFeedback,
                 trendVcp,
                 marketStructure,
-                relStrength
+                relStrength,
+                emaStretch,
+                postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
             });
             totalScore = computeFinalScore(qualMods);
         }

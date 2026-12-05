@@ -107,8 +107,13 @@ export function findPivots(bars, leftRight) {
         const lo = bars[i].low;
         for (let j = i - leftRight; j <= i + leftRight; j++) {
             if (j === i) continue;
-            if (bars[j].high >= hi) isH = false;
-            if (bars[j].low <= lo) isL = false;
+            if (j < i) {
+                if (bars[j].high > hi) isH = false;
+                if (bars[j].low < lo) isL = false;
+            } else {
+                if (bars[j].high >= hi) isH = false;
+                if (bars[j].low <= lo) isL = false;
+            }
             if (!isH && !isL) break;
         }
         if (isH) highs.push({ idx: i, time: bars[i].time, price: hi });
@@ -437,26 +442,29 @@ export function analyzeOBV(bars, lookback = 90) {
     for (let i = 20; i < n; i++) ema = obv[i] * k + ema * (1 - k);
     const obvTrend = obv[n - 1] > ema ? 'bull' : obv[n - 1] < ema ? 'bear' : 'neutral';
 
-    // Son lookback penceresinde pivot bazlı OBV uyumsuzluğu
+    // Son lookback penceresinde pivot bazlı OBV uyumsuzluğu (anlamlı hacim farkı + bozulma koruması)
     const { highs, lows } = findPivots(bars, 3);
     const minIdx = Math.max(0, n - lookback);
     const rL = lows.filter(p => p.idx >= minIdx);
     const rH = highs.filter(p => p.idx >= minIdx);
+    const avgBarVol = totalVol / Math.max(1, n - 1);
+    const minObvDelta = avgBarVol * 0.5;
+    const lastClose = bars[n - 1].close;
 
     let bullDiv = null;
     if (rL.length >= 2) {
         const p2 = rL[rL.length - 1];
-        if ((n - 1 - p2.idx) <= 28) {
+        if ((n - 1 - p2.idx) <= 22 && lastClose >= p2.price * 0.985) {
             for (let i = rL.length - 2; i >= Math.max(0, rL.length - 4); i--) {
                 const p1 = rL[i];
                 if (p2.idx - p1.idx < 5) continue;
                 const priceLowerOrEq = p2.price <= p1.price * 1.006;
-                const obvHigher = obv[p2.idx] > obv[p1.idx];
+                const obvHigher = (obv[p2.idx] - obv[p1.idx]) >= minObvDelta;
                 if (priceLowerOrEq && obvHigher) {
                     bullDiv = {
                         dir: 'bull',
                         title: 'OBV Pozitif Uyumsuzluk (Gizli Birikim)',
-                        desc: 'Fiyat düşük/yatay dip yaparken OBV hacim akışı yükseldi; kurumsal toplama teyidi.',
+                        desc: 'Fiyat düşük/yatay dip yaparken OBV hacim akışı anlamlı şekilde yükseldi; kurumsal toplama teyidi.',
                         idx1: p1.idx,
                         idx2: p2.idx
                     };
@@ -469,17 +477,17 @@ export function analyzeOBV(bars, lookback = 90) {
     let bearDiv = null;
     if (rH.length >= 2) {
         const p2 = rH[rH.length - 1];
-        if ((n - 1 - p2.idx) <= 28) {
+        if ((n - 1 - p2.idx) <= 22 && lastClose <= p2.price * 1.015) {
             for (let i = rH.length - 2; i >= Math.max(0, rH.length - 4); i--) {
                 const p1 = rH[i];
                 if (p2.idx - p1.idx < 5) continue;
                 const priceHigherOrEq = p2.price >= p1.price * 0.994;
-                const obvLower = obv[p2.idx] < obv[p1.idx];
+                const obvLower = (obv[p1.idx] - obv[p2.idx]) >= minObvDelta;
                 if (priceHigherOrEq && obvLower) {
                     bearDiv = {
                         dir: 'bear',
                         title: 'OBV Negatif Uyumsuzluk (Gizli Dağıtım)',
-                        desc: 'Fiyat yüksek/yatay tepe yaparken OBV hacim akışı zayıfladı; kurumsal satış baskısı.',
+                        desc: 'Fiyat yüksek/yatay tepe yaparken OBV hacim akışı anlamlı şekilde zayıfladı; kurumsal satış baskısı.',
                         idx1: p1.idx,
                         idx2: p2.idx
                     };

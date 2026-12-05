@@ -17,10 +17,19 @@ export function lineValAt(p1, p2, idx, isLog) {
     return p1.price + (p2.price - p1.price) * t;
 }
 
+export function getBreakoutClearance(lineVal, atrVal) {
+    if (!Number.isFinite(lineVal) || lineVal <= 0) return 0;
+    const pctMargin = lineVal * 0.002;
+    const atrMargin = (Number.isFinite(atrVal) && atrVal > 0)
+        ? Math.min(atrVal * 0.14, lineVal * 0.015)
+        : 0;
+    return Math.max(pctMargin, atrMargin);
+}
+
 /**
  * Kırılım mumunun Kapanış Gücü (CLV: 0..1) ve Göreceli Hacmini (RVOL) ölçer.
  * - LONG kırılımda kapanış mumun en üst %28'indeyse (clv >= 0.72) ve RVOL >= 1.4 ise Güçlü Kırılım.
- * - Kapanış ters yönde derin fitil bırakmışsa (clv < 0.38) Fitilli Zayıf Kapanış (tuzak riski).
+ * - Kapanış ters yönde derin fitil bırakmışsa (clv < 0.38) veya ters renkli zayıf kapanışsa Fitilli Zayıf Kapanış (tuzak riski).
  */
 export function analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir) {
     if (breakoutIdx === null || breakoutIdx < 0 || breakoutIdx >= bars.length || !breakoutDir) {
@@ -30,6 +39,7 @@ export function analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir) {
     const range = Math.max(b.high - b.low, 1e-9);
     const rawClv = (b.close - b.low) / range;
     const clv = breakoutDir === 'bull' ? rawClv : (1 - rawClv);
+    const wrongColor = breakoutDir === 'bull' ? (b.close < b.open) : (b.close > b.open);
 
     let vSum = 0;
     let vCnt = 0;
@@ -43,8 +53,8 @@ export function analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir) {
     const avgVol = vCnt > 0 ? vSum / vCnt : 0;
     const rvol = avgVol > 0 ? b.volume / avgVol : 1;
 
-    const isStrongBreakoutClose = clv >= 0.72 && rvol >= 1.4;
-    const isWeakCloseTrap = clv < 0.38;
+    const isStrongBreakoutClose = !wrongColor && clv >= 0.72 && rvol >= 1.4;
+    const isWeakCloseTrap = clv < 0.38 || (wrongColor && clv < 0.50);
 
     return {
         clv: Number(clv.toFixed(2)),
@@ -84,8 +94,8 @@ function detectLiquiditySweep(bars, u1, u2, l1, l2, searchStart, searchEnd, isLo
 
 /**
  * ADX Rejim + Likidite Süpürme + CLV/RVOL + POC/VWAP + OBV + Backtest +
- * Minervini Trend Şablonu/VCP (A) + Piyasa Yapısı (B) + Göreceli Güç RS (D)
- * (canlı analiz + Radar + testler için ortak, tüm ek argümanlar opsiyonel).
+ * Minervini Trend Şablonu/VCP (A) + Piyasa Yapısı (B) + Göreceli Güç RS (D) +
+ * EMA50/200 Aşırı Uzama & Kırılım Sonrası Ters Mum Alarmı
  */
 export function calcSignalQualityModifiers({
     pat,
@@ -96,7 +106,9 @@ export function calcSignalQualityModifiers({
     btFeedback = null,
     trendVcp = null,
     marketStructure = null,
-    relStrength = null
+    relStrength = null,
+    emaStretch = null,
+    postBreakoutCandleWarning = false
 }) {
     if (!pat || !dir) {
         return {
@@ -108,9 +120,13 @@ export function calcSignalQualityModifiers({
             trendVcpMod: 0,
             structureMod: 0,
             rsMod: 0,
+            emaMod: 0,
             totalMod: 0,
             isChoppyMarket: false,
             isLowVolBreakout: false,
+            isExhaustionBreakout: false,
+            isOverextended: false,
+            postBreakoutCandleWarning: false,
             regimeAligned: false,
             pocWallBlocked: false,
             vwapAligned: false,
@@ -158,6 +174,7 @@ export function calcSignalQualityModifiers({
 
     let qualityMod = 0;
     let isLowVolBreakout = false;
+    const isExhaustionBreakout = Boolean(pat.isExhaustionBreakout);
 
     if (pat.liquiditySweep && pat.liquiditySweep.dir === dir) {
         qualityMod += 6;
@@ -167,10 +184,16 @@ export function calcSignalQualityModifiers({
             qualityMod += 6;
         } else if (pat.isWeakCloseTrap) {
             qualityMod -= 8;
-        } else if (pat.rvol > 0 && pat.rvol < 0.75) {
-            qualityMod -= 4;
+        } else if (pat.rvol > 0 && pat.rvol < 0.85) {
+            qualityMod -= pat.rvol < 0.70 ? 7 : 4;
             isLowVolBreakout = true;
         }
+        if (isExhaustionBreakout) {
+            qualityMod -= 8;
+        }
+    }
+    if (postBreakoutCandleWarning) {
+        qualityMod -= 8;
     }
 
     // POC Hacim Duvarı & Kurumsal VWAP Uyumu
@@ -219,6 +242,20 @@ export function calcSignalQualityModifiers({
         }
     }
 
+    // EMA50/200 Ana Trend & Aşırı Uzama (Parabolik Tükeniş) Kontrolü
+    let emaMod = 0;
+    let isOverextended = false;
+    if (emaStretch) {
+        if (emaStretch.overextended) {
+            emaMod -= 7;
+            isOverextended = true;
+        } else if (emaStretch.aligned50 && emaStretch.aligned200) {
+            emaMod += 3;
+        } else if (emaStretch.againstBoth) {
+            emaMod -= 5;
+        }
+    }
+
     // B) Gerçek Piyasa Yapısı (BOS / CHoCH)
     let structureMod = 0;
     let structureAligned = false;
@@ -258,9 +295,13 @@ export function calcSignalQualityModifiers({
         trendVcpMod,
         structureMod,
         rsMod,
-        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod,
+        emaMod,
+        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod,
         isChoppyMarket,
         isLowVolBreakout,
+        isExhaustionBreakout,
+        isOverextended,
+        postBreakoutCandleWarning: Boolean(postBreakoutCandleWarning),
         regimeAligned,
         pocWallBlocked,
         vwapAligned,
@@ -372,7 +413,7 @@ export function evaluateCandidate(
     if (initRes <= initSup * 1.004) return null;
     const initH = initRes - initSup;
 
-    // Kırılım arama (son 8 bar)
+    // Kırılım arama (son 8 bar — ATR'ye uyarlı gürültü filtresiyle)
     let breakoutDir = null;
     let breakoutIdx = null;
     let failedBreakout = false;
@@ -381,12 +422,15 @@ export function evaluateCandidate(
         const r = lineValAt(u1, u2, i, isLog);
         const s = lineValAt(l1, l2, i, isLog);
         if (r <= s) break;
-        if (bars[i].close > r * 1.0015) {
+        const atrAtI = (atrArr && Number.isFinite(atrArr[i]) && atrArr[i] > 0) ? atrArr[i] : null;
+        const clrR = getBreakoutClearance(r, atrAtI);
+        const clrS = getBreakoutClearance(s, atrAtI);
+        if (bars[i].close > r + clrR) {
             breakoutDir = 'bull';
             breakoutIdx = i;
             break;
         }
-        if (bars[i].close < s * 0.9985) {
+        if (bars[i].close < s - clrS) {
             breakoutDir = 'bear';
             breakoutIdx = i;
             break;
@@ -398,9 +442,20 @@ export function evaluateCandidate(
     const curSup = lineValAt(l1, l2, n - 1, isLog);
     if (breakoutIdx !== null && breakoutIdx < n - 1) {
         const lastC = bars[n - 1].close;
+        const lastAtrVal = (atrArr && Number.isFinite(atrArr[n - 1]) && atrArr[n - 1] > 0) ? atrArr[n - 1] : null;
+        const slipTolR = Math.max(curRes * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
+        const slipTolS = Math.max(curSup * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
+        let deepInsideCount = 0;
+        for (let k = breakoutIdx + 1; k < n; k++) {
+            const rk = lineValAt(u1, u2, k, isLog);
+            const sk = lineValAt(l1, l2, k, isLog);
+            if (breakoutDir === 'bull' && bars[k].close < rk - slipTolR) deepInsideCount++;
+            else if (breakoutDir === 'bear' && bars[k].close > sk + slipTolS) deepInsideCount++;
+        }
         const slippedBack =
-            (breakoutDir === 'bull' && lastC < curRes * 0.994) ||
-            (breakoutDir === 'bear' && lastC > curSup * 1.006);
+            (breakoutDir === 'bull' && lastC < curRes - slipTolR) ||
+            (breakoutDir === 'bear' && lastC > curSup + slipTolS) ||
+            deepInsideCount >= 2;
         if (slippedBack) {
             if (!isManual) return null;
             failedBreakout = true;
@@ -480,6 +535,23 @@ export function evaluateCandidate(
             if ((lastUTouch - firstUTouch) / activeSpan < 0.25) return null;
             if ((lastLTouch - firstLTouch) / activeSpan < 0.25) return null;
         }
+        // Boş / Tek Kenara Yaslı Kanal Koruması: fiyat iki kenar arasında gerçekten salınım yapmalı
+        if (activeSpan >= 16) {
+            let upZoneBars = 0;
+            let loZoneBars = 0;
+            let spanCnt = 0;
+            for (let i = startCommon; i <= checkEnd; i++) {
+                const r = lineValAt(u1, u2, i, isLog);
+                const s = lineValAt(l1, l2, i, isLog);
+                const mid = (r + s) * 0.5;
+                if (bars[i].high >= mid) upZoneBars++;
+                if (bars[i].low <= mid) loZoneBars++;
+                spanCnt++;
+            }
+            if (spanCnt >= 16 && (upZoneBars / spanCnt < 0.15 || loZoneBars / spanCnt < 0.15)) {
+                return null;
+            }
+        }
     }
 
     // Düzeltme 1: Ölçeğe Tutarlı Eğimler, Gerçek Daralma ve Formasyon Sınıflandırması (12 iki-çizgili yapı)
@@ -496,8 +568,8 @@ export function evaluateCandidate(
     const formDuration = checkEnd - minStart;
     const pole = !isManual ? detectImpulsePole(bars, minStart, atrArr) : null;
 
-    // Bayrak / Flama Geri Çekilme Kuralı (Bulkowski / Minervini):
-    // Bayrak veya flama içi geri çekilme, direk yüksekliğinin en fazla %50'si olmalı
+    // Bayrak / Flama Geri Çekilme & Yön Tutarlılığı Kuralı (Bulkowski / Minervini):
+    // Bayrak içi geri çekilme <= %50 olmalı VE direğe ters kırılan bayrak, bayrak olarak sayılmamalı
     let flagValidBull = false;
     let flagValidBear = false;
     if (pole && pole.height > 0) {
@@ -509,10 +581,10 @@ export function evaluateCandidate(
         }
         if (pole.dir === 'bull') {
             const retr = (pole.poleHigh - segLo) / pole.height;
-            flagValidBull = retr >= 0 && retr <= 0.50;
+            flagValidBull = retr >= 0 && retr <= 0.50 && breakoutDir !== 'bear';
         } else if (pole.dir === 'bear') {
             const retr = (segHi - pole.poleLow) / pole.height;
-            flagValidBear = retr >= 0 && retr <= 0.50;
+            flagValidBear = retr >= 0 && retr <= 0.50 && breakoutDir !== 'bull';
         }
     }
 
@@ -635,10 +707,11 @@ export function evaluateCandidate(
     const vAvg2 = c2 ? volSecond / c2 : 0;
     const volContractPct = vAvg1 > 0 ? Math.round(((vAvg1 - vAvg2) / vAvg1) * 100) : 0;
 
-    // Paket 1: Kapanmamış Mum Koruması, ATR Kırılım Gücü & Retest Onayı
+    // Paket 1: Kapanmamış Mum Koruması, ATR Kırılım Gücü, Tükeniş Kırılımı & Retest Onayı
     const isPreliminaryBreakout = Boolean(liveLastBar && breakoutIdx === n - 1);
     let breakoutAtrRatio = 0;
     let isWeakBreakout = false;
+    let isExhaustionBreakout = false;
     let retestConfirmed = false;
     let retestIdx = null;
 
@@ -647,6 +720,15 @@ export function evaluateCandidate(
         const atrV = (atrArr && atrArr[breakoutIdx]) || (bb.close * 0.02);
         breakoutAtrRatio = atrV > 0 ? Math.abs(bb.close - bb.open) / atrV : 1;
         if (breakoutAtrRatio < 0.35) isWeakBreakout = true;
+
+        const boLineVal = breakoutDir === 'bull'
+            ? lineValAt(u1, u2, breakoutIdx, isLog)
+            : lineValAt(l1, l2, breakoutIdx, isLog);
+        const boRange = bb.high - bb.low;
+        const boClearDist = breakoutDir === 'bull' ? (bb.close - boLineVal) : (boLineVal - bb.close);
+        if (atrV > 0 && boRange >= atrV * 2.6 && boClearDist >= atrV * 1.6) {
+            isExhaustionBreakout = true;
+        }
 
         // Retest: kırılımdan 1–6 bar sonra kırılan çizgiye geri dönüp çizgi üzerinde tutunma
         if (breakoutIdx < n - 1) {
@@ -702,14 +784,22 @@ export function evaluateCandidate(
         if ((upperTouch + lowerTouch) >= 5) quality += 6;
         else quality -= 10;
     }
+    // Takozlarda doğal yöne ters kırılımlara temkin cezası (hacimli güçlü kırılım hariç)
+    const counterBiasWedge =
+        (conceptKey === 'falling_wedge' && breakoutDir === 'bear') ||
+        (conceptKey === 'rising_wedge' && breakoutDir === 'bull');
+    if (counterBiasWedge && !boQual.isStrongBreakoutClose) {
+        quality -= 6;
+    }
     quality -= wickBreach * 5;
     quality -= bodyBreach * 14;
     if (isWeakBreakout) quality -= 10;
     if (boQual.isWeakCloseTrap) quality -= 10;
+    if (isExhaustionBreakout) quality -= 8;
     quality = Math.max(15, Math.min(98, Math.round(quality)));
 
     let score = Math.round((quality / 100) * 35);
-    if (breakoutDir && !isWeakBreakout && !boQual.isWeakCloseTrap) score = Math.min(35, score + 3);
+    if (breakoutDir && !isWeakBreakout && !boQual.isWeakCloseTrap && !isExhaustionBreakout) score = Math.min(35, score + 3);
 
     return {
         name,
@@ -736,6 +826,7 @@ export function evaluateCandidate(
         isPreliminaryBreakout,
         breakoutAtrRatio,
         isWeakBreakout,
+        isExhaustionBreakout,
         clv: boQual.clv,
         rvol: boQual.rvol,
         isStrongBreakoutClose: boQual.isStrongBreakoutClose,
@@ -820,16 +911,17 @@ function buildReversalCandidate({
     const searchFrom = Math.max(searchStartIdx, n - 10);
 
     for (let i = searchFrom; i < n; i++) {
+        const atrAtI = (atrArr && Number.isFinite(atrArr[i]) && atrArr[i] > 0) ? atrArr[i] : null;
         if (dir === 'bull') {
             const neck = lineValAt(u1, u2, i, isLog);
-            if (bars[i].close > neck * 1.0015) {
+            if (bars[i].close > neck + getBreakoutClearance(neck, atrAtI)) {
                 breakoutDir = 'bull';
                 breakoutIdx = i;
                 break;
             }
         } else {
             const neck = lineValAt(l1, l2, i, isLog);
-            if (bars[i].close < neck * 0.9985) {
+            if (bars[i].close < neck - getBreakoutClearance(neck, atrAtI)) {
                 breakoutDir = 'bear';
                 breakoutIdx = i;
                 break;
@@ -841,25 +933,37 @@ function buildReversalCandidate({
 
     // Düzeltme 5: Boyun kırılımı sonrası içeri geri dönen sahte kırılımı (fakeout) ele
     if (breakoutIdx !== null && breakoutIdx < n - 1) {
+        const lastAtrVal = (atrArr && Number.isFinite(atrArr[n - 1]) && atrArr[n - 1] > 0) ? atrArr[n - 1] : null;
+        const slipTol = dir === 'bull'
+            ? Math.max(curRes * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0)
+            : Math.max(curSup * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
+        let deepInsideCount = 0;
+        for (let k = breakoutIdx + 1; k < n; k++) {
+            const neckK = dir === 'bull' ? lineValAt(u1, u2, k, isLog) : lineValAt(l1, l2, k, isLog);
+            if (dir === 'bull' && bars[k].close < neckK - slipTol) deepInsideCount++;
+            else if (dir === 'bear' && bars[k].close > neckK + slipTol) deepInsideCount++;
+        }
         const slippedBack =
-            (dir === 'bull' && lastClose < curRes * 0.994) ||
-            (dir === 'bear' && lastClose > curSup * 1.006);
+            (dir === 'bull' && lastClose < curRes - slipTol) ||
+            (dir === 'bear' && lastClose > curSup + slipTol) ||
+            deepInsideCount >= 2;
         if (slippedBack) return null;
     }
 
-    // Boyun kırılımı yoksa fiyat boyun çizgisine makul mesafede olmalı (aksi halde çok eski/ilgisiz yapı)
+    // Boyun kırılımı yoksa fiyat boyun çizgisine makul mesafede olmalı (erken sahte dönüşleri önle)
     if (breakoutIdx === null) {
         const neckNow = dir === 'bull' ? curRes : curSup;
         const distToNeck = dir === 'bull' ? (neckNow - lastClose) : (lastClose - neckNow);
-        if (distToNeck < -patHeight * 0.1 || distToNeck > patHeight * 0.72) return null;
+        if (distToNeck < -patHeight * 0.1 || distToNeck > patHeight * 0.58) return null;
     } else if (n - 1 - breakoutIdx > 8) {
         return null;
     }
 
-    // Kırılım sonrası ATR gücü & Retest kontrolü
+    // Kırılım sonrası ATR gücü, Tükeniş Kırılımı & Retest kontrolü
     const isPreliminaryBreakout = Boolean(liveLastBar && breakoutIdx === n - 1);
     let breakoutAtrRatio = 0;
     let isWeakBreakout = false;
+    let isExhaustionBreakout = false;
     let retestConfirmed = false;
     let retestIdx = null;
 
@@ -868,6 +972,13 @@ function buildReversalCandidate({
         const atrV = (atrArr && atrArr[breakoutIdx]) || (bb.close * 0.02);
         breakoutAtrRatio = atrV > 0 ? Math.abs(bb.close - bb.open) / atrV : 1;
         if (breakoutAtrRatio < 0.35) isWeakBreakout = true;
+
+        const neckAtBo = dir === 'bull' ? lineValAt(u1, u2, breakoutIdx, isLog) : lineValAt(l1, l2, breakoutIdx, isLog);
+        const boRange = bb.high - bb.low;
+        const boClearDist = dir === 'bull' ? (bb.close - neckAtBo) : (neckAtBo - bb.close);
+        if (atrV > 0 && boRange >= atrV * 2.6 && boClearDist >= atrV * 1.6) {
+            isExhaustionBreakout = true;
+        }
 
         if (breakoutIdx < n - 1) {
             for (let r = breakoutIdx + 1; r < Math.min(n, breakoutIdx + 7); r++) {
@@ -911,10 +1022,11 @@ function buildReversalCandidate({
     if (boQual.isStrongBreakoutClose) quality += 5;
     if (isWeakBreakout) quality -= 10;
     if (boQual.isWeakCloseTrap) quality -= 10;
+    if (isExhaustionBreakout) quality -= 8;
     quality = Math.max(25, Math.min(96, Math.round(quality)));
 
     let score = Math.round((quality / 100) * 35);
-    if (breakoutDir && !isWeakBreakout && !boQual.isWeakCloseTrap) score = Math.min(35, score + 3);
+    if (breakoutDir && !isWeakBreakout && !boQual.isWeakCloseTrap && !isExhaustionBreakout) score = Math.min(35, score + 3);
 
     return {
         name,
@@ -940,6 +1052,7 @@ function buildReversalCandidate({
         isPreliminaryBreakout,
         breakoutAtrRatio,
         isWeakBreakout,
+        isExhaustionBreakout,
         clv: boQual.clv,
         rvol: boQual.rvol,
         isStrongBreakoutClose: boQual.isStrongBreakoutClose,
@@ -967,6 +1080,16 @@ function buildReversalCandidate({
  * - İkili Dip (Double Bottom / W)
  * - Fincan & Kulp (Cup & Handle)
  */
+function patternSelectionRank(cand) {
+    if (!cand) return -1;
+    let rank = cand.quality || 0;
+    if (cand.breakoutDir && !cand.isWeakBreakout && !cand.isWeakCloseTrap && !cand.isExhaustionBreakout) {
+        rank += 9;
+    }
+    if (cand.retestConfirmed) rank += 4;
+    return rank;
+}
+
 export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false) {
     const n = bars.length;
     if (n < 35) return null;
@@ -978,7 +1101,17 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     function consider(cand) {
         if (!cand) return;
         if (strictTouches && ((cand.upperTouch || 0) + (cand.lowerTouch || 0)) < 5) return;
-        if (!best || cand.quality > best.quality) best = cand;
+        if (!best || patternSelectionRank(cand) > patternSelectionRank(best)) best = cand;
+    }
+
+    function avgVolAround(centerIdx) {
+        let sum = 0;
+        let cnt = 0;
+        for (let i = Math.max(0, centerIdx - 2); i <= Math.min(n - 1, centerIdx + 2); i++) {
+            const v = bars[i].volume;
+            if (Number.isFinite(v) && v > 0) { sum += v; cnt++; }
+        }
+        return cnt > 0 ? sum / cnt : 0;
     }
 
     function minBarBetween(aIdx, bIdx) {
@@ -1156,7 +1289,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 if (breached) continue;
 
                 const neckRight = { idx: p2.idx, time: p2.time, price: valley.price };
-                const symBonus = Math.round((1 - peakDiff / 0.028) * 10);
+                const v1Peak = avgVolAround(p1.idx);
+                const v2Peak = avgVolAround(p2.idx);
+                const volConfirmMod = (v1Peak > 0 && v2Peak > 0)
+                    ? (v2Peak <= v1Peak * 0.88 ? 5 : v2Peak > v1Peak * 1.30 ? -4 : 0)
+                    : 0;
+                const symBonus = Math.round((1 - peakDiff / 0.028) * 10) + volConfirmMod;
                 consider(buildReversalCandidate({
                     bars,
                     name: 'İkili Tepe (M)',
@@ -1211,7 +1349,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 if (breached) continue;
 
                 const neckRight = { idx: p2.idx, time: p2.time, price: peak.price };
-                const symBonus = Math.round((1 - botDiff / 0.028) * 10);
+                const v1Bot = avgVolAround(p1.idx);
+                const v2Bot = avgVolAround(p2.idx);
+                const volConfirmMod = (v1Bot > 0 && v2Bot > 0)
+                    ? (v2Bot <= v1Bot * 0.88 ? 5 : v2Bot > v1Bot * 1.30 ? -4 : 0)
+                    : 0;
+                const symBonus = Math.round((1 - botDiff / 0.028) * 10) + volConfirmMod;
                 consider(buildReversalCandidate({
                     bars,
                     name: 'İkili Dip (W)',
@@ -1472,7 +1615,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             }
             if (breached) continue;
 
-            const symBonus = 4 + Math.round((1 - topDiff / 0.030) * 12);
+            const v1T = avgVolAround(p1.idx);
+            const v3T = avgVolAround(p3.idx);
+            const volConfirmMod = (v1T > 0 && v3T > 0)
+                ? (v3T <= v1T * 0.88 ? 4 : v3T > v1T * 1.30 ? -4 : 0)
+                : 0;
+            const symBonus = 4 + Math.round((1 - topDiff / 0.030) * 12) + volConfirmMod;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Üçlü Tepe',
@@ -1533,7 +1681,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             }
             if (breached) continue;
 
-            const symBonus = 4 + Math.round((1 - botDiff / 0.030) * 12);
+            const v1B = avgVolAround(p1.idx);
+            const v3B = avgVolAround(p3.idx);
+            const volConfirmMod = (v1B > 0 && v3B > 0)
+                ? (v3B <= v1B * 0.88 ? 4 : v3B > v1B * 1.30 ? -4 : 0)
+                : 0;
+            const symBonus = 4 + Math.round((1 - botDiff / 0.030) * 12) + volConfirmMod;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Üçlü Dip',
@@ -1591,7 +1744,7 @@ export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, sc
                             scaleMode,
                             strictTouches
                         );
-                        if (cand && (!best || cand.quality > best.quality)) best = cand;
+                        if (cand && (!best || patternSelectionRank(cand) > patternSelectionRank(best))) best = cand;
                     }
                 }
             }
@@ -1599,32 +1752,14 @@ export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, sc
     }
 
     const revCand = detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode, strictTouches);
-    if (revCand && (!best || revCand.quality > best.quality)) {
+    if (revCand && (!best || patternSelectionRank(revCand) > patternSelectionRank(best))) {
         best = revCand;
     }
 
     return best;
 }
 
-/**
- * 22 Mum & Hacim Teyit Formasyonu (1, 2 ve 3 mumlu kurumsal dönüş/kırılım kalıpları)
- */
-export function detectCandleConfirm(bars, pat) {
-    const n = bars.length;
-    if (n < 25) {
-        return {
-            found: false,
-            idx: null,
-            name: 'Henüz Bölgesel Teyit Yok',
-            conceptKey: 'volume_confirm',
-            dir: null,
-            volRatio: 0,
-            score: 0,
-            desc: 'Yeterli veri yok.'
-        };
-    }
-
-    const idx = pat && pat.breakoutIdx !== null ? pat.breakoutIdx : n - 1;
+function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
     const b = bars[idx];
     const p = bars[idx - 1];
     const p2 = idx >= 2 ? bars[idx - 2] : null;
@@ -1646,11 +1781,32 @@ export function detectCandleConfirm(bars, pat) {
     const p2Green = p2 ? p2.close > p2.open : false;
     const p2Red = p2 ? p2.close < p2.open : false;
 
-    let vSum = 0;
-    const vStart = Math.max(0, idx - 20);
-    for (let i = vStart; i < idx; i++) vSum += bars[i].volume;
-    const vAvg = idx > vStart ? vSum / (idx - vStart) : 0;
-    const volRatio = vAvg > 0 ? b.volume / vAvg : 1;
+    // Yerel 14-bar ATR tabanı: cılız/ölü mikro mumların güçlü mum formasyonu sayılmasını engelle
+    let trSum = 0;
+    let trCnt = 0;
+    const trStart = Math.max(1, idx - 14);
+    for (let i = trStart; i < idx; i++) {
+        const pc = bars[i - 1].close;
+        const tr = Math.max(bars[i].high - bars[i].low, Math.abs(bars[i].high - pc), Math.abs(bars[i].low - pc));
+        if (Number.isFinite(tr) && tr > 0) { trSum += tr; trCnt++; }
+    }
+    const refAtr = trCnt > 0 ? trSum / trCnt : range;
+    const hasMinRange = range >= refAtr * 0.55;
+    const hasPowerBody = hasMinRange && body >= refAtr * 0.45;
+    const hasReversalWick = range >= refAtr * 0.65;
+
+    // Kısa vadeli önceki hareket & yerel tepe/dip bağlamı (Çekiç vs Asılı Adam ayrımı)
+    const ctxRef = bars[Math.max(0, idx - 5)];
+    const prevMovePct = ctxRef && ctxRef.close > 0 ? (p.close - ctxRef.close) / ctxRef.close : 0;
+    let max5High = b.high;
+    for (let k = Math.max(0, idx - 5); k < idx; k++) {
+        if (bars[k].high > max5High) max5High = bars[k].high;
+    }
+    const isLocalHigh5 = b.high >= max5High * 0.997;
+    const nearPatSup = Boolean(
+        pat && Number.isFinite(pat.curRes) && Number.isFinite(pat.curSup) &&
+        b.low <= pat.curSup + Math.max(pat.curRes - pat.curSup, b.close * 0.01) * 0.30
+    );
 
     let found = false;
     let name = 'Henüz Bölgesel Teyit Yok';
@@ -1658,9 +1814,11 @@ export function detectCandleConfirm(bars, pat) {
     let dir = null;
     let desc = 'Kırılım veya çizgi temas bölgesinde teyit mumu kapanışı bekleniyor.';
     let baseScore = 0;
+    let maxScoreCap = 35;
 
     // 1. Boğa Fakey (Inside Bar Sahte Aşağı Kırılım -> Yukarı Patlama)
     if (
+        hasPowerBody &&
         p2 && (p.high <= p2.high * 1.001 && p.low >= p2.low * 0.999) &&
         b.low < p.low * 0.9985 && isGreen && b.close > p.high && (body / range >= 0.42)
     ) {
@@ -1673,6 +1831,7 @@ export function detectCandleConfirm(bars, pat) {
     }
     // 2. Ayı Fakey (Inside Bar Sahte Yukarı Kırılım -> Aşağı Patlama)
     else if (
+        hasPowerBody &&
         p2 && (p.high <= p2.high * 1.001 && p.low >= p2.low * 0.999) &&
         b.high > p.high * 1.0015 && isRed && b.close < p.low && (body / range >= 0.42)
     ) {
@@ -1685,6 +1844,7 @@ export function detectCandleConfirm(bars, pat) {
     }
     // 3. Boğa Kicker (Sert Boşluklu / Ani Boğa Dönüşü)
     else if (
+        hasPowerBody &&
         pRed && (pBody / pRange >= 0.55) &&
         isGreen && (body / range >= 0.55) &&
         b.open >= p.open * 0.999 && loWick <= range * 0.16
@@ -1698,6 +1858,7 @@ export function detectCandleConfirm(bars, pat) {
     }
     // 4. Ayı Kicker (Sert Boşluklu / Ani Ayı Dönüşü)
     else if (
+        hasPowerBody &&
         pGreen && (pBody / pRange >= 0.55) &&
         isRed && (body / range >= 0.55) &&
         b.open <= p.open * 1.001 && upWick <= range * 0.16
@@ -1711,6 +1872,7 @@ export function detectCandleConfirm(bars, pat) {
     }
     // 5. Üç İçten Yukarı (Three Inside Up - Teyitli Harami Boğa)
     else if (
+        hasPowerBody &&
         p2 && p2Red && (p2Body / p2Range >= 0.45) &&
         pGreen && p.open > p2.close && p.close < p2.open &&
         isGreen && b.close > p2.open && (body / range >= 0.42)
@@ -1724,6 +1886,7 @@ export function detectCandleConfirm(bars, pat) {
     }
     // 6. Üç İçten Aşağı (Three Inside Down - Teyitli Harami Ayı)
     else if (
+        hasPowerBody &&
         p2 && p2Green && (p2Body / p2Range >= 0.45) &&
         pRed && p.open < p2.close && p.close > p2.open &&
         isRed && b.close < p2.open && (body / range >= 0.42)
@@ -1737,6 +1900,7 @@ export function detectCandleConfirm(bars, pat) {
     }
     // 7. Sabah Yıldızı (Morning Star — 3 mumlu güçlü boğa dönüşü)
     else if (
+        hasPowerBody &&
         p2 && p2Red && (p2Body / p2Range >= 0.45) &&
         (pBody / pRange <= 0.35) && (Math.max(p.open, p.close) <= p2.open) &&
         isGreen && (body / range >= 0.45) && b.close > (p2.open + p2.close) / 2
@@ -1748,8 +1912,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 25;
         desc = 'Uzun kırmızı sonrası kararsızlık yıldızı ve güçlü yeşil kapanışla 3 mumlu boğa dönüşü teyit edildi.';
     }
-    // 2. Akşam Yıldızı (Evening Star — 3 mumlu güçlü ayı dönüşü)
+    // 8. Akşam Yıldızı (Evening Star — 3 mumlu güçlü ayı dönüşü)
     else if (
+        hasPowerBody &&
         p2 && p2Green && (p2Body / p2Range >= 0.45) &&
         (pBody / pRange <= 0.35) && (Math.min(p.open, p.close) >= p2.open) &&
         isRed && (body / range >= 0.45) && b.close < (p2.open + p2.close) / 2
@@ -1761,8 +1926,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 25;
         desc = 'Uzun yeşil sonrası kararsızlık yıldızı ve sert kırmızı kapanışla 3 mumlu ayı dönüşü teyit edildi.';
     }
-    // 3. Üç Beyaz Asker (Three White Soldiers)
+    // 9. Üç Beyaz Asker (Three White Soldiers)
     else if (
+        hasPowerBody &&
         p2 && p2Green && pGreen && isGreen &&
         (p2Body / p2Range >= 0.55) && (pBody / pRange >= 0.55) && (body / range >= 0.55) &&
         p.close > p2.close && b.close > p.close &&
@@ -1776,8 +1942,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 25;
         desc = 'Üç ardışık güçlü yeşil mumla kesintisiz kurumsal alım baskısı teyit edildi.';
     }
-    // 4. Üç Kara Karga (Three Black Crows)
+    // 10. Üç Kara Karga (Three Black Crows)
     else if (
+        hasPowerBody &&
         p2 && p2Red && pRed && isRed &&
         (p2Body / p2Range >= 0.55) && (pBody / pRange >= 0.55) && (body / range >= 0.55) &&
         p.close < p2.close && b.close < p.close &&
@@ -1791,8 +1958,8 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 25;
         desc = 'Üç ardışık güçlü kırmızı mumla yoğun ve sürekli satış baskısı teyit edildi.';
     }
-    // 5. Boğa Marubozu
-    else if (isGreen && body / range >= 0.72) {
+    // 11. Boğa Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
+    else if (hasPowerBody && isGreen && body / range >= 0.72) {
         found = true;
         name = 'Boğa Marubozu';
         conceptKey = 'candle_marubozu';
@@ -1800,8 +1967,8 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 24;
         desc = 'Fitilsiz güçlü yeşil gövdeyle alıcı hakimiyeti teyit edildi.';
     }
-    // 6. Ayı Marubozu
-    else if (isRed && body / range >= 0.72) {
+    // 12. Ayı Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
+    else if (hasPowerBody && isRed && body / range >= 0.72) {
         found = true;
         name = 'Ayı Marubozu';
         conceptKey = 'candle_marubozu';
@@ -1809,8 +1976,8 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 24;
         desc = 'Fitilsiz güçlü kırmızı gövdeyle satıcı hakimiyeti teyit edildi.';
     }
-    // 7. Boğa Yutan (Bullish Engulfing)
-    else if (isGreen && pRed && b.close > p.open && b.open <= p.close && body > pBody) {
+    // 13. Boğa Yutan (Bullish Engulfing)
+    else if (hasPowerBody && isGreen && pRed && b.close > p.open && b.open <= p.close && body > pBody) {
         found = true;
         name = 'Boğa Yutan (Engulfing)';
         conceptKey = 'candle_engulfing';
@@ -1818,8 +1985,8 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 23;
         desc = 'Yeşil mum önceki kırmızı gövdeyi tamamen yutarak güçlü dönüş verdi.';
     }
-    // 8. Ayı Yutan (Bearish Engulfing)
-    else if (isRed && pGreen && b.close < p.open && b.open >= p.close && body > pBody) {
+    // 14. Ayı Yutan (Bearish Engulfing)
+    else if (hasPowerBody && isRed && pGreen && b.close < p.open && b.open >= p.close && body > pBody) {
         found = true;
         name = 'Ayı Yutan (Engulfing)';
         conceptKey = 'candle_engulfing';
@@ -1827,8 +1994,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 23;
         desc = 'Kırmızı mum önceki yeşil gövdeyi tamamen yutarak satış baskısını onayladı.';
     }
-    // 9. Delen Mum (Piercing Line - Boğa)
+    // 15. Delen Mum (Piercing Line - Boğa)
     else if (
+        hasPowerBody &&
         isGreen && pRed && (pBody / pRange >= 0.5) &&
         b.open <= p.close * 1.002 && b.close > (p.open + p.close) / 2 && b.close < p.open
     ) {
@@ -1839,8 +2007,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 22;
         desc = 'Düşük açılış sonrası önceki kırmızı gövdenin yarısından fazlası geri alınarak güçlü boğa tepkisi verildi.';
     }
-    // 10. Kara Bulut Örtüsü (Dark Cloud Cover - Ayı)
+    // 16. Kara Bulut Örtüsü (Dark Cloud Cover - Ayı)
     else if (
+        hasPowerBody &&
         isRed && pGreen && (pBody / pRange >= 0.5) &&
         b.open >= p.close * 0.998 && b.close < (p.open + p.close) / 2 && b.close > p.open
     ) {
@@ -1851,8 +2020,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 22;
         desc = 'Yüksek açılış sonrası önceki yeşil gövdenin yarısının altına inilerek sert satıcı müdahalesi teyit edildi.';
     }
-    // 11. Cımbız Dip (Tweezer Bottom - Boğa)
+    // 17. Cımbız Dip (Tweezer Bottom - Boğa)
     else if (
+        hasMinRange &&
         isGreen && pRed &&
         Math.abs(b.low - p.low) / Math.max(range, pRange) <= 0.08 &&
         body / range >= 0.22
@@ -1864,8 +2034,9 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 20;
         desc = 'Ardışık iki mum aynı dip tabanını savunarak destek bölgesinde alıcı duvarını onayladı.';
     }
-    // 12. Cımbız Tepe (Tweezer Top - Ayı)
+    // 18. Cımbız Tepe (Tweezer Top - Ayı)
     else if (
+        hasMinRange &&
         isRed && pGreen &&
         Math.abs(b.high - p.high) / Math.max(range, pRange) <= 0.08 &&
         body / range >= 0.22
@@ -1877,17 +2048,27 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 20;
         desc = 'Ardışık iki mum aynı direnç tavanından reddedilerek satıcı baskısını doğruladı.';
     }
-    // 13. Yusufçuk Doji (Dragonfly Doji - Boğa)
-    else if (body / range <= 0.12 && loWick >= range * 0.62 && upWick <= range * 0.18) {
-        found = true;
-        name = 'Yusufçuk Doji (Boğa)';
-        conceptKey = 'candle_doji';
-        dir = 'bull';
-        baseScore = 19;
-        desc = 'Gövdesiz açılış-kapanış ve çok uzun alt fitille sert alıcı savunması oluştu.';
+    // 19. Yusufçuk Doji (Dragonfly Doji - Boğa) vs Tepede Asılı Adam Doji (Ayı Uyarısı)
+    else if (hasReversalWick && body / range <= 0.12 && loWick >= range * 0.62 && upWick <= range * 0.18) {
+        if (prevMovePct >= 0.015 && isLocalHigh5 && !nearPatSup && (!pat || pat.breakoutDir !== 'bull')) {
+            found = true;
+            name = 'Asılı Adam (Ayı Uyarısı)';
+            conceptKey = 'candle_shooting_star';
+            dir = 'bear';
+            baseScore = 17;
+            maxScoreCap = 24;
+            desc = 'Yükselişin zirvesinde uzun alt fitilli tepe doji / Asılı Adam oluştu; satış uyarısı.';
+        } else {
+            found = true;
+            name = 'Yusufçuk Doji (Boğa)';
+            conceptKey = 'candle_doji';
+            dir = 'bull';
+            baseScore = 19;
+            desc = 'Gövdesiz açılış-kapanış ve çok uzun alt fitille sert alıcı savunması oluştu.';
+        }
     }
-    // 14. Mezar Taşı Doji (Gravestone Doji - Ayı)
-    else if (body / range <= 0.12 && upWick >= range * 0.62 && loWick <= range * 0.18) {
+    // 20. Mezar Taşı Doji (Gravestone Doji - Ayı)
+    else if (hasReversalWick && body / range <= 0.12 && upWick >= range * 0.62 && loWick <= range * 0.18) {
         found = true;
         name = 'Mezar Taşı Doji (Ayı)';
         conceptKey = 'candle_doji';
@@ -1895,23 +2076,34 @@ export function detectCandleConfirm(bars, pat) {
         baseScore = 19;
         desc = 'Gövdesiz açılış-kapanış ve çok uzun üst fitille tepeden sert reddedilme gerçekleşti.';
     }
-    // 15. Çekiç / Pin Bar (Boğa)
-    else if (loWick >= body * 2 && upWick <= body * 0.6) {
-        found = true;
-        name = 'Çekiç / Pin Bar (Boğa)';
-        conceptKey = 'candle_hammer';
-        dir = 'bull';
-        baseScore = 19;
-        desc = 'Uzun alt fitille destek bölgesinden güçlü alıcı tepkisi geldi.';
+    // 21. Çekiç / Pin Bar (Boğa) vs Tepede Asılı Adam (Ayı Uyarısı)
+    else if (hasReversalWick && loWick >= body * 2 && upWick <= body * 0.6) {
+        if (prevMovePct >= 0.015 && isLocalHigh5 && !nearPatSup && (!pat || pat.breakoutDir !== 'bull')) {
+            found = true;
+            name = 'Asılı Adam (Ayı Uyarısı)';
+            conceptKey = 'candle_shooting_star';
+            dir = 'bear';
+            baseScore = 17;
+            maxScoreCap = 24;
+            desc = 'Yükselişin zirvesinde uzun alt fitilli Asılı Adam oluştu; tepe yorgunluğu ve satış uyarısı.';
+        } else {
+            found = true;
+            name = 'Çekiç / Pin Bar (Boğa)';
+            conceptKey = 'candle_hammer';
+            dir = 'bull';
+            baseScore = prevMovePct <= -0.01 ? 21 : 19;
+            desc = 'Uzun alt fitille destek bölgesinden güçlü alıcı tepkisi geldi.';
+        }
     }
-    // 16. Kayan Yıldız (Shooting Star - Ayı) vs Ters Çekiç (Inverted Hammer - Boğa)
-    else if (upWick >= body * 2 && loWick <= body * 0.6) {
+    // 22. Kayan Yıldız (Shooting Star - Ayı) vs Ters Çekiç (Inverted Hammer - Boğa)
+    else if (hasReversalWick && upWick >= body * 2 && loWick <= body * 0.6) {
         if (pRed && b.close <= p.close && (!pat || pat.breakoutDir !== 'bear')) {
             found = true;
             name = 'Ters Çekiç (Boğa)';
             conceptKey = 'candle_hammer';
             dir = 'bull';
-            baseScore = 18;
+            baseScore = 15;
+            maxScoreCap = 21;
             desc = 'Düşüş mumu ardından uzun üst fitille alıcıların tabanı yoklamaya başladığı görüldü.';
         } else {
             found = true;
@@ -1922,31 +2114,72 @@ export function detectCandleConfirm(bars, pat) {
             desc = 'Uzun üst fitille direnç bölgesinden sert reddedilme gerçekleşti.';
         }
     }
-    // 17. Boğa / Ayı Harami (Inside Bar)
-    else if (isGreen && pRed && (pBody / pRange >= 0.45) && b.open > p.close && b.close < p.open && body < pBody * 0.65) {
+    // 23. Boğa / Ayı Harami (Inside Bar — tek mumluk orta güçlü teyit, tavanlı)
+    else if (hasMinRange && isGreen && pRed && (pBody / pRange >= 0.45) && b.open > p.close && b.close < p.open && body < pBody * 0.65) {
         found = true;
         name = 'Boğa Harami (Inside Bar)';
         conceptKey = 'candle_harami';
         dir = 'bull';
-        baseScore = 17;
+        baseScore = 14;
+        maxScoreCap = 20;
         desc = 'Büyük kırmızı gövde içinde sıkışan yeşil mum, satış ivmesinin durduğunu işaret ediyor.';
-    } else if (isRed && pGreen && (pBody / pRange >= 0.45) && b.open < p.close && b.close > p.open && body < pBody * 0.65) {
+    } else if (hasMinRange && isRed && pGreen && (pBody / pRange >= 0.45) && b.open < p.close && b.close > p.open && body < pBody * 0.65) {
         found = true;
         name = 'Ayı Harami (Inside Bar)';
         conceptKey = 'candle_harami';
         dir = 'bear';
-        baseScore = 17;
+        baseScore = 14;
+        maxScoreCap = 20;
         desc = 'Büyük yeşil gövde içinde sıkışan kırmızı mum, yükseliş ivmesinin yavaşladığını işaret ediyor.';
     }
-    // Kırılım Kapanışı Fallback
-    else if (pat && pat.breakoutDir) {
+    // Kırılım Kapanışı Fallback (kapanış gücüne göre tavanlı)
+    else if (allowBreakoutFallback && pat && pat.breakoutDir) {
         found = true;
         dir = pat.breakoutDir;
         conceptKey = 'volume_confirm';
         name = dir === 'bull' ? 'Kırılım Kapanışı (Boğa)' : 'Kırılım Kapanışı (Ayı)';
-        baseScore = 16;
+        const rawClv = (b.close - b.low) / range;
+        const dirClv = dir === 'bull' ? rawClv : (1 - rawClv);
+        baseScore = dirClv >= 0.55 ? 14 : 10;
+        maxScoreCap = dirClv < 0.45 ? 12 : 22;
         desc = 'Trend çizgisi veya boyun çizgisi dışında kırılım kapanışı gerçekleşti.';
     }
+
+    return { found, name, conceptKey, dir, desc, baseScore, maxScoreCap };
+}
+
+/**
+ * 22+ Mum & Hacim Teyit Formasyonu (ATR büyüklük şartı, konum bağlamı, zayıf kalıp tavanı
+ * ve kırılım sonrası ters dönüş mumu alarmı dahil)
+ */
+export function detectCandleConfirm(bars, pat) {
+    const n = bars.length;
+    if (n < 25) {
+        return {
+            found: false,
+            idx: null,
+            name: 'Henüz Bölgesel Teyit Yok',
+            conceptKey: 'volume_confirm',
+            dir: null,
+            volRatio: 0,
+            score: 0,
+            desc: 'Yeterli veri yok.',
+            postBreakoutWarning: null,
+            retestCandleConfirmed: false
+        };
+    }
+
+    const idx = pat && pat.breakoutIdx !== null ? pat.breakoutIdx : n - 1;
+    const b = bars[idx];
+
+    let vSum = 0;
+    const vStart = Math.max(0, idx - 20);
+    for (let i = vStart; i < idx; i++) vSum += bars[i].volume;
+    const vAvg = idx > vStart ? vSum / (idx - vStart) : 0;
+    const volRatio = vAvg > 0 ? b.volume / vAvg : 1;
+
+    const primary = detectSingleBarPattern(bars, idx, pat, true);
+    let { found, name, conceptKey, dir, desc, baseScore, maxScoreCap } = primary;
 
     let volBonus = 0;
     if (found) {
@@ -1955,7 +2188,25 @@ export function detectCandleConfirm(bars, pat) {
         else if (volRatio >= 0.9) volBonus = 3;
         else volBonus = -4;
     }
-    let score = found ? Math.max(4, Math.min(35, baseScore + volBonus)) : 0;
+    let score = found ? Math.max(4, Math.min(maxScoreCap, baseScore + volBonus)) : 0;
+
+    // Kırılım sonrası son mumda ters güçlü dönüş mumu (alarm) veya retest mumunda uyumlu teyit kontrolü
+    let postBreakoutWarning = null;
+    let retestCandleConfirmed = false;
+    if (pat && pat.breakoutIdx !== null && pat.breakoutDir && pat.breakoutIdx < n - 1) {
+        const latestSig = detectSingleBarPattern(bars, n - 1, null, false);
+        if (latestSig.found && latestSig.dir && latestSig.dir !== pat.breakoutDir && latestSig.baseScore >= 19) {
+            postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: n - 1 };
+            desc = `${desc} ⚠ Son mumda ters dönüş uyarısı: ${latestSig.name}.`;
+        } else if (pat.retestConfirmed && pat.retestIdx !== null && pat.retestIdx > pat.breakoutIdx && pat.retestIdx < n) {
+            const retSig = detectSingleBarPattern(bars, pat.retestIdx, null, false);
+            if (retSig.found && retSig.dir === pat.breakoutDir && retSig.baseScore >= 18) {
+                retestCandleConfirmed = true;
+                score = Math.min(35, score + 4);
+                desc = `${desc} ✓ Retest mumunda ek onay: ${retSig.name}.`;
+            }
+        }
+    }
 
     // Düzeltme 4: Kırılım henüz yokken mum teyidi yalnızca destek/direnç yakınında tam puan alır
     let inZone = true;
@@ -1977,7 +2228,7 @@ export function detectCandleConfirm(bars, pat) {
         }
     }
 
-    return { found, idx, name, conceptKey, dir, volRatio, score, desc, inZone };
+    return { found, idx, name, conceptKey, dir, volRatio, score, desc, inZone, postBreakoutWarning, retestCandleConfirmed };
 }
 
 /**
@@ -1992,4 +2243,135 @@ export function evaluateCandleAlignment(candle, dir) {
         return { effectiveScore: candle.score || 0, mod: 0, aligned: true, conflict: false };
     }
     return { effectiveScore: 0, mod: -10, aligned: false, conflict: true };
+}
+
+/**
+ * EMA50 / EMA200 Ana Trend Uyumu ve Parabolik Aşırı Uzama (Tükeniş) Ölçümü
+ */
+export function calcEmaStretch({ lastClose, e50, e200, lastAtr, dir }) {
+    if (!Number.isFinite(lastClose) || !dir) {
+        return { distAtr50: 0, aligned50: false, aligned200: false, againstBoth: false, overextended: false };
+    }
+    const atr = Number.isFinite(lastAtr) && lastAtr > 0 ? lastAtr : lastClose * 0.02;
+    const distAtr50 = Number.isFinite(e50)
+        ? Number((((dir === 'bull' ? (lastClose - e50) : (e50 - lastClose)) / atr)).toFixed(2))
+        : 0;
+    const aligned50 = Number.isFinite(e50) && (dir === 'bull' ? lastClose >= e50 : lastClose <= e50);
+    const aligned200 = Number.isFinite(e200) && (dir === 'bull' ? lastClose >= e200 : lastClose <= e200);
+    const againstBoth = Number.isFinite(e50) && Number.isFinite(e200) && (
+        dir === 'bull' ? (lastClose < e50 && lastClose < e200) : (lastClose > e50 && lastClose > e200)
+    );
+    const overextended = Number.isFinite(e50) && distAtr50 > 3.2;
+
+    return { distAtr50, aligned50, aligned200, againstBoth, overextended };
+}
+
+/**
+ * Tazelik ağırlıklı RSI Puanlama (%30), Momentum Kırılımı (Failure Swing / 50-Cross) ve Çelişki Tespiti
+ */
+export function calcRsiScoreAndConflict(rsi, dir) {
+    let rsiScore = 15;
+    let conflict = false;
+    if (!rsi || !dir || !Number.isFinite(rsi.lastRSI)) {
+        return { rsiScore, conflict };
+    }
+
+    const r = rsi.lastRSI;
+    if (dir === 'bull') {
+        if (r >= 50 && r <= 68) rsiScore = 22;
+        else if (r > 68 && r <= 74) rsiScore = 16;
+        else if (r > 74) rsiScore = 8;
+        else if (r >= 40) rsiScore = 14;
+        else rsiScore = 10;
+    } else {
+        if (r <= 50 && r >= 32) rsiScore = 22;
+        else if (r < 32 && r >= 26) rsiScore = 16;
+        else if (r < 26) rsiScore = 8;
+        else if (r <= 60) rsiScore = 14;
+        else rsiScore = 10;
+    }
+
+    const sameSig = (rsi.signals || []).find(s => s.dir === dir);
+    const oppSig = (rsi.signals || []).find(s => s.dir && s.dir !== dir);
+
+    if (sameSig) {
+        const w = Number.isFinite(sameSig.weight) ? sameSig.weight : 1.0;
+        const turnBonus = sameSig.confirmedTurn ? 2 : 0;
+        rsiScore += Math.round(8 * w) + turnBonus;
+    }
+    if (oppSig) {
+        const w = Number.isFinite(oppSig.weight) ? oppSig.weight : 1.0;
+        rsiScore -= Math.round(12 * w);
+        conflict = true;
+    }
+
+    if (rsi.momentumShift && rsi.momentumShift.dir) {
+        const shiftPts = rsi.momentumShift.type === 'failure_swing' ? 5 : 3;
+        if (rsi.momentumShift.dir === dir) rsiScore += shiftPts;
+        else rsiScore -= 3;
+    }
+
+    rsiScore = Math.max(0, Math.min(30, Math.round(rsiScore)));
+    return { rsiScore, conflict };
+}
+
+/**
+ * Yüksek Başarı Oranı Güvenlik Tavanları (Canlı Analiz & Radar için ortak tek kaynak).
+ * Zayıf, kırılmamış, hacimsiz, aşırı uzamış veya ters trendli kurulumları grafikten silmeden
+ * 70+ "Güçlü Sinyal" eşiğinin altında tutarak sinyal isabet oranını yükseltir.
+ */
+export function applySignalSafetyCaps({
+    rawScore,
+    pat,
+    plan = null,
+    qualMods = null,
+    cdlAlign = null,
+    candle = null,
+    conflict = false,
+    mtfMod = 0
+}) {
+    if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
+
+    let totalScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+    const capReasons = [];
+    const applyCap = (limit, reason) => {
+        if (totalScore > limit) {
+            totalScore = limit;
+            capReasons.push(reason);
+        }
+    };
+
+    const isReversal = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
+
+    // 1) Henüz kırılmamış yapılar "İzleme" sınıfında kalır (70+ Güçlü Sinyal sadece onaylı kırılımlara açılır)
+    if (pat.breakoutIdx === null) {
+        if (isReversal) applyCap(64, 'Boyun Kırılımı Bekleniyor');
+        else applyCap(68, 'Kırılım Bekleniyor');
+    }
+    if (pat.isPreliminaryBreakout) applyCap(68, 'Mum Kapanışı Bekleniyor');
+    if (plan && plan.lowRR) applyCap(64, plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük Risk/Ödül');
+    if (pat.isWeakBreakout) applyCap(63, 'Cılız Kırılım Mumu');
+    if (pat.isWeakCloseTrap) applyCap(62, 'Fitilli Zayıf Kapanış');
+    if (pat.isExhaustionBreakout) applyCap(64, 'Tükeniş Kırılımı — Retest Bekle');
+    if (qualMods && qualMods.isLowVolBreakout) applyCap(66, 'Hacimsiz Kırılım');
+    if (qualMods && qualMods.isOverextended) applyCap(66, 'Ortalamadan Aşırı Uzamış');
+    if (qualMods && qualMods.fallingKnife && mtfMod < 0) {
+        applyCap(62, 'Ters Ana Trend (Düşen Bıçak)');
+    } else if (qualMods && qualMods.fallingKnife && !isReversal) {
+        applyCap(66, 'Ana Trende Ters');
+    }
+    if (conflict) applyCap(65, 'Ters RSI Uyumsuzluğu');
+    if (qualMods && qualMods.pocWallBlocked && qualMods.structureOpposed) {
+        applyCap(64, 'Hacim Duvarı & Ters Yapı');
+    }
+    if (candle && candle.postBreakoutWarning) {
+        applyCap(60, `Ters Dönüş Mumu (${candle.postBreakoutWarning.name})`);
+    }
+    if (cdlAlign && cdlAlign.conflict) applyCap(58, 'Ters Mum Teyidi');
+
+    return {
+        totalScore,
+        scoreCapped: rawScore > totalScore,
+        capReasons
+    };
 }

@@ -477,6 +477,14 @@ export function buildTradePlan({
                 diffPct: rawDiffPct,
                 progressPct: Math.round(progressToTp1 * 100)
             };
+        } else if (pat.isExhaustionBreakout) {
+            priceStatus = {
+                code: 'late_entry',
+                tone: 'amber',
+                text: 'Tükeniş Kırılımı — Tek mumda aşırı uzadı, Retest bekle',
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
         } else if (progressToTp1 > 0.40) {
             priceStatus = {
                 code: 'late_entry',
@@ -523,7 +531,8 @@ export function buildTradePlan({
         rr1,
         rr2,
         mtfCapped,
-        lowRR: rr2 < 1.5,
+        lowRr1: rr1 < 0.85,
+        lowRR: rr2 < 1.5 || rr1 < 0.85,
         slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
         tp1Pct: ((tp1 - entry) / Math.max(entry, 1e-9)) * 100,
         tp2Pct: ((tp2 - entry) / Math.max(entry, 1e-9)) * 100,
@@ -533,7 +542,7 @@ export function buildTradePlan({
 
 /**
  * 1000 Barlık Sıfır Lookahead Mini Backtest Karnesi
- * Düzeltme 1'deki "Kırılan Çizgi + 0.5x ATR (min 0.8x ATR)" stop kuralıyla tamamen uyumlu.
+ * Canlı sinyal motorunun kalite filtreleri ve Stop-Loss v2 kuralıyla uyumludur.
  */
 export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false, feePct = 0.0015) {
     const n = bars.length;
@@ -561,6 +570,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const isLog = scaleMode === 'log';
     const { highs, lows } = findPivots(bars, pivotN);
     const adxData = calcADX(bars, 14);
+    const ema50Arr = calcEMA(bars, 50);
+    const ema200Arr = calcEMA(bars, 200);
     const trades = [];
     let lastTradeEntryIdx = -999;
 
@@ -626,9 +637,9 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const entryIdx = best.breakoutIdx;
         if (entryIdx - lastTradeEntryIdx < 8 || entryIdx >= n - 2) continue;
 
-        // Kalite filtresi: fitilli zayıf tuzak kırılımları, cılız kırılımlar, düşük hacimli kırılımlar ve yatay testereyi ele
-        if (best.isWeakCloseTrap || best.isWeakBreakout) continue;
-        if (best.rvol > 0 && best.rvol < 0.75) continue;
+        // Kalite filtresi: fitilli zayıf tuzak, cılız kırılım, tek mum tükeniş, düşük hacim, yatay testere ve sert ters ana trendi ele
+        if (best.isWeakCloseTrap || best.isWeakBreakout || best.isExhaustionBreakout) continue;
+        if (best.rvol > 0 && best.rvol < 0.85) continue;
         const isRevOrRange = Boolean(
             (best.chartShape && best.chartShape.kind === 'reversal') ||
             best.conceptKey === 'horiz_channel' ||
@@ -643,6 +654,16 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             ? atrArr[entryIdx]
             : (entry * 0.02);
         const dir = best.breakoutDir;
+
+        // Devam formasyonlarında güçlü düşüş trendinde AL veya güçlü yükseliş trendinde SAT ("düşen bıçak") elemesi
+        if (!isRevOrRange) {
+            const e50 = ema50Arr[entryIdx];
+            const e200 = ema200Arr[entryIdx];
+            if (Number.isFinite(e50) && Number.isFinite(e200)) {
+                if (dir === 'bull' && entry < e50 && e50 < e200) continue;
+                if (dir === 'bear' && entry > e50 && e50 > e200) continue;
+            }
+        }
 
         const { sl } = calcStructuralStopLoss({
             bars,
@@ -665,7 +686,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const risk = Math.max(Math.abs(entry - sl), 1e-9);
         const rr1 = Math.abs(tp1 - entry) / risk;
         const rr2 = Math.abs(tp2 - entry) / risk;
-        if (rr2 < 1.2) continue;
+        if (rr2 < 1.35 || rr1 < 0.80) continue;
 
         let outcome = 'OPEN';
         let rVal = 0;
