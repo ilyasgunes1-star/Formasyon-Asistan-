@@ -874,6 +874,7 @@
                 </div>
                 <div id="planPriceStatusBox" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
                 <div id="planGuardNotice" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
+                <div id="coachMemoryHint" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
 
                 <!-- R-Bazlı Pozisyon Boyutu & Breakeven Hesaplayıcı -->
                 <div id="riskSizingBox" class="mt-2.5 p-2.5 rounded-xl bg-appbg/80 border border-borderc/80 space-y-2 text-[11px]">
@@ -1150,6 +1151,10 @@
                         <button id="refreshJournalBtn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs transition">
                             🔄 Canlı Fiyatları Güncelle
                         </button>
+                        <button id="runTradeCoachBtn" type="button" title="Sinyal Günlüğünüzü ve geçmiş testinizi okuyup alışkanlık kaçaklarınızı ve size özel 5 Altın Kuralı çıkarır" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500/85 to-sky-400/90 hover:from-purple-400 hover:to-sky-300 text-slate-950 font-extrabold text-xs transition shadow-sm">
+                            🎓 Kişisel Koç Raporu
+                        </button>
+                        <button type="button" data-concept="trade_coach" class="help-dot" title="Kişisel İşlem Koçu Ajanı nedir?" aria-label="Kişisel İşlem Koçu açıklaması">?</button>
                         <button id="clearClosedJournalBtn" type="button" class="px-3 py-1.5 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 font-semibold text-xs transition">
                             Kapalıları Temizle
                         </button>
@@ -1265,6 +1270,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261205ag1"></script>
+    <script type="module" src="./js/app.js?v=20261205ag2"></script>
 </body>
 </html>
