@@ -1263,11 +1263,11 @@
                         Google hesabınızla giriş yaparak takip listenizi ve tüm terminal tercihlerinizi bilgisayar, telefon ve tablet arasında anlık olarak eşitleyebilirsiniz.
                     </p>
                     <div class="bg-appbg/80 border border-borderc rounded-xl p-3 space-y-1.5 text-[11px] text-slate-300">
-                        <div class="font-semibold text-sky-300 mb-1">Bulutta Eşitlenen Veriler:</div>
-                        <div>• <b>Sinyal Günlüğü:</b> Takibe aldığınız tüm işlemler, giriş/SL/TP ve canlı R karnesi</div>
-                        <div>• <b>Favori Listesi:</b> Özel hisse/kripto takip listeniz ve sıralamanız</div>
-                        <div>• <b>Kasa &amp; Risk Ayarları:</b> Kasa tutarı ve işlem başı risk yüzdesi</div>
-                        <div>• <b>Terminal Tercihleri:</b> Worker adresi, LOG/LIN, Pivot/RSI ve 5+ Temas dahil tüm filtreler</div>
+                        <div class="font-semibold text-sky-300 mb-1">Bulutta Eşitlenen Veriler (Tam Paket):</div>
+                        <div>• <b>Sinyal Günlüğü &amp; Koç Hafızası:</b> Takip ettiğiniz işlemler, mini grafikler ve koç etiketleri</div>
+                        <div>• <b>🛡️ Sistem Öz-Denetim Defteri:</b> Otomatik kaydedilen 70+ sinyaller ve doğrulama karnesi</div>
+                        <div>• <b>✏️ Grafik Çizimleri:</b> Sembollere elle çizdiğiniz trend, kanal, kutu ve fibo çizimleri</div>
+                        <div>• <b>Favoriler, Kasa &amp; Tercihler:</b> Favori listeniz, kasa/risk, Worker, Yapay Zeka ve projeksiyon ayarları</div>
                     </div>
                     <div class="bg-emerald-950/35 border border-emerald-500/30 rounded-xl p-3 text-[11px] text-emerald-200/90 leading-relaxed">
                         <b>Güvenlik:</b> Uygulama yalnızca temel Google kimliğinizi kullanır (Drive/Gmail erişimi istemez). Veritabanı kuralları yalnızca hesap sahibinin doğrulanmış Google hesabına kilitlidir. Giriş yapmadan yerel modda kullanmaya devam edebilirsiniz.
@@ -1288,15 +1288,26 @@
                         </div>
                         <span id="cloudModalBadge" class="shrink-0 text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">Senkron Aktif</span>
                     </div>
-                    <div class="grid grid-cols-2 gap-2 font-mono tabular-nums text-center">
-                        <div class="bg-appbg/80 p-2.5 rounded-xl border border-borderc">
-                            <span class="font-sans text-[10px] text-slate-400 block">Eşitlenen Favori</span>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-center">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc">
+                            <span class="font-sans text-[10px] text-slate-400 block">Favori</span>
                             <span id="cloudFavCountVal" class="text-white font-bold text-sm block mt-0.5">0</span>
                         </div>
-                        <div class="bg-appbg/80 p-2.5 rounded-xl border border-borderc">
-                            <span class="font-sans text-[10px] text-slate-400 block">Eşitlenen Günlük</span>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc">
+                            <span class="font-sans text-[10px] text-slate-400 block">Günlük</span>
                             <span id="cloudJournalCountVal" class="text-emerald-300 font-bold text-sm block mt-0.5">0</span>
                         </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc">
+                            <span class="font-sans text-[10px] text-slate-400 block">Öz-Denetim</span>
+                            <span id="cloudAuditCountVal" class="text-purple-300 font-bold text-sm block mt-0.5">0</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc">
+                            <span class="font-sans text-[10px] text-slate-400 block">Çizimli Sembol</span>
+                            <span id="cloudDrawCountVal" class="text-sky-300 font-bold text-sm block mt-0.5">0</span>
+                        </div>
+                    </div>
+                    <div id="cloudRulesNotice" class="hidden p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200 leading-relaxed">
+                        ⚠ <b>Öz-Denetim Defteri ve Grafik Çizimleri</b> eşitlemesini açmak için güncel <code>firestore.rules</code> dosyasını Firebase konsolunda (Firestore → Rules) 1 kez yayınlamanız gerekir.
                     </div>
                     <div id="cloudDetailNote" class="text-[11px] text-slate-400">
                         Değişiklikler diğer açık cihazlarınıza otomatik olarak yansır.
@@ -1325,6 +1336,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261205aud1"></script>
+    <script type="module" src="./js/app.js?v=20261205sync2"></script>
 </body>
 </html>
