@@ -332,7 +332,7 @@ export const CONCEPTS = {
         category: 'RSI & MTF',
         nedir: 'RSI uyumsuzluğunda bağlanan iki tepe veya dip arasında, başka bir RSI veya fiyat mumunun bağlantı doğrusunu delmemesini zorunlu kılar.',
         neSoyler: 'Birbirinden kopuk veya araya başka dalgaların girdiği sahte uyumsuzlukları tamamen eler.',
-        nasil: '• Uyumsuzluklar 5–50 bar dalga penceresi içinde ve yalnızca temiz görüş hattıyla onaylanır.'
+        nasil: '• Uyumsuzluklar 5–95 bar dalga penceresi içinde, kapanış öncelikli (fitil tutarlı) ve temiz görüş hattıyla onaylanır.'
     },
     mtf: {
         title: 'Üst Zaman Dilimi (MTF) Filtresi',

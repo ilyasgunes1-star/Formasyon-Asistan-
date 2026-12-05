@@ -40,7 +40,7 @@ export function analyzeRSI(bars, period = 14) {
         }
     }
 
-    // RSI Pivotları (3 bar pencere)
+    // RSI Pivotları (3 bar pencere) + ±2 bar yerel fiyat kapanış/fitil eşlemesi
     const pHighs = [];
     const pLows = [];
     for (let i = period + 3; i < n - 2; i++) {
@@ -53,27 +53,60 @@ export function analyzeRSI(bars, period = 14) {
             if (rsiArr[j] >= rv) isH = false;
             if (rsiArr[j] <= rv) isL = false;
         }
-        if (isH) pHighs.push({ idx: i, time: bars[i].time, rsi: rv, price: bars[i].high, close: bars[i].close });
-        if (isL) pLows.push({ idx: i, time: bars[i].time, rsi: rv, price: bars[i].low, close: bars[i].close });
+        if (isH) {
+            let localHigh = bars[i].high;
+            let localClose = bars[i].close;
+            for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) {
+                if (bars[k].high > localHigh) localHigh = bars[k].high;
+                if (bars[k].close > localClose) localClose = bars[k].close;
+            }
+            pHighs.push({ idx: i, time: bars[i].time, rsi: rv, price: localHigh, close: localClose });
+        }
+        if (isL) {
+            let localLow = bars[i].low;
+            let localClose = bars[i].close;
+            for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) {
+                if (bars[k].low < localLow) localLow = bars[k].low;
+                if (bars[k].close < localClose) localClose = bars[k].close;
+            }
+            pLows.push({ idx: i, time: bars[i].time, rsi: rv, price: localLow, close: localClose });
+        }
     }
 
-    // Görüş Hattı (Line-of-Sight) Kontrolü: 5–50 bar penceresinde aradaki mumlar bağlantı doğrusunu delmemeli
-    function hasClearLineOfSight(a, b, isHigh) {
+    // Görüş Hattı (Line-of-Sight) Kontrolü: 5–95 bar penceresinde aradaki mumlar bağlantı doğrusunu delmemeli
+    // Fiyat tarafında kapanış bazlı veya fitil bazlı kontrol tutarlı biçimde uygulanır.
+    function hasClearLineOfSight(a, b, isHigh, useClose = true) {
         const dx = b.idx - a.idx;
-        if (dx < 5 || dx > 50) return false;
+        if (dx < 5 || dx > 95) return false;
         if ((n - 1 - b.idx) > 35) return false;
-        for (let k = a.idx + 1; k < b.idx; k++) {
+
+        // Eğer b en son bar değilse, b sonrasında b'yi bozan yeni bir kırılım yaşanmamış olmalı
+        for (let k = b.idx + 3; k < n; k++) {
+            const rk = rsiArr[k];
+            if (isHigh) {
+                if (bars[k].close > b.close * 1.015) return false;
+                if (Number.isFinite(rk) && rk > b.rsi + 2.5) return false;
+            } else {
+                if (bars[k].close < b.close * 0.985) return false;
+                if (Number.isFinite(rk) && rk < b.rsi - 2.5) return false;
+            }
+        }
+
+        const pStart = useClose ? a.close : a.price;
+        const pEnd = useClose ? b.close : b.price;
+        for (let k = a.idx + 2; k <= b.idx - 2; k++) {
             const t = (k - a.idx) / dx;
             const rLine = a.rsi + (b.rsi - a.rsi) * t;
-            const pLine = a.close + (b.close - a.close) * t;
+            const pLine = pStart + (pEnd - pStart) * t;
             const rk = rsiArr[k];
             if (!Number.isFinite(rk)) continue;
+            const pk = useClose ? bars[k].close : (isHigh ? bars[k].high : bars[k].low);
             if (isHigh) {
-                if (rk > rLine + 1.5) return false;
-                if (bars[k].close > pLine * 1.006) return false;
+                if (rk > rLine + 2.0) return false;
+                if (pk > pLine * 1.008) return false;
             } else {
-                if (rk < rLine - 1.5) return false;
-                if (bars[k].close < pLine * 0.994) return false;
+                if (rk < rLine - 2.0) return false;
+                if (pk < pLine * 0.992) return false;
             }
         }
         return true;
@@ -82,55 +115,123 @@ export function analyzeRSI(bars, period = 14) {
     const signals = [];
     const divConnectors = [];
 
-    // Pozitif & Gizli Pozitif Uyumsuzluk (Dipler)
+    // Pozitif & Gizli Pozitif Uyumsuzluk (Dipler — son 3 pivot dibine kadar taranır)
     if (pLows.length >= 2) {
-        const b = pLows[pLows.length - 1];
-        for (let i = pLows.length - 2; i >= Math.max(0, pLows.length - 4); i--) {
-            const a = pLows[i];
-            if (!hasClearLineOfSight(a, b, false)) continue;
-            if (b.price < a.price * 0.998 && b.rsi > a.rsi + 2.0) {
-                signals.push({
-                    dir: 'bull',
-                    title: 'Pozitif Uyumsuzluk',
-                    desc: `Fiyat daha düşük dip yaparken RSI yükseldi (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
-                });
-                divConnectors.push({ dir: 'bull', label: 'Poz. Uyum.', a, b });
-                break;
-            } else if (b.price > a.price * 1.002 && b.rsi < a.rsi - 2.0) {
-                signals.push({
-                    dir: 'bull',
-                    title: 'Gizli Pozitif Uyumsuzluk',
-                    desc: `Yükselen dip yapısında RSI soğudu (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
-                });
-                divConnectors.push({ dir: 'bull', label: 'Gizli Poz.', a, b });
-                break;
+        let bestBull = null;
+        const bMin = Math.max(1, pLows.length - 3);
+        for (let bi = pLows.length - 1; bi >= bMin; bi--) {
+            const b = pLows[bi];
+            if ((n - 1 - b.idx) > 35) continue;
+            for (let i = bi - 1; i >= Math.max(0, bi - 6); i--) {
+                const a = pLows[i];
+                const closeLower = b.close < a.close * 0.998;
+                const wickLower = b.price < a.price * 0.996 && b.close <= a.close * 1.005;
+
+                // 1) Klasik Pozitif Uyumsuzluk (Kapanış öncelikli, tutarlı fitil destekli)
+                if (b.rsi >= a.rsi + 2.0 && (closeLower || wickLower)) {
+                    const useClose = closeLower;
+                    if (hasClearLineOfSight(a, b, false, useClose)) {
+                        const cand = {
+                            kind: 'regular',
+                            a,
+                            b,
+                            rsiDelta: b.rsi - a.rsi,
+                            signal: {
+                                dir: 'bull',
+                                title: 'Pozitif Uyumsuzluk',
+                                desc: `Fiyat daha düşük dip yaparken RSI yükseldi (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
+                            },
+                            connector: { dir: 'bull', label: 'Poz. Uyum.', a, b }
+                        };
+                        if (!bestBull || bestBull.kind !== 'regular' || cand.rsiDelta > bestBull.rsiDelta + 1.5) {
+                            bestBull = cand;
+                        }
+                        break;
+                    }
+                } else if (!bestBull && b.close > a.close * 1.002 && b.price > a.price * 1.002 && b.rsi <= a.rsi - 2.0) {
+                    // 2) Gizli Pozitif Uyumsuzluk
+                    if (hasClearLineOfSight(a, b, false, true)) {
+                        bestBull = {
+                            kind: 'hidden',
+                            a,
+                            b,
+                            rsiDelta: a.rsi - b.rsi,
+                            signal: {
+                                dir: 'bull',
+                                title: 'Gizli Pozitif Uyumsuzluk',
+                                desc: `Yükselen dip yapısında RSI soğudu (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
+                            },
+                            connector: { dir: 'bull', label: 'Gizli Poz.', a, b }
+                        };
+                        break;
+                    }
+                }
             }
+            if (bestBull && bestBull.kind === 'regular') break;
+        }
+        if (bestBull) {
+            signals.push(bestBull.signal);
+            divConnectors.push(bestBull.connector);
         }
     }
 
-    // Negatif & Gizli Negatif Uyumsuzluk (Tepeler)
+    // Negatif & Gizli Negatif Uyumsuzluk (Tepeler — son 3 pivot tepesine kadar taranır)
     if (pHighs.length >= 2) {
-        const b = pHighs[pHighs.length - 1];
-        for (let i = pHighs.length - 2; i >= Math.max(0, pHighs.length - 4); i--) {
-            const a = pHighs[i];
-            if (!hasClearLineOfSight(a, b, true)) continue;
-            if (b.price > a.price * 1.002 && b.rsi < a.rsi - 2.0) {
-                signals.push({
-                    dir: 'bear',
-                    title: 'Negatif Uyumsuzluk',
-                    desc: `Fiyat yeni tepe yaparken RSI zayıfladı (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
-                });
-                divConnectors.push({ dir: 'bear', label: 'Neg. Uyum.', a, b });
-                break;
-            } else if (b.price < a.price * 0.998 && b.rsi > a.rsi + 2.0) {
-                signals.push({
-                    dir: 'bear',
-                    title: 'Gizli Negatif Uyumsuzluk',
-                    desc: `Alçalan tepe yapısında RSI aşırı şişti (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
-                });
-                divConnectors.push({ dir: 'bear', label: 'Gizli Neg.', a, b });
-                break;
+        let bestBear = null;
+        const bMin = Math.max(1, pHighs.length - 3);
+        for (let bi = pHighs.length - 1; bi >= bMin; bi--) {
+            const b = pHighs[bi];
+            if ((n - 1 - b.idx) > 35) continue;
+            for (let i = bi - 1; i >= Math.max(0, bi - 6); i--) {
+                const a = pHighs[i];
+                const closeHigher = b.close > a.close * 1.002;
+                const wickHigher = b.price > a.price * 1.004 && b.close >= a.close * 0.995;
+
+                // 1) Klasik Negatif Uyumsuzluk (Kapanış öncelikli, tutarlı fitil destekli)
+                if (b.rsi <= a.rsi - 2.0 && (closeHigher || wickHigher)) {
+                    const useClose = closeHigher;
+                    if (hasClearLineOfSight(a, b, true, useClose)) {
+                        const cand = {
+                            kind: 'regular',
+                            a,
+                            b,
+                            rsiDelta: a.rsi - b.rsi,
+                            signal: {
+                                dir: 'bear',
+                                title: 'Negatif Uyumsuzluk',
+                                desc: `Fiyat yeni tepe yaparken RSI zayıfladı (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
+                            },
+                            connector: { dir: 'bear', label: 'Neg. Uyum.', a, b }
+                        };
+                        if (!bestBear || bestBear.kind !== 'regular' || cand.rsiDelta > bestBear.rsiDelta + 1.5) {
+                            bestBear = cand;
+                        }
+                        break;
+                    }
+                } else if (!bestBear && b.close < a.close * 0.998 && b.price < a.price * 0.998 && b.rsi >= a.rsi + 2.0) {
+                    // 2) Gizli Negatif Uyumsuzluk
+                    if (hasClearLineOfSight(a, b, true, true)) {
+                        bestBear = {
+                            kind: 'hidden',
+                            a,
+                            b,
+                            rsiDelta: b.rsi - a.rsi,
+                            signal: {
+                                dir: 'bear',
+                                title: 'Gizli Negatif Uyumsuzluk',
+                                desc: `Alçalan tepe yapısında RSI aşırı şişti (${a.rsi.toFixed(1)} → ${b.rsi.toFixed(1)}).`
+                            },
+                            connector: { dir: 'bear', label: 'Gizli Neg.', a, b }
+                        };
+                        break;
+                    }
+                }
             }
+            if (bestBear && bestBear.kind === 'regular') break;
+        }
+        if (bestBear) {
+            signals.push(bestBear.signal);
+            divConnectors.push(bestBear.connector);
         }
     }
 
