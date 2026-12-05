@@ -314,6 +314,30 @@
                     </div>
                 </div>
 
+                <!-- Grafik Çizim Araç Çubuğu -->
+                <div id="drawingToolbar" class="px-3 py-1.5 bg-appbg/90 border-b border-borderc flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div id="drawToolButtons" class="flex items-center gap-1 flex-wrap">
+                        <button type="button" data-draw-tool="cursor" title="Normal İmleç (ESC)" class="px-2 py-1 rounded-lg font-bold border transition bg-sky-400 text-slate-950 border-sky-300">↖ İmleç</button>
+                        <button type="button" data-draw-tool="trendline" title="Trend Çizgisi (2 nokta tıklayın)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">╱ Trend</button>
+                        <button type="button" data-draw-tool="hline" title="Yatay Destek / Direnç Çizgisi (tek tık)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">━ Yatay</button>
+                        <button type="button" data-draw-tool="rect" title="Bölge Kutusu / Dikdörtgen (2 nokta)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">▭ Bölge</button>
+                        <button type="button" data-draw-tool="fib" title="Fibonacci Düzeltme Seviyeleri (2 nokta)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">📐 Fib</button>
+                        <button type="button" data-draw-tool="measure" title="Ölçüm Cetveli (% değişim ve bar sayısı)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">📏 Cetvel</button>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span id="drawHintText" class="hidden sm:inline text-[10px] font-mono text-sky-300/90 mr-1"></span>
+                        <div id="drawColorPicker" class="flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-card border border-borderc" title="Çizim Rengi">
+                            <button type="button" data-draw-color="#38bdf8" aria-label="Mavi renk" class="w-3.5 h-3.5 rounded-full bg-sky-400 ring-2 ring-white transition"></button>
+                            <button type="button" data-draw-color="#10b981" aria-label="Yeşil renk" class="w-3.5 h-3.5 rounded-full bg-emerald-400 opacity-75 hover:opacity-100 transition"></button>
+                            <button type="button" data-draw-color="#f43f5e" aria-label="Kırmızı renk" class="w-3.5 h-3.5 rounded-full bg-rose-400 opacity-75 hover:opacity-100 transition"></button>
+                            <button type="button" data-draw-color="#f59e0b" aria-label="Sarı renk" class="w-3.5 h-3.5 rounded-full bg-amber-400 opacity-75 hover:opacity-100 transition"></button>
+                        </div>
+                        <button id="drawMagnetBtn" type="button" title="Mıknatıs Modu: Çizim uçlarını mumların tepe/dip noktalarına otomatik yapıştırır" class="px-2 py-1 rounded-lg font-semibold border transition bg-sky-500/15 text-sky-300 border-sky-500/40">🧲 Mıknatıs</button>
+                        <button id="drawUndoBtn" type="button" title="Son çizimi geri al (Ctrl+Z)" class="px-2 py-1 rounded-lg font-semibold border border-borderc bg-card hover:bg-hoverc text-slate-300 hover:text-white transition">↩ Geri Al</button>
+                        <button id="drawClearBtn" type="button" title="Bu semboldeki tüm çizimleri sil" class="px-2 py-1 rounded-lg font-semibold border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition">🗑 Temizle <span id="drawCountBadge" class="font-mono text-[10px] opacity-80">(0)</span></button>
+                    </div>
+                </div>
+
                 <!-- Fiyat + RSI Panelleri -->
                 <div class="relative flex flex-col">
                     <div id="priceChartContainer" data-testid="price-chart" class="w-full h-[420px] relative"></div>
