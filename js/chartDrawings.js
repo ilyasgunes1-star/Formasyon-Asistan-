@@ -193,11 +193,38 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
             canvas.style.left = '0';
             canvas.style.width = '100%';
             canvas.style.height = '100%';
-            canvas.style.pointerEvents = 'none';
-            canvas.style.zIndex = '6';
+            canvas.style.pointerEvents = activeTool === 'cursor' ? 'none' : 'auto';
+            canvas.style.cursor = activeTool === 'cursor' ? '' : 'crosshair';
+            canvas.style.zIndex = '12';
+            canvas.style.touchAction = 'none';
             container.appendChild(canvas);
+            attachCanvasEvents(canvas);
         }
         return canvas;
+    }
+
+    function syncChartScrollLock() {
+        const api = getChartApi();
+        const isDrawing = activeTool !== 'cursor';
+        if (canvas) {
+            canvas.style.pointerEvents = isDrawing ? 'auto' : 'none';
+            canvas.style.cursor = isDrawing ? 'crosshair' : '';
+        }
+        if (container) {
+            container.style.cursor = isDrawing ? 'crosshair' : '';
+        }
+        if (api && api.priceChart) {
+            try {
+                api.priceChart.applyOptions({
+                    handleScroll: {
+                        mouseWheel: true,
+                        pressedMouseMove: !isDrawing,
+                        horzTouchDrag: !isDrawing,
+                        vertTouchDrag: !isDrawing
+                    }
+                });
+            } catch (e) {}
+        }
     }
 
     function getPlotWidth(totalW) {
@@ -244,22 +271,23 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         return (y !== null && Number.isFinite(y)) ? y : null;
     }
 
-    function paramToPoint(param) {
+    function coordsToPoint(x, y, explicitTime = null) {
         const api = getChartApi();
-        if (!api || !api.priceChart || !api.candleSeries || !param || !param.point) return null;
-        const rawPrice = api.candleSeries.coordinateToPrice(param.point.y);
+        if (!api || !api.priceChart || !api.candleSeries) return null;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        const rawPrice = api.candleSeries.coordinateToPrice(y);
         if (!Number.isFinite(rawPrice)) return null;
 
         const bars = getBars() || [];
         if (!bars.length) return null;
 
-        let time = param.time;
+        let time = explicitTime;
         let bar = null;
         if (Number.isFinite(time)) {
             const idx = findNearestBarIndex(bars, time);
             if (idx >= 0 && bars[idx].time === time) bar = bars[idx];
         } else {
-            const logical = api.priceChart.timeScale().coordinateToLogical(param.point.x);
+            const logical = api.priceChart.timeScale().coordinateToLogical(x);
             if (!Number.isFinite(logical)) return null;
             const rounded = Math.round(logical);
             if (rounded >= 0 && rounded < bars.length) {
@@ -281,6 +309,39 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         return { time, price };
     }
 
+    function paramToPoint(param) {
+        if (!param || !param.point) return null;
+        return coordsToPoint(param.point.x, param.point.y, Number.isFinite(param.time) ? param.time : null);
+    }
+
+    function clientEventToLocal(e) {
+        if (!canvas) return null;
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    function drawRoundedBox(ctx, x, y, w, h, r) {
+        if (typeof ctx.roundRect === 'function') {
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, r);
+            ctx.fill();
+            return;
+        }
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+        ctx.fill();
+    }
+
     function drawTag(ctx, text, x, y, bgColor, textColor = '#f8fafc', align = 'left') {
         ctx.font = '600 10px "JetBrains Mono", monospace';
         const metrics = ctx.measureText(text);
@@ -291,9 +352,7 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         const by = y - boxH / 2;
 
         ctx.fillStyle = bgColor;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, boxW, boxH, 5);
-        ctx.fill();
+        drawRoundedBox(ctx, bx, by, boxW, boxH, 5);
 
         ctx.fillStyle = textColor;
         ctx.textAlign = 'left';
@@ -349,7 +408,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Uç noktalar
             ctx.fillStyle = '#0b1120';
             ctx.strokeStyle = col;
             ctx.lineWidth = 2;
@@ -378,7 +436,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
             const rightX = Math.max(x1, x2, leftX + 110);
             const levels = calcFibLevels(item.p1.price, item.p2.price);
 
-            // Altın bölge (0.5 - 0.618) hafif vurgu
             const l50 = levels.find(l => l.ratio === 0.5);
             const l618 = levels.find(l => l.ratio === 0.618);
             if (l50 && l618) {
@@ -390,7 +447,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
                 }
             }
 
-            // Çapraz kılavuz çizgi
             ctx.strokeStyle = 'rgba(148,163,184,0.45)';
             ctx.lineWidth = 1;
             ctx.setLineDash([4, 4]);
@@ -431,7 +487,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
             ctx.setLineDash([4, 3]);
             ctx.strokeRect(rx, ry, rw, rh);
 
-            // Orta eksen oku
             ctx.beginPath();
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
@@ -471,7 +526,7 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         if (!drawings.length && !draft) return;
 
         const plotW = getPlotWidth(w);
-        const plotH = Math.max(20, h - 26); // Alt zaman eksenini ezme
+        const plotH = Math.max(20, h - 26);
 
         for (const item of drawings) {
             drawItem(ctx, item, plotW, plotH, false);
@@ -489,12 +544,129 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         });
     }
 
+    function commitDraft(endPoint) {
+        if (!draft) return;
+        drawings.push({
+            id: `drw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            type: draft.type,
+            color: draft.color,
+            p1: draft.p1,
+            p2: endPoint || draft.p2
+        });
+        if (drawings.length > MAX_DRAWINGS_PER_SYMBOL) drawings.shift();
+        draft = null;
+        saveSymbolDrawings(activeSymbol, drawings);
+        scheduleRedraw();
+        notify();
+    }
+
+    function placeHline(pt) {
+        drawings.push({
+            id: `drw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            type: 'hline',
+            color: activeColor,
+            p1: pt
+        });
+        if (drawings.length > MAX_DRAWINGS_PER_SYMBOL) drawings.shift();
+        draft = null;
+        saveSymbolDrawings(activeSymbol, drawings);
+        scheduleRedraw();
+        notify();
+    }
+
+    // Doğrudan tuval etkileşimi: hem tıkla-tıkla hem basılı tut-sürükle-bırak destekler
+    let dragStartPx = null;
+    let startedOnDown = false;
+
+    function attachCanvasEvents(cvs) {
+        cvs.addEventListener('pointerdown', e => {
+            if (activeTool === 'cursor' || e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const pos = clientEventToLocal(e);
+            if (!pos) return;
+            const pt = coordsToPoint(pos.x, pos.y);
+            if (!pt) return;
+
+            if (activeTool === 'hline') {
+                placeHline(pt);
+                return;
+            }
+
+            if (!draft) {
+                draft = {
+                    type: activeTool,
+                    color: activeColor,
+                    p1: pt,
+                    p2: pt
+                };
+                dragStartPx = pos;
+                startedOnDown = true;
+                scheduleRedraw();
+                notify();
+            } else {
+                // İkinci tıklama → bitir
+                startedOnDown = false;
+                dragStartPx = null;
+                commitDraft(pt);
+            }
+        });
+
+        cvs.addEventListener('pointermove', e => {
+            if (activeTool === 'cursor') return;
+            const pos = clientEventToLocal(e);
+            if (!pos) return;
+            const pt = coordsToPoint(pos.x, pos.y);
+            if (!pt) return;
+
+            if (activeTool === 'hline') {
+                draft = { type: 'hline', color: activeColor, p1: pt };
+                scheduleRedraw();
+                return;
+            }
+            if (draft) {
+                draft.p2 = pt;
+                scheduleRedraw();
+            }
+        });
+
+        cvs.addEventListener('pointerup', e => {
+            if (activeTool === 'cursor' || e.button !== 0) return;
+            if (!draft || !startedOnDown || !dragStartPx) return;
+            const pos = clientEventToLocal(e);
+            startedOnDown = false;
+            const dist = pos ? Math.hypot(pos.x - dragStartPx.x, pos.y - dragStartPx.y) : 0;
+            dragStartPx = null;
+            // Kullanıcı basılı tutup >10px sürüklediyse bırakınca çizimi tamamla;
+            // sadece tek tıklayıp bıraktıysa ikinci tıklama için taslağı canlı tut!
+            if (dist >= 10 && pos) {
+                const pt = coordsToPoint(pos.x, pos.y);
+                commitDraft(pt || draft.p2);
+            }
+        });
+
+        cvs.addEventListener('mouseleave', () => {
+            if (activeTool === 'hline' && draft) {
+                draft = null;
+                scheduleRedraw();
+            }
+        });
+
+        cvs.addEventListener('contextmenu', e => {
+            if (activeTool !== 'cursor' || draft) {
+                e.preventDefault();
+                if (!cancelDraft()) setTool('cursor');
+            }
+        });
+    }
+
     function setTool(toolId) {
         activeTool = DRAWING_TOOLS.some(t => t.id === toolId) ? toolId : 'cursor';
         draft = null;
-        if (container) {
-            container.style.cursor = activeTool === 'cursor' ? '' : 'crosshair';
-        }
+        dragStartPx = null;
+        startedOnDown = false;
+        ensureCanvas();
+        syncChartScrollLock();
         scheduleRedraw();
         notify();
     }
@@ -522,6 +694,8 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
     function cancelDraft() {
         if (!draft) return false;
         draft = null;
+        dragStartPx = null;
+        startedOnDown = false;
         scheduleRedraw();
         notify();
         return true;
@@ -529,10 +703,7 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
 
     function undo() {
         if (draft) {
-            draft = null;
-            scheduleRedraw();
-            notify();
-            return true;
+            return cancelDraft();
         }
         if (!drawings.length) return false;
         drawings.pop();
@@ -554,47 +725,17 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         if (activeTool === 'cursor') return false;
         const pt = paramToPoint(param);
         if (!pt) return true;
-
         if (activeTool === 'hline') {
-            drawings.push({
-                id: `drw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                type: 'hline',
-                color: activeColor,
-                p1: pt
-            });
-            if (drawings.length > MAX_DRAWINGS_PER_SYMBOL) drawings.shift();
-            saveSymbolDrawings(activeSymbol, drawings);
-            scheduleRedraw();
-            notify();
+            placeHline(pt);
             return true;
         }
-
         if (!draft) {
-            draft = {
-                type: activeTool,
-                color: activeColor,
-                p1: pt,
-                p2: pt
-            };
+            draft = { type: activeTool, color: activeColor, p1: pt, p2: pt };
             scheduleRedraw();
             notify();
             return true;
         }
-
-        // İkinci tıklama → çizimi sabitle
-        drawings.push({
-            id: `drw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            type: draft.type,
-            color: draft.color,
-            p1: draft.p1,
-            p2: pt
-        });
-        if (drawings.length > MAX_DRAWINGS_PER_SYMBOL) drawings.shift();
-        draft = null;
-        saveSymbolDrawings(activeSymbol, drawings);
-        // Cetvel tek seferlik ölçüm sonrası imlece dönebilir; diğer araçlar hızlı seri çizim için aktif kalır
-        scheduleRedraw();
-        notify();
+        commitDraft(pt);
         return true;
     }
 
@@ -609,13 +750,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         }
         if (draft) {
             draft.p2 = pt;
-            scheduleRedraw();
-        }
-    }
-
-    function handlePointerLeave() {
-        if (activeTool === 'hline' && draft) {
-            draft = null;
             scheduleRedraw();
         }
     }
@@ -635,19 +769,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         container.addEventListener('wheel', () => {
             if (drawings.length || draft) scheduleRedraw();
         }, { passive: true });
-        container.addEventListener('mouseleave', handlePointerLeave);
-        container.addEventListener('contextmenu', e => {
-            if (activeTool !== 'cursor' || draft) {
-                e.preventDefault();
-                if (draft) {
-                    draft = null;
-                    scheduleRedraw();
-                    notify();
-                } else {
-                    setTool('cursor');
-                }
-            }
-        });
     }
 
     return {
@@ -665,6 +786,6 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         handleClick,
         handleMove,
         redraw: scheduleRedraw,
-        mount: () => { ensureCanvas(); scheduleRedraw(); }
+        mount: () => { ensureCanvas(); syncChartScrollLock(); scheduleRedraw(); }
     };
 }

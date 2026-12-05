@@ -79,7 +79,7 @@ import {
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js';
+} from './chartManager.js?v=20261205d2';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js';
 import { DEFAULT_OPTS } from './cloudSyncUtils.js';
@@ -111,7 +111,7 @@ import {
     filterAndSortRadarResults
 } from './radarUniverses.js';
 
-import { createDrawingOverlay } from './chartDrawings.js';
+import { createDrawingOverlay } from './chartDrawings.js?v=20261205d2';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
