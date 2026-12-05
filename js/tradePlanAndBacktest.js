@@ -315,10 +315,26 @@ export function buildTradePlan({
  * 1000 Barlık Sıfır Lookahead Mini Backtest Karnesi
  * Düzeltme 1'deki "Kırılan Çizgi + 0.5x ATR (min 0.8x ATR)" stop kuralıyla tamamen uyumlu.
  */
-export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false) {
+export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false, feePct = 0.0015) {
     const n = bars.length;
     if (n < 70) {
-        return { total: 0, closed: 0, tp2: 0, tp1: 0, sl: 0, open: 0, winRate: 0, netR: 0, trades: [] };
+        return {
+            total: 0,
+            closed: 0,
+            tp2: 0,
+            tp1: 0,
+            sl: 0,
+            open: 0,
+            winRate: 0,
+            netR: 0,
+            profitFactor: 0,
+            expectancyR: 0,
+            maxConsecLoss: 0,
+            maxDrawdownR: 0,
+            feePct,
+            byPattern: {},
+            trades: []
+        };
     }
 
     const isLog = scaleMode === 'log';
@@ -467,6 +483,12 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             rVal = 0.5 * rr1;
         }
 
+        // F) Gerçekçi gidiş-dönüş komisyon ve kayma payı (kapanan işlemlerden düşülür)
+        if (outcome !== 'OPEN' && feePct > 0) {
+            const feeR = Math.min(0.15, (entry * feePct) / risk);
+            rVal -= feeR;
+        }
+
         lastTradeEntryIdx = entryIdx;
         trades.push({
             time: bars[entryIdx].time,
@@ -479,10 +501,18 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     }
 
     const byPattern = {};
+    let grossWinR = 0;
+    let grossLossR = 0;
+    let curLossStreak = 0;
+    let maxConsecLoss = 0;
+    let equityR = 0;
+    let peakR = 0;
+    let maxDrawdownR = 0;
+
     for (const tr of trades) {
         const key = tr.conceptKey || 'unknown';
         if (!byPattern[key]) {
-            byPattern[key] = { name: tr.name, total: 0, closed: 0, wins: 0, sl: 0, winRate: 0, netR: 0 };
+            byPattern[key] = { name: tr.name, total: 0, closed: 0, wins: 0, sl: 0, winRate: 0, netR: 0, grossWinR: 0, grossLossR: 0, profitFactor: 0, expectancyR: 0 };
         }
         const bucket = byPattern[key];
         bucket.total++;
@@ -493,10 +523,30 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             bucket.closed++;
             bucket.sl++;
         }
+        if (tr.outcome !== 'OPEN') {
+            if (tr.rVal > 0) {
+                grossWinR += tr.rVal;
+                bucket.grossWinR += tr.rVal;
+                curLossStreak = 0;
+            } else if (tr.rVal < 0) {
+                grossLossR += Math.abs(tr.rVal);
+                bucket.grossLossR += Math.abs(tr.rVal);
+                curLossStreak++;
+                if (curLossStreak > maxConsecLoss) maxConsecLoss = curLossStreak;
+            }
+            equityR += tr.rVal;
+            if (equityR > peakR) peakR = equityR;
+            const dd = peakR - equityR;
+            if (dd > maxDrawdownR) maxDrawdownR = dd;
+        }
         bucket.netR = Number((bucket.netR + tr.rVal).toFixed(2));
     }
     Object.values(byPattern).forEach(b => {
         b.winRate = b.closed > 0 ? Math.round((b.wins / b.closed) * 100) : 0;
+        b.profitFactor = b.grossLossR > 0
+            ? Number((b.grossWinR / b.grossLossR).toFixed(2))
+            : (b.grossWinR > 0 ? 9.99 : 0);
+        b.expectancyR = b.closed > 0 ? Number((b.netR / b.closed).toFixed(2)) : 0;
     });
 
     const tp2 = trades.filter(x => x.outcome === 'TP2').length;
@@ -505,7 +555,11 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const open = trades.filter(x => x.outcome === 'OPEN').length;
     const closed = tp2 + tp1 + sl;
     const winRate = closed > 0 ? Math.round(((tp2 + tp1) / closed) * 100) : 0;
-    const netR = trades.reduce((acc, x) => acc + x.rVal, 0);
+    const netR = Number(trades.reduce((acc, x) => acc + x.rVal, 0).toFixed(2));
+    const profitFactor = grossLossR > 0
+        ? Number((grossWinR / grossLossR).toFixed(2))
+        : (grossWinR > 0 ? 9.99 : 0);
+    const expectancyR = closed > 0 ? Number((netR / closed).toFixed(2)) : 0;
 
     return {
         total: trades.length,
@@ -516,17 +570,22 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         open,
         winRate,
         netR,
+        profitFactor,
+        expectancyR,
+        maxConsecLoss,
+        maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
+        feePct,
         byPattern,
         trades: trades.slice(-6).reverse()
     };
 }
 
 /**
- * Sembole ve Aktif Formasyona Özel Adaptive Backtest Geri Beslemesi
+ * Sembole ve Aktif Formasyona Özel Adaptive Backtest Geri Beslemesi (İsabet + Kâr Faktörü + Beklenti)
  */
 export function calcBacktestFeedback(bt, conceptKey) {
     if (!bt || bt.total === 0) {
-        return { mod: 0, status: 'neutral', scope: 'none', winRate: 0, closed: 0, netR: 0, label: '' };
+        return { mod: 0, status: 'neutral', scope: 'none', winRate: 0, closed: 0, netR: 0, profitFactor: 0, expectancyR: 0, label: '' };
     }
 
     const patStat = conceptKey && bt.byPattern ? bt.byPattern[conceptKey] : null;
@@ -537,7 +596,14 @@ export function calcBacktestFeedback(bt, conceptKey) {
         stat = patStat;
         scope = 'pattern';
     } else if (bt.closed >= 4) {
-        stat = { name: 'Sembol Geneli', closed: bt.closed, winRate: bt.winRate, netR: bt.netR };
+        stat = {
+            name: 'Sembol Geneli',
+            closed: bt.closed,
+            winRate: bt.winRate,
+            netR: bt.netR,
+            profitFactor: bt.profitFactor,
+            expectancyR: bt.expectancyR
+        };
         scope = 'symbol';
     }
 
@@ -549,12 +615,20 @@ export function calcBacktestFeedback(bt, conceptKey) {
             winRate: patStat ? patStat.winRate : bt.winRate,
             closed: patStat ? patStat.closed : bt.closed,
             netR: patStat ? patStat.netR : bt.netR,
+            profitFactor: patStat ? (patStat.profitFactor || 0) : (bt.profitFactor || 0),
+            expectancyR: patStat ? (patStat.expectancyR || 0) : (bt.expectancyR || 0),
             label: ''
         };
     }
 
+    const pf = Number.isFinite(stat.profitFactor) ? stat.profitFactor : null;
+    const exp = Number.isFinite(stat.expectancyR) ? stat.expectancyR : null;
     const tagPrefix = scope === 'pattern' ? 'Formasyon Geçmişi' : 'Sembol Geçmişi';
-    if (stat.winRate >= 62 && stat.netR > 0) {
+    const strongByPf = pf !== null && pf >= 1.6 && (exp === null || exp >= 0.20) && stat.netR > 0;
+    const weakByPf = pf !== null && pf > 0 && pf < 0.85 && stat.netR < 0;
+
+    if ((stat.winRate >= 62 && stat.netR > 0) || strongByPf) {
+        const pfTxt = pf !== null && pf > 0 ? ` • KF ${pf.toFixed(2)}` : '';
         return {
             mod: 5,
             status: 'strong',
@@ -562,10 +636,13 @@ export function calcBacktestFeedback(bt, conceptKey) {
             winRate: stat.winRate,
             closed: stat.closed,
             netR: stat.netR,
-            label: `✓ ${tagPrefix} Güçlü (%${stat.winRate})`
+            profitFactor: pf || 0,
+            expectancyR: exp || 0,
+            label: `✓ ${tagPrefix} Güçlü (%${stat.winRate}${pfTxt})`
         };
     }
-    if (stat.winRate <= 38 || stat.netR <= -1.5) {
+    if (stat.winRate <= 38 || stat.netR <= -1.5 || weakByPf) {
+        const pfTxt = pf !== null && pf > 0 ? ` • KF ${pf.toFixed(2)}` : '';
         return {
             mod: -6,
             status: 'weak',
@@ -573,7 +650,9 @@ export function calcBacktestFeedback(bt, conceptKey) {
             winRate: stat.winRate,
             closed: stat.closed,
             netR: stat.netR,
-            label: `⚠ ${tagPrefix} Zayıf (%${stat.winRate})`
+            profitFactor: pf || 0,
+            expectancyR: exp || 0,
+            label: `⚠ ${tagPrefix} Zayıf (%${stat.winRate}${pfTxt})`
         };
     }
 
@@ -584,6 +663,8 @@ export function calcBacktestFeedback(bt, conceptKey) {
         winRate: stat.winRate,
         closed: stat.closed,
         netR: stat.netR,
+        profitFactor: pf || 0,
+        expectancyR: exp || 0,
         label: ''
     };
 }

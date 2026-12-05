@@ -587,5 +587,351 @@ export function calcCorrelationAndBeta(symBars, benchBars, lookback = 50) {
     };
 }
 
+export function calcSMA(bars, period) {
+    const n = bars ? bars.length : 0;
+    const out = new Array(n).fill(null);
+    if (n < period || period <= 0) return out;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+        sum += bars[i].close;
+        if (i >= period) sum -= bars[i - period].close;
+        if (i >= period - 1) out[i] = sum / period;
+    }
+    return out;
+}
+
+/**
+ * A) Mark Minervini Trend Şablonu (Stage 2 Boğa / Stage 4 Ayı) & VCP (Daralan Oynaklık Kalıbı)
+ */
+export function analyzeTrendTemplateAndVCP(bars) {
+    const n = bars ? bars.length : 0;
+    if (n < 50) {
+        return {
+            ready: false,
+            stage: 'NEUTRAL',
+            stageLabel: 'Yetersiz Veri',
+            bullScore: 0,
+            bearScore: 0,
+            isVcp: false,
+            volDryUp: false,
+            contractions: []
+        };
+    }
+
+    const lastC = bars[n - 1].close;
+    const sma50 = calcSMA(bars, 50);
+    const sma150 = calcSMA(bars, 150);
+    const sma200 = calcSMA(bars, 200);
+    const s50 = sma50[n - 1];
+    const s150 = sma150[n - 1];
+    const s200 = sma200[n - 1];
+
+    let stage = 'NEUTRAL';
+    let stageLabel = 'Geçiş / Nötr';
+    let bullScore = 0;
+    let bearScore = 0;
+
+    if (Number.isFinite(s50) && Number.isFinite(s150) && Number.isFinite(s200)) {
+        const winStart = Math.max(0, n - 250);
+        let hi250 = -Infinity;
+        let lo250 = Infinity;
+        for (let i = winStart; i < n; i++) {
+            if (bars[i].high > hi250) hi250 = bars[i].high;
+            if (bars[i].low < lo250) lo250 = bars[i].low;
+        }
+        const prev200Idx = Math.max(199, n - 21);
+        const prev200 = sma200[prev200Idx];
+        const sma200Rising = Number.isFinite(prev200) && s200 > prev200 * 1.001;
+        const sma200Falling = Number.isFinite(prev200) && s200 < prev200 * 0.999;
+
+        // Stage 2 Boğa Şablonu (6 kriter)
+        if (lastC > s50) bullScore++;
+        if (lastC > s150 && lastC > s200) bullScore++;
+        if (s50 > s150 && s150 > s200) bullScore++;
+        if (sma200Rising) bullScore++;
+        if (lo250 > 0 && lastC >= lo250 * 1.25) bullScore++;
+        if (hi250 > 0 && lastC >= hi250 * 0.75) bullScore++;
+
+        // Stage 4 Ayı Şablonu (5 kriter)
+        if (lastC < s50) bearScore++;
+        if (lastC < s150 && lastC < s200) bearScore++;
+        if (s50 < s150 && s150 < s200) bearScore++;
+        if (sma200Falling) bearScore++;
+        if (hi250 > 0 && lastC <= hi250 * 0.80) bearScore++;
+
+        if (bullScore >= 5) {
+            stage = 'STAGE2_BULL';
+            stageLabel = `Güçlü Boğa Trendi (${bullScore}/6)`;
+        } else if (bearScore >= 4) {
+            stage = 'STAGE4_BEAR';
+            stageLabel = `Güçlü Düşüş Trendi (${bearScore}/5)`;
+        } else {
+            stage = 'NEUTRAL';
+            stageLabel = bullScore > bearScore ? `Gelişen Yapı (${bullScore}/6)` : 'Karışık / Geçiş';
+        }
+    } else if (Number.isFinite(s50)) {
+        const prev50 = sma50[Math.max(49, n - 11)];
+        if (lastC > s50 && Number.isFinite(prev50) && s50 > prev50) {
+            stageLabel = 'Kısa Yükseliş (200 Bar Eksik)';
+        } else if (lastC < s50 && Number.isFinite(prev50) && s50 < prev50) {
+            stageLabel = 'Kısa Düşüş (200 Bar Eksik)';
+        }
+    }
+
+    // VCP (Daralan Oynaklık Kalıbı): Son 45 barı 3 sıralı 15 barlık pencereye böl
+    let isVcp = false;
+    let volDryUp = false;
+    const contractions = [];
+    if (n >= 48) {
+        const segLen = 15;
+        const vols = [];
+        for (let seg = 0; seg < 3; seg++) {
+            const st = n - segLen * (3 - seg);
+            const en = st + segLen;
+            let mx = -Infinity;
+            let mn = Infinity;
+            let vSum = 0;
+            for (let i = st; i < en; i++) {
+                if (bars[i].high > mx) mx = bars[i].high;
+                if (bars[i].low < mn) mn = bars[i].low;
+                vSum += Number.isFinite(bars[i].volume) && bars[i].volume > 0 ? bars[i].volume : 0;
+            }
+            const depthPct = mx > 0 ? ((mx - mn) / mx) * 100 : 0;
+            contractions.push(Number(depthPct.toFixed(1)));
+            vols.push(vSum / segLen);
+        }
+
+        const [d1, d2, d3] = contractions;
+        const hasVol = vols[0] > 0 && vols[2] > 0;
+        volDryUp = hasVol ? vols[2] <= vols[0] * 0.88 : true;
+        const shrinking = d1 >= 4.0 && d1 > d2 * 1.15 && d2 > d3 * 1.15 && d3 <= 12.5 && d3 >= 0.4;
+        if (shrinking && volDryUp) {
+            isVcp = true;
+        }
+    }
+
+    return {
+        ready: Number.isFinite(s200),
+        stage,
+        stageLabel,
+        bullScore,
+        bearScore,
+        isVcp,
+        volDryUp,
+        contractions
+    };
+}
+
+/**
+ * B) Gerçek Piyasa Yapısı (BOS / CHoCH) & Doldurulmamış Fiyat Boşlukları (FVG)
+ */
+export function analyzeMarketStructure(bars, pivotN = 4, atrArr = null) {
+    const n = bars ? bars.length : 0;
+    if (n < 25) {
+        return {
+            trend: 'neutral',
+            event: null,
+            eventDir: null,
+            eventIdx: null,
+            eventPrice: null,
+            label: 'Yetersiz Veri',
+            nearestBullFvg: null,
+            nearestBearFvg: null
+        };
+    }
+
+    const pWin = Math.max(2, Math.min(6, Math.round(pivotN) || 4));
+    const { highs, lows } = findPivots(bars, pWin);
+
+    // Önceki yapısal trend (son iki teyitli tepe ve dip)
+    let priorTrend = 'neutral';
+    if (highs.length >= 2 && lows.length >= 2) {
+        const h1 = highs[highs.length - 2].price;
+        const h2 = highs[highs.length - 1].price;
+        const l1 = lows[lows.length - 2].price;
+        const l2 = lows[lows.length - 1].price;
+        if (h2 > h1 && l2 > l1) priorTrend = 'bull';
+        else if (h2 < h1 && l2 < l1) priorTrend = 'bear';
+    }
+
+    // Son 12 mum içinde teyitli bir yapısal tepe/dip kırılımı (BOS veya CHoCH) ara
+    const lookStart = Math.max(pWin + 2, n - 12);
+    let event = null;
+    let eventDir = null;
+    let eventIdx = null;
+    let eventPrice = null;
+
+    // Son kırılımı (en güncel olanı) yakalamak için geriye doğru değil ileri doğru en taze olayı bul
+    for (let i = lookStart; i < n; i++) {
+        // i mumundan önce oluşmuş en son tepe ve dip
+        let refH = null;
+        for (let k = highs.length - 1; k >= 0; k--) {
+            if (highs[k].idx < i - 1) { refH = highs[k]; break; }
+        }
+        let refL = null;
+        for (let k = lows.length - 1; k >= 0; k--) {
+            if (lows[k].idx < i - 1) { refL = lows[k]; break; }
+        }
+
+        const c = bars[i].close;
+        const prevC = bars[i - 1].close;
+        if (refH && prevC <= refH.price && c > refH.price * 1.001) {
+            // Bu tepe öncesinde düşüş yapısı varsa CHoCH, yükseliş/nötrse BOS
+            const prevH = highs.filter(x => x.idx < refH.idx).slice(-1)[0];
+            const wasDowntrend = Boolean(prevH && refH.price < prevH.price);
+            event = wasDowntrend ? 'CHOCH' : 'BOS';
+            eventDir = 'bull';
+            eventIdx = i;
+            eventPrice = refH.price;
+        } else if (refL && prevC >= refL.price && c < refL.price * 0.999) {
+            const prevL = lows.filter(x => x.idx < refL.idx).slice(-1)[0];
+            const wasUptrend = Boolean(prevL && refL.price > prevL.price);
+            event = wasUptrend ? 'CHOCH' : 'BOS';
+            eventDir = 'bear';
+            eventIdx = i;
+            eventPrice = refL.price;
+        }
+    }
+
+    // Kırılım sonrası fiyat tekrar kırılan seviyenin derin içine geri dönmüşse olayı geçersiz say
+    const lastClose = bars[n - 1].close;
+    if (event && eventPrice) {
+        if (eventDir === 'bull' && lastClose < eventPrice * 0.992) {
+            event = null; eventDir = null; eventIdx = null; eventPrice = null;
+        } else if (eventDir === 'bear' && lastClose > eventPrice * 1.008) {
+            event = null; eventDir = null; eventIdx = null; eventPrice = null;
+        }
+    }
+
+    // Doldurulmamış Fiyat Boşlukları (FVG — son 25 bar)
+    let nearestBullFvg = null;
+    let nearestBearFvg = null;
+    const fvgStart = Math.max(2, n - 25);
+    for (let i = fvgStart; i < n; i++) {
+        const refAtr = (atrArr && Number.isFinite(atrArr[i]) && atrArr[i] > 0)
+            ? atrArr[i]
+            : (bars[i].close * 0.015);
+        const minGap = refAtr * 0.25;
+
+        // Boğa FVG: bars[i].low > bars[i-2].high
+        const bullGap = bars[i].low - bars[i - 2].high;
+        if (bullGap >= minGap) {
+            let filled = false;
+            for (let j = i + 1; j < n; j++) {
+                if (bars[j].low <= bars[i - 2].high) { filled = true; break; }
+            }
+            if (!filled && lastClose >= bars[i - 2].high) {
+                nearestBullFvg = {
+                    dir: 'bull',
+                    idx: i - 1,
+                    bottom: bars[i - 2].high,
+                    top: bars[i].low
+                };
+            }
+        }
+
+        // Ayı FVG: bars[i].high < bars[i-2].low
+        const bearGap = bars[i - 2].low - bars[i].high;
+        if (bearGap >= minGap) {
+            let filled = false;
+            for (let j = i + 1; j < n; j++) {
+                if (bars[j].high >= bars[i - 2].low) { filled = true; break; }
+            }
+            if (!filled && lastClose <= bars[i - 2].low) {
+                nearestBearFvg = {
+                    dir: 'bear',
+                    idx: i - 1,
+                    bottom: bars[i].high,
+                    top: bars[i - 2].low
+                };
+            }
+        }
+    }
+
+    const trend = eventDir || priorTrend;
+    const label = event
+        ? `${eventDir === 'bull' ? 'Boğa' : 'Ayı'} ${event === 'CHOCH' ? 'Yapı Değişimi (CHoCH)' : 'Trend Kırılımı (BOS)'}`
+        : trend === 'bull'
+        ? 'Yükselen Yapı (HH/HL)'
+        : trend === 'bear'
+        ? 'Düşen Yapı (LH/LL)'
+        : 'Karışık Yapı';
+
+    return {
+        trend,
+        event,
+        eventDir,
+        eventIdx,
+        eventPrice,
+        label,
+        nearestBullFvg,
+        nearestBearFvg
+    };
+}
+
+/**
+ * D) William O'Neil / Mansfield Göreceli Güç (Relative Strength — Piyasayı Yenen Liderlik)
+ */
+export function calcRelativeStrength(symBars, benchBars, lookback = 50) {
+    if (!Array.isArray(symBars) || !Array.isArray(benchBars) || symBars.length < 22 || benchBars.length < 22) {
+        return null;
+    }
+
+    const symStep = symBars.length > 2 ? Math.abs(symBars[symBars.length - 1].time - symBars[symBars.length - 2].time) : 86400;
+    const useDayBucket = symStep >= 43200;
+    const keyFn = t => (useDayBucket ? Math.floor(t / 86400) : t);
+
+    const benchMap = new Map();
+    for (let i = 0; i < benchBars.length; i++) {
+        const b = benchBars[i];
+        if (b && Number.isFinite(b.time) && Number.isFinite(b.close) && b.close > 0) {
+            benchMap.set(keyFn(b.time), b.close);
+        }
+    }
+
+    const aligned = [];
+    for (let i = 0; i < symBars.length; i++) {
+        const s = symBars[i];
+        if (!s || !Number.isFinite(s.time) || !Number.isFinite(s.close) || s.close <= 0) continue;
+        const bc = benchMap.get(keyFn(s.time));
+        if (Number.isFinite(bc) && bc > 0) {
+            aligned.push({ s: s.close, b: bc, ratio: s.close / bc });
+        }
+    }
+
+    if (aligned.length < 21) return null;
+
+    const m = aligned.length;
+    const cur = aligned[m - 1];
+    const ref20 = aligned[Math.max(0, m - 21)];
+    const symChg20 = ((cur.s - ref20.s) / ref20.s) * 100;
+    const benchChg20 = ((cur.b - ref20.b) / ref20.b) * 100;
+    const rsChg20Pct = symChg20 - benchChg20;
+
+    const maWin = aligned.slice(-Math.min(lookback, m));
+    const rsMa = maWin.reduce((acc, x) => acc + x.ratio, 0) / maWin.length;
+    const rsRatioVsMaPct = rsMa > 0 ? ((cur.ratio - rsMa) / rsMa) * 100 : 0;
+    const rsAboveMa = cur.ratio > rsMa;
+
+    let status = 'INLINE';
+    let label = 'Piyasayla Paralel';
+    if (rsAboveMa && (rsChg20Pct >= 2.0 || rsRatioVsMaPct >= 2.0)) {
+        status = 'LEADER';
+        label = 'Piyasa Lideri';
+    } else if (!rsAboveMa && (rsChg20Pct <= -2.0 || rsRatioVsMaPct <= -2.0)) {
+        status = 'LAGGARD';
+        label = 'Piyasadan Zayıf';
+    }
+
+    return {
+        status,
+        label,
+        rsChg20Pct: Number(rsChg20Pct.toFixed(2)),
+        rsRatioVsMaPct: Number(rsRatioVsMaPct.toFixed(2)),
+        rsAboveMa
+    };
+}
+
+
 
 

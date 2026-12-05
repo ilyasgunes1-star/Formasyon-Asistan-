@@ -501,5 +501,33 @@ export const CONCEPTS = {
         nedir: 'Sinyal Günlüğü, Favori Listesi, Kasa/Risk ayarları, Worker adresi ve araç çubuğu tercihlerini Firebase Firestore üzerinden tüm cihazlarınız arasında anlık olarak senkronize eder.',
         neSoyler: 'Bilgisayarda takibe aldığınız bir hisseyi telefonunuzdan açtığınızda aynı giriş, stop, hedef ve canlı R karnesiyle görmenizi sağlar.',
         nasil: '• Google girişi yalnızca kimlik doğrulama için kullanılır; Gmail/Drive erişimi istemez.\n• Güvenlik kuralları yalnızca hesap sahibinin doğrulanmış Google hesabına kilitlidir; giriş yapmazsanız uygulama yerel (localStorage) modda çalışmaya devam eder.'
+    },
+    trend_vcp: {
+        title: 'Trend Şablonu & Daralan Oynaklık (Minervini VCP)',
+        category: 'Formasyonlar',
+        nedir: 'Mark Minervini\'nin dünyaca ünlü Trend Şablonu (50, 150 ve 200 periyotluk ortalamaların sıralı duruşu) ile geri çekilmelerin soldan sağa daralıp hacmin kuruduğu VCP sıkışmasını ölçer.',
+        neSoyler: 'Fiyat güçlü bir yükseliş trendinin içinde mi yoksa "düşen bıçak" gibi sert düşüş trendinde mi bunu ayırır; geri çekilmeler daralıyorsa büyük kırılım öncesi enerji biriktiğini gösterir.',
+        nasil: '• Güçlü yükseliş trendinde gelen yükseliş kurulumlarına +5 puan destek verir, sert düşüş trendindeki ters yükseliş tuzaklarından -7 puan kırar.\n• VCP daralma teyidi varsa ekstra +5 puan ekler.'
+    },
+    market_structure: {
+        title: 'Gerçek Piyasa Yapısı (BOS / CHoCH) & Fiyat Boşluğu',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın bir önceki anlamlı tepe veya dibini kırarak trendi devam ettirmesini (BOS) ya da tersine çevirmesini (CHoCH) ve sert hareketlerde geride kalan doldurulmamış fiyat boşluklarını (FVG) tespit eder.',
+        neSoyler: 'Sadece çizgi kırılımına değil, piyasanın gerçek tepe/dip yapısının kırılıp kırılmadığına bakarak sahte kırılımları ayıklar.',
+        nasil: '• Formasyon yönüyle uyumlu bir yapı kırılımı (BOS/CHoCH) +5 puan güç katar; ters yöndeki yapı kırılımı -6 puan uyarı verir.\n• Doldurulmamış fiyat boşlukları geri çekilmelerde mıknatıs destek/direnç bölgesi olarak izlenir.'
+    },
+    relative_strength: {
+        title: 'Piyasayı Yenen Göreceli Güç (William O\'Neil RS)',
+        category: 'RSI & MTF',
+        nedir: 'Seçili hissenin veya coinin kendi lider endeksine (BIST 100, S&P 500 veya Bitcoin) göre son 20 ve 50 mumda ne kadar güçlü ya da zayıf performans gösterdiğini ölçer.',
+        neSoyler: 'Genel piyasa yükselirken geride kalan zayıf varlıklarla, piyasadan daha hızlı güçlenen gerçek liderleri birbirinden ayırır.',
+        nasil: '• Piyasa Lideri konumundaki varlıklarda yükseliş kurulumları +5 puan destek alır.\n• Piyasadan Zayıf varlıklarda yükseliş denemeleri -5 puan ile temkinli değerlendirilir.'
+    },
+    profit_factor: {
+        title: 'Kâr Faktörü, Beklenti & Maksimum Düşüş',
+        category: 'Karar & Skorlama',
+        nedir: '1000 barlık geçmiş testinde komisyon ve kayma payı düşüldükten sonra toplam kazancın toplam kayba oranını (Kâr Faktörü), işlem başı ortalama R getirisini (Beklenti) ve en kötü düşüş serisini hesaplar.',
+        neSoyler: 'Tek başına kazanma yüzdesi yanıltıcı olabilir; Kâr Faktörü 1.5 üzerinde ve Beklenti pozitifse strateji o üründe gerçekten kârlı çalışıyor demektir.',
+        nasil: '• Kâr Faktörü 1.6+ ve pozitif beklenti güçlü geçmiş olarak puanlanır; 0.85 altı zayıf geçmiş uyarısı verir.\n• Maksimum düşüş ve ardışık stop sayısı, o üründe psikolojik riskin ne kadar yüksek olduğunu gösterir.'
     }
 };

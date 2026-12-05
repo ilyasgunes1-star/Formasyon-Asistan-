@@ -83,7 +83,8 @@ function detectLiquiditySweep(bars, u1, u2, l1, l2, searchStart, searchEnd, isLo
 }
 
 /**
- * ADX Rejim + Likidite Süpürme + CLV/RVOL + POC/VWAP + OBV + Backtest Geri Beslemesi Kalite Katsayısı
+ * ADX Rejim + Likidite Süpürme + CLV/RVOL + POC/VWAP + OBV + Backtest +
+ * Minervini Trend Şablonu/VCP (A) + Piyasa Yapısı (B) + Göreceli Güç RS (D)
  * (canlı analiz + Radar + testler için ortak, tüm ek argümanlar opsiyonel).
  */
 export function calcSignalQualityModifiers({
@@ -92,7 +93,10 @@ export function calcSignalQualityModifiers({
     adxLast,
     pocVwapAlign = null,
     obvData = null,
-    btFeedback = null
+    btFeedback = null,
+    trendVcp = null,
+    marketStructure = null,
+    relStrength = null
 }) {
     if (!pat || !dir) {
         return {
@@ -101,6 +105,9 @@ export function calcSignalQualityModifiers({
             pocVwapMod: 0,
             obvMod: 0,
             btMod: 0,
+            trendVcpMod: 0,
+            structureMod: 0,
+            rsMod: 0,
             totalMod: 0,
             isChoppyMarket: false,
             isLowVolBreakout: false,
@@ -111,7 +118,15 @@ export function calcSignalQualityModifiers({
             obvAligned: false,
             obvOpposed: false,
             btStatus: 'neutral',
-            btLabel: ''
+            btLabel: '',
+            trendAligned: false,
+            fallingKnife: false,
+            vcpConfirmed: false,
+            structureAligned: false,
+            structureOpposed: false,
+            structureEventLabel: '',
+            rsLeader: false,
+            rsLaggard: false
         };
     }
 
@@ -185,13 +200,65 @@ export function calcSignalQualityModifiers({
     const btStatus = (btFeedback && btFeedback.status) || 'neutral';
     const btLabel = (btFeedback && btFeedback.label) || '';
 
+    // A) Minervini Trend Şablonu & VCP Daralma
+    let trendVcpMod = 0;
+    let trendAligned = false;
+    let fallingKnife = false;
+    let vcpConfirmed = false;
+    if (trendVcp) {
+        if ((dir === 'bull' && trendVcp.stage === 'STAGE2_BULL') || (dir === 'bear' && trendVcp.stage === 'STAGE4_BEAR')) {
+            trendVcpMod += 5;
+            trendAligned = true;
+        } else if ((dir === 'bull' && trendVcp.stage === 'STAGE4_BEAR') || (dir === 'bear' && trendVcp.stage === 'STAGE2_BULL')) {
+            trendVcpMod -= 7;
+            fallingKnife = true;
+        }
+        if (trendVcp.isVcp) {
+            trendVcpMod += 5;
+            vcpConfirmed = true;
+        }
+    }
+
+    // B) Gerçek Piyasa Yapısı (BOS / CHoCH)
+    let structureMod = 0;
+    let structureAligned = false;
+    let structureOpposed = false;
+    let structureEventLabel = '';
+    if (marketStructure && marketStructure.event && marketStructure.eventDir) {
+        structureEventLabel = `${marketStructure.eventDir === 'bull' ? 'Boğa' : 'Ayı'} ${marketStructure.event}`;
+        if (marketStructure.eventDir === dir) {
+            structureMod = 5;
+            structureAligned = true;
+        } else {
+            structureMod = -6;
+            structureOpposed = true;
+        }
+    }
+
+    // D) William O'Neil / Mansfield Göreceli Güç (RS)
+    let rsMod = 0;
+    let rsLeader = false;
+    let rsLaggard = false;
+    if (relStrength && relStrength.status) {
+        if (relStrength.status === 'LEADER') {
+            rsLeader = true;
+            rsMod = dir === 'bull' ? 5 : -5;
+        } else if (relStrength.status === 'LAGGARD') {
+            rsLaggard = true;
+            rsMod = dir === 'bull' ? -5 : 4;
+        }
+    }
+
     return {
         regimeMod,
         qualityMod,
         pocVwapMod,
         obvMod,
         btMod,
-        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod,
+        trendVcpMod,
+        structureMod,
+        rsMod,
+        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod,
         isChoppyMarket,
         isLowVolBreakout,
         regimeAligned,
@@ -201,7 +268,15 @@ export function calcSignalQualityModifiers({
         obvAligned,
         obvOpposed,
         btStatus,
-        btLabel
+        btLabel,
+        trendAligned,
+        fallingKnife,
+        vcpConfirmed,
+        structureAligned,
+        structureOpposed,
+        structureEventLabel,
+        rsLeader,
+        rsLaggard
     };
 }
 

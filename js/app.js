@@ -49,7 +49,10 @@ import {
     calcVolatilitySqueeze,
     calcVolumeProfileAndVWAP,
     analyzePocVwapAlignment,
-    analyzeOBV
+    analyzeOBV,
+    analyzeTrendTemplateAndVCP,
+    analyzeMarketStructure,
+    calcRelativeStrength
 } from './indicators.js';
 
 import {
@@ -548,13 +551,23 @@ function runAnalysis() {
         })
         : null;
 
+    const trendVcp = analyzeTrendTemplateAndVCP(bars);
+    const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
+    const isBenchSelf = Boolean(state.benchData && state.benchData.isSelf);
+    const relStrength = (!isBenchSelf && $('chkBench') && $('chkBench').checked && state.benchBars)
+        ? calcRelativeStrength(bars, state.benchBars, 50)
+        : null;
+
     const qualMods = calcSignalQualityModifiers({
         pat,
         dir,
         adxLast: adx.last,
         pocVwapAlign,
         obvData,
-        btFeedback
+        btFeedback,
+        trendVcp,
+        marketStructure,
+        relStrength
     });
 
     const impactReport = buildImpactReport({
@@ -598,6 +611,9 @@ function runAnalysis() {
         volProfile,
         pocVwapAlign,
         obvData,
+        trendVcp,
+        marketStructure,
+        relStrength,
         btFeedback,
         qualMods,
         impactReport,
@@ -922,6 +938,40 @@ function updateUI() {
             obvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition';
         }
     }
+    const tvBadge = $('hudTrendVcpBadge');
+    if (tvBadge && a.trendVcp) {
+        const tv = a.trendVcp;
+        const vcpTag = tv.isVcp ? ' • VCP ✓' : '';
+        if (tv.stage === 'STAGE2_BULL') {
+            tvBadge.textContent = `Şablon: Boğa (${tv.bullScore}/6)${vcpTag}`;
+            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:border-emerald-400 transition';
+        } else if (tv.stage === 'STAGE4_BEAR') {
+            tvBadge.textContent = `Şablon: Düşüş (${tv.bearScore}/5)${vcpTag}`;
+            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums bg-rose-500/15 text-rose-300 border-rose-500/35 hover:border-rose-400 transition';
+        } else if (tv.isVcp) {
+            tvBadge.textContent = `Şablon: VCP Daralma ✓`;
+            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums bg-sky-500/15 text-sky-300 border-sky-500/35 hover:border-sky-400 transition';
+        } else {
+            tvBadge.textContent = `Şablon: ${tv.ready ? 'Geçiş' : 'Kısa'}`;
+            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-emerald-400/60 transition';
+        }
+    }
+    const msBadge = $('hudStructureBadge');
+    if (msBadge && a.marketStructure) {
+        const ms = a.marketStructure;
+        if (ms.event) {
+            const isBullEv = ms.eventDir === 'bull';
+            msBadge.textContent = `Yapı: ${isBullEv ? 'Boğa' : 'Ayı'} ${ms.event}`;
+            msBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums transition ${
+                isBullEv
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:border-emerald-400'
+                    : 'bg-rose-500/15 text-rose-300 border-rose-500/35 hover:border-rose-400'
+            }`;
+        } else {
+            msBadge.textContent = `Yapı: ${ms.trend === 'bull' ? 'Yükselen' : ms.trend === 'bear' ? 'Düşen' : 'Nötr'}`;
+            msBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-purple-400/60 transition';
+        }
+    }
     updateHudOhlcv(last);
     updateCurFavButtons();
 
@@ -963,8 +1013,28 @@ function updateUI() {
         $('mtfSupVal').textContent = '-';
     }
 
-    // Lider Endeks Rüzgarı Kartı
+    // Lider Endeks Rüzgarı Kartı + Göreceli Güç (RS)
     const bd = state.benchData;
+    const rsEl = $('benchRsVal');
+    if (rsEl) {
+        if (!$('chkBench').checked) {
+            rsEl.textContent = 'Kapalı';
+            rsEl.className = 'font-mono font-bold text-slate-400 tabular-nums';
+        } else if (bd && bd.isSelf) {
+            rsEl.textContent = 'Doğrudan Lider';
+            rsEl.className = 'font-mono font-bold text-sky-300 tabular-nums';
+        } else if (a.relStrength) {
+            const rs = a.relStrength;
+            const sign = rs.rsChg20Pct >= 0 ? '+' : '';
+            rsEl.textContent = `${rs.label} (${sign}${rs.rsChg20Pct.toFixed(1)}%)`;
+            rsEl.className = `font-mono font-bold tabular-nums ${
+                rs.status === 'LEADER' ? 'text-emerald-400' : rs.status === 'LAGGARD' ? 'text-rose-400' : 'text-slate-300'
+            }`;
+        } else {
+            rsEl.textContent = state.activeSource === 'CSV' ? 'CSV' : '-';
+            rsEl.className = 'font-mono font-bold text-slate-400 tabular-nums';
+        }
+    }
     if (!$('chkBench').checked) {
         $('benchTrendBadge').textContent = 'KAPALI';
         $('benchTrendBadge').className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
@@ -1072,6 +1142,27 @@ function updateUI() {
                 : 'bg-rose-500/15 text-rose-300 border-rose-500/40';
             badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${cls}">${escHtml(sh.text)}</span>`);
         });
+    }
+    if (a.qualMods && a.qualMods.trendAligned) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ Trend Şablonu Uyumlu</span>');
+    if (a.qualMods && a.qualMods.vcpConfirmed) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/40">✓ VCP Daralma</span>');
+    if (a.qualMods && a.qualMods.fallingKnife) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Düşen Bıçak / Ters Trend</span>');
+    if (a.qualMods && a.qualMods.structureAligned && a.qualMods.structureEventLabel) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/40">✓ Yapı: ${a.qualMods.structureEventLabel}</span>`);
+    }
+    if (a.qualMods && a.qualMods.structureOpposed && a.qualMods.structureEventLabel) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Yapı (${a.qualMods.structureEventLabel})</span>`);
+    }
+    if (a.marketStructure && a.plan) {
+        const fvg = a.plan.dir === 'bull' ? a.marketStructure.nearestBullFvg : a.marketStructure.nearestBearFvg;
+        if (fvg) {
+            badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/40">FVG ${a.plan.dir === 'bull' ? 'Destek' : 'Direnç'}: ${fmtPrice(fvg.bottom)}–${fmtPrice(fvg.top)}</span>`);
+        }
+    }
+    if (a.qualMods && a.qualMods.rsLeader && a.relStrength) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">🏆 Piyasa Lideri (RS ${a.relStrength.rsChg20Pct >= 0 ? '+' : ''}${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
+    }
+    if (a.qualMods && a.qualMods.rsLaggard && a.relStrength) {
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Piyasadan Zayıf (RS ${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
@@ -1299,6 +1390,28 @@ function updateUI() {
         $('btNetRVal').className = `font-bold text-xs block mt-0.5 ${
             bt.netR > 0 ? 'text-emerald-400' : bt.netR < 0 ? 'text-rose-400' : 'text-slate-300'
         }`;
+        if ($('btPfVal')) {
+            const pf = Number(bt.profitFactor || 0);
+            $('btPfVal').textContent = bt.closed > 0 ? (pf >= 9.9 ? '∞' : pf.toFixed(2)) : '-';
+            $('btPfVal').className = `font-bold text-xs block mt-0.5 ${
+                pf >= 1.5 ? 'text-emerald-400' : pf >= 1.0 ? 'text-amber-300' : bt.closed > 0 ? 'text-rose-400' : 'text-slate-400'
+            }`;
+        }
+        if ($('btExpVal')) {
+            const exp = Number(bt.expectancyR || 0);
+            $('btExpVal').textContent = bt.closed > 0 ? `${exp >= 0 ? '+' : ''}${exp.toFixed(2)}R` : '-';
+            $('btExpVal').className = `font-bold text-xs block mt-0.5 ${
+                exp > 0 ? 'text-emerald-400' : exp < 0 ? 'text-rose-400' : 'text-slate-300'
+            }`;
+        }
+        if ($('btDdVal')) {
+            const dd = Number(bt.maxDrawdownR || 0);
+            const st = Number(bt.maxConsecLoss || 0);
+            $('btDdVal').textContent = bt.closed > 0 ? `-${dd.toFixed(1)}R (${st} SL)` : '-';
+            $('btDdVal').className = `font-bold text-xs block mt-0.5 ${
+                dd <= 2.0 ? 'text-slate-200' : dd <= 4.0 ? 'text-amber-300' : 'text-rose-400'
+            }`;
+        }
         $('btWinBar').style.width = `${bt.winRate}%`;
         $('btWinBar').className = `h-full rounded-full transition-all duration-300 ${
             bt.winRate >= 55 ? 'bg-emerald-400' : bt.winRate >= 40 ? 'bg-amber-400' : 'bg-rose-400'
@@ -1332,6 +1445,9 @@ function updateUI() {
         $('btSplitVal').textContent = '0 / 0 / 0';
         $('btNetRVal').textContent = '0.00R';
         $('btNetRVal').className = 'text-slate-400 font-bold text-xs block mt-0.5';
+        if ($('btPfVal')) { $('btPfVal').textContent = '-'; $('btPfVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
+        if ($('btExpVal')) { $('btExpVal').textContent = '-'; $('btExpVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
+        if ($('btDdVal')) { $('btDdVal').textContent = '-'; $('btDdVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
         $('btWinBar').style.width = '0%';
         $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
     }
@@ -1810,12 +1926,16 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
             vwap: volProfile.lastVwap
         })
         : null;
+    const trendVcp = analyzeTrendTemplateAndVCP(bars);
+    const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
     const qualMods = calcSignalQualityModifiers({
         pat,
         dir,
         adxLast: adx.last,
         pocVwapAlign,
-        obvData
+        obvData,
+        trendVcp,
+        marketStructure
     });
 
     const patScore = pat ? pat.score : 0;
