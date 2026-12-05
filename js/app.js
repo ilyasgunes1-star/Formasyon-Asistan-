@@ -85,7 +85,9 @@ import {
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261205d2';
+} from './chartManager.js?v=20261205fc1';
+
+import { buildForecastReport } from './forecastEngine.js?v=20261205fc1';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js';
 import { DEFAULT_OPTS } from './cloudSyncUtils.js';
@@ -124,7 +126,7 @@ import {
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261205sym1';
+} from './aiAnalyst.js?v=20261205fc1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -138,6 +140,7 @@ const state = {
     symbol: 'BTCUSDT',
     symbolInfo: null,
     timeframe: '1d',
+    forecastHorizon: 10,
     sourceMode: 'auto',
     activeSource: 'Binance',
     scaleMode: localStorage.getItem(STORAGE_SCALE_KEY) || 'log',
@@ -470,7 +473,9 @@ function getChartOptions() {
         showPlan: $('chkPlan').checked,
         showMtfWalls: $('chkMtfWalls').checked,
         showEma: $('chkEma').checked,
-        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : true
+        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : true,
+        showForecast: $('chkForecastCone') ? $('chkForecastCone').checked : true,
+        forecastHorizon: state.forecastHorizon || 10
     };
 }
 
@@ -648,6 +653,29 @@ function runAnalysis() {
         mtfMod
     });
 
+    const forecast = buildForecastReport({
+        bars,
+        timeframe: state.timeframe,
+        ema50,
+        ema200,
+        atrArr,
+        lastAtr,
+        rsi,
+        adx,
+        squeeze,
+        volProfile,
+        mtfData: state.mtfData,
+        marketStructure,
+        relStrength,
+        pat,
+        candle,
+        plan,
+        totalScore,
+        btFeedback,
+        impactReport,
+        benchStatus
+    });
+
     state.analysis = {
         pat,
         candle,
@@ -669,6 +697,7 @@ function runAnalysis() {
         qualMods,
         impactReport,
         impactMod,
+        forecast,
         ema50,
         ema200,
         lastAtr,
@@ -735,6 +764,156 @@ function getPriceStatusBadgeClasses(tone) {
         default:
             return 'bg-card border-borderc text-slate-300';
     }
+}
+
+function renderForecastCard() {
+    if (!$('forecastCard')) return;
+    const fc = state.analysis && state.analysis.forecast;
+
+    // Aktif vade butonlarını vurgula
+    document.querySelectorAll('#forecastHorizonSwitcher .fc-h-btn').forEach(btn => {
+        const hVal = Number(btn.dataset.fcH);
+        const active = hVal === (state.forecastHorizon || 10);
+        const isBest = fc && fc.ready && fc.bestHorizon === hVal;
+        btn.className = `fc-h-btn px-2 py-0.5 rounded-md transition ${
+            active ? 'bg-cyan-500/25 text-cyan-200 font-bold' : 'text-slate-400 hover:text-white'
+        }`;
+        btn.textContent = isBest ? `${hVal}m ★` : `${hVal}m`;
+        btn.title = isBest ? 'Bu sembolde en verimli tahmin vadesi' : `${hVal} mum ileri projeksiyon`;
+    });
+
+    if (!fc || !fc.ready) {
+        $('forecastGradeBadge').textContent = '--';
+        $('forecastDirLabel').textContent = (fc && fc.reason) || 'Veri bekleniyor...';
+        $('forecastProbText').textContent = '--';
+        $('forecastUpBar').style.width = '50%';
+        $('forecastBearPrice').textContent = '-';
+        $('forecastMedPrice').textContent = '-';
+        $('forecastBullPrice').textContent = '-';
+        $('forecastBearPct').textContent = '-';
+        $('forecastMedPct').textContent = '-';
+        $('forecastBullPct').textContent = '-';
+        $('forecastPlanBox').classList.add('hidden');
+        $('forecastInvalidBox').textContent = 'Yeterli mum verisi yüklendiğinde iptal eşiği hesaplanır.';
+        $('forecastMetaBadges').innerHTML = '';
+        $('forecastModelVotes').innerHTML = '';
+        $('forecastCalibSummary').textContent = '';
+        return;
+    }
+
+    const h = state.forecastHorizon || fc.bestHorizon || 10;
+    const fh = fc.horizons[h] || fc.horizons[10];
+
+    // Güven Derecesi Rozeti (A / B / C / D)
+    const gEl = $('forecastGradeBadge');
+    gEl.textContent = `Güven ${fc.confidenceGrade}`;
+    gEl.title = `${fc.confidenceLabel} (Uzlaşı: ${fc.agreeCount}/${fc.totalModels})`;
+    gEl.className = `text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+        fc.confidenceGrade === 'A'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : fc.confidenceGrade === 'B'
+            ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
+            : fc.confidenceGrade === 'C'
+            ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+            : 'bg-card text-slate-400 border-borderc'
+    }`;
+
+    // Yön ve Olasılık Çubuğu
+    const dirEl = $('forecastDirLabel');
+    dirEl.textContent = `${h} Mum: ${fh.directionLabel}`;
+    dirEl.className = `font-semibold ${
+        fh.direction === 'bull' ? 'text-emerald-300' : fh.direction === 'bear' ? 'text-rose-300' : 'text-slate-300'
+    }`;
+    $('forecastProbText').textContent = fh.direction === 'bull'
+        ? `↗ %${fh.upPct} Yükseliş`
+        : fh.direction === 'bear'
+        ? `↘ %${fh.downPct} Düşüş`
+        : `↔ %${fh.upPct} / %${fh.downPct}`;
+    $('forecastUpBar').style.width = `${fh.upPct}%`;
+    $('forecastUpPctLbl').textContent = `Yükseliş: %${fh.upPct}`;
+    $('forecastDownPctLbl').textContent = `Düşüş: %${fh.downPct}`;
+    const asymTxt = fh.asymmetryRatio >= 1.25
+        ? `Yukarı ${fh.asymmetryRatio}x`
+        : fh.asymmetryRatio <= 0.80
+        ? `Aşağı ${(1 / Math.max(fh.asymmetryRatio, 0.1)).toFixed(2)}x`
+        : `Dengeli (${fh.asymmetryRatio}x)`;
+    $('forecastAsymLbl').textContent = `Asimetri: ${asymTxt}`;
+
+    // 3 Fiyat Koridoru
+    const fmtPct = v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+    $('forecastBearPrice').textContent = fmtPrice(fh.bearPrice);
+    $('forecastBearPct').textContent = fmtPct(fh.bearPct);
+    $('forecastMedPrice').textContent = fmtPrice(fh.medianPrice);
+    $('forecastMedPct').textContent = fmtPct(fh.medianPct);
+    $('forecastBullPrice').textContent = fmtPrice(fh.bullPrice);
+    $('forecastBullPct').textContent = fmtPct(fh.bullPct);
+
+    // TP1 vs Stop Temas Olasılığı + Tahmini Süre
+    const planBox = $('forecastPlanBox');
+    if (fh.planOutcome) {
+        const po = fh.planOutcome;
+        planBox.classList.remove('hidden');
+        $('forecastEtaLbl').textContent = po.medianBarsToTp1 ? `Ort. TP1: ~${po.medianBarsToTp1} mum` : '';
+        $('forecastPlanProbRow').innerHTML = `
+            <span class="text-emerald-400 font-bold">TP1 Önce: %${po.tp1Pct}</span>
+            <span class="text-rose-400 font-bold">Stop Önce: %${po.slPct}</span>
+            <span class="text-slate-400">Arada: %${po.neitherPct}</span>
+        `;
+    } else {
+        planBox.classList.add('hidden');
+    }
+
+    // Tahmin İptal Eşiği
+    const invEl = $('forecastInvalidBox');
+    if (Number.isFinite(fc.invalidationPrice)) {
+        invEl.innerHTML = `<span class="text-amber-300 font-semibold">⚡ İptal Eşiği (${fmtPrice(fc.invalidationPrice)}):</span> ${escHtml(fc.invalidationText)}`;
+    } else {
+        invEl.textContent = fc.invalidationText;
+    }
+
+    // Meta Rozetler (Piyasa Hafızası, Üst Vade, Tarih Tekerrürü, Sıkışma, Mevsimsellik)
+    const badges = [];
+    if (fc.memory) {
+        const memCls = fc.memory.regime === 'TREND'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+            : fc.memory.regime === 'MEAN_REV'
+            ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+            : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border ${memCls}">${escHtml(fc.memory.label)}</span>`);
+    }
+    if (fc.upperTf && fc.upperTf.ready) {
+        const utCls = fh.upperTfStatus === 'aligned'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+            : fh.upperTfStatus === 'conflict'
+            ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+            : 'bg-card text-slate-300 border-borderc';
+        const utPrefix = fh.upperTfStatus === 'aligned' ? '✓ ' : fh.upperTfStatus === 'conflict' ? '⚠ Çatışma: ' : '';
+        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border ${utCls}">${utPrefix}${escHtml(fc.upperTf.label)}</span>`);
+    }
+    if (fh.analogSample >= 3) {
+        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-purple-500/15 text-purple-200 border-purple-500/35">Benzerlik: ${fh.analogSample} dönem (%${fh.analogUpPct} ↑)</span>`);
+    }
+    if (fc.squeezeExpansion) {
+        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-amber-500/15 text-amber-300 border-amber-500/35">⚡ Sıkışma Patlama Genişlemesi</span>`);
+    }
+    if (fc.seasonality && fc.seasonality.active) {
+        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-cyan-500/15 text-cyan-200 border-cyan-500/35">${escHtml(fc.seasonality.label)}</span>`);
+    }
+    $('forecastMetaBadges').innerHTML = badges.join('');
+
+    // 4 Alt Modelin Uzlaşı Oyları
+    $('forecastModelVotes').innerHTML = (fc.modelVotes || []).map(mv => {
+        const dirTxt = !mv.active ? 'Veri Az' : mv.score > 0.08 ? '↗ Yükseliş' : mv.score < -0.08 ? '↘ Düşüş' : '↔ Nötr';
+        const clr = !mv.active ? 'text-slate-500' : mv.score > 0.08 ? 'text-emerald-300' : mv.score < -0.08 ? 'text-rose-300' : 'text-slate-400';
+        const wPct = Math.round((mv.weight || 0) * 100);
+        return `<div class="bg-card/60 border border-borderc/80 rounded-lg px-2 py-1 flex items-center justify-between gap-1">
+            <span class="text-slate-300 truncate">${escHtml(mv.label)} <span class="text-slate-500 font-mono">(%${wPct})</span></span>
+            <span class="font-mono font-bold ${clr} shrink-0">${dirTxt}</span>
+        </div>`;
+    }).join('');
+
+    // Sıfır Sızıntılı Doğruluk Karnesi Özeti
+    $('forecastCalibSummary').textContent = fc.calibration ? fc.calibration.summary : '';
 }
 
 function renderImpactCard() {
@@ -1190,8 +1369,9 @@ function updateUI() {
             : 'Lider endeks verisi çekiliyor...';
     }
 
-    // Potansiyel Etki Kartı
+    // Potansiyel Etki & Tahmin Kartları
     renderImpactCard();
+    renderForecastCard();
 
     // Birleşik Güven Skoru
     $('totalScoreVal').textContent = a.totalScore;
@@ -4311,6 +4491,27 @@ function bindEvents() {
             updateWorkerUi();
             $('workerTestStatus').classList.add('hidden');
             $('workerModal').classList.remove('hidden');
+        });
+    }
+    if ($('forecastHorizonSwitcher')) {
+        $('forecastHorizonSwitcher').addEventListener('click', e => {
+            const btn = e.target.closest('[data-fc-h]');
+            if (!btn) return;
+            const nextH = Number(btn.dataset.fcH);
+            if (![5, 10, 20].includes(nextH)) return;
+            state.forecastHorizon = nextH;
+            renderForecastCard();
+            if (state.charts && state.bars.length && state.analysis) {
+                state.charts.render({
+                    bars: state.bars,
+                    analysis: state.analysis,
+                    mtfData: state.mtfData,
+                    mode: state.mode,
+                    manualPoints: state.manualPoints,
+                    scaleMode: state.scaleMode,
+                    options: getChartOptions()
+                });
+            }
         });
     }
     if ($('aiProviderSwitcher')) {

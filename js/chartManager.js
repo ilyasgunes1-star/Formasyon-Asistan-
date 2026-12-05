@@ -50,6 +50,7 @@ export function createChartManager({
     let isSyncingRange = false;
     let resizeObserver = null;
     let lastBarCount = 0;
+    let lastForecastBars = 0;
 
     function init(scaleMode = 'log') {
         const LWC = window.LightweightCharts;
@@ -249,7 +250,7 @@ export function createChartManager({
         }
         const range = {
             from: Math.max(0, lastBarCount - visibleBars),
-            to: lastBarCount + 6
+            to: lastBarCount + (lastForecastBars > 0 ? lastForecastBars + 4 : 6)
         };
         requestAnimationFrame(() => {
             try {
@@ -286,6 +287,11 @@ export function createChartManager({
         const isLog = scaleMode === 'log';
         clearOverlays();
 
+        const activeForecastH = (options.showForecast && a.forecast && a.forecast.ready)
+            ? (a.forecast.horizons[options.forecastHorizon] || a.forecast.horizons[a.forecast.bestHorizon] || a.forecast.horizons[10] || null)
+            : null;
+        lastForecastBars = activeForecastH ? activeForecastH.horizon : 0;
+
         candleSeries.setData(bars.map(b => ({
             time: b.time,
             open: b.open,
@@ -312,7 +318,10 @@ export function createChartManager({
             ema200Series.setData([]);
         }
 
-        rsiSeries.setData(a.rsi.rsiData);
+        const rsiPlotData = activeForecastH && activeForecastH.futureSeries && activeForecastH.futureSeries.whitespace.length
+            ? a.rsi.rsiData.concat(activeForecastH.futureSeries.whitespace)
+            : a.rsi.rsiData;
+        rsiSeries.setData(rsiPlotData);
 
         const markers = [];
 
@@ -598,6 +607,43 @@ export function createChartManager({
                     title: 'TP2'
                 })
             );
+        }
+
+        // Tahmin & Olasılık Motoru İleri Projeksiyon Koridoru (Üst / Orta / Alt Bant)
+        if (activeForecastH && activeForecastH.futureSeries && activeForecastH.futureSeries.median.length >= 2) {
+            const fs = activeForecastH.futureSeries;
+            const upperLine = priceChart.addLineSeries({
+                color: 'rgba(16,185,129,0.62)',
+                lineWidth: 1.5,
+                lineStyle: 2,
+                priceLineVisible: false,
+                lastValueVisible: true,
+                title: 'İyimser'
+            });
+            upperLine.setData(fs.upper);
+            priceOverlays.push(upperLine);
+
+            const medianLine = priceChart.addLineSeries({
+                color: '#38bdf8',
+                lineWidth: 2,
+                lineStyle: 2,
+                priceLineVisible: false,
+                lastValueVisible: true,
+                title: `Tahmin (${activeForecastH.horizon}m)`
+            });
+            medianLine.setData(fs.median);
+            priceOverlays.push(medianLine);
+
+            const lowerLine = priceChart.addLineSeries({
+                color: 'rgba(244,63,94,0.62)',
+                lineWidth: 1.5,
+                lineStyle: 2,
+                priceLineVisible: false,
+                lastValueVisible: true,
+                title: 'Temkinli'
+            });
+            lowerLine.setData(fs.lower);
+            priceOverlays.push(lowerLine);
         }
 
         if (typeof onViewportChange === 'function') {

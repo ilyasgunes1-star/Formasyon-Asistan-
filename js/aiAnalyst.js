@@ -358,6 +358,49 @@ export function buildAnalystContext({
 
     const marketTapeIntuition = extractMarketTapeIntuition(bars, a);
 
+    const fc = a.forecast && a.forecast.ready ? a.forecast : null;
+    let forecastSummary = null;
+    if (fc) {
+        const hBest = fc.horizons[fc.bestHorizon] || fc.horizons[10];
+        const h10 = fc.horizons[10] || hBest;
+        forecastSummary = {
+            confidenceGrade: fc.confidenceGrade,
+            confidenceLabel: fc.confidenceLabel,
+            bestHorizon: fc.bestHorizon,
+            consensus: `${fc.agreeCount}/${fc.totalModels} (%${fc.consensusPct})`,
+            marketMemory: fc.memory ? `${fc.memory.label} (H≈${fc.memory.hurstApprox})` : null,
+            upperTfBias: fc.upperTf ? fc.upperTf.label : null,
+            squeezeExpansion: Boolean(fc.squeezeExpansion),
+            invalidationPrice: fmtNum(fc.invalidationPrice),
+            walkForwardAccuracyPct: fc.calibration ? fc.calibration.dirAccuracyPct : null,
+            corridorHitPct: fc.calibration ? fc.calibration.corridorHitPct : null,
+            analogCount: fc.analogs ? fc.analogs.count : 0,
+            analogSimilarityPct: fc.analogs ? fc.analogs.avgSimilarity : 0,
+            seasonalityNote: fc.seasonality && fc.seasonality.active ? fc.seasonality.label : null,
+            horizon10: h10 ? {
+                direction: h10.directionLabel,
+                upPct: h10.upPct,
+                downPct: h10.downPct,
+                bearPrice: fmtNum(h10.bearPrice),
+                medianPrice: fmtNum(h10.medianPrice),
+                bullPrice: fmtNum(h10.bullPrice),
+                asymmetryRatio: h10.asymmetryRatio,
+                planOutcome: h10.planOutcome || null
+            } : null,
+            horizonBest: hBest ? {
+                horizon: hBest.horizon,
+                direction: hBest.directionLabel,
+                upPct: hBest.upPct,
+                downPct: hBest.downPct,
+                bearPrice: fmtNum(hBest.bearPrice),
+                medianPrice: fmtNum(hBest.medianPrice),
+                bullPrice: fmtNum(hBest.bullPrice),
+                asymmetryRatio: hBest.asymmetryRatio,
+                planOutcome: hBest.planOutcome || null
+            } : null
+        };
+    }
+
     return {
         symbol: String(symbol || '').toUpperCase(),
         symbolName: symbolInfo && symbolInfo.name ? symbolInfo.name : null,
@@ -406,6 +449,7 @@ export function buildAnalystContext({
             marketStructureEvent: qm.structureEventLabel || null,
             relativeStrengthLabel: a.relStrength && a.relStrength.label ? a.relStrength.label : null
         },
+        forecast: forecastSummary,
         marketTapeIntuition,
         upperTimeframe: mtfData ? {
             tf: mtfData.tf || null,
@@ -581,6 +625,28 @@ export function buildChatExportPrompt(context) {
             );
             lines.push(`• Son 5 Mum Şeridi: ${last5.join(' | ')}`);
         }
+    }
+
+    if (c.forecast) {
+        const fc = c.forecast;
+        const hb = fc.horizonBest || fc.horizon10;
+        lines.push('');
+        lines.push('--- TAHMİN & OLASILIK MOTORU (18 KATMANLI MELEZ PROJEKSİYON) ---');
+        lines.push(`• Güven Derecesi: ${fc.confidenceGrade} (${fc.confidenceLabel}) | Model Uzlaşısı: ${fc.consensus} | En Verimli Vade: ${fc.bestHorizon} mum`);
+        if (hb) {
+            lines.push(`• ${hb.horizon || 10} Mum Projeksiyonu: ${hb.direction} (Yükseliş %${hb.upPct} / Düşüş %${hb.downPct} | Asimetri ${hb.asymmetryRatio}x)`);
+            lines.push(`• Fiyat Koridoru: Temkinli Alt ${valOrDash(hb.bearPrice)} | Beklenen Orta ${valOrDash(hb.medianPrice)} | İyimser Üst ${valOrDash(hb.bullPrice)}`);
+            if (hb.planOutcome) {
+                const po = hb.planOutcome;
+                lines.push(`• Hedef vs Stop Temas Olasılığı: Önce TP1 %${po.tp1Pct} | Önce Stop %${po.slPct} | Arada %${po.neitherPct}${po.medianBarsToTp1 ? ` (Ort. TP1 süresi ~${po.medianBarsToTp1} mum)` : ''}`);
+            }
+        }
+        if (fc.invalidationPrice !== null && fc.invalidationPrice !== undefined) {
+            lines.push(`• Tahmin İptal Eşiği: ${fc.invalidationPrice}`);
+        }
+        lines.push(`• Piyasa Hafızası: ${valOrDash(fc.marketMemory)} | Üst Vade: ${valOrDash(fc.upperTfBias)}${fc.squeezeExpansion ? ' | Sıkışma Patlaması Genişlemesi Aktif' : ''}`);
+        lines.push(`• Öz Doğruluk Karnesi: Geçmiş Yön İsabeti %${valOrDash(fc.walkForwardAccuracyPct)} | Koridor Başarısı %${valOrDash(fc.corridorHitPct)} | Tarih Tekerrürü: ${fc.analogCount} dönem (ort. %${fc.analogSimilarityPct} benzerlik)`);
+        if (fc.seasonalityNote) lines.push(`• Mevsimsellik: ${fc.seasonalityNote}`);
     }
 
     lines.push('');
