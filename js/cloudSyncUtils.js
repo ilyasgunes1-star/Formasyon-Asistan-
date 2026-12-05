@@ -17,6 +17,8 @@ export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 export const SYMBOL_REGEX = /^[A-Z0-9._=\-\^/]+$/;
 export const WORKER_URL_REGEX = /^https?:\/\/.*$/;
 
+export const VALID_AI_PROVIDERS = ['auto', 'gemini', 'openai'];
+
 export const DEFAULT_OPTS = {
     trend: true,
     candle: true,
@@ -28,9 +30,14 @@ export const DEFAULT_OPTS = {
     pocVwap: true,
     bench: true,
     impact: true,
-    strictTouches: false
+    strictTouches: false,
+    forecastCone: true
 };
 
+export const LEGACY_OPTS_KEYS = [
+    'trend', 'candle', 'rsiDiv', 'plan', 'mtf',
+    'mtfWalls', 'ema', 'pocVwap', 'bench', 'impact', 'strictTouches'
+];
 export const OPTS_KEYS = Object.keys(DEFAULT_OPTS);
 
 const STATUS_RANK = {
@@ -86,6 +93,11 @@ export function sanitizeOpts(rawOpts) {
     return out;
 }
 
+export function sanitizeAiProvider(raw) {
+    const v = String(raw || '').toLowerCase().trim();
+    return VALID_AI_PROVIDERS.includes(v) ? v : 'auto';
+}
+
 export function sanitizeSettingsPayload(raw, uid) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const ownerId = String(uid || src.ownerId || '').trim().slice(0, 128);
@@ -101,8 +113,19 @@ export function sanitizeSettingsPayload(raw, uid) {
         riskPct: Number(clampNum(src.riskPct, 0.1, 25, 1).toFixed(2)),
         pivotN: clampInt(src.pivotN, 3, 10, 5),
         rsiPeriod: clampInt(src.rsiPeriod, 5, 30, 14),
-        opts: sanitizeOpts(src.opts)
+        opts: sanitizeOpts(src.opts),
+        aiProvider: sanitizeAiProvider(src.aiProvider)
     };
+}
+
+export function stripExtendedSettings(cleanSettings) {
+    const legacyOpts = {};
+    for (const k of LEGACY_OPTS_KEYS) {
+        legacyOpts[k] = Boolean(cleanSettings.opts && cleanSettings.opts[k]);
+    }
+    const out = { ...cleanSettings, opts: legacyOpts };
+    delete out.aiProvider;
+    return out;
 }
 
 export function settingsFingerprint(settings) {
@@ -115,7 +138,8 @@ export function settingsFingerprint(settings) {
         riskPct: Number(clampNum(settings.riskPct, 0.1, 25, 1).toFixed(2)),
         pivotN: clampInt(settings.pivotN, 3, 10, 5),
         rsiPeriod: clampInt(settings.rsiPeriod, 5, 30, 14),
-        opts: sanitizeOpts(settings.opts)
+        opts: sanitizeOpts(settings.opts),
+        aiProvider: sanitizeAiProvider(settings.aiProvider)
     };
     return JSON.stringify(clean);
 }
@@ -274,7 +298,43 @@ export function sanitizeJournalPayload(raw, uid) {
         payload.snapshotJson = snapStr;
     }
 
+    const coachMetaStr = sanitizeCoachMetaJson(raw);
+    if (coachMetaStr) {
+        payload.coachMetaJson = coachMetaStr;
+    }
+
     return payload;
+}
+
+export function sanitizeCoachMetaJson(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (typeof raw.coachMetaJson === 'string' && raw.coachMetaJson.length <= 2048) {
+        try {
+            const p = JSON.parse(raw.coachMetaJson);
+            if (p && typeof p === 'object') return JSON.stringify(p).slice(0, 2048);
+        } catch (e) {}
+    }
+    const meta = {};
+    if (typeof raw.hasBreakout === 'boolean') meta.hasBreakout = raw.hasBreakout;
+    if (typeof raw.retestConfirmed === 'boolean') meta.retestConfirmed = raw.retestConfirmed;
+    if (typeof raw.entryStatusCode === 'string' && raw.entryStatusCode) meta.entryStatusCode = raw.entryStatusCode.slice(0, 32);
+    if (typeof raw.forecastGrade === 'string' && raw.forecastGrade) meta.forecastGrade = raw.forecastGrade.slice(0, 4);
+    if (typeof raw.forecastAligned === 'boolean') meta.forecastAligned = raw.forecastAligned;
+    if (typeof raw.forecastConflict === 'boolean') meta.forecastConflict = raw.forecastConflict;
+    if (typeof raw.marketBucket === 'string' && raw.marketBucket) meta.marketBucket = raw.marketBucket.slice(0, 48);
+    if (!Object.keys(meta).length) return null;
+    const str = JSON.stringify(meta);
+    return str.length <= 2048 ? str : null;
+}
+
+export function parseCoachMetaJson(rawStr) {
+    if (typeof rawStr !== 'string' || !rawStr || rawStr.length > 2048) return null;
+    try {
+        const obj = JSON.parse(rawStr);
+        return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : null;
+    } catch (e) {
+        return null;
+    }
 }
 
 export function cloudDocToLocalJournal(docData) {
@@ -306,6 +366,10 @@ export function cloudDocToLocalJournal(docData) {
     const parsedSnap = parseSnapshotJson(docData.snapshotJson);
     if (parsedSnap) {
         out.snapshot = parsedSnap;
+    }
+    const coachMeta = parseCoachMetaJson(docData.coachMetaJson);
+    if (coachMeta) {
+        Object.assign(out, coachMeta);
     }
     return out;
 }
@@ -414,7 +478,10 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings) {
         riskPct: Number(clampNum(cloudSettings.riskPct, 0.1, 25, localSettings.riskPct || 1).toFixed(2)),
         pivotN: clampInt(cloudSettings.pivotN, 3, 10, localSettings.pivotN || 5),
         rsiPeriod: clampInt(cloudSettings.rsiPeriod, 5, 30, localSettings.rsiPeriod || 14),
-        opts: sanitizeOpts(cloudSettings.opts)
+        opts: sanitizeOpts({ ...(localSettings.opts || {}), ...(cloudSettings.opts || {}) }),
+        aiProvider: cloudSettings.aiProvider
+            ? sanitizeAiProvider(cloudSettings.aiProvider)
+            : sanitizeAiProvider(localSettings.aiProvider)
     };
     const shouldPatchCloud = settingsFingerprint(resolved) !== settingsFingerprint(cloudSettings);
     return {
@@ -422,4 +489,150 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings) {
         shouldUploadInitial: false,
         shouldPatchCloud
     };
+}
+
+// =====================================================================
+// ÖZ-DENETİM DEFTERİ & GRAFİK ÇİZİMLERİ BULUT EŞİTLEME YARDIMCILARI
+// =====================================================================
+export const MAX_CLOUD_AUDIT_ITEMS = 350;
+export const MAX_APPDATA_JSON_LEN = 650000;
+
+const AUDIT_STATUS_RANK = {
+    OPEN: 0,
+    TP1_OPEN: 1,
+    EXPIRED: 2,
+    SL: 3,
+    TP1_BE: 3,
+    TP2: 4
+};
+
+export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems = MAX_CLOUD_AUDIT_ITEMS) {
+    const byId = new Map();
+    const pickBetter = (a, b) => {
+        if (!a) return b;
+        if (!b) return a;
+        const ra = AUDIT_STATUS_RANK[a.status] ?? 0;
+        const rb = AUDIT_STATUS_RANK[b.status] ?? 0;
+        if (rb !== ra) return rb > ra ? b : a;
+        const fa = a.forecastEvaluated ? 1 : 0;
+        const fb = b.forecastEvaluated ? 1 : 0;
+        if (fb !== fa) return fb > fa ? b : a;
+        const ba = Number(a.barsElapsed) || 0;
+        const bb = Number(b.barsElapsed) || 0;
+        if (bb !== ba) return bb > ba ? b : a;
+        return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0) ? b : a;
+    };
+
+    for (const r of (Array.isArray(cloudRecords) ? cloudRecords : [])) {
+        if (!r || !r.id || !r.symbol) continue;
+        byId.set(String(r.id), r);
+    }
+    for (const r of (Array.isArray(localRecords) ? localRecords : [])) {
+        if (!r || !r.id || !r.symbol) continue;
+        const k = String(r.id);
+        byId.set(k, pickBetter(byId.get(k), r));
+    }
+
+    return Array.from(byId.values())
+        .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0))
+        .slice(0, maxItems);
+}
+
+export function sanitizeAuditCloudPayload(records = [], uid) {
+    const ownerId = String(uid || '').trim().slice(0, 128);
+    if (!ownerId || !ID_REGEX.test(ownerId)) return null;
+    let slice = (Array.isArray(records) ? records : [])
+        .filter(r => r && r.id && r.symbol && Number.isFinite(Number(r.entry)))
+        .slice(0, MAX_CLOUD_AUDIT_ITEMS);
+
+    let payloadJson = JSON.stringify(slice);
+    while (payloadJson.length > MAX_APPDATA_JSON_LEN && slice.length > 10) {
+        slice = slice.slice(0, Math.floor(slice.length * 0.8));
+        payloadJson = JSON.stringify(slice);
+    }
+    if (payloadJson.length > MAX_APPDATA_JSON_LEN) return null;
+    return {
+        ownerId,
+        docKey: 'self_audit',
+        payloadJson,
+        itemCount: slice.length
+    };
+}
+
+export function parseAuditCloudPayload(docData) {
+    if (!docData || typeof docData.payloadJson !== 'string') return [];
+    try {
+        const arr = JSON.parse(docData.payloadJson);
+        return Array.isArray(arr) ? arr.filter(r => r && r.id && r.symbol) : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+export function auditFingerprint(records = []) {
+    if (!Array.isArray(records) || !records.length) return '0';
+    return `${records.length}:${records.slice(0, 60).map(r => `${r.id}|${r.status}|${r.barsElapsed || 0}|${r.forecastEvaluated ? 1 : 0}`).join(',')}`;
+}
+
+export function mergeDrawingsMaps(localMap = {}, cloudMap = {}) {
+    const out = {};
+    const cMap = cloudMap && typeof cloudMap === 'object' ? cloudMap : {};
+    const lMap = localMap && typeof localMap === 'object' ? localMap : {};
+    const syms = new Set([...Object.keys(cMap), ...Object.keys(lMap)]);
+    for (const rawSym of syms) {
+        const sym = sanitizeSymbol(rawSym);
+        if (!sym) continue;
+        const cArr = Array.isArray(cMap[rawSym]) ? cMap[rawSym] : [];
+        const lArr = Array.isArray(lMap[rawSym]) ? lMap[rawSym] : [];
+        if (!cArr.length && !lArr.length) continue;
+        // Çizimleri id veya geometrik imza üzerinden çakışmasız birleştir
+        const byKey = new Map();
+        const keyOf = d => d && d.id ? String(d.id) : JSON.stringify(d);
+        for (const d of cArr) { if (d && typeof d === 'object') byKey.set(keyOf(d), d); }
+        for (const d of lArr) { if (d && typeof d === 'object') byKey.set(keyOf(d), d); }
+        const combined = Array.from(byKey.values()).slice(-60);
+        if (combined.length) out[sym] = combined;
+    }
+    return out;
+}
+
+export function sanitizeDrawingsCloudPayload(drawingsMap = {}, uid) {
+    const ownerId = String(uid || '').trim().slice(0, 128);
+    if (!ownerId || !ID_REGEX.test(ownerId)) return null;
+    const clean = {};
+    let totalCount = 0;
+    const entries = Object.entries(drawingsMap && typeof drawingsMap === 'object' ? drawingsMap : {}).slice(0, 120);
+    for (const [rawSym, arr] of entries) {
+        const sym = sanitizeSymbol(rawSym);
+        if (!sym || !Array.isArray(arr) || !arr.length) continue;
+        const items = arr.filter(d => d && typeof d === 'object' && d.type).slice(-40);
+        if (items.length) {
+            clean[sym] = items;
+            totalCount += items.length;
+        }
+    }
+    const payloadJson = JSON.stringify(clean);
+    if (payloadJson.length > MAX_APPDATA_JSON_LEN) return null;
+    return {
+        ownerId,
+        docKey: 'drawings',
+        payloadJson,
+        itemCount: Math.min(1000, totalCount)
+    };
+}
+
+export function parseDrawingsCloudPayload(docData) {
+    if (!docData || typeof docData.payloadJson !== 'string') return {};
+    try {
+        const obj = JSON.parse(docData.payloadJson);
+        return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+export function drawingsFingerprint(drawingsMap = {}) {
+    if (!drawingsMap || typeof drawingsMap !== 'object') return '{}';
+    const keys = Object.keys(drawingsMap).sort();
+    return JSON.stringify(keys.map(k => [k, Array.isArray(drawingsMap[k]) ? drawingsMap[k] : []]));
 }

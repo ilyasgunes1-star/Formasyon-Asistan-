@@ -31,14 +31,23 @@ import {
     OWNER_EMAIL,
     MAX_JOURNAL_ITEMS,
     sanitizeSettingsPayload,
+    stripExtendedSettings,
     settingsFingerprint,
     sanitizeJournalPayload,
     cloudDocToLocalJournal,
     buildJournalUpdatePatch,
     mergeJournalLists,
     mergeSettingsWithCloud,
-    sanitizeSignalId
-} from './cloudSyncUtils.js';
+    sanitizeSignalId,
+    mergeAuditLists,
+    sanitizeAuditCloudPayload,
+    parseAuditCloudPayload,
+    auditFingerprint,
+    mergeDrawingsMaps,
+    sanitizeDrawingsCloudPayload,
+    parseDrawingsCloudPayload,
+    drawingsFingerprint
+} from './cloudSyncUtils.js?v=20261205sync2';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
@@ -57,13 +66,25 @@ let currentUser = null;
 let workspaceReady = false;
 let initialized = false;
 let configAvailable = false;
+let needsRulesUpgrade = false;
 
 let unsubSettings = null;
 let unsubJournal = null;
+let unsubAudit = null;
+let unsubDrawings = null;
 let settingsDebounceTimer = null;
+let auditDebounceTimer = null;
+let drawingsDebounceTimer = null;
 let lastSyncedSettingsFp = '';
+let lastSyncedAuditFp = '';
+let lastSyncedDrawingsFp = '';
 let cloudJournalCache = new Map();
 let callbacks = null;
+
+function isPermDenied(err) {
+    const msg = err && err.message ? err.message : String(err || '');
+    return err?.code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+}
 
 function handleFirestoreError(error, operationType, path) {
     const errInfo = {
@@ -89,21 +110,33 @@ function handleFirestoreError(error, operationType, path) {
 }
 
 function cleanupListeners() {
-    if (unsubSettings) {
-        try { unsubSettings(); } catch (e) {}
-        unsubSettings = null;
+    for (const unsub of [unsubSettings, unsubJournal, unsubAudit, unsubDrawings]) {
+        if (unsub) {
+            try { unsub(); } catch (e) {}
+        }
     }
-    if (unsubJournal) {
-        try { unsubJournal(); } catch (e) {}
-        unsubJournal = null;
-    }
+    unsubSettings = null;
+    unsubJournal = null;
+    unsubAudit = null;
+    unsubDrawings = null;
     if (settingsDebounceTimer) {
         clearTimeout(settingsDebounceTimer);
         settingsDebounceTimer = null;
     }
+    if (auditDebounceTimer) {
+        clearTimeout(auditDebounceTimer);
+        auditDebounceTimer = null;
+    }
+    if (drawingsDebounceTimer) {
+        clearTimeout(drawingsDebounceTimer);
+        drawingsDebounceTimer = null;
+    }
     workspaceReady = false;
+    needsRulesUpgrade = false;
     cloudJournalCache = new Map();
     lastSyncedSettingsFp = '';
+    lastSyncedAuditFp = '';
+    lastSyncedDrawingsFp = '';
 }
 
 function emitStatus(status, detail) {
@@ -111,6 +144,7 @@ function emitStatus(status, detail) {
         callbacks.onStatusChange({
             status,
             detail: detail || '',
+            needsRulesUpgrade,
             user: currentUser ? {
                 uid: currentUser.uid,
                 email: currentUser.email || '',
@@ -119,6 +153,42 @@ function emitStatus(status, detail) {
             } : null,
             configAvailable
         });
+    }
+}
+
+async function writeSettingsUpdateWithFallback(userRef, clean) {
+    const patch = {
+        favorites: clean.favorites,
+        workerUrl: clean.workerUrl,
+        scaleMode: clean.scaleMode,
+        riskEquity: clean.riskEquity,
+        riskPct: clean.riskPct,
+        pivotN: clean.pivotN,
+        rsiPeriod: clean.rsiPeriod,
+        opts: clean.opts,
+        aiProvider: clean.aiProvider,
+        updatedAt: serverTimestamp()
+    };
+    try {
+        await updateDoc(userRef, patch);
+    } catch (err) {
+        if (isPermDenied(err)) {
+            needsRulesUpgrade = true;
+            const leg = stripExtendedSettings(clean);
+            await updateDoc(userRef, {
+                favorites: leg.favorites,
+                workerUrl: leg.workerUrl,
+                scaleMode: leg.scaleMode,
+                riskEquity: leg.riskEquity,
+                riskPct: leg.riskPct,
+                pivotN: leg.pivotN,
+                rsiPeriod: leg.rsiPeriod,
+                opts: leg.opts,
+                updatedAt: serverTimestamp()
+            });
+            return;
+        }
+        throw err;
     }
 }
 
@@ -154,7 +224,18 @@ async function bootstrapAndAttachListeners(user) {
             });
             lastSyncedSettingsFp = settingsFingerprint(clean);
         } catch (err) {
-            handleFirestoreError(err, OperationType.CREATE, userPath);
+            if (isPermDenied(err)) {
+                needsRulesUpgrade = true;
+                const leg = stripExtendedSettings(clean);
+                await setDoc(userRef, {
+                    ...leg,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+                lastSyncedSettingsFp = settingsFingerprint(clean);
+            } else {
+                handleFirestoreError(err, OperationType.CREATE, userPath);
+            }
         }
     } else {
         lastSyncedSettingsFp = settingsFingerprint(mergedSet.resolved);
@@ -164,17 +245,7 @@ async function bootstrapAndAttachListeners(user) {
         if (mergedSet.shouldPatchCloud) {
             const clean = sanitizeSettingsPayload(mergedSet.resolved, uid);
             try {
-                await updateDoc(userRef, {
-                    favorites: clean.favorites,
-                    workerUrl: clean.workerUrl,
-                    scaleMode: clean.scaleMode,
-                    riskEquity: clean.riskEquity,
-                    riskPct: clean.riskPct,
-                    pivotN: clean.pivotN,
-                    rsiPeriod: clean.rsiPeriod,
-                    opts: clean.opts,
-                    updatedAt: serverTimestamp()
-                });
+                await writeSettingsUpdateWithFallback(userRef, clean);
             } catch (err) {
                 handleFirestoreError(err, OperationType.UPDATE, userPath);
             }
@@ -226,7 +297,48 @@ async function bootstrapAndAttachListeners(user) {
         callbacks.applyCloudJournal(merged);
     }
 
-    // 3. Gerçek zamanlı dinleyiciler (yalnızca auth + parent doc hazır olduktan sonra)
+    // 3. Öz-Denetim Defteri & Grafik Çizimleri (/users/{uid}/appdata/{docKey}) — kurallar güncelse tam çift yönlü eşitleme
+    const auditRef = doc(db, 'users', uid, 'appdata', 'self_audit');
+    const drawingsRef = doc(db, 'users', uid, 'appdata', 'drawings');
+    let appDataSupported = true;
+
+    try {
+        const [aSnap, dSnap] = await Promise.all([getDoc(auditRef), getDoc(drawingsRef)]);
+        const cloudAudit = aSnap.exists() ? parseAuditCloudPayload(aSnap.data()) : [];
+        const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
+        const mergedAudit = mergeAuditLists(localAudit, cloudAudit);
+        lastSyncedAuditFp = auditFingerprint(mergedAudit);
+        if (callbacks && callbacks.applyCloudAudit) {
+            callbacks.applyCloudAudit(mergedAudit);
+        }
+        if (mergedAudit.length && auditFingerprint(mergedAudit) !== auditFingerprint(cloudAudit)) {
+            const cleanAud = sanitizeAuditCloudPayload(mergedAudit, uid);
+            if (cleanAud) {
+                await setDoc(auditRef, { ...cleanAud, updatedAt: serverTimestamp() });
+            }
+        }
+
+        const cloudDraw = dSnap.exists() ? parseDrawingsCloudPayload(dSnap.data()) : {};
+        const localDraw = callbacks && callbacks.getLocalDrawings ? callbacks.getLocalDrawings() : {};
+        const mergedDraw = mergeDrawingsMaps(localDraw, cloudDraw);
+        lastSyncedDrawingsFp = drawingsFingerprint(mergedDraw);
+        if (callbacks && callbacks.applyCloudDrawings) {
+            callbacks.applyCloudDrawings(mergedDraw);
+        }
+        if (Object.keys(mergedDraw).length && drawingsFingerprint(mergedDraw) !== drawingsFingerprint(cloudDraw)) {
+            const cleanDraw = sanitizeDrawingsCloudPayload(mergedDraw, uid);
+            if (cleanDraw) {
+                await setDoc(drawingsRef, { ...cleanDraw, updatedAt: serverTimestamp() });
+            }
+        }
+    } catch (err) {
+        if (isPermDenied(err)) {
+            appDataSupported = false;
+            needsRulesUpgrade = true;
+        }
+    }
+
+    // 4. Gerçek zamanlı dinleyiciler (yalnızca auth + parent doc hazır olduktan sonra)
     unsubSettings = onSnapshot(userRef, snap => {
         if (!snap.exists() || snap.metadata.hasPendingWrites) return;
         const data = snap.data();
@@ -268,7 +380,33 @@ async function bootstrapAndAttachListeners(user) {
         }
     });
 
-    emitStatus('synced', 'Tüm cihazlarla senkron');
+    if (appDataSupported) {
+        unsubAudit = onSnapshot(auditRef, snap => {
+            if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+            const cloudAudit = parseAuditCloudPayload(snap.data());
+            const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
+            const mergedAudit = mergeAuditLists(localAudit, cloudAudit);
+            const fp = auditFingerprint(mergedAudit);
+            if (fp === lastSyncedAuditFp) return;
+            lastSyncedAuditFp = fp;
+            if (callbacks && callbacks.applyCloudAudit) {
+                callbacks.applyCloudAudit(mergedAudit);
+            }
+        }, () => {});
+
+        unsubDrawings = onSnapshot(drawingsRef, snap => {
+            if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+            const cloudDraw = parseDrawingsCloudPayload(snap.data());
+            const fp = drawingsFingerprint(cloudDraw);
+            if (fp === lastSyncedDrawingsFp) return;
+            lastSyncedDrawingsFp = fp;
+            if (callbacks && callbacks.applyCloudDrawings) {
+                callbacks.applyCloudDrawings(cloudDraw);
+            }
+        }, () => {});
+    }
+
+    emitStatus('synced', needsRulesUpgrade ? 'Eşitlendi (Öz-Denetim için kural güncellemesi bekleniyor)' : 'Tüm cihazlarla tam senkron');
 }
 
 export async function initCloudSync(cb) {
@@ -432,17 +570,7 @@ export function scheduleSettingsSync(localSettings) {
         if (nextFp === lastSyncedSettingsFp) return;
 
         try {
-            await updateDoc(doc(db, 'users', uid), {
-                favorites: clean.favorites,
-                workerUrl: clean.workerUrl,
-                scaleMode: clean.scaleMode,
-                riskEquity: clean.riskEquity,
-                riskPct: clean.riskPct,
-                pivotN: clean.pivotN,
-                rsiPeriod: clean.rsiPeriod,
-                opts: clean.opts,
-                updatedAt: serverTimestamp()
-            });
+            await writeSettingsUpdateWithFallback(doc(db, 'users', uid), clean);
             lastSyncedSettingsFp = nextFp;
         } catch (err) {
             try {
@@ -450,6 +578,62 @@ export function scheduleSettingsSync(localSettings) {
             } catch (e) {}
         }
     }, 1200);
+}
+
+export function scheduleAuditSync(records) {
+    if (!isCloudSynced() || needsRulesUpgrade) return;
+    const fp = auditFingerprint(records);
+    if (fp === lastSyncedAuditFp) return;
+
+    if (auditDebounceTimer) clearTimeout(auditDebounceTimer);
+    auditDebounceTimer = setTimeout(async () => {
+        if (!isCloudSynced() || needsRulesUpgrade) return;
+        const uid = currentUser.uid;
+        const clean = sanitizeAuditCloudPayload(records, uid);
+        if (!clean) return;
+        const nextFp = auditFingerprint(records);
+        if (nextFp === lastSyncedAuditFp) return;
+        try {
+            await setDoc(doc(db, 'users', uid, 'appdata', 'self_audit'), {
+                ...clean,
+                updatedAt: serverTimestamp()
+            });
+            lastSyncedAuditFp = nextFp;
+        } catch (err) {
+            if (isPermDenied(err)) {
+                needsRulesUpgrade = true;
+                emitStatus('synced', 'Eşitlendi (Öz-Denetim için kural güncellemesi bekleniyor)');
+            }
+        }
+    }, 1600);
+}
+
+export function scheduleDrawingsSync(drawingsMap) {
+    if (!isCloudSynced() || needsRulesUpgrade) return;
+    const fp = drawingsFingerprint(drawingsMap);
+    if (fp === lastSyncedDrawingsFp) return;
+
+    if (drawingsDebounceTimer) clearTimeout(drawingsDebounceTimer);
+    drawingsDebounceTimer = setTimeout(async () => {
+        if (!isCloudSynced() || needsRulesUpgrade) return;
+        const uid = currentUser.uid;
+        const clean = sanitizeDrawingsCloudPayload(drawingsMap, uid);
+        if (!clean) return;
+        const nextFp = drawingsFingerprint(drawingsMap);
+        if (nextFp === lastSyncedDrawingsFp) return;
+        try {
+            await setDoc(doc(db, 'users', uid, 'appdata', 'drawings'), {
+                ...clean,
+                updatedAt: serverTimestamp()
+            });
+            lastSyncedDrawingsFp = nextFp;
+        } catch (err) {
+            if (isPermDenied(err)) {
+                needsRulesUpgrade = true;
+                emitStatus('synced', 'Eşitlendi (Çizimler için kural güncellemesi bekleniyor)');
+            }
+        }
+    }, 1400);
 }
 
 async function writeJournalDocWithFallback(uid, clean) {
@@ -462,17 +646,31 @@ async function writeJournalDocWithFallback(uid, clean) {
         });
         cloudJournalCache.set(clean.id, cloudDocToLocalJournal(clean));
     } catch (err) {
-        const msg = err && err.message ? err.message : String(err);
-        if (clean.snapshotJson && (err?.code === 'permission-denied' || msg.includes('Missing or insufficient permissions'))) {
-            const withoutSnap = { ...clean };
-            delete withoutSnap.snapshotJson;
-            await setDoc(ref, {
-                ...withoutSnap,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-            });
-            cloudJournalCache.set(clean.id, cloudDocToLocalJournal(withoutSnap));
-            return;
+        if ((clean.snapshotJson || clean.coachMetaJson) && isPermDenied(err)) {
+            needsRulesUpgrade = true;
+            const minimal = { ...clean };
+            delete minimal.coachMetaJson;
+            try {
+                await setDoc(ref, {
+                    ...minimal,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+                cloudJournalCache.set(clean.id, cloudDocToLocalJournal(minimal));
+                return;
+            } catch (err2) {
+                if (minimal.snapshotJson && isPermDenied(err2)) {
+                    delete minimal.snapshotJson;
+                    await setDoc(ref, {
+                        ...minimal,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    });
+                    cloudJournalCache.set(clean.id, cloudDocToLocalJournal(minimal));
+                    return;
+                }
+                throw err2;
+            }
         }
         throw err;
     }

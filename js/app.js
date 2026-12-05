@@ -90,19 +90,21 @@ import {
 import { buildForecastReport } from './forecastEngine.js?v=20261205fc1';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261205aud1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261205sync2';
 import {
     initCloudSync,
     signInWithGoogle,
     signOutCloud,
     isCloudSynced,
     scheduleSettingsSync,
+    scheduleAuditSync,
+    scheduleDrawingsSync,
     syncJournalCreate,
     syncJournalUpdate,
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js';
+} from './cloudSync.js?v=20261205sync2';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
@@ -145,7 +147,7 @@ import {
     runSelfAuditAdvisor
 } from './selfAuditAgent.js?v=20261205aud1';
 
-import { createDrawingOverlay } from './chartDrawings.js?v=20261205d2';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261205d2';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
@@ -4664,6 +4666,10 @@ function saveAuditRecords() {
         localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(state.auditRecords));
     } catch (e) {}
     updateAuditCountBadge();
+    if (!applyingRemoteState) {
+        scheduleAuditSync(state.auditRecords);
+        updateCloudUi();
+    }
 }
 
 function autoRecordChartSignalToAudit(a, bars) {
@@ -5121,7 +5127,8 @@ function readToolbarOptsFromDom() {
         pocVwap: $('chkPocVwap') ? Boolean($('chkPocVwap').checked) : DEFAULT_OPTS.pocVwap,
         bench: $('chkBench') ? Boolean($('chkBench').checked) : DEFAULT_OPTS.bench,
         impact: $('chkImpact') ? Boolean($('chkImpact').checked) : DEFAULT_OPTS.impact,
-        strictTouches: $('chkStrictTouches') ? Boolean($('chkStrictTouches').checked) : DEFAULT_OPTS.strictTouches
+        strictTouches: $('chkStrictTouches') ? Boolean($('chkStrictTouches').checked) : DEFAULT_OPTS.strictTouches,
+        forecastCone: $('chkForecastCone') ? Boolean($('chkForecastCone').checked) : DEFAULT_OPTS.forecastCone
     };
 }
 
@@ -5138,6 +5145,7 @@ function applyToolbarOptsToDom(opts) {
     if ($('chkBench')) $('chkBench').checked = Boolean(o.bench);
     if ($('chkImpact')) $('chkImpact').checked = Boolean(o.impact);
     if ($('chkStrictTouches')) $('chkStrictTouches').checked = Boolean(o.strictTouches);
+    if ($('chkForecastCone')) $('chkForecastCone').checked = Boolean(o.forecastCone);
 }
 
 function saveLocalOpts() {
@@ -5179,8 +5187,80 @@ function collectCurrentSettings() {
         riskPct: state.riskPct,
         pivotN: state.pivotN,
         rsiPeriod: state.rsiPeriod,
-        opts: readToolbarOptsFromDom()
+        opts: readToolbarOptsFromDom(),
+        aiProvider: state.aiProvider || 'auto'
     };
+}
+
+function collectLocalDrawingsMap() {
+    const out = {};
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || !k.startsWith(STORAGE_DRAWINGS_PREFIX)) continue;
+            const sym = k.slice(STORAGE_DRAWINGS_PREFIX.length);
+            if (!sym) continue;
+            const raw = localStorage.getItem(k);
+            const arr = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(arr) && arr.length) {
+                out[sym] = arr;
+            }
+        }
+    } catch (e) {}
+    return out;
+}
+
+function applyCloudAuditToApp(mergedRecords) {
+    if (!Array.isArray(mergedRecords)) return;
+    applyingRemoteState = true;
+    try {
+        state.auditRecords = mergedRecords;
+        try {
+            localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(state.auditRecords));
+        } catch (e) {}
+        updateAuditCountBadge();
+        if ($('auditModal') && !$('auditModal').classList.contains('hidden')) {
+            renderAuditModal();
+        }
+    } finally {
+        applyingRemoteState = false;
+    }
+    updateCloudUi();
+}
+
+function applyCloudDrawingsToApp(drawingsMap) {
+    if (!drawingsMap || typeof drawingsMap !== 'object') return;
+    applyingRemoteState = true;
+    try {
+        const incomingKeys = new Set();
+        for (const [sym, arr] of Object.entries(drawingsMap)) {
+            if (!sym || !Array.isArray(arr)) continue;
+            const cleanSym = String(sym).toUpperCase().trim();
+            const storageKey = `${STORAGE_DRAWINGS_PREFIX}${cleanSym}`;
+            incomingKeys.add(storageKey);
+            try {
+                if (arr.length) localStorage.setItem(storageKey, JSON.stringify(arr));
+                else localStorage.removeItem(storageKey);
+            } catch (e) {}
+        }
+        // Bulutta temizlenmiş sembollerin eski yerel çizimlerini senkronize et
+        const toRemove = [];
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith(STORAGE_DRAWINGS_PREFIX) && !incomingKeys.has(k)) {
+                    toRemove.push(k);
+                }
+            }
+            for (const k of toRemove) localStorage.removeItem(k);
+        } catch (e) {}
+        if (state.drawings && state.symbol) {
+            state.drawings.setSymbol(state.symbol);
+        }
+    } finally {
+        applyingRemoteState = false;
+    }
+    updateCloudUi();
 }
 
 function triggerSettingsCloudSync() {
@@ -5234,6 +5314,11 @@ function applyCloudSettingsToApp(cloudData) {
         if (cloudData.opts) {
             applyToolbarOptsToDom(cloudData.opts);
         }
+        if (typeof cloudData.aiProvider === 'string' && ['auto', 'gemini', 'openai'].includes(cloudData.aiProvider)) {
+            state.aiProvider = cloudData.aiProvider;
+            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) {}
+            renderAiAnalystCard();
+        }
         saveLocalOpts();
 
         const nextScale = cloudData.scaleMode === 'lin' ? 'lin' : 'log';
@@ -5282,6 +5367,9 @@ function updateCloudUi() {
     const modalBadge = $('cloudModalBadge');
     const favCountEl = $('cloudFavCountVal');
     const jCountEl = $('cloudJournalCountVal');
+    const audCountEl = $('cloudAuditCountVal');
+    const drawCountEl = $('cloudDrawCountVal');
+    const rulesNotice = $('cloudRulesNotice');
     const detailNote = $('cloudDetailNote');
     const journalSt = $('journalStatusText');
 
@@ -5302,7 +5390,7 @@ function updateCloudUi() {
         } else {
             dot.className = 'w-2 h-2 rounded-full bg-slate-400';
             txt.textContent = 'Bulut Giriş';
-            if (btn) btn.title = 'Google ile bulut senkronizasyonu (Sinyal Günlüğü, Favoriler, Kasa & Ayarlar)';
+            if (btn) btn.title = 'Google ile bulut senkronizasyonu (Sinyal Günlüğü, Öz-Denetim, Çizimler, Favoriler & Ayarlar)';
         }
     }
 
@@ -5323,6 +5411,9 @@ function updateCloudUi() {
             }
             if (favCountEl) favCountEl.textContent = String(state.favorites.length);
             if (jCountEl) jCountEl.textContent = String(state.journal.length);
+            if (audCountEl) audCountEl.textContent = String(state.auditRecords.length);
+            if (drawCountEl) drawCountEl.textContent = String(Object.keys(collectLocalDrawingsMap()).length);
+            if (rulesNotice) rulesNotice.classList.toggle('hidden', !cloudUiState.needsRulesUpgrade);
             if (detailNote && cloudUiState.detail) {
                 detailNote.textContent = `${cloudUiState.detail} • Değişiklikler diğer açık cihazlarınıza otomatik yansır.`;
             }
@@ -6081,6 +6172,7 @@ function bindEvents() {
             state.aiProvider = next;
             try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, next); } catch (err) {}
             renderAiAnalystCard();
+            triggerSettingsCloudSync();
         });
     }
     if ($('aiAnalystOutput')) {
@@ -6338,8 +6430,12 @@ async function bootApp() {
                 const snap = state.journalSnapshots[item.id];
                 return snap ? { ...item, snapshot: snap } : item;
             }),
+            getLocalAudit: () => state.auditRecords,
+            getLocalDrawings: collectLocalDrawingsMap,
             applyCloudSettings: applyCloudSettingsToApp,
             applyCloudJournal: applyCloudJournalToApp,
+            applyCloudAudit: applyCloudAuditToApp,
+            applyCloudDrawings: applyCloudDrawingsToApp,
             onStatusChange: info => {
                 cloudUiState = info;
                 updateCloudUi();
@@ -6385,6 +6481,10 @@ async function bootApp() {
                 else if (info.tool === 'hline') hintEl.textContent = 'Seviye koymak için grafiğe tıklayın (ESC: İmleç)';
                 else if (info.hasDraft) hintEl.textContent = '2. noktaya tıklayın (Sağ tık / ESC: İptal)';
                 else hintEl.textContent = '1. noktaya tıklayın (ESC: İmleç)';
+            }
+            if (!applyingRemoteState && isCloudSynced()) {
+                scheduleDrawingsSync(collectLocalDrawingsMap());
+                updateCloudUi();
             }
         }
 
