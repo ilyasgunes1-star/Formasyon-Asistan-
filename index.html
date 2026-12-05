@@ -258,6 +258,9 @@
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkStrictTouches" type="checkbox" class="chart-opt-chk accent-sky-400"><span>5+ Temas</span></label>
                             <button type="button" data-concept="strict_touches" class="help-dot help-dot-xs" aria-label="5+ Temas filtresi açıklaması">?</button>
                         </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="İleri Projeksiyon Koridoru" data-tip="Tahmin &amp; Olasılık Motorunun önümüzdeki 5/10/20 mum için ürettiği İyimser, Beklenen Orta ve Temkinli fiyat koridorunu ana grafikte gösterir.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkForecastCone" type="checkbox" checked class="chart-opt-chk accent-cyan-400"><span>Projeksiyon</span></label>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -452,6 +455,77 @@
                 <div id="verdictNoticeBox" class="mt-2 p-2.5 rounded-xl border bg-card border-borderc text-xs text-slate-300 leading-snug">
                     Canlı veri yükleniyor...
                 </div>
+            </div>
+
+            <!-- TAHMİN & OLASILIK MOTORU (18 KATMANLI MELEZ PROJEKSİYON) -->
+            <div id="forecastCard" class="bg-panel border border-cyan-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold flex items-center justify-center">◎</span>
+                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Tahmin &amp; Olasılık Motoru</h2>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="forecastGradeBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-300">--</span>
+                        <div id="forecastHorizonSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
+                            <button type="button" data-fc-h="5" class="fc-h-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">5m</button>
+                            <button type="button" data-fc-h="10" class="fc-h-btn px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 transition">10m</button>
+                            <button type="button" data-fc-h="20" class="fc-h-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">20m</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Yön Olasılık Çubuğu -->
+                <div class="bg-card/80 border border-borderc rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] font-semibold">
+                        <span id="forecastDirLabel" class="text-slate-200">Hesaplanıyor...</span>
+                        <span id="forecastProbText" class="font-mono text-cyan-300">--</span>
+                    </div>
+                    <div class="w-full h-2 bg-rose-500/30 rounded-full overflow-hidden border border-borderc/80 flex">
+                        <div id="forecastUpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 50%;"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                        <span id="forecastUpPctLbl" class="text-emerald-300">Yükseliş: %--</span>
+                        <span id="forecastAsymLbl" class="text-slate-300">Asimetri: --</span>
+                        <span id="forecastDownPctLbl" class="text-rose-300">Düşüş: %--</span>
+                    </div>
+                </div>
+
+                <!-- 3 Fiyat Koridoru (Temkinli / Beklenen Orta / İyimser) -->
+                <div class="grid grid-cols-3 gap-1.5 text-center">
+                    <div class="bg-card/70 border border-rose-500/25 rounded-xl p-2">
+                        <div class="text-[9px] font-bold text-rose-300/90 uppercase">Temkinli Alt</div>
+                        <div id="forecastBearPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
+                        <div id="forecastBearPct" class="text-[10px] font-mono text-rose-400">-</div>
+                    </div>
+                    <div class="bg-card/90 border border-cyan-500/35 rounded-xl p-2">
+                        <div class="text-[9px] font-bold text-cyan-300 uppercase">Beklenen Orta</div>
+                        <div id="forecastMedPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
+                        <div id="forecastMedPct" class="text-[10px] font-mono text-cyan-300">-</div>
+                    </div>
+                    <div class="bg-card/70 border border-emerald-500/25 rounded-xl p-2">
+                        <div class="text-[9px] font-bold text-emerald-300/90 uppercase">İyimser Üst</div>
+                        <div id="forecastBullPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
+                        <div id="forecastBullPct" class="text-[10px] font-mono text-emerald-400">-</div>
+                    </div>
+                </div>
+
+                <!-- TP1 vs Stop Temas Olasılığı + Tahmin İptal Eşiği -->
+                <div id="forecastPlanBox" class="hidden bg-card/70 border border-borderc rounded-xl p-2.5 space-y-1">
+                    <div class="flex items-center justify-between text-[10px] font-bold text-slate-300 uppercase">
+                        <span>Hedef mi, Stop mu?</span>
+                        <span id="forecastEtaLbl" class="font-mono text-cyan-300"></span>
+                    </div>
+                    <div id="forecastPlanProbRow" class="flex items-center justify-between text-[11px] font-mono"></div>
+                </div>
+
+                <div id="forecastInvalidBox" class="bg-appbg/70 border border-borderc/80 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-300 leading-snug">
+                    İptal eşiği hesaplanıyor...
+                </div>
+
+                <!-- Rejim, Üst Vade, Tarih Tekerrürü & Doğruluk Karnesi Özeti -->
+                <div id="forecastMetaBadges" class="flex flex-wrap gap-1.5"></div>
+                <div id="forecastModelVotes" class="grid grid-cols-2 gap-1.5 text-[10px]"></div>
+                <div id="forecastCalibSummary" class="text-[10px] text-slate-400 leading-snug border-t border-borderc/70 pt-1.5"></div>
             </div>
 
             <!-- YAPAY ZEKA ANALİST YORUMU -->
@@ -1156,6 +1230,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261205sig3"></script>
+    <script type="module" src="./js/app.js?v=20261205fc1"></script>
 </body>
 </html>
