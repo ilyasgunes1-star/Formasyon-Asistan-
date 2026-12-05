@@ -97,6 +97,99 @@ function calcTargets({ entry, dir, initRes, initSup, isLog }) {
     return { tp1, tp2 };
 }
 
+const WIDE_CHANNEL_KEYS = new Set(['asc_channel', 'desc_channel', 'horiz_channel', 'broadening_wedge']);
+
+/**
+ * Yapısal ve oynaklığa duyarlı Stop Loss (SL) hesaplayıcısı.
+ * Hem canlı işlem planında (buildTradePlan) hem geçmiş testte (runMiniBacktest) birebir ortak kullanılır:
+ * 1) Kırılım sonrası: kırılan çizgi + kırılım mumu + hemen öncesindeki son 3 barlık yerel destek/direnç
+ *    (makul mesafedeyse) arkasına 0.65×ATR güvenlik tamponu koyar; en az 1.0×ATR nefes payı bırakır
+ *    (retest stop avına karşı) ve dev haber mumlarında riski 3.0×ATR ile dengeler.
+ * 2) Kırılım öncesi (sıkışma): OBO/TOBO için Sağ Omuz, Fincan & Kulp için Kulp ucu, diğerleri için
+ *    karşı yapısal kenarı baz alır; çok geniş kanallarda 3.2×ATR üst risk dengesi uygular.
+ */
+export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreakout, isLog }) {
+    let brokenLine = null;
+    let anchor = null;
+    let sl;
+
+    if (hasBreakout) {
+        const boIdx = pat.breakoutIdx;
+        const winStart = Math.max(0, boIdx - 3);
+
+        if (dir === 'bull') {
+            brokenLine = lineValAt(pat.u1, pat.u2, boIdx, isLog);
+            const clampedBoLow = Math.max(bars[boIdx].low, brokenLine - 1.5 * refAtr);
+            let swingLow = clampedBoLow;
+            for (let k = winStart; k < boIdx; k++) {
+                const lo = bars[k].low;
+                if (lo < swingLow && (brokenLine - lo) <= 1.2 * refAtr) swingLow = lo;
+            }
+            anchor = Math.min(brokenLine, clampedBoLow, swingLow);
+            // Çift tampon yığılmasını önle: kırılan çizgiden 0.65×ATR, kırılım dibinden 0.35×ATR,
+            // yerel 3-bar dibinden 0.25×ATR güvenlik payı al (en koruyucusunu seç)
+            sl = Math.min(
+                brokenLine - 0.65 * refAtr,
+                clampedBoLow - 0.35 * refAtr,
+                swingLow - 0.25 * refAtr
+            );
+            if (sl > entry - 1.0 * refAtr) sl = entry - 1.0 * refAtr;
+            if (entry - sl > 3.0 * refAtr) sl = entry - 3.0 * refAtr;
+            if (sl <= 0) sl = entry * 0.5;
+        } else {
+            brokenLine = lineValAt(pat.l1, pat.l2, boIdx, isLog);
+            const clampedBoHigh = Math.min(bars[boIdx].high, brokenLine + 1.5 * refAtr);
+            let swingHigh = clampedBoHigh;
+            for (let k = winStart; k < boIdx; k++) {
+                const hi = bars[k].high;
+                if (hi > swingHigh && (hi - brokenLine) <= 1.2 * refAtr) swingHigh = hi;
+            }
+            anchor = Math.max(brokenLine, clampedBoHigh, swingHigh);
+            sl = Math.max(
+                brokenLine + 0.65 * refAtr,
+                clampedBoHigh + 0.35 * refAtr,
+                swingHigh + 0.25 * refAtr
+            );
+            if (sl < entry + 1.0 * refAtr) sl = entry + 1.0 * refAtr;
+            if (sl - entry > 3.0 * refAtr) sl = entry + 3.0 * refAtr;
+        }
+    } else {
+        const isReversal = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
+        const isWideChannel = WIDE_CHANNEL_KEYS.has(pat.conceptKey);
+
+        if (dir === 'bull') {
+            if (isReversal) {
+                if ((pat.conceptKey === 'cup_handle' || pat.conceptKey === 'inv_head_shoulders') && pat.l2 && Number.isFinite(pat.l2.price)) {
+                    anchor = pat.l2.price;
+                } else {
+                    anchor = pat.initSup;
+                }
+            } else {
+                anchor = pat.curSup;
+            }
+            sl = anchor - 0.65 * refAtr;
+            if (sl > entry - 1.0 * refAtr) sl = entry - 1.0 * refAtr;
+            if (isWideChannel && (entry - sl) > 3.2 * refAtr) sl = entry - 3.2 * refAtr;
+            if (sl <= 0) sl = entry * 0.5;
+        } else {
+            if (isReversal) {
+                if ((pat.conceptKey === 'inv_cup_handle' || pat.conceptKey === 'head_shoulders') && pat.u2 && Number.isFinite(pat.u2.price)) {
+                    anchor = pat.u2.price;
+                } else {
+                    anchor = pat.initRes;
+                }
+            } else {
+                anchor = pat.curRes;
+            }
+            sl = anchor + 0.65 * refAtr;
+            if (sl < entry + 1.0 * refAtr) sl = entry + 1.0 * refAtr;
+            if (isWideChannel && (sl - entry) > 3.2 * refAtr) sl = entry + 3.2 * refAtr;
+        }
+    }
+
+    return { sl, anchor, brokenLine };
+}
+
 export function buildTradePlan({
     bars,
     pat,
@@ -116,11 +209,8 @@ export function buildTradePlan({
 
     let entry;
     let refAtr;
-    let sl;
     let tp1;
     let tp2;
-    let brokenLine = null;
-    let anchor = null;
     let mtfCapped = false;
 
     if (hasBreakout) {
@@ -129,40 +219,21 @@ export function buildTradePlan({
         refAtr = (atrArr && Number.isFinite(atrArr[boIdx]) && atrArr[boIdx] > 0)
             ? atrArr[boIdx]
             : (Number.isFinite(lastAtr) && lastAtr > 0 ? lastAtr : entry * 0.02);
-
-        if (dir === 'bull') {
-            brokenLine = lineValAt(pat.u1, pat.u2, boIdx, isLog);
-            anchor = Math.min(bars[boIdx].low, brokenLine);
-            sl = anchor - 0.5 * refAtr;
-            if (sl > entry - 0.8 * refAtr) sl = entry - 0.8 * refAtr;
-            if (sl <= 0) sl = entry * 0.5;
-        } else {
-            brokenLine = lineValAt(pat.l1, pat.l2, boIdx, isLog);
-            anchor = Math.max(bars[boIdx].high, brokenLine);
-            sl = anchor + 0.5 * refAtr;
-            if (sl < entry + 0.8 * refAtr) sl = entry + 0.8 * refAtr;
-        }
     } else {
         // Sıkışma aşaması: Beklenen Tetik üzerinden hesaplama
         entry = dir === 'bull' ? pat.curRes : pat.curSup;
         refAtr = (Number.isFinite(lastAtr) && lastAtr > 0) ? lastAtr : (lastClose * 0.02);
-        const isReversal = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
-
-        if (dir === 'bull') {
-            anchor = isReversal
-                ? (pat.conceptKey === 'cup_handle' && pat.l2 ? pat.l2.price : pat.initSup)
-                : pat.curSup;
-            sl = anchor - 0.5 * refAtr;
-            if (sl > entry - 0.8 * refAtr) sl = entry - 0.8 * refAtr;
-            if (sl <= 0) sl = entry * 0.5;
-        } else {
-            anchor = isReversal
-                ? (pat.conceptKey === 'inv_cup_handle' && pat.u2 ? pat.u2.price : pat.initRes)
-                : pat.curRes;
-            sl = anchor + 0.5 * refAtr;
-            if (sl < entry + 0.8 * refAtr) sl = entry + 0.8 * refAtr;
-        }
     }
+
+    const { sl, anchor, brokenLine } = calcStructuralStopLoss({
+        bars,
+        pat,
+        dir,
+        entry,
+        refAtr,
+        hasBreakout,
+        isLog
+    });
 
     // Sabit ENTRY (veya Beklenen Tetik) üzerinden ölçeğe uyumlu TP1 (%61.8) ve TP2 (%100)
     const rawTargets = calcTargets({
@@ -441,19 +512,15 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             : (entry * 0.02);
         const dir = best.breakoutDir;
 
-        let sl;
-        if (dir === 'bull') {
-            const brokenLine = lineValAt(best.u1, best.u2, entryIdx, isLog);
-            const anchor = Math.min(bars[entryIdx].low, brokenLine);
-            sl = anchor - 0.5 * atrAtBo;
-            if (sl > entry - 0.8 * atrAtBo) sl = entry - 0.8 * atrAtBo;
-            if (sl <= 0) sl = entry * 0.5;
-        } else {
-            const brokenLine = lineValAt(best.l1, best.l2, entryIdx, isLog);
-            const anchor = Math.max(bars[entryIdx].high, brokenLine);
-            sl = anchor + 0.5 * atrAtBo;
-            if (sl < entry + 0.8 * atrAtBo) sl = entry + 0.8 * atrAtBo;
-        }
+        const { sl } = calcStructuralStopLoss({
+            bars,
+            pat: best,
+            dir,
+            entry,
+            refAtr: atrAtBo,
+            hasBreakout: true,
+            isLog
+        });
 
         const { tp1, tp2 } = calcTargets({
             entry,
