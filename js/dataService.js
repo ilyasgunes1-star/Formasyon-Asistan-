@@ -339,7 +339,191 @@ const benchCache = new Map();
 const macroCache = new Map();
 const fundingCache = new Map();
 const newsCache = new Map();
+const symbolMetaCache = new Map();
 let fngCache = { ts: 0, data: null };
+
+const CURRENCY_SIGNS = {
+    USD: '$',
+    TRY: '₺',
+    EUR: '€',
+    GBP: '£',
+    GBp: '£',
+    JPY: '¥',
+    CHF: 'CHF',
+    CAD: 'C$',
+    AUD: 'A$',
+    HKD: 'HK$',
+    USDT: '₮',
+    USDC: '$',
+    FDUSD: '$',
+    BUSD: '$',
+    BTC: '₿',
+    ETH: 'Ξ'
+};
+
+const EXCHANGE_NORMALIZE = {
+    IST: 'BIST',
+    ISTANBUL: 'BIST',
+    NMS: 'NASDAQ',
+    NGM: 'NASDAQ',
+    NCM: 'NASDAQ',
+    NASDAQGS: 'NASDAQ',
+    NASDAQGM: 'NASDAQ',
+    NASDAQCM: 'NASDAQ',
+    NYQ: 'NYSE',
+    PCX: 'NYSE Arca',
+    ASE: 'NYSE',
+    CMX: 'COMEX',
+    NYM: 'NYMEX',
+    CBT: 'CBOT',
+    CME: 'CME',
+    CCY: 'FOREX',
+    CCC: 'Kripto',
+    GER: 'XETRA',
+    PAR: 'Euronext',
+    LSE: 'Londra',
+    JPX: 'Tokyo'
+};
+
+const INSTRUMENT_TYPE_TR = {
+    EQUITY: 'Hisse',
+    ETF: 'ETF',
+    INDEX: 'Endeks',
+    FUTURE: 'Vadeli',
+    CRYPTOCURRENCY: 'Kripto',
+    CURRENCY: 'Döviz',
+    MUTUALFUND: 'Fon'
+};
+
+export function getCurrencySign(code) {
+    const c = String(code || '').trim();
+    return CURRENCY_SIGNS[c] || CURRENCY_SIGNS[c.toUpperCase()] || c || '';
+}
+
+export function extractYahooMeta(json, fallbackSym = '') {
+    const res = json && json.chart && json.chart.result && json.chart.result[0];
+    const m = res && res.meta;
+    if (!m || typeof m !== 'object') return null;
+    const rawEx = String(m.fullExchangeName || m.exchangeName || '').trim();
+    const normEx = EXCHANGE_NORMALIZE[rawEx.toUpperCase()] || EXCHANGE_NORMALIZE[String(m.exchangeName || '').toUpperCase()] || rawEx;
+    const rawCur = String(m.currency || '').trim();
+    const cur = rawCur === 'GBp' ? 'GBP' : rawCur.toUpperCase();
+    const rawType = String(m.instrumentType || '').toUpperCase();
+    return {
+        symbol: String(m.symbol || fallbackSym || '').toUpperCase(),
+        name: String(m.longName || m.shortName || '').trim(),
+        currency: cur || '',
+        currencySign: getCurrencySign(cur),
+        exchange: normEx,
+        typeLabel: INSTRUMENT_TYPE_TR[rawType] || '',
+        high52w: Number.isFinite(Number(m.fiftyTwoWeekHigh)) ? Number(m.fiftyTwoWeekHigh) : null,
+        low52w: Number.isFinite(Number(m.fiftyTwoWeekLow)) ? Number(m.fiftyTwoWeekLow) : null
+    };
+}
+
+export function getCachedSymbolMeta(sym) {
+    const clean = String(sym || '').toUpperCase().trim();
+    return symbolMetaCache.get(clean) || null;
+}
+
+/**
+ * Canlı Yahoo metaverisi, yerel popüler sözlük ve akıllı kural yedeklerini birleştirerek
+ * herhangi bir sembol için ad, para birimi, borsa ve tür bilgisi döndürür.
+ */
+export function resolveSymbolInfo(sym, source = 'auto', localSymbols = [], assetSpec = null) {
+    const clean = String(sym || '').toUpperCase().trim();
+    const live = symbolMetaCache.get(clean) || null;
+    const local = Array.isArray(localSymbols)
+        ? localSymbols.find(x => x && String(x.symbol || '').toUpperCase() === clean) || null
+        : null;
+
+    let currency = (live && live.currency) || '';
+    let exchange = (live && live.exchange) || (local && local.exch) || '';
+    let typeLabel = (live && live.typeLabel) || '';
+    let name = (local && local.name) || (live && live.name) || '';
+
+    // Yahoo'dan daha açıklayıcı uzun şirket adı geldiyse (yerel sözlükte yoksa) onu kullan
+    if (!name && live && live.name) name = live.name;
+
+    if (source === 'CSV') {
+        return {
+            symbol: clean,
+            name: name || 'Yerel CSV Dosyası',
+            currency: currency || '',
+            currencySign: getCurrencySign(currency),
+            exchange: 'CSV',
+            typeLabel: 'Özel Veri',
+            high52w: null,
+            low52w: null
+        };
+    }
+
+    const cryptoLike = source === 'binance' || isCrypto(clean);
+    if (cryptoLike) {
+        const qMatch = clean.match(/(USDT|USDC|FDUSD|BUSD|TRY|BTC|ETH)$/);
+        const quote = qMatch ? qMatch[1] : 'USDT';
+        const base = qMatch ? clean.slice(0, -quote.length) : clean;
+        if (!currency) currency = quote;
+        if (!exchange) exchange = 'Binance';
+        if (!typeLabel) typeLabel = 'Kripto';
+        if (!name && base) name = `${base} / ${quote}`;
+    } else if (clean.endsWith('.IS')) {
+        if (!currency) currency = 'TRY';
+        if (!exchange) exchange = 'BIST';
+        if (!typeLabel) typeLabel = clean.startsWith('XU') || clean.startsWith('X') && clean.length >= 7 ? 'Endeks' : 'Hisse';
+    } else if (clean.endsWith('=X')) {
+        const pair = clean.replace(/=X$/, '');
+        if (!currency) currency = pair.length === 6 ? pair.slice(3) : pair;
+        if (!exchange) exchange = 'FOREX';
+        if (!typeLabel) typeLabel = 'Döviz';
+    } else if (clean.endsWith('=F')) {
+        if (!currency) currency = 'USD';
+        if (!exchange) exchange = 'Vadeli';
+        if (!typeLabel) typeLabel = 'Emtia';
+    } else if (clean.startsWith('^')) {
+        if (!currency) currency = clean === '^TNX' ? '%' : 'USD';
+        if (!exchange) exchange = 'Endeks';
+        if (!typeLabel) typeLabel = clean === '^TNX' ? 'Faiz' : 'Endeks';
+    } else {
+        // Avrupa/Asya borsa uzantıları için para birimi yedeği
+        const suffixMap = {
+            '.DE': { c: 'EUR', e: 'XETRA' },
+            '.PA': { c: 'EUR', e: 'Euronext' },
+            '.AS': { c: 'EUR', e: 'Euronext' },
+            '.MI': { c: 'EUR', e: 'Borsa Italiana' },
+            '.MC': { c: 'EUR', e: 'Madrid' },
+            '.L':  { c: 'GBP', e: 'Londra' },
+            '.SW': { c: 'CHF', e: 'SIX' },
+            '.T':  { c: 'JPY', e: 'Tokyo' },
+            '.HK': { c: 'HKD', e: 'Hong Kong' },
+            '.TO': { c: 'CAD', e: 'Toronto' },
+            '.AX': { c: 'AUD', e: 'ASX' }
+        };
+        const dotIdx = clean.lastIndexOf('.');
+        const sfx = dotIdx > 0 ? clean.slice(dotIdx) : '';
+        if (sfx && suffixMap[sfx]) {
+            if (!currency) currency = suffixMap[sfx].c;
+            if (!exchange) exchange = suffixMap[sfx].e;
+        } else {
+            if (!currency) currency = 'USD';
+            if (!exchange) exchange = 'ABD';
+        }
+        if (!typeLabel) typeLabel = (local && local.cat) || (assetSpec && assetSpec.labelTr) || 'Hisse';
+    }
+
+    if (!typeLabel && assetSpec && assetSpec.labelTr) typeLabel = assetSpec.labelTr;
+
+    return {
+        symbol: clean,
+        name: name || clean,
+        currency,
+        currencySign: getCurrencySign(currency),
+        exchange,
+        typeLabel,
+        high52w: live ? live.high52w : null,
+        low52w: live ? live.low52w : null
+    };
+}
 
 export function isCrypto(sym) {
     const s = (sym || '').toUpperCase().trim();
@@ -470,6 +654,10 @@ export async function fetchYahooBars(sym, tf, workerUrl, customRange) {
     const r = await fetchWithTimeout(url, 10000);
     if (!r.ok) throw new Error(`Worker HTTP ${r.status}`);
     const json = await r.json();
+    const meta = extractYahooMeta(json, sym);
+    if (meta && meta.symbol) {
+        symbolMetaCache.set(String(sym || '').toUpperCase().trim(), meta);
+    }
     const rawLimit = tf === '4h' ? MAX_HISTORY_BARS * 4 : MAX_HISTORY_BARS;
     let bars = parseYahooJson(json, rawLimit);
     if (tf === '4h') bars = resampleBars(bars, 4);

@@ -27,8 +27,9 @@ import {
     fetchCryptoNewsCached,
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
+    resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261205imp1';
+} from './dataService.js?v=20261205sym1';
 
 import {
     classifyAsset,
@@ -36,6 +37,7 @@ import {
 } from './impactEngine.js?v=20261205imp1';
 
 import {
+    LOCAL_SYMBOLS,
     normTr,
     preloadBinanceCatalog,
     rankSuggestions,
@@ -119,7 +121,7 @@ import {
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261205imp2';
+} from './aiAnalyst.js?v=20261205sym1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -131,6 +133,7 @@ let cloudUiState = { status: 'signed_out', detail: 'Yerel mod', user: null, conf
 // =====================================================================
 const state = {
     symbol: 'BTCUSDT',
+    symbolInfo: null,
     timeframe: '1d',
     sourceMode: 'auto',
     activeSource: 'Binance',
@@ -941,7 +944,47 @@ function updateUI() {
     const last = bars[n - 1];
     const intraday = state.timeframe === '15m' || state.timeframe === '1h' || state.timeframe === '4h';
 
+    const symSrc = state.activeSource === 'CSV' ? 'CSV' : resolveSource(state.symbol, state.sourceMode);
+    const symInfo = resolveSymbolInfo(
+        state.symbol,
+        symSrc,
+        LOCAL_SYMBOLS,
+        a.impactReport ? a.impactReport.asset : null
+    );
+    state.symbolInfo = symInfo;
+
     $('hudSymbol').textContent = state.symbol;
+    const hudNameEl = $('hudSymbolName');
+    if (hudNameEl) {
+        const showName = symInfo.name && symInfo.name.toUpperCase() !== state.symbol.toUpperCase();
+        hudNameEl.textContent = showName ? symInfo.name : '';
+        const range52 = (Number.isFinite(symInfo.low52w) && Number.isFinite(symInfo.high52w))
+            ? ` • 52H: ${fmtPrice(symInfo.low52w)} - ${fmtPrice(symInfo.high52w)}`
+            : '';
+        hudNameEl.title = `${symInfo.name || state.symbol}${range52}`;
+        hudNameEl.classList.toggle('hidden', !showName);
+    }
+    const curLabel = symInfo.currency
+        ? (symInfo.currencySign && symInfo.currencySign !== symInfo.currency
+            ? `${symInfo.currencySign} ${symInfo.currency}`
+            : symInfo.currency)
+        : '';
+    const hudCurEl = $('hudCurrencyBadge');
+    if (hudCurEl) {
+        hudCurEl.textContent = curLabel;
+        hudCurEl.classList.toggle('hidden', !curLabel);
+    }
+    const planCurEl = $('planCurrencyBadge');
+    if (planCurEl) {
+        planCurEl.textContent = curLabel;
+        planCurEl.classList.toggle('hidden', !curLabel);
+    }
+    const hudExEl = $('hudExchangeTypeBadge');
+    if (hudExEl) {
+        const exParts = [symInfo.exchange, symInfo.typeLabel].filter(Boolean);
+        hudExEl.textContent = exParts.join(' · ');
+        hudExEl.classList.toggle('hidden', !exParts.length);
+    }
     $('hudTf').textContent = state.timeframe.toUpperCase();
     $('hudScaleBadge').textContent = state.scaleMode.toUpperCase();
     $('hudAtrBadge').textContent = `ATR: ${fmtPrice(a.lastAtr)}`;
@@ -1708,6 +1751,7 @@ async function runAiAnalyst(forceRefresh = false) {
     try {
         const context = buildAnalystContext({
             symbol: state.symbol,
+            symbolInfo: state.symbolInfo,
             timeframe: state.timeframe,
             source: state.activeSource,
             scaleMode: state.scaleMode,
@@ -1745,6 +1789,7 @@ function copyAiPromptForChat() {
     }
     const context = buildAnalystContext({
         symbol: state.symbol,
+        symbolInfo: state.symbolInfo,
         timeframe: state.timeframe,
         source: state.activeSource,
         scaleMode: state.scaleMode,
@@ -3118,10 +3163,13 @@ function updateRiskSizingUI() {
         return;
     }
 
+    const curUnit = state.symbolInfo && state.symbolInfo.currency
+        ? ` ${state.symbolInfo.currency}`
+        : '';
     qtyEl.textContent = fmtQty(sz.qty);
-    riskEl.textContent = `-${fmtMoney(sz.riskAmount)}`;
-    posEl.textContent = `${fmtMoney(sz.positionValue)} (%${sz.capitalUsagePct.toFixed(0)})`;
-    beEl.innerHTML = `<b>TP1 Planı:</b> <b>${fmtQty(sz.halfQty)}</b> adette +<b class="text-emerald-300">${fmtMoney(sz.tp1HalfProfit)}</b> kâr al, kalan yarının stopunu <b>${fmtPrice(sz.breakevenSl)}</b> (Breakeven) çek → TP2 toplam: +<b class="text-purple-300">${fmtMoney(sz.splitTotalProfit)}</b>.`;
+    riskEl.textContent = `-${fmtMoney(sz.riskAmount)}${curUnit}`;
+    posEl.textContent = `${fmtMoney(sz.positionValue)}${curUnit} (%${sz.capitalUsagePct.toFixed(0)})`;
+    beEl.innerHTML = `<b>TP1 Planı:</b> <b>${fmtQty(sz.halfQty)}</b> adette +<b class="text-emerald-300">${fmtMoney(sz.tp1HalfProfit)}${curUnit}</b> kâr al, kalan yarının stopunu <b>${fmtPrice(sz.breakevenSl)}</b> (Breakeven) çek → TP2 toplam: +<b class="text-purple-300">${fmtMoney(sz.splitTotalProfit)}${curUnit}</b>.`;
 }
 
 // =====================================================================

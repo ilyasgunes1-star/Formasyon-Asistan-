@@ -248,6 +248,7 @@ export function extractMarketTapeIntuition(bars = [], analysis = null) {
  */
 export function buildAnalystContext({
     symbol = '',
+    symbolInfo = null,
     timeframe = '1d',
     source = '',
     scaleMode = 'log',
@@ -359,6 +360,10 @@ export function buildAnalystContext({
 
     return {
         symbol: String(symbol || '').toUpperCase(),
+        symbolName: symbolInfo && symbolInfo.name ? symbolInfo.name : null,
+        currency: symbolInfo && symbolInfo.currency ? symbolInfo.currency : null,
+        exchange: symbolInfo && symbolInfo.exchange ? symbolInfo.exchange : null,
+        assetType: symbolInfo && symbolInfo.typeLabel ? symbolInfo.typeLabel : null,
         timeframe: String(timeframe || '1d').toUpperCase(),
         source,
         scaleMode,
@@ -486,8 +491,13 @@ export function buildChatExportPrompt(context) {
     lines.push('5. Somut Uygulama Notu ve B Planı (beklenen yön çalışmazsa hangi seviye tuzağı onaylar?)');
     lines.push('6. Web araman açıksa, bu şirket/varlık hakkında bugün çıkan kritik son dakika haberi veya bilanço/sektör katalizörü olup olmadığını da kısaca kontrol et.');
     lines.push('');
-    lines.push(`=== CANLI ANALİZ PAKETİ: ${valOrDash(c.symbol)} (${valOrDash(c.timeframe)}) ===`);
-    lines.push(`• Son Fiyat: ${valOrDash(c.lastPrice)} (Son mum: ${signPct(c.lastBarChangePct)}) | Ölçek: ${c.scaleMode === 'lin' ? 'Lineer' : 'Logaritmik'} | Kaynak: ${valOrDash(c.source)}`);
+    const symHeader = c.symbolName && c.symbolName !== c.symbol
+        ? `${valOrDash(c.symbol)} — ${c.symbolName} (${valOrDash(c.timeframe)})`
+        : `${valOrDash(c.symbol)} (${valOrDash(c.timeframe)})`;
+    const metaTags = [c.exchange, c.assetType, c.currency ? `Para Birimi: ${c.currency}` : null].filter(Boolean).join(' · ');
+    lines.push(`=== CANLI ANALİZ PAKETİ: ${symHeader} ===`);
+    if (metaTags) lines.push(`• Sembol Bilgisi: ${metaTags}`);
+    lines.push(`• Son Fiyat: ${valOrDash(c.lastPrice)}${c.currency ? ` ${c.currency}` : ''} (Son mum: ${signPct(c.lastBarChangePct)}) | Ölçek: ${c.scaleMode === 'lin' ? 'Lineer' : 'Logaritmik'} | Kaynak: ${valOrDash(c.source)}`);
     lines.push(`• Son Mum Durumu: ${c.liveUnclosedBar ? 'Henüz kapanmamış canlı mum (dikkat!)' : 'Kapanmış mum'}`);
 
     if (c.scores) {
