@@ -114,12 +114,73 @@ export function getRadarUniverseSymbols(universeId, favorites = []) {
     return u.symbols ? [...u.symbols] : [];
 }
 
+const STALE_STATUS_CODES = new Set(['tp1_hit', 'tp2_hit', 'sl_zone', 'late_entry']);
+
+/**
+ * Bir radar sonucunun hâlâ taze ve işleme uygun olup olmadığını denetler.
+ * TP1/TP2'ye ulaşmış, stop seviyesi ihlal edilmiş, geç giriş bölgesine kaçmış
+ * veya R:R oranı düşük (<1.5) kurulumları eler.
+ */
+export function isRadarItemActionable(item) {
+    if (!item || item.error) return false;
+    if (item.pat === null) return false;
+    const code = item.statusCode || (item.plan && item.plan.priceStatus && item.plan.priceStatus.code) || null;
+    if (code && STALE_STATUS_CODES.has(code)) return false;
+    if (item.plan && item.plan.lowRR) return false;
+    return true;
+}
+
+/**
+ * Mevcut barlardan ek API isteği yapmadan üst zaman dilimi (MTF) barları üretir.
+ * 15m -> 1h, 1h -> 4h, 4h -> 1d (UTC gün), 1d -> 1w (Pazartesi bazlı hafta), 1w -> 1w.
+ */
+export function resampleToUpperTf(bars, tf) {
+    if (!Array.isArray(bars) || !bars.length) return [];
+    if (tf === '1w') return bars;
+
+    const bucketOf = ts => {
+        if (tf === '15m') return Math.floor(ts / 3600);
+        if (tf === '1h') return Math.floor(ts / (4 * 3600));
+        if (tf === '4h') return Math.floor(ts / 86400);
+        // 1d -> 1w: Unix epoch (1970-01-01) Perşembe; +3 gün ekleyerek Pazartesi-Pazar haftası oluştur
+        return Math.floor((Math.floor(ts / 86400) + 3) / 7);
+    };
+
+    const out = [];
+    let curBucket = null;
+    let cur = null;
+
+    for (let i = 0; i < bars.length; i++) {
+        const b = bars[i];
+        const bk = bucketOf(b.time);
+        if (bk !== curBucket) {
+            if (cur) out.push(cur);
+            curBucket = bk;
+            cur = {
+                time: b.time,
+                open: b.open,
+                high: b.high,
+                low: b.low,
+                close: b.close,
+                volume: b.volume || 0
+            };
+        } else {
+            if (b.high > cur.high) cur.high = b.high;
+            if (b.low < cur.low) cur.low = b.low;
+            cur.close = b.close;
+            cur.volume += (b.volume || 0);
+        }
+    }
+    if (cur) out.push(cur);
+    return out;
+}
+
 /**
  * Radar sonuçlarını puan ve kırılım önceliğine göre sıralar ve uygular.
- * Varsayılan olarak yalnızca 70+ güçlü fırsatları süzüp döndürür.
+ * Varsayılan olarak yalnızca 70+ ve taze/işleme uygun fırsatları süzüp döndürür.
  */
-export function filterAndSortRadarResults(results, { onlyStrong70 = true, minScore = 70 } = {}) {
-    const list = Array.isArray(results) ? [...results] : [];
+export function filterAndSortRadarResults(results, { onlyStrong70 = true, onlyActionable = true, minScore = 70 } = {}) {
+    let list = Array.isArray(results) ? [...results] : [];
     list.sort((a, b) => {
         if (a.error && !b.error) return 1;
         if (!a.error && b.error) return -1;
@@ -127,7 +188,10 @@ export function filterAndSortRadarResults(results, { onlyStrong70 = true, minSco
         return Number(b.hasBreakout) - Number(a.hasBreakout);
     });
     if (onlyStrong70) {
-        return list.filter(x => !x.error && Number(x.totalScore) >= minScore);
+        list = list.filter(x => !x.error && Number(x.totalScore) >= minScore);
+    }
+    if (onlyActionable) {
+        list = list.filter(isRadarItemActionable);
     }
     return list;
 }

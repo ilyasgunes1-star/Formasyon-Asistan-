@@ -106,6 +106,8 @@ import {
 import {
     getRadarUniverse,
     getRadarUniverseSymbols,
+    isRadarItemActionable,
+    resampleToUpperTf,
     filterAndSortRadarResults
 } from './radarUniverses.js';
 
@@ -1926,7 +1928,7 @@ async function onBenchToggle() {
 // =====================================================================
 // FAVORİLER SİNYAL RADARI (ÇOKLU SEMBOL TARAYICI)
 // =====================================================================
-function evaluateRadarBars(sym, bars, sourceLabel) {
+function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
     const n = bars.length;
     const atrArr = calcATR(bars, 14);
     const lastAtr = atrArr[n - 1] || (bars[n - 1].close * 0.02);
@@ -1963,6 +1965,43 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
         }
     }
 
+    // 1) Yerel üst zaman dilimi (MTF) hesabı — ek API isteği olmadan ana grafikle birebir MTF puanı ve duvarları
+    let mtfData = null;
+    let mtfMod = 0;
+    const useMtf = Boolean($('chkMtf') && $('chkMtf').checked);
+    const useMtfWalls = Boolean($('chkMtfWalls') && $('chkMtfWalls').checked);
+    if ((useMtf || useMtfWalls) && pat) {
+        const upTf = getUpperTf(state.timeframe);
+        const upBars = resampleToUpperTf(bars, state.timeframe);
+        if (upBars.length >= 25) {
+            mtfData = analyzeMtf(upBars, bars[n - 1].close, upTf);
+        }
+    }
+    if (useMtf && mtfData && dir) {
+        if ((dir === 'bull' && mtfData.trend === 'BOĞA') || (dir === 'bear' && mtfData.trend === 'AYI')) {
+            mtfMod = 12;
+        } else if ((dir === 'bull' && mtfData.trend === 'AYI') || (dir === 'bear' && mtfData.trend === 'BOĞA')) {
+            mtfMod = -18;
+        }
+    }
+
+    // 2) Lider Endeks Rüzgarı + Göreceli Güç (RS) — piyasa başına tek önbellekli lider verisiyle
+    const useBench = Boolean($('chkBench') && $('chkBench').checked);
+    let benchMod = 0;
+    let relStrength = null;
+    if (useBench && benchCtx && benchCtx.benchData && !benchCtx.benchData.isSelf && !benchCtx.benchData.exempt) {
+        if (dir) {
+            if ((dir === 'bull' && benchCtx.benchData.trend === 'BOĞA') || (dir === 'bear' && benchCtx.benchData.trend === 'AYI')) {
+                benchMod = 5;
+            } else if ((dir === 'bull' && benchCtx.benchData.trend === 'AYI') || (dir === 'bear' && benchCtx.benchData.trend === 'BOĞA')) {
+                benchMod = -10;
+            }
+        }
+        if (benchCtx.benchBars && benchCtx.benchBars.length >= 25) {
+            relStrength = calcRelativeStrength(bars, benchCtx.benchBars, 50);
+        }
+    }
+
     const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
     const obvData = analyzeOBV(bars, 90);
     const plan = buildTradePlan({
@@ -1972,8 +2011,8 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
         atrArr,
         lastAtr,
         scaleMode: state.scaleMode,
-        mtfData: null,
-        useMtfWalls: false
+        mtfData,
+        useMtfWalls
     });
     const pocVwapAlign = (plan && volProfile.hasVolume)
         ? analyzePocVwapAlignment({
@@ -1987,29 +2026,61 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
         : null;
     const trendVcp = analyzeTrendTemplateAndVCP(bars);
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
-    const qualMods = calcSignalQualityModifiers({
+
+    let qualMods = calcSignalQualityModifiers({
         pat,
         dir,
         adxLast: adx.last,
         pocVwapAlign,
         obvData,
         trendVcp,
-        marketStructure
+        marketStructure,
+        relStrength
     });
 
     const patScore = pat ? pat.score : 0;
     const cdlAlign = evaluateCandleAlignment(candle, dir);
     const cdlScore = cdlAlign.effectiveScore;
-    let totalScore = pat
-        ? Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + qualMods.totalMod))
-        : 0;
-    const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
-    if (isPreliminary) totalScore = Math.min(totalScore, 68);
-    if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
-    if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
-    if (cdlAlign.conflict) totalScore = Math.min(totalScore, 58);
 
-    return {
+    const computeFinalScore = qm => {
+        if (!pat) return 0;
+        let sc = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod));
+        if (Boolean(pat.isPreliminaryBreakout)) sc = Math.min(sc, 68);
+        if (plan && plan.lowRR) sc = Math.min(sc, 64);
+        if (pat.isWeakCloseTrap) sc = Math.min(sc, 62);
+        if (cdlAlign.conflict) sc = Math.min(sc, 58);
+        return sc;
+    };
+
+    let totalScore = computeFinalScore(qualMods);
+
+    // 3) 2. Aşama: Sadece güçlü adaylarda (60+ puan) Mini Backtest geri beslemesini de hesaba kat
+    // (100 hissenin tamamında çalıştırıp hızı düşürmeden ana grafikle birebir puan uyumu sağlar)
+    if (pat && totalScore >= 60) {
+        const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
+        const btFeedback = calcBacktestFeedback(backtest, pat.conceptKey);
+        if (btFeedback && btFeedback.mod !== 0) {
+            qualMods = calcSignalQualityModifiers({
+                pat,
+                dir,
+                adxLast: adx.last,
+                pocVwapAlign,
+                obvData,
+                btFeedback,
+                trendVcp,
+                marketStructure,
+                relStrength
+            });
+            totalScore = computeFinalScore(qualMods);
+        }
+    }
+
+    const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
+    const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
+    const statusText = plan && plan.priceStatus ? plan.priceStatus.text : '';
+    const statusTone = plan && plan.priceStatus ? plan.priceStatus.tone : 'slate';
+
+    const result = {
         symbol: sym,
         source: sourceLabel,
         error: null,
@@ -2020,7 +2091,12 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
         dir,
         plan,
         totalScore,
+        mtfMod,
+        benchMod,
         isPreliminary,
+        statusCode,
+        statusText,
+        statusTone,
         pocWallBlocked: Boolean(qualMods.pocWallBlocked),
         obvAligned: Boolean(qualMods.obvAligned),
         trendAligned: Boolean(qualMods.trendAligned),
@@ -2032,6 +2108,8 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
         liquiditySweep: Boolean(pat && pat.liquiditySweep && dir && pat.liquiditySweep.dir === dir),
         isStrongBreakoutClose: Boolean(pat && pat.isStrongBreakoutClose)
     };
+    result.actionable = isRadarItemActionable(result);
+    return result;
 }
 
 function updateRadarUniverseTabsUI() {
@@ -2074,21 +2152,37 @@ function renderRadarResults() {
     const box = $('radarResultsContainer');
     if (!box) return;
     const onlyHigh = $('radarFilterHighOnly') ? $('radarFilterHighOnly').checked : true;
-    const list = filterAndSortRadarResults(state.radarResults, { onlyStrong70: onlyHigh, minScore: 70 });
+    const onlyFresh = $('radarFilterFreshOnly') ? $('radarFilterFreshOnly').checked : true;
+    const list = filterAndSortRadarResults(state.radarResults, {
+        onlyStrong70: onlyHigh,
+        onlyActionable: onlyFresh,
+        minScore: 70
+    });
     const u = getRadarUniverse(state.radarUniverse);
 
     if (!list.length) {
         if (state.radarScanning) {
-            box.innerHTML = `<div class="text-center py-8 text-sky-300">${u.label} taranıyor... 70+ puanlı güçlü fırsat bulunduğunda burada anında listelenecek.</div>`;
+            box.innerHTML = `<div class="text-center py-8 text-sky-300">${u.label} taranıyor... Taze ve 70+ puanlı güçlü fırsat bulunduğunda burada anında listelenecek.</div>`;
         } else if (state.radarResults.length === 0) {
             box.innerHTML = `<div class="text-center py-8 text-slate-400">${u.label} taramasını başlatmak için "Taramayı Başlat" butonuna tıklayın.</div>`;
         } else {
-            box.innerHTML = onlyHigh
-                ? `<div class="text-center py-8 text-slate-400">${u.label} içinde şu an <b>70 ve üzeri</b> güçlü fırsat bulunamadı.<br><span class="text-[11px] text-slate-500">İsterseniz "Sadece 70+ Güçlü Fırsatlar" kutusunu kaldırarak tüm tarama sonuçlarını görebilirsiniz.</span></div>`
-                : '<div class="text-center py-8 text-slate-400">Tarama sonucu bulunamadı.</div>';
+            const total70 = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
+            const extraHint = (onlyFresh && total70 > 0)
+                ? `<br><span class="text-[11px] text-amber-300/90">(${total70} adet 70+ kurulum TP1/Geç Giriş/Stop nedeniyle elendi — görmek için "Sadece Taze" kutusunu kaldırabilirsiniz.)</span>`
+                : '<br><span class="text-[11px] text-slate-500">İsterseniz üstteki filtre kutularını kaldırarak tüm tarama sonuçlarını görebilirsiniz.</span>';
+            box.innerHTML = `<div class="text-center py-8 text-slate-400">${u.label} içinde seçili filtrelere uyan taze fırsat bulunamadı.${extraHint}</div>`;
         }
         return;
     }
+
+    const statusLabelMap = {
+        entry_retest: { text: '✓ Giriş / Retest', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
+        awaiting_breakout: { text: '⏳ Kırılım Bekliyor', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/35' },
+        late_entry: { text: '⚠ Geç Giriş', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+        tp1_hit: { text: 'TP1 Görüldü', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/35' },
+        tp2_hit: { text: 'TP2 Görüldü', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/35' },
+        sl_zone: { text: '⚠ Stop İhlali', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' }
+    };
 
     box.innerHTML = list.map(item => {
         if (item.error) {
@@ -2116,7 +2210,10 @@ function renderRadarResults() {
             : '<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[10px]">NÖTR</span>';
 
         const tags = [];
-        if (item.hasBreakout) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Kırılım</span>');
+        const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
+        if (stInfo) {
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${stInfo.cls}">${stInfo.text}</span>`);
+        }
         if (item.retestConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">Retest ✓</span>');
         if (item.trendAligned) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Trend ✓</span>');
         if (item.vcpConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">VCP</span>');
@@ -2186,11 +2283,36 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     $('runRadarScanBtn').textContent = 'Taranıyor...';
     if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
     if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
-    $('radarProgressText').textContent = `0 / ${syms.length} tarandı • 0 fırsat (70+)`;
+    $('radarProgressText').textContent = 'Lider endeks hazırlanıyor...';
     renderRadarResults();
 
+    // Piyasa liderlerini tarama başında yalnızca 1 kez önbellekli çek (100 hisse için 1 istek)
+    const benchMap = new Map();
+    if ($('chkBench') && $('chkBench').checked) {
+        const uniqueSpecs = new Map();
+        for (const sym of syms) {
+            const spec = getBenchmarkSpec(sym);
+            if (!spec || spec.exempt || spec.isSelf || !spec.symbol) continue;
+            if (!uniqueSpecs.has(spec.symbol)) uniqueSpecs.set(spec.symbol, spec);
+        }
+        await Promise.all(Array.from(uniqueSpecs.values()).map(async spec => {
+            try {
+                const bBars = await fetchBenchmarkCached(spec, state.timeframe, state.workerUrl);
+                if (bBars && bBars.length >= 25) {
+                    benchMap.set(spec.symbol, {
+                        benchBars: bBars,
+                        benchData: analyzeBenchmark(bBars, spec, false)
+                    });
+                }
+            } catch (e) {}
+        }));
+        if (seq !== state.radarSeq) return;
+    }
+
+    $('radarProgressText').textContent = `0 / ${syms.length} tarandı • 0 taze fırsat (70+)`;
+
     let completed = 0;
-    let strongFound = 0;
+    let strongActionable = 0;
     let cursor = 0;
     const isBinanceUniverse = u.sourceHint === 'binance';
     const concurrency = isBinanceUniverse ? 5 : 4;
@@ -2221,23 +2343,29 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                     state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
                 }
                 if (seq !== state.radarSeq) return;
-                const evaluated = evaluateRadarBars(sym, bars, label);
+
+                const bSpec = getBenchmarkSpec(sym);
+                const benchCtx = (bSpec && !bSpec.exempt && !bSpec.isSelf && bSpec.symbol)
+                    ? (benchMap.get(bSpec.symbol) || null)
+                    : null;
+
+                const evaluated = evaluateRadarBars(sym, bars, label, benchCtx);
                 state.radarResults.push(evaluated);
-                if (!evaluated.error && evaluated.totalScore >= 70) {
-                    strongFound++;
+                if (!evaluated.error && evaluated.totalScore >= 70 && evaluated.actionable) {
+                    strongActionable++;
                     foundStrongThisStep = true;
                 }
             } catch (err) {
                 if (seq !== state.radarSeq) return;
                 const msg = (err && err.message) ? err.message : 'Veri alınamadı';
                 const shortMsg = msg.includes('Worker') ? 'Hisse/BIST taraması için Worker URL gerekli' : msg;
-                state.radarResults.push({ symbol: sym, error: shortMsg, totalScore: -1, hasBreakout: false });
+                state.radarResults.push({ symbol: sym, error: shortMsg, totalScore: -1, hasBreakout: false, actionable: false });
             }
             completed++;
             if (seq === state.radarSeq) {
                 const pct = Math.round((completed / syms.length) * 100);
                 if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
-                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${strongFound} fırsat (70+)`;
+                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${strongActionable} taze fırsat (70+)`;
                 if (foundStrongThisStep || completed % 4 === 0 || completed === syms.length) {
                     renderRadarResults();
                 }
@@ -2253,8 +2381,8 @@ async function runMarketRadar(universeId = state.radarUniverse) {
         $('runRadarScanBtn').textContent = 'Yeniden Tara';
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
-        const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
-        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${strongCount} güçlü fırsat (70+)`;
+        const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70 && x.actionable).length;
+        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${freshCount} taze fırsat (70+)`;
         renderRadarResults();
         checkRadarAudioAlerts(state.radarResults);
     }
@@ -2295,7 +2423,7 @@ function checkRadarAudioAlerts(results) {
     const soundChk = $('radarSoundAlarm');
     if (!soundChk || !soundChk.checked) return;
     const freshHigh = results.filter(x => {
-        if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat) return false;
+        if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat || !x.actionable) return false;
         const key = `${x.symbol}|${state.timeframe}|${x.pat.conceptKey}|${x.pat.breakoutIdx ?? 'sq'}`;
         if (state.radarAlertedKeys.has(key)) return false;
         state.radarAlertedKeys.add(key);
@@ -3187,6 +3315,7 @@ function bindEvents() {
         });
     }
     $('radarFilterHighOnly').addEventListener('change', renderRadarResults);
+    if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').addEventListener('change', renderRadarResults);
     if ($('radarAutoScan')) $('radarAutoScan').addEventListener('change', syncRadarAutoScan);
     if ($('testRadarAlarmBtn')) {
         $('testRadarAlarmBtn').addEventListener('click', () => {
