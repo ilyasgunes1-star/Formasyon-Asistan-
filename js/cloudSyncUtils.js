@@ -129,6 +129,86 @@ export function sanitizeSignalId(rawId) {
     return cleaned;
 }
 
+export const MAX_SNAPSHOT_JSON_LEN = 16000;
+
+function compactNum(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    return Number(n.toPrecision(6));
+}
+
+export function sanitizeSnapshotJson(rawSnap) {
+    if (!rawSnap) return null;
+    let obj = rawSnap;
+    if (typeof rawSnap === 'string') {
+        try {
+            obj = JSON.parse(rawSnap);
+        } catch (e) {
+            return null;
+        }
+    }
+    if (!obj || typeof obj !== 'object' || !Array.isArray(obj.candles) || obj.candles.length < 5) {
+        return null;
+    }
+
+    const cleanCandles = obj.candles
+        .filter(c => Array.isArray(c) && c.length >= 4 && c.slice(0, 4).every(x => Number.isFinite(Number(x))))
+        .map(c => [compactNum(c[0]), compactNum(c[1]), compactNum(c[2]), compactNum(c[3])]);
+    if (cleanCandles.length < 5) return null;
+
+    const cleanLines = Array.isArray(obj.lines)
+        ? obj.lines
+            .filter(ln => ln && typeof ln.type === 'string' && Array.isArray(ln.pts) && ln.pts.length >= 2)
+            .slice(0, 10)
+            .map(ln => ({
+                type: String(ln.type).slice(0, 24),
+                pts: ln.pts
+                    .filter(pt => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1])))
+                    .slice(0, 20)
+                    .map(pt => [Math.round(Number(pt[0])), compactNum(pt[1])])
+            }))
+            .filter(ln => ln.pts.length >= 2)
+        : [];
+
+    const meta = obj.meta && typeof obj.meta === 'object' ? {
+        patQuality: Number.isFinite(Number(obj.meta.patQuality)) ? Math.round(Number(obj.meta.patQuality)) : null,
+        uTouches: Number.isFinite(Number(obj.meta.uTouches)) ? Math.round(Number(obj.meta.uTouches)) : null,
+        lTouches: Number.isFinite(Number(obj.meta.lTouches)) ? Math.round(Number(obj.meta.lTouches)) : null,
+        isBreakout: Boolean(obj.meta.isBreakout),
+        candleVolRatio: Number.isFinite(Number(obj.meta.candleVolRatio)) ? Number(Number(obj.meta.candleVolRatio).toFixed(1)) : null,
+        rr1: Number.isFinite(Number(obj.meta.rr1)) ? Number(Number(obj.meta.rr1).toFixed(2)) : null,
+        rr2: Number.isFinite(Number(obj.meta.rr2)) ? Number(Number(obj.meta.rr2).toFixed(2)) : null,
+        entryLabel: typeof obj.meta.entryLabel === 'string' ? obj.meta.entryLabel.slice(0, 32) : 'Giriş'
+    } : {};
+
+    const buildStr = candlesSlice => JSON.stringify({
+        isLog: Boolean(obj.isLog),
+        candles: candlesSlice,
+        lines: cleanLines,
+        breakoutIdx: Number.isFinite(Number(obj.breakoutIdx)) ? Math.round(Number(obj.breakoutIdx)) : null,
+        meta
+    });
+
+    let serialized = buildStr(cleanCandles.slice(-85));
+    if (serialized.length > MAX_SNAPSHOT_JSON_LEN) {
+        serialized = buildStr(cleanCandles.slice(-45));
+    }
+    return serialized.length <= MAX_SNAPSHOT_JSON_LEN ? serialized : null;
+}
+
+export function parseSnapshotJson(rawStr) {
+    if (typeof rawStr !== 'string' || !rawStr || rawStr.length > 16384) return null;
+    try {
+        const obj = JSON.parse(rawStr);
+        if (!obj || typeof obj !== 'object' || !Array.isArray(obj.candles) || obj.candles.length < 5) {
+            return null;
+        }
+        return obj;
+    } catch (e) {
+        return null;
+    }
+}
+
 export function sanitizeJournalPayload(raw, uid) {
     if (!raw || typeof raw !== 'object') return null;
     const ownerId = String(uid || raw.ownerId || '').trim().slice(0, 128);
@@ -166,7 +246,7 @@ export function sanitizeJournalPayload(raw, uid) {
         ? Math.floor(Number(raw.createdAtMs || raw.createdAt))
         : Date.now();
 
-    return {
+    const payload = {
         id,
         ownerId,
         symbol,
@@ -188,6 +268,13 @@ export function sanitizeJournalPayload(raw, uid) {
         realizedR,
         createdAtMs
     };
+
+    const snapStr = sanitizeSnapshotJson(raw.snapshotJson || raw.snapshot);
+    if (snapStr) {
+        payload.snapshotJson = snapStr;
+    }
+
+    return payload;
 }
 
 export function cloudDocToLocalJournal(docData) {
@@ -195,7 +282,7 @@ export function cloudDocToLocalJournal(docData) {
     const createdAtMs = Number.isFinite(Number(docData.createdAtMs)) && Number(docData.createdAtMs) > 0
         ? Number(docData.createdAtMs)
         : Date.now();
-    return {
+    const out = {
         id: docData.id,
         symbol: docData.symbol,
         tf: docData.tf,
@@ -216,6 +303,11 @@ export function cloudDocToLocalJournal(docData) {
         realizedR: docData.realizedR === null || docData.realizedR === undefined ? null : Number(docData.realizedR),
         createdAt: createdAtMs
     };
+    const parsedSnap = parseSnapshotJson(docData.snapshotJson);
+    if (parsedSnap) {
+        out.snapshot = parsedSnap;
+    }
+    return out;
 }
 
 export function buildJournalUpdatePatch(prevEntry, nextEntry) {

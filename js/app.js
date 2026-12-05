@@ -2382,7 +2382,9 @@ function trackActiveSignal() {
     state.journal.unshift(evaluated);
     if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
     saveJournal();
-    if (isCloudSynced()) syncJournalCreate(evaluated);
+    if (isCloudSynced()) {
+        syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
+    }
     renderJournalModal();
     updateCloudUi();
     showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
@@ -2653,7 +2655,15 @@ function applyCloudJournalToApp(mergedJournal) {
     if (!Array.isArray(mergedJournal)) return;
     applyingRemoteState = true;
     try {
-        state.journal = mergedJournal;
+        state.journal = mergedJournal.map(item => {
+            if (item && item.snapshot) {
+                state.journalSnapshots[item.id] = item.snapshot;
+                const copy = { ...item };
+                delete copy.snapshot;
+                return copy;
+            }
+            return item;
+        });
         saveJournal();
         if ($('journalModal') && !$('journalModal').classList.contains('hidden')) {
             renderJournalModal();
@@ -3242,6 +3252,64 @@ function bindEvents() {
     });
 }
 
+const STORAGE_ASIDE_COLLAPSE_KEY = 'fta_aside_collapsed_v1';
+
+function initCollapsibleAsideCards() {
+    const aside = document.querySelector('aside.lg\\:col-span-4');
+    if (!aside) return;
+    let saved = {};
+    try {
+        const raw = localStorage.getItem(STORAGE_ASIDE_COLLAPSE_KEY);
+        if (raw) saved = JSON.parse(raw) || {};
+    } catch (e) { saved = {}; }
+
+    const cards = [...aside.children].filter(el => el.classList.contains('bg-panel'));
+    cards.forEach((card, idx) => {
+        const header = card.firstElementChild;
+        if (!header) return;
+        const cardKey = `card_${idx}`;
+        const isCollapsed = Boolean(saved[cardKey]);
+        if (isCollapsed) card.classList.add('aside-card-collapsed');
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.asideCollapse = cardKey;
+        btn.title = isCollapsed ? 'Kartı genişlet' : 'Kartı küçült';
+        btn.setAttribute('aria-label', isCollapsed ? 'Kartı genişlet' : 'Kartı küçült');
+        btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        btn.className = 'w-6 h-6 rounded-lg bg-card hover:bg-hoverc border border-borderc text-slate-400 hover:text-white text-[11px] font-bold flex items-center justify-center shrink-0 transition ml-1';
+        btn.textContent = isCollapsed ? '▸' : '▾';
+
+        // Başlığın sağındaki gruba veya doğrudan başlık sonuna ekle
+        const rightGroup = header.lastElementChild;
+        if (rightGroup && rightGroup.classList.contains('flex') && rightGroup !== header.firstElementChild) {
+            rightGroup.appendChild(btn);
+        } else {
+            header.appendChild(btn);
+        }
+
+        const toggle = () => {
+            const nowCollapsed = card.classList.toggle('aside-card-collapsed');
+            btn.textContent = nowCollapsed ? '▸' : '▾';
+            btn.title = nowCollapsed ? 'Kartı genişlet' : 'Kartı küçült';
+            btn.setAttribute('aria-label', nowCollapsed ? 'Kartı genişlet' : 'Kartı küçült');
+            btn.setAttribute('aria-expanded', nowCollapsed ? 'false' : 'true');
+            saved[cardKey] = nowCollapsed;
+            try { localStorage.setItem(STORAGE_ASIDE_COLLAPSE_KEY, JSON.stringify(saved)); } catch (e) {}
+        };
+
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            toggle();
+        });
+        header.style.cursor = 'pointer';
+        header.addEventListener('click', e => {
+            if (e.target.closest('button, input, select, a, label')) return;
+            toggle();
+        });
+    });
+}
+
 // =====================================================================
 // BAŞLATMA
 // =====================================================================
@@ -3271,13 +3339,17 @@ async function bootApp() {
         renderFavoritesBar();
         updateCurFavButtons();
         bindEvents();
+        initCollapsibleAsideCards();
         setScaleMode(state.scaleMode, true);
         updateCloudUi();
 
         // Bulut senkronizasyonunu arka planda başlat (yerel yüklemeyi bloklamaz)
         initCloudSync({
             getLocalSettings: collectCurrentSettings,
-            getLocalJournal: () => [...state.journal],
+            getLocalJournal: () => state.journal.map(item => {
+                const snap = state.journalSnapshots[item.id];
+                return snap ? { ...item, snapshot: snap } : item;
+            }),
             applyCloudSettings: applyCloudSettingsToApp,
             applyCloudJournal: applyCloudJournalToApp,
             onStatusChange: info => {

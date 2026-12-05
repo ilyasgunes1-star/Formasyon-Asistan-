@@ -215,12 +215,7 @@ async function bootstrapAndAttachListeners(user) {
             if (!clean) continue;
             const sigPath = `${journalPath}/${clean.id}`;
             try {
-                await setDoc(doc(db, 'users', uid, 'journal', clean.id), {
-                    ...clean,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
-                });
-                cloudJournalCache.set(clean.id, cloudDocToLocalJournal(clean));
+                await writeJournalDocWithFallback(uid, clean);
             } catch (err) {
                 handleFirestoreError(err, OperationType.CREATE, sigPath);
             }
@@ -457,6 +452,32 @@ export function scheduleSettingsSync(localSettings) {
     }, 1200);
 }
 
+async function writeJournalDocWithFallback(uid, clean) {
+    const ref = doc(db, 'users', uid, 'journal', clean.id);
+    try {
+        await setDoc(ref, {
+            ...clean,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        });
+        cloudJournalCache.set(clean.id, cloudDocToLocalJournal(clean));
+    } catch (err) {
+        const msg = err && err.message ? err.message : String(err);
+        if (clean.snapshotJson && (err?.code === 'permission-denied' || msg.includes('Missing or insufficient permissions'))) {
+            const withoutSnap = { ...clean };
+            delete withoutSnap.snapshotJson;
+            await setDoc(ref, {
+                ...withoutSnap,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+            cloudJournalCache.set(clean.id, cloudDocToLocalJournal(withoutSnap));
+            return;
+        }
+        throw err;
+    }
+}
+
 export async function syncJournalCreate(entry) {
     if (!isCloudSynced() || !entry) return;
     const uid = currentUser.uid;
@@ -464,12 +485,7 @@ export async function syncJournalCreate(entry) {
     if (!clean) return;
     const sigPath = `users/${uid}/journal/${clean.id}`;
     try {
-        await setDoc(doc(db, 'users', uid, 'journal', clean.id), {
-            ...clean,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-        });
-        cloudJournalCache.set(clean.id, cloudDocToLocalJournal(clean));
+        await writeJournalDocWithFallback(uid, clean);
     } catch (err) {
         try {
             handleFirestoreError(err, OperationType.CREATE, sigPath);
