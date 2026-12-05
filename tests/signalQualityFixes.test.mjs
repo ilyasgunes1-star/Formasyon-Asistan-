@@ -10,6 +10,7 @@ import {
     evaluateCandleAlignment
 } from '../js/patternEngine.js';
 import { buildTradePlan } from '../js/tradePlanAndBacktest.js';
+import { getBenchmarkSpec, fetchBenchmarkCached } from '../js/dataService.js';
 
 test('Quality Fix 1: Log-diverging falling structure (IREN-like) is NOT misclassified as Falling Wedge', () => {
     const baseTime = 1730000000;
@@ -273,3 +274,136 @@ test('Quality Fix 7: Logarithmic trade plan computes proportional TP1 and TP2 wi
     assert.ok(Math.abs(logPlan.tp1 - 15 * Math.pow(2, 0.618)) < 1e-4, `Expected proportional log TP1, got ${logPlan.tp1}`);
     assert.ok(Math.abs(logPlan.tp2 - 30.0) < 1e-4, `Expected proportional log TP2 (30.0), got ${logPlan.tp2}`);
 });
+
+function buildPiecewiseSeries(len, keyframes, halfRange = 0.35) {
+    const baseTime = 1730000000;
+    const bars = [];
+    for (let i = 0; i < len; i++) {
+        let p = keyframes[0].price;
+        for (let k = 0; k < keyframes.length - 1; k++) {
+            const a = keyframes[k], b = keyframes[k + 1];
+            if (i >= a.idx && i <= b.idx) {
+                p = a.price + ((b.price - a.price) * (i - a.idx)) / Math.max(1, b.idx - a.idx);
+                break;
+            }
+            if (i > b.idx) p = b.price;
+        }
+        bars.push({
+            time: baseTime + i * 3600,
+            open: p,
+            high: p + halfRange,
+            low: p - halfRange,
+            close: p,
+            volume: 100000
+        });
+    }
+    return bars;
+}
+
+test('Quality Fix 8: Cup & Handle rejects downtrend dead-cat bounces (GC=F-like), sharp V-bottoms, and misaligned rims', () => {
+    // 1) Downtrend bounce: towering peak at 135 right before leftRim (112)
+    const downtrendBars = buildPiecewiseSeries(76, [
+        { idx: 0, price: 138 },
+        { idx: 18, price: 134 }, // Towering prior peak (+20% above leftRim)
+        { idx: 26, price: 108 },
+        { idx: 32, price: 112 }, // Fake Left Rim inside downtrend
+        { idx: 48, price: 92 },  // Bottom
+        { idx: 64, price: 112 }, // Right Rim
+        { idx: 70, price: 105 }, // Handle
+        { idx: 75, price: 110 }
+    ], 0.35);
+    const dtAtr = calcATR(downtrendBars, 14);
+    const { highs: dtH, lows: dtL } = findPivots(downtrendBars, 4);
+    const dtPat = detectReversalPatterns(downtrendBars, dtH, dtL, dtAtr, null, false, 'log');
+    assert.ok(!dtPat || dtPat.conceptKey !== 'cup_handle', 'Downtrend dead-cat bounce must NOT be detected as Cup & Handle');
+
+    // 2) Sharp V-bottom spike (even after a valid prior uptrend!)
+    const sharpVBars = buildPiecewiseSeries(76, [
+        { idx: 0, price: 85 },
+        { idx: 24, price: 102 },
+        { idx: 32, price: 112 }, // Left Rim
+        { idx: 45, price: 108 }, // Flat high shelf
+        { idx: 48, price: 90 },  // Sudden 3-bar V-crash
+        { idx: 51, price: 108 }, // Immediate 3-bar spike recovery
+        { idx: 64, price: 111.8 }, // Right Rim
+        { idx: 70, price: 105 }, // Handle
+        { idx: 75, price: 110.5 }
+    ], 0.35);
+    const vAtr = calcATR(sharpVBars, 14);
+    const { highs: vH, lows: vL } = findPivots(sharpVBars, 4);
+    const vPat = detectReversalPatterns(sharpVBars, vH, vL, vAtr, null, false, 'log');
+    assert.ok(!vPat || vPat.conceptKey !== 'cup_handle', 'Sharp V-bottom spike must be rejected as Cup & Handle');
+
+    // 3) Misaligned rims (> 2.5% apart: leftRim=108.0 vs rightRim=112.0 -> 3.57% diff)
+    const misalignedBars = buildPiecewiseSeries(76, [
+        { idx: 0, price: 82 },
+        { idx: 24, price: 98 },
+        { idx: 32, price: 108.0 }, // Left Rim noticeably lower
+        { idx: 48, price: 88.0 },  // Bottom
+        { idx: 64, price: 112.0 }, // Right Rim (+3.6% higher)
+        { idx: 70, price: 105.0 }, // Handle
+        { idx: 75, price: 110.2 }
+    ], 0.35);
+    const mAtr = calcATR(misalignedBars, 14);
+    const { highs: mH, lows: mL } = findPivots(misalignedBars, 4);
+    const mPat = detectReversalPatterns(misalignedBars, mH, mL, mAtr, null, false, 'log');
+    assert.ok(!mPat || mPat.conceptKey !== 'cup_handle', 'Cup & Handle with >2.5% rim misalignment must be rejected');
+
+    // 4) Inverted Cup & Handle inside a steep uptrend (looming lower floor right before leftRim) must be rejected
+    const badInvBars = buildPiecewiseSeries(76, [
+        { idx: 0, price: 72 },
+        { idx: 18, price: 78 }, // Much lower floor right before leftRim
+        { idx: 26, price: 96.0 },
+        { idx: 34, price: 111.0 },
+        { idx: 44, price: 118.0 },
+        { idx: 54, price: 110.5 },
+        { idx: 62, price: 96.2 },
+        { idx: 69, price: 102.5 },
+        { idx: 75, price: 97.6 }
+    ], 0.35);
+    const badInvAtr = calcATR(badInvBars, 14);
+    const { highs: biH, lows: biL } = findPivots(badInvBars, 3);
+    const biPat = detectReversalPatterns(badInvBars, biH, biL, badInvAtr, null, false, 'log');
+    assert.ok(!biPat || biPat.conceptKey !== 'inv_cup_handle', 'Inverted Cup & Handle without prior downtrend must be rejected');
+});
+
+test('Quality Fix 9: Asset-class-aware Benchmark Spec prevents SPY penalty on Gold, Commodities, and FX', async () => {
+    // Gold instruments are their own Precious Metals Leader (never SPY or BTCUSDT)
+    for (const sym of ['GC=F', 'GLD', 'IAU', 'XAUUSD=X', 'PAXGUSDT']) {
+        const spec = getBenchmarkSpec(sym);
+        assert.equal(spec.isSelf, true, `${sym} must be marked as its own leader`);
+        assert.equal(spec.exempt, false);
+        assert.equal(spec.market, 'Değerli Metal Lideri');
+        assert.notEqual(spec.symbol, 'SPY');
+        assert.notEqual(spec.symbol, 'BTCUSDT');
+    }
+
+    // Silver & Platinum compare against Gold (GC=F), not SPY
+    for (const sym of ['SI=F', 'SLV', 'PL=F', 'PA=F']) {
+        const spec = getBenchmarkSpec(sym);
+        assert.equal(spec.symbol, 'GC=F', `${sym} must benchmark against Gold (GC=F)`);
+        assert.equal(spec.isSelf, false);
+        assert.equal(spec.exempt, false);
+        assert.equal(spec.market, 'Değerli Metal Lideri');
+    }
+
+    // Energy/Industrial commodities, FX pairs, and macro indices are exempt from SPY equity benchmark
+    for (const sym of ['CL=F', 'NG=F', 'HG=F', 'USO', 'TRY=X', 'EURUSD=X', '^VIX', 'DX-Y.NYB']) {
+        const spec = getBenchmarkSpec(sym);
+        assert.equal(spec.exempt, true, `${sym} must be exempt from equity index benchmark`);
+        assert.equal(spec.symbol, null);
+        const fetched = await fetchBenchmarkCached(spec, '4h');
+        assert.equal(fetched, null, `fetchBenchmarkCached must safely return null for exempt ${sym}`);
+    }
+
+    // US Stocks, Equity Futures, BIST, and Crypto keep their proper leaders
+    assert.equal(getBenchmarkSpec('NVDA').symbol, 'SPY');
+    assert.equal(getBenchmarkSpec('ES=F').symbol, 'SPY');
+    assert.equal(getBenchmarkSpec('SPY').isSelf, true);
+    assert.equal(getBenchmarkSpec('^GSPC').isSelf, true);
+    assert.equal(getBenchmarkSpec('THYAO.IS').symbol, 'XU100.IS');
+    assert.equal(getBenchmarkSpec('XU100.IS').isSelf, true);
+    assert.equal(getBenchmarkSpec('ETHUSDT').symbol, 'BTCUSDT');
+    assert.equal(getBenchmarkSpec('BTCUSDT').isSelf, true);
+});
+
