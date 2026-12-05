@@ -205,18 +205,44 @@ export function buildTradePlan({
     const rr1 = Math.abs(tp1 - entry) / risk;
     const rr2 = Math.abs(tp2 - entry) / risk;
 
-    // Canlı fiyat vs Sabit Giriş durum etiketi (Düzeltme 2)
+    // Canlı fiyat vs Sabit Giriş durum etiketi (Düzeltme 2 + Kronolojik SL/TP sırası)
     let priceStatus;
     if (hasBreakout) {
         const boIdx = pat.breakoutIdx;
-        let postBoHigh = lastClose;
-        let postBoLow = lastClose;
+        let hitSlBeforeTp = false;
+        let hitTp1 = false;
+        let hitTp2 = false;
+
         if (boIdx < n - 1) {
-            postBoHigh = -Infinity;
-            postBoLow = Infinity;
             for (let i = boIdx + 1; i < n; i++) {
-                if (bars[i].high > postBoHigh) postBoHigh = bars[i].high;
-                if (bars[i].low < postBoLow) postBoLow = bars[i].low;
+                const b = bars[i];
+                const slTouch = dir === 'bull' ? (b.low <= sl) : (b.high >= sl);
+                const tp1Touch = dir === 'bull' ? (b.high >= tp1) : (b.low <= tp1);
+                const tp2Touch = dir === 'bull' ? (b.high >= tp2) : (b.low <= tp2);
+
+                // TP1 henüz görülmeden SL temas ederse (aynı mumda bile muhafazakâr olarak) işlem stopla kapanmış sayılır
+                if (!hitTp1 && slTouch) {
+                    hitSlBeforeTp = true;
+                    break;
+                }
+                if (tp2Touch) {
+                    hitTp1 = true;
+                    hitTp2 = true;
+                    break;
+                }
+                if (tp1Touch) {
+                    hitTp1 = true;
+                }
+            }
+        } else {
+            // Kırılım son mumda gerçekleştiyse son kapanışa göre değerlendir
+            if (dir === 'bull' ? (lastClose <= sl) : (lastClose >= sl)) {
+                hitSlBeforeTp = true;
+            } else if (dir === 'bull' ? (lastClose >= tp2) : (lastClose <= tp2)) {
+                hitTp1 = true;
+                hitTp2 = true;
+            } else if (dir === 'bull' ? (lastClose >= tp1) : (lastClose <= tp1)) {
+                hitTp1 = true;
             }
         }
 
@@ -226,15 +252,15 @@ export function buildTradePlan({
         const favDist = dir === 'bull' ? (lastClose - entry) : (entry - lastClose);
         const progressToTp1 = tp1Dist > 0 ? favDist / tp1Dist : 0;
 
-        const hitTp2 = dir === 'bull'
-            ? (lastClose >= tp2 || (boIdx < n - 1 && postBoHigh >= tp2))
-            : (lastClose <= tp2 || (boIdx < n - 1 && postBoLow <= tp2));
-        const hitTp1 = dir === 'bull'
-            ? (lastClose >= tp1 || (boIdx < n - 1 && postBoHigh >= tp1))
-            : (lastClose <= tp1 || (boIdx < n - 1 && postBoLow <= tp1));
-        const pastSl = dir === 'bull' ? (lastClose <= sl) : (lastClose >= sl);
-
-        if (hitTp2) {
+        if (hitSlBeforeTp) {
+            priceStatus = {
+                code: 'sl_zone',
+                tone: 'rose',
+                text: `Stop Seviyesi İhlal Edildi (${rawDiffPct >= 0 ? '+' : ''}${rawDiffPct.toFixed(2)}%)`,
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        } else if (hitTp2) {
             priceStatus = {
                 code: 'tp2_hit',
                 tone: 'purple',
@@ -255,14 +281,6 @@ export function buildTradePlan({
                 code: 'late_entry',
                 tone: 'amber',
                 text: `Geç Giriş — Fiyat kırılımdan %${Math.abs(favMovePct).toFixed(2)} ileride, Retest bekle`,
-                diffPct: rawDiffPct,
-                progressPct: Math.round(progressToTp1 * 100)
-            };
-        } else if (pastSl) {
-            priceStatus = {
-                code: 'sl_zone',
-                tone: 'rose',
-                text: `Stop Seviyesi İhlal Edildi (${rawDiffPct >= 0 ? '+' : ''}${rawDiffPct.toFixed(2)}%)`,
                 diffPct: rawDiffPct,
                 progressPct: Math.round(progressToTp1 * 100)
             };
