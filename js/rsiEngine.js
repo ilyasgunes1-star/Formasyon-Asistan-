@@ -73,9 +73,10 @@ export function analyzeRSI(bars, period = 14) {
         }
     }
 
-    // Görüş Hattı (Line-of-Sight) Kontrolü: 5–95 bar penceresinde aradaki mumlar bağlantı doğrusunu delmemeli
-    // Fiyat tarafında kapanış bazlı veya fitil bazlı kontrol tutarlı biçimde uygulanır.
-    function hasClearLineOfSight(a, b, isHigh, useClose = true) {
+    // Görüş Hattı (Line-of-Sight) Kontrolü: 5–95 bar penceresinde aradaki mumlar RSI bağlantı doğrusunu delmemeli.
+    // Klasik uyumsuzlukta (regular) fiyatın b noktası, a'dan beri gerçek en düşük/en yüksek uç olmalı
+    // (böylece 3 dipli / 3 tepeli geniş uyumsuzluklar ara dip yüzünden kesilmez).
+    function hasClearLineOfSight(a, b, isHigh, useClose = true, isRegular = true) {
         const dx = b.idx - a.idx;
         if (dx < 5 || dx > 95) return false;
         if ((n - 1 - b.idx) > 35) return false;
@@ -103,10 +104,12 @@ export function analyzeRSI(bars, period = 14) {
             const pk = useClose ? bars[k].close : (isHigh ? bars[k].high : bars[k].low);
             if (isHigh) {
                 if (rk > rLine + 2.0) return false;
-                if (pk > pLine * 1.008) return false;
+                const priceCap = isRegular ? Math.max(pStart, pEnd) * 1.008 : pLine * 1.008;
+                if (pk > priceCap) return false;
             } else {
                 if (rk < rLine - 2.0) return false;
-                if (pk < pLine * 0.992) return false;
+                const priceFloor = isRegular ? Math.min(pStart, pEnd) * 0.992 : pLine * 0.992;
+                if (pk < priceFloor) return false;
             }
         }
         return true;
@@ -128,9 +131,10 @@ export function analyzeRSI(bars, period = 14) {
                 const wickLower = b.price < a.price * 0.996 && b.close <= a.close * 1.005;
 
                 // 1) Klasik Pozitif Uyumsuzluk (Kapanış öncelikli, tutarlı fitil destekli)
+                // İlk yakın dipte durmak yerine tüm penceredeki en güçlü başlangıç dibini seçer
                 if (b.rsi >= a.rsi + 2.0 && (closeLower || wickLower)) {
                     const useClose = closeLower;
-                    if (hasClearLineOfSight(a, b, false, useClose)) {
+                    if (hasClearLineOfSight(a, b, false, useClose, true)) {
                         const cand = {
                             kind: 'regular',
                             a,
@@ -143,14 +147,13 @@ export function analyzeRSI(bars, period = 14) {
                             },
                             connector: { dir: 'bull', label: 'Poz. Uyum.', a, b }
                         };
-                        if (!bestBull || bestBull.kind !== 'regular' || cand.rsiDelta > bestBull.rsiDelta + 1.5) {
+                        if (!bestBull || bestBull.kind !== 'regular' || cand.rsiDelta > bestBull.rsiDelta + 0.8) {
                             bestBull = cand;
                         }
-                        break;
                     }
                 } else if (!bestBull && b.close > a.close * 1.002 && b.price > a.price * 1.002 && b.rsi <= a.rsi - 2.0) {
                     // 2) Gizli Pozitif Uyumsuzluk
-                    if (hasClearLineOfSight(a, b, false, true)) {
+                    if (hasClearLineOfSight(a, b, false, true, false)) {
                         bestBull = {
                             kind: 'hidden',
                             a,
@@ -163,7 +166,6 @@ export function analyzeRSI(bars, period = 14) {
                             },
                             connector: { dir: 'bull', label: 'Gizli Poz.', a, b }
                         };
-                        break;
                     }
                 }
             }
@@ -190,7 +192,7 @@ export function analyzeRSI(bars, period = 14) {
                 // 1) Klasik Negatif Uyumsuzluk (Kapanış öncelikli, tutarlı fitil destekli)
                 if (b.rsi <= a.rsi - 2.0 && (closeHigher || wickHigher)) {
                     const useClose = closeHigher;
-                    if (hasClearLineOfSight(a, b, true, useClose)) {
+                    if (hasClearLineOfSight(a, b, true, useClose, true)) {
                         const cand = {
                             kind: 'regular',
                             a,
@@ -203,14 +205,13 @@ export function analyzeRSI(bars, period = 14) {
                             },
                             connector: { dir: 'bear', label: 'Neg. Uyum.', a, b }
                         };
-                        if (!bestBear || bestBear.kind !== 'regular' || cand.rsiDelta > bestBear.rsiDelta + 1.5) {
+                        if (!bestBear || bestBear.kind !== 'regular' || cand.rsiDelta > bestBear.rsiDelta + 0.8) {
                             bestBear = cand;
                         }
-                        break;
                     }
                 } else if (!bestBear && b.close < a.close * 0.998 && b.price < a.price * 0.998 && b.rsi >= a.rsi + 2.0) {
                     // 2) Gizli Negatif Uyumsuzluk
-                    if (hasClearLineOfSight(a, b, true, true)) {
+                    if (hasClearLineOfSight(a, b, true, true, false)) {
                         bestBear = {
                             kind: 'hidden',
                             a,
@@ -223,7 +224,6 @@ export function analyzeRSI(bars, period = 14) {
                             },
                             connector: { dir: 'bear', label: 'Gizli Neg.', a, b }
                         };
-                        break;
                     }
                 }
             }
