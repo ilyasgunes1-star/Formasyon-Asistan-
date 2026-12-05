@@ -422,7 +422,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             maxDrawdownR: 0,
             feePct,
             byPattern: {},
-            trades: []
+            trades: [],
+            allTrades: []
         };
     }
 
@@ -661,7 +662,177 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
         feePct,
         byPattern,
-        trades: trades.slice(-6).reverse()
+        trades: trades.slice(-6).reverse(),
+        allTrades: trades
+    };
+}
+
+/**
+ * Birden fazla sembolün geçmiş test (runMiniBacktest) sonuçlarını tek bir piyasa karnesinde birleştirir.
+ * Genel isabet, Kâr Faktörü, Net R, LONG/SHORT ayrımı, formasyon bazlı başarı tablosu
+ * ve en iyi/en zayıf sembolleri üretir.
+ */
+export function aggregateBatchBacktest(entries = []) {
+    const list = Array.isArray(entries) ? entries : [];
+    const allClosed = [];
+    const byPatternMap = new Map();
+    const symbolSummaries = [];
+    const byDir = {
+        bull: { closed: 0, wins: 0, sl: 0, netR: 0, winRate: 0 },
+        bear: { closed: 0, wins: 0, sl: 0, netR: 0, winRate: 0 }
+    };
+
+    let symbolsTested = 0;
+    let symbolsWithTrades = 0;
+    let total = 0;
+    let tp2 = 0;
+    let tp1 = 0;
+    let sl = 0;
+    let open = 0;
+    let grossWinR = 0;
+    let grossLossR = 0;
+
+    for (const entry of list) {
+        if (!entry || entry.error || !entry.backtest) continue;
+        symbolsTested++;
+        const bt = entry.backtest;
+        const trades = Array.isArray(bt.allTrades) ? bt.allTrades : (Array.isArray(bt.trades) ? bt.trades : []);
+        if (trades.length > 0) symbolsWithTrades++;
+        total += trades.length;
+
+        let symClosed = 0;
+        let symWins = 0;
+        let symNetR = 0;
+
+        for (const tr of trades) {
+            if (tr.outcome === 'OPEN') {
+                open++;
+                continue;
+            }
+            const rVal = Number(tr.rVal) || 0;
+            allClosed.push({ ...tr, symbol: entry.symbol, rVal });
+
+            const isWin = tr.outcome === 'TP2' || tr.outcome === 'TP1';
+            if (tr.outcome === 'TP2') tp2++;
+            else if (tr.outcome === 'TP1') tp1++;
+            else if (tr.outcome === 'SL') sl++;
+
+            symClosed++;
+            if (isWin) symWins++;
+            symNetR += rVal;
+
+            if (rVal > 0) grossWinR += rVal;
+            else if (rVal < 0) grossLossR += Math.abs(rVal);
+
+            // Yön kırılımı (LONG / SHORT)
+            const dBucket = tr.dir === 'bear' ? byDir.bear : byDir.bull;
+            dBucket.closed++;
+            if (isWin) dBucket.wins++;
+            else dBucket.sl++;
+            dBucket.netR = Number((dBucket.netR + rVal).toFixed(2));
+
+            // Formasyon kırılımı
+            const pKey = tr.conceptKey || tr.name || 'unknown';
+            if (!byPatternMap.has(pKey)) {
+                byPatternMap.set(pKey, {
+                    conceptKey: pKey,
+                    name: tr.name || pKey,
+                    closed: 0,
+                    wins: 0,
+                    sl: 0,
+                    netR: 0,
+                    grossWinR: 0,
+                    grossLossR: 0,
+                    winRate: 0,
+                    profitFactor: 0,
+                    expectancyR: 0
+                });
+            }
+            const pb = byPatternMap.get(pKey);
+            pb.closed++;
+            if (isWin) pb.wins++;
+            else pb.sl++;
+            pb.netR = Number((pb.netR + rVal).toFixed(2));
+            if (rVal > 0) pb.grossWinR += rVal;
+            else if (rVal < 0) pb.grossLossR += Math.abs(rVal);
+        }
+
+        if (symClosed > 0) {
+            symbolSummaries.push({
+                symbol: entry.symbol,
+                closed: symClosed,
+                wins: symWins,
+                winRate: Math.round((symWins / symClosed) * 100),
+                netR: Number(symNetR.toFixed(2))
+            });
+        }
+    }
+
+    // Kronolojik portföy eğrisi üzerinden üst üste kayıp ve en büyük düşüş
+    allClosed.sort((a, b) => (a.time || 0) - (b.time || 0));
+    let curLossStreak = 0;
+    let maxConsecLoss = 0;
+    let equityR = 0;
+    let peakR = 0;
+    let maxDrawdownR = 0;
+    for (const tr of allClosed) {
+        if (tr.rVal < 0) {
+            curLossStreak++;
+            if (curLossStreak > maxConsecLoss) maxConsecLoss = curLossStreak;
+        } else if (tr.rVal > 0) {
+            curLossStreak = 0;
+        }
+        equityR += tr.rVal;
+        if (equityR > peakR) peakR = equityR;
+        const dd = peakR - equityR;
+        if (dd > maxDrawdownR) maxDrawdownR = dd;
+    }
+
+    const closed = tp2 + tp1 + sl;
+    const wins = tp2 + tp1;
+    const winRate = closed > 0 ? Math.round((wins / closed) * 100) : 0;
+    const netR = Number(allClosed.reduce((acc, x) => acc + x.rVal, 0).toFixed(2));
+    const profitFactor = grossLossR > 0
+        ? Number((grossWinR / grossLossR).toFixed(2))
+        : (grossWinR > 0 ? 9.99 : 0);
+    const expectancyR = closed > 0 ? Number((netR / closed).toFixed(2)) : 0;
+
+    byDir.bull.winRate = byDir.bull.closed > 0 ? Math.round((byDir.bull.wins / byDir.bull.closed) * 100) : 0;
+    byDir.bear.winRate = byDir.bear.closed > 0 ? Math.round((byDir.bear.wins / byDir.bear.closed) * 100) : 0;
+
+    const byPatternList = Array.from(byPatternMap.values()).map(pb => ({
+        ...pb,
+        winRate: pb.closed > 0 ? Math.round((pb.wins / pb.closed) * 100) : 0,
+        profitFactor: pb.grossLossR > 0
+            ? Number((pb.grossWinR / pb.grossLossR).toFixed(2))
+            : (pb.grossWinR > 0 ? 9.99 : 0),
+        expectancyR: pb.closed > 0 ? Number((pb.netR / pb.closed).toFixed(2)) : 0
+    })).sort((a, b) => (b.netR - a.netR) || (b.closed - a.closed));
+
+    const qualifiedSyms = symbolSummaries.filter(s => s.closed >= 2);
+    const topSymbols = [...qualifiedSyms].sort((a, b) => b.netR - a.netR).slice(0, 5);
+    const weakSymbols = [...qualifiedSyms].filter(s => s.netR < 0).sort((a, b) => a.netR - b.netR).slice(0, 3);
+
+    return {
+        symbolsTested,
+        symbolsWithTrades,
+        total,
+        closed,
+        wins,
+        tp2,
+        tp1,
+        sl,
+        open,
+        winRate,
+        netR,
+        profitFactor,
+        expectancyR,
+        maxConsecLoss,
+        maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
+        byDir,
+        byPatternList,
+        topSymbols,
+        weakSymbols
     };
 }
 

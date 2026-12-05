@@ -70,11 +70,12 @@ import {
     analyzeBenchmark,
     buildTradePlan,
     runMiniBacktest,
+    aggregateBatchBacktest,
     calcBacktestFeedback,
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js';
+} from './tradePlanAndBacktest.js?v=20261205bt1';
 
 import {
     loadLightweightChartsLib,
@@ -169,6 +170,8 @@ const state = {
     radarAutoTimer: null,
     radarAlertedKeys: new Set(),
     radarBarsCache: new Map(),
+    radarViewMode: 'live',
+    batchBtEntries: [],
     riskEquity: 10000,
     riskPct: 1,
     journal: [],
@@ -2144,15 +2147,304 @@ function stopRadarScan(silent = false) {
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = 'Yeniden Tara';
     }
+    if ($('runBatchBacktestBtn')) {
+        $('runBatchBacktestBtn').disabled = false;
+        $('runBatchBacktestBtn').textContent = '📊 Toplu Geçmiş Testi';
+    }
     if ($('stopRadarScanBtn')) {
         $('stopRadarScanBtn').classList.add('hidden');
     }
     if (wasScanning && !silent) {
-        const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
-        if ($('radarProgressText')) {
-            $('radarProgressText').textContent = `Durduruldu (${state.radarResults.length} tarandı • ${strongCount} fırsat 70+)`;
+        if (state.radarViewMode === 'batch_bt') {
+            const agg = aggregateBatchBacktest(state.batchBtEntries);
+            const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
+            if ($('radarProgressText')) {
+                $('radarProgressText').textContent = `Durduruldu (${agg.symbolsTested} sembol • ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt})`;
+            }
+            renderBatchBacktestReport();
+        } else {
+            const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70).length;
+            if ($('radarProgressText')) {
+                $('radarProgressText').textContent = `Durduruldu (${state.radarResults.length} tarandı • ${strongCount} fırsat 70+)`;
+            }
+            renderRadarResults();
         }
-        renderRadarResults();
+    }
+}
+
+function renderBatchBacktestReport() {
+    const box = $('radarResultsContainer');
+    if (!box) return;
+    const u = getRadarUniverse(state.radarUniverse);
+    const agg = aggregateBatchBacktest(state.batchBtEntries);
+    const errEntries = state.batchBtEntries.filter(x => x && x.error);
+    const totalSyms = getRadarUniverseSymbols(u.id, state.favorites).length;
+
+    const statusBadge = state.radarScanning
+        ? '<span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[10px] font-bold">⏳ Test Sürüyor</span>'
+        : '<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">✓ Karne Hazır</span>';
+
+    const headerHtml = `
+        <div class="px-3.5 py-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-white text-xs">📊 ${u.label} — Toplu Geçmiş Başarı Karnesi</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${state.timeframe.toUpperCase()}</span>
+                ${statusBadge}
+                <span class="text-[11px] text-slate-400 font-mono">${agg.symbolsTested}/${totalSyms} sembol${errEntries.length ? ` • ${errEntries.length} hata` : ''}</span>
+            </div>
+            <button type="button" data-radar-mode="live" class="px-2.5 py-1 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 font-bold text-[11px] transition">
+                📡 Canlı Sinyallere Dön
+            </button>
+        </div>`;
+
+    if (agg.closed === 0) {
+        let bodyMsg = '';
+        if (state.radarScanning) {
+            bodyMsg = `<div class="text-center py-8 text-purple-200">${u.label} geçmişi taranıyor... İlk kapanmış işlemler hesaplandığında karne burada canlı olarak güncellenecek.</div>`;
+        } else if (errEntries.length > 0 && agg.symbolsTested === 0) {
+            bodyMsg = `<div class="text-center py-8 text-rose-300">Veri alınamadığı için geçmiş testi yapılamadı.<br><span class="text-[11px] text-slate-400">${errEntries[0].error}</span></div>`;
+        } else {
+            bodyMsg = `<div class="text-center py-8 text-slate-400">${u.label} (${state.timeframe.toUpperCase()}) içinde test edilen sembollerde kapanmış geçmiş formasyon işlemi bulunamadı.</div>`;
+        }
+        box.innerHTML = headerHtml + bodyMsg;
+        return;
+    }
+
+    const wrCls = agg.winRate >= 55 ? 'text-emerald-300' : agg.winRate >= 45 ? 'text-sky-300' : 'text-rose-300';
+    const pfStr = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
+    const pfCls = agg.profitFactor >= 1.5 ? 'text-emerald-300' : agg.profitFactor >= 1.15 ? 'text-sky-300' : agg.profitFactor >= 1.0 ? 'text-amber-300' : 'text-rose-300';
+    const netCls = agg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+    const expCls = agg.expectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+    const fmtSignedR = v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`;
+
+    const kpiHtml = `
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
+                <div class="text-[10px] text-slate-400">Kapanan İşlem</div>
+                <div class="text-base font-mono font-extrabold text-white mt-0.5 tabular-nums">${agg.closed}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">${agg.symbolsWithTrades} sembol • ${agg.open} açık</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
+                <div class="text-[10px] text-slate-400">Genel İsabet</div>
+                <div class="text-base font-mono font-extrabold ${wrCls} mt-0.5 tabular-nums">%${agg.winRate}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5 font-mono">TP2:${agg.tp2} • TP1:${agg.tp1} • SL:${agg.sl}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
+                <div class="text-[10px] text-slate-400">Kâr Faktörü (PF)</div>
+                <div class="text-base font-mono font-extrabold ${pfCls} mt-0.5 tabular-nums">${pfStr}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">${agg.profitFactor >= 1.5 ? 'Güçlü avantaj' : agg.profitFactor >= 1.15 ? 'Pozitif avantaj' : agg.profitFactor >= 1.0 ? 'Başabaş üstü' : 'Zayıf verim'}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
+                <div class="text-[10px] text-slate-400">Toplam Net Getiri</div>
+                <div class="text-base font-mono font-extrabold ${netCls} mt-0.5 tabular-nums">${agg.netR >= 0 ? '+' : ''}${agg.netR.toFixed(1)}R</div>
+                <div class="text-[10px] ${expCls} mt-0.5 font-mono">İşlem başı: ${fmtSignedR(agg.expectancyR)}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc col-span-2 sm:col-span-1">
+                <div class="text-[10px] text-slate-400">En Zorlu Seri</div>
+                <div class="text-base font-mono font-extrabold text-amber-300 mt-0.5 tabular-nums">${agg.maxConsecLoss} kayıp</div>
+                <div class="text-[10px] text-rose-300/90 mt-0.5 font-mono">Maks. düşüş: -${agg.maxDrawdownR.toFixed(1)}R</div>
+            </div>
+        </div>`;
+
+    const bullRCls = agg.byDir.bull.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+    const bearRCls = agg.byDir.bear.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+    const dirHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="px-3 py-2 rounded-xl bg-emerald-500/8 border border-emerald-500/25 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">LONG</span>
+                    <span class="text-slate-300 font-semibold">${agg.byDir.bull.closed} işlem</span>
+                </div>
+                <div class="font-mono text-[11px] flex items-center gap-2.5 tabular-nums">
+                    <span class="text-slate-200">%${agg.byDir.bull.winRate} isabet</span>
+                    <span class="font-bold ${bullRCls}">${fmtSignedR(agg.byDir.bull.netR)}</span>
+                </div>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-rose-500/8 border border-rose-500/25 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/35 font-mono text-[10px] font-bold">SHORT</span>
+                    <span class="text-slate-300 font-semibold">${agg.byDir.bear.closed} işlem</span>
+                </div>
+                <div class="font-mono text-[11px] flex items-center gap-2.5 tabular-nums">
+                    <span class="text-slate-200">%${agg.byDir.bear.winRate} isabet</span>
+                    <span class="font-bold ${bearRCls}">${fmtSignedR(agg.byDir.bear.netR)}</span>
+                </div>
+            </div>
+        </div>`;
+
+    const patRows = agg.byPatternList.map(p => {
+        const pWrCls = p.winRate >= 55 ? 'text-emerald-300' : p.winRate >= 45 ? 'text-sky-300' : 'text-rose-300';
+        const pPfTxt = p.profitFactor >= 9.99 ? '9.99+' : p.profitFactor.toFixed(2);
+        const pPfCls = p.profitFactor >= 1.5 ? 'text-emerald-300' : p.profitFactor >= 1.1 ? 'text-sky-300' : p.profitFactor >= 1.0 ? 'text-amber-300' : 'text-rose-300';
+        const pNetCls = p.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+        return `
+            <tr class="border-t border-borderc/60 hover:bg-card/60">
+                <td class="py-1.5 px-2.5 font-semibold text-slate-200">${p.name}</td>
+                <td class="py-1.5 px-2 text-right font-mono tabular-nums text-slate-300">${p.closed}</td>
+                <td class="py-1.5 px-2 text-right font-mono tabular-nums font-bold ${pWrCls}">%${p.winRate}</td>
+                <td class="py-1.5 px-2 text-right font-mono tabular-nums font-bold ${pPfCls}">${pPfTxt}</td>
+                <td class="py-1.5 px-2 text-right font-mono tabular-nums ${p.expectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(p.expectancyR)}</td>
+                <td class="py-1.5 px-2.5 text-right font-mono tabular-nums font-bold ${pNetCls}">${fmtSignedR(p.netR)}</td>
+            </tr>`;
+    }).join('');
+
+    const patTableHtml = `
+        <div class="rounded-xl bg-appbg/85 border border-borderc overflow-hidden">
+            <div class="px-3 py-2 bg-card/80 border-b border-borderc flex items-center justify-between">
+                <span class="font-bold text-slate-200 text-[11px]">🏆 Formasyon Bazlı Başarı Sıralaması</span>
+                <span class="text-[10px] text-slate-400">Net R getirisine göre sıralı</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-[11px]">
+                    <thead class="bg-card/40 text-slate-400 font-mono text-[10px]">
+                        <tr>
+                            <th class="py-1.5 px-2.5 text-left">Formasyon</th>
+                            <th class="py-1.5 px-2 text-right">İşlem</th>
+                            <th class="py-1.5 px-2 text-right">İsabet</th>
+                            <th class="py-1.5 px-2 text-right">Kâr Faktörü</th>
+                            <th class="py-1.5 px-2 text-right">Ort. R</th>
+                            <th class="py-1.5 px-2.5 text-right">Net R</th>
+                        </tr>
+                    </thead>
+                    <tbody>${patRows}</tbody>
+                </table>
+            </div>
+        </div>`;
+
+    const symChip = (s, positive) => `
+        <button type="button" data-radar-open="${s.symbol}" title="Grafiği aç"
+            class="px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center gap-2 transition ${positive ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-200' : 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 text-rose-200'}">
+            <span class="font-mono font-bold text-white">${s.symbol}</span>
+            <span class="font-mono text-[10px] text-slate-300">%${s.winRate} (${s.closed})</span>
+            <span class="font-mono font-bold tabular-nums">${fmtSignedR(s.netR)}</span>
+        </button>`;
+
+    const topHtml = agg.topSymbols.length ? `
+        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-2">
+            <div class="text-[11px] font-bold text-emerald-300">🌟 En İyi Performans Gösteren Semboller (2+ işlem)</div>
+            <div class="flex flex-wrap gap-1.5">${agg.topSymbols.map(s => symChip(s, true)).join('')}</div>
+        </div>` : '';
+
+    const weakHtml = agg.weakSymbols.length ? `
+        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-2">
+            <div class="text-[11px] font-bold text-rose-300">⚠️ En Zayıf Kalan Semboller (2+ işlem)</div>
+            <div class="flex flex-wrap gap-1.5">${agg.weakSymbols.map(s => symChip(s, false)).join('')}</div>
+        </div>` : '';
+
+    const symBlocks = (topHtml || weakHtml)
+        ? `<div class="grid grid-cols-1 ${topHtml && weakHtml ? 'md:grid-cols-2' : ''} gap-2">${topHtml}${weakHtml}</div>`
+        : '';
+
+    const footNote = `
+        <div class="text-[10px] text-slate-500 px-1">
+            Not: Tüm işlemler geleceği görme hatası olmadan, komisyon/kayma payı düşülerek ve mum mum kronolojik Hedef/Stop sırasıyla hesaplanır. Sembol kartlarına tıklayarak grafiği doğrudan açabilirsiniz.
+        </div>`;
+
+    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${kpiHtml}${dirHtml}${patTableHtml}${symBlocks}${footNote}</div>`;
+}
+
+async function runBatchBacktestRadar(universeId = state.radarUniverse) {
+    state.radarUniverse = universeId || 'favorites';
+    state.radarViewMode = 'batch_bt';
+    updateRadarUniverseTabsUI();
+
+    const u = getRadarUniverse(state.radarUniverse);
+    const syms = getRadarUniverseSymbols(u.id, state.favorites);
+    if (!syms.length) {
+        $('radarProgressText').textContent = u.id === 'favorites' ? 'Favori listesi boş' : 'Test listesi boş';
+        if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
+        state.batchBtEntries = [];
+        renderBatchBacktestReport();
+        return;
+    }
+
+    const seq = ++state.radarSeq;
+    state.radarScanning = true;
+    state.batchBtEntries = [];
+    $('radarTfBadge').textContent = state.timeframe.toUpperCase();
+    if ($('runRadarScanBtn')) $('runRadarScanBtn').disabled = true;
+    if ($('runBatchBacktestBtn')) {
+        $('runBatchBacktestBtn').disabled = true;
+        $('runBatchBacktestBtn').textContent = 'Test Ediliyor...';
+    }
+    if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
+    if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
+    $('radarProgressText').textContent = `0 / ${syms.length} test edildi...`;
+    renderBatchBacktestReport();
+
+    let completed = 0;
+    let cursor = 0;
+    const concurrency = 3;
+    const cacheTtlMs = 3 * 60 * 1000;
+    const strictTouches = $('chkStrictTouches') ? $('chkStrictTouches').checked : true;
+
+    async function worker() {
+        while (cursor < syms.length && seq === state.radarSeq) {
+            const sym = syms[cursor++];
+            try {
+                const src = u.sourceHint === 'auto'
+                    ? resolveSource(sym, state.sourceMode)
+                    : u.sourceHint;
+                const cacheKey = `${src}:${sym}:${state.timeframe}`;
+                const cached = state.radarBarsCache.get(cacheKey);
+                let bars;
+                if (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV') {
+                    bars = state.bars;
+                } else if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
+                    bars = cached.bars;
+                } else {
+                    if (src === 'yahoo' && syms.length > 25) {
+                        await new Promise(r => setTimeout(r, 70));
+                        if (seq !== state.radarSeq) return;
+                    }
+                    bars = await fetchBars(src, sym, state.timeframe, state.workerUrl);
+                    state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
+                }
+                if (seq !== state.radarSeq) return;
+
+                const atrArr = calcATR(bars, 14);
+                const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
+                state.batchBtEntries.push({ symbol: sym, backtest, error: null });
+            } catch (err) {
+                if (seq !== state.radarSeq) return;
+                const msg = (err && err.message) ? err.message : 'Veri alınamadı';
+                const shortMsg = msg.includes('Worker') ? 'Hisse/BIST testi için Worker URL gerekli' : msg;
+                state.batchBtEntries.push({ symbol: sym, backtest: null, error: shortMsg });
+            }
+            completed++;
+            if (seq === state.radarSeq) {
+                const pct = Math.round((completed / syms.length) * 100);
+                if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
+                const agg = aggregateBatchBacktest(state.batchBtEntries);
+                const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
+                $('radarProgressText').textContent = `${completed} / ${syms.length} test edildi • ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt}`;
+                if (completed % 2 === 0 || completed === syms.length) {
+                    renderBatchBacktestReport();
+                }
+            }
+            // Tarayıcı arayüzünü akıcı tutmak ve Durdur butonuna anında yanıt vermek için kısa nefes
+            await new Promise(r => setTimeout(r, 10));
+        }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
+
+    if (seq === state.radarSeq) {
+        state.radarScanning = false;
+        if ($('runRadarScanBtn')) {
+            $('runRadarScanBtn').disabled = false;
+            $('runRadarScanBtn').textContent = 'Yeniden Tara';
+        }
+        if ($('runBatchBacktestBtn')) {
+            $('runBatchBacktestBtn').disabled = false;
+            $('runBatchBacktestBtn').textContent = '📊 Toplu Geçmiş Testi';
+        }
+        if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
+        if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
+        const agg = aggregateBatchBacktest(state.batchBtEntries);
+        const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
+        $('radarProgressText').textContent = `${u.shortLabel} Karnesi: ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt} • ${agg.netR >= 0 ? '+' : ''}${agg.netR.toFixed(1)}R`;
+        renderBatchBacktestReport();
     }
 }
 
@@ -2271,6 +2563,7 @@ function renderRadarResults() {
 
 async function runMarketRadar(universeId = state.radarUniverse) {
     state.radarUniverse = universeId || 'favorites';
+    state.radarViewMode = 'live';
     updateRadarUniverseTabsUI();
 
     const u = getRadarUniverse(state.radarUniverse);
@@ -2289,6 +2582,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     $('radarTfBadge').textContent = state.timeframe.toUpperCase();
     $('runRadarScanBtn').disabled = true;
     $('runRadarScanBtn').textContent = 'Taranıyor...';
+    if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = true;
     if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
     if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
     $('radarProgressText').textContent = 'Lider endeks hazırlanıyor...';
@@ -2387,6 +2681,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
         state.radarScanning = false;
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = 'Yeniden Tara';
+        if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = false;
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
         const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70 && x.actionable).length;
@@ -2457,7 +2752,7 @@ function syncRadarAutoScan() {
     const modal = $('radarModal');
     if (chk && chk.checked && modal && !modal.classList.contains('hidden')) {
         state.radarAutoTimer = setInterval(() => {
-            if (!document.hidden && !state.radarScanning && !$('radarModal').classList.contains('hidden')) {
+            if (!document.hidden && !state.radarScanning && state.radarViewMode !== 'batch_bt' && !$('radarModal').classList.contains('hidden')) {
                 runFavoritesRadar();
             }
         }, 120000);
@@ -3311,19 +3606,34 @@ function bindEvents() {
             const nextId = btn.dataset.radarUniverse;
             if (!nextId) return;
             stopRadarScan(true);
-            runMarketRadar(nextId);
+            if (state.radarViewMode === 'batch_bt') {
+                runBatchBacktestRadar(nextId);
+            } else {
+                runMarketRadar(nextId);
+            }
         });
     }
     $('runRadarScanBtn').addEventListener('click', () => {
         if (!state.radarScanning) runMarketRadar(state.radarUniverse);
     });
+    if ($('runBatchBacktestBtn')) {
+        $('runBatchBacktestBtn').addEventListener('click', () => {
+            if (!state.radarScanning) runBatchBacktestRadar(state.radarUniverse);
+        });
+    }
     if ($('stopRadarScanBtn')) {
         $('stopRadarScanBtn').addEventListener('click', () => {
             stopRadarScan(false);
         });
     }
-    $('radarFilterHighOnly').addEventListener('change', renderRadarResults);
-    if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').addEventListener('change', renderRadarResults);
+    $('radarFilterHighOnly').addEventListener('change', () => {
+        if (state.radarViewMode === 'live') renderRadarResults();
+    });
+    if ($('radarFilterFreshOnly')) {
+        $('radarFilterFreshOnly').addEventListener('change', () => {
+            if (state.radarViewMode === 'live') renderRadarResults();
+        });
+    }
     if ($('radarAutoScan')) $('radarAutoScan').addEventListener('change', syncRadarAutoScan);
     if ($('testRadarAlarmBtn')) {
         $('testRadarAlarmBtn').addEventListener('click', () => {
@@ -3332,10 +3642,26 @@ function bindEvents() {
         });
     }
     $('radarResultsContainer').addEventListener('click', e => {
+        const modeBtn = e.target.closest('[data-radar-mode="live"]');
+        if (modeBtn) {
+            stopRadarScan(true);
+            state.radarViewMode = 'live';
+            if (state.radarResults.length > 0) {
+                const u = getRadarUniverse(state.radarUniverse);
+                const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= 70 && x.actionable).length;
+                if ($('radarProgressText')) {
+                    $('radarProgressText').textContent = `${u.shortLabel}: ${state.radarResults.length} tarandı • ${freshCount} taze fırsat (70+)`;
+                }
+                renderRadarResults();
+            } else {
+                runMarketRadar(state.radarUniverse);
+            }
+            return;
+        }
         const favBtn = e.target.closest('[data-radar-fav]');
         if (favBtn) {
             toggleFavorite(favBtn.dataset.radarFav);
-            renderRadarResults();
+            if (state.radarViewMode === 'live') renderRadarResults();
             return;
         }
         const btn = e.target.closest('[data-radar-open]');
