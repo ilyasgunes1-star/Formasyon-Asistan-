@@ -1087,12 +1087,38 @@
                         <button id="testRadarAlarmBtn" type="button" class="px-2 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-slate-300 text-[10px] font-semibold transition">
                             Sesi Dene
                         </button>
+                        <button id="copyRadarTopBtn" type="button" title="Listedeki en güçlü ilk 5 fırsatı yapay zeka sohbetinde kıyaslatmak için panoya kopyalar" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 text-[10px] font-bold transition">
+                            📋 İlk 5'i Sohbete Kopyala
+                        </button>
                     </div>
                     <span id="radarProgressText" class="font-mono text-[11px] text-slate-300">Hazır</span>
+                </div>
+                <!-- Radar v2 Akıllı Sekmeler, Yön Filtresi ve Sıralama -->
+                <div id="radarSmartControls" class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-borderc/60">
+                    <div id="radarPresetTabs" class="flex items-center gap-1 flex-wrap text-[11px]">
+                        <button type="button" data-radar-preset="ready" class="px-2.5 py-1 rounded-lg font-bold border transition bg-emerald-500/20 text-emerald-200 border-emerald-500/45">🔥 İşleme Hazır (0)</button>
+                        <button type="button" data-radar-preset="double" class="px-2.5 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">🎯 Çifte Onaylı (0)</button>
+                        <button type="button" data-radar-preset="watchlist" class="px-2.5 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">👀 Kırılım Eşiğinde (0)</button>
+                        <button type="button" data-radar-preset="all" class="px-2.5 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">Tümü</button>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div id="radarDirFilter" class="flex items-center bg-card p-0.5 rounded-lg border border-borderc text-[10px] font-bold">
+                            <button type="button" data-radar-dir="all" class="px-2 py-0.5 rounded-md bg-sky-500/25 text-sky-200 transition">Tümü</button>
+                            <button type="button" data-radar-dir="bull" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-emerald-300 transition">LONG</button>
+                            <button type="button" data-radar-dir="bear" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-rose-300 transition">SHORT</button>
+                        </div>
+                        <select id="radarSortSelect" aria-label="Radar sıralama ölçütü" class="bg-card border border-borderc rounded-lg px-2 py-1 text-[11px] text-slate-200 font-semibold focus:outline-none focus:border-sky-400">
+                            <option value="score">Sırala: Güven Skoru</option>
+                            <option value="tp1Prob">Sırala: TP1 Olasılığı</option>
+                            <option value="rr2">Sırala: En İyi R:R</option>
+                            <option value="asymmetry">Sırala: Asimetri</option>
+                        </select>
+                    </div>
                 </div>
                 <div class="w-full h-1.5 bg-card rounded-full overflow-hidden border border-borderc/60">
                     <div id="radarProgressBar" class="h-full bg-sky-400 rounded-full transition-all duration-200" style="width: 0%;"></div>
                 </div>
+                <div id="radarMarketPulseBar" class="hidden px-3 py-1.5 rounded-xl bg-card/85 border border-borderc/80 text-[11px] flex flex-wrap items-center justify-between gap-2"></div>
             </div>
             <div id="radarResultsContainer" class="p-4 overflow-y-auto flex-1 space-y-2 text-xs">
                 <div class="text-center py-8 text-slate-400">Taramak istediğiniz piyasayı seçin veya "Taramayı Başlat" butonuna tıklayın.</div>
@@ -1232,6 +1258,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261205fc2"></script>
+    <script type="module" src="./js/app.js?v=20261205rad2"></script>
 </body>
 </html>
