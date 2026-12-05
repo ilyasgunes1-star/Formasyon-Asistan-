@@ -28,7 +28,15 @@ export function loadLightweightChartsLib() {
     });
 }
 
-export function createChartManager({ priceContainer, rsiContainer, onCrosshairMove, onChartClick }) {
+export function createChartManager({
+    priceContainer,
+    rsiContainer,
+    onCrosshairMove,
+    onChartClick,
+    onViewportChange,
+    onRawCrosshairMove,
+    onRawClick
+}) {
     let priceChart = null;
     let rsiChart = null;
     let candleSeries = null;
@@ -146,6 +154,7 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
 
         // Zaman ölçeği 1:1 senkronizasyonu
         priceChart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+            if (typeof onViewportChange === 'function') onViewportChange();
             if (isSyncingRange || !range) return;
             isSyncingRange = true;
             try { rsiChart.timeScale().setVisibleLogicalRange(range); } catch (e) {}
@@ -156,10 +165,12 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
             isSyncingRange = true;
             try { priceChart.timeScale().setVisibleLogicalRange(range); } catch (e) {}
             isSyncingRange = false;
+            if (typeof onViewportChange === 'function') onViewportChange();
         });
 
-        // Senkronize Crosshair + HUD OHLCV
+        // Senkronize Crosshair + HUD OHLCV + Çizim Önizleme
         priceChart.subscribeCrosshairMove(param => {
+            if (typeof onRawCrosshairMove === 'function') onRawCrosshairMove(param);
             if (!param || !param.time) return;
             if (typeof onCrosshairMove === 'function') {
                 const rsiVal = onCrosshairMove(param.time);
@@ -169,8 +180,9 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
             }
         });
 
-        // Manuel 4 Nokta Tıklama
+        // Çizim Araçları & Manuel 4 Nokta Tıklama
         priceChart.subscribeClick(param => {
+            if (typeof onRawClick === 'function' && onRawClick(param) === true) return;
             if (!param || !param.time) return;
             if (typeof onChartClick === 'function') onChartClick(param.time);
         });
@@ -189,9 +201,11 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
                     height: rsiContainer.clientHeight
                 });
             }
+            if (typeof onViewportChange === 'function') onViewportChange();
         });
         resizeObserver.observe(priceContainer);
         resizeObserver.observe(rsiContainer);
+        if (typeof onViewportChange === 'function') onViewportChange();
     }
 
     function setScaleMode(mode) {
@@ -201,6 +215,9 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
                 ? window.LightweightCharts.PriceScaleMode.Logarithmic
                 : window.LightweightCharts.PriceScaleMode.Normal
         });
+        if (typeof onViewportChange === 'function') {
+            requestAnimationFrame(() => onViewportChange());
+        }
     }
 
     function clearOverlays() {
@@ -219,6 +236,7 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
                 priceChart.timeScale().fitContent();
                 const r = priceChart.timeScale().getVisibleLogicalRange();
                 if (r) rsiChart.timeScale().setVisibleLogicalRange(r);
+                if (typeof onViewportChange === 'function') onViewportChange();
             } catch (e) {}
         });
     }
@@ -581,6 +599,14 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
                 })
             );
         }
+
+        if (typeof onViewportChange === 'function') {
+            requestAnimationFrame(() => onViewportChange());
+        }
+    }
+
+    function getChartApi() {
+        return { priceChart, rsiChart, candleSeries, priceContainer };
     }
 
     return {
@@ -590,6 +616,7 @@ export function createChartManager({ priceContainer, rsiContainer, onCrosshairMo
         fitAll,
         fitRecent,
         getVisibleRange,
-        setVisibleRange
+        setVisibleRange,
+        getChartApi
     };
 }

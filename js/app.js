@@ -111,6 +111,8 @@ import {
     filterAndSortRadarResults
 } from './radarUniverses.js';
 
+import { createDrawingOverlay } from './chartDrawings.js';
+
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
 let applyingRemoteState = false;
@@ -159,6 +161,7 @@ const state = {
     acSeq: 0,
     glossaryCat: 'Tümü',
     charts: null,
+    drawings: null,
     radarUniverse: 'favorites',
     radarResults: [],
     radarScanning: false,
@@ -1559,6 +1562,7 @@ async function loadSymbol(sym, tf) {
     const clean = (sym || state.symbol || 'BTCUSDT').toUpperCase().trim();
     const t = tf || state.timeframe;
     state.symbol = clean;
+    if (state.drawings) state.drawings.setSymbol(clean);
     state.timeframe = t;
     $('symbolInput').value = clean;
     $('acDropdown').classList.add('hidden');
@@ -1718,6 +1722,7 @@ function handleCsvUpload(file) {
             const bars = parseCsvText(String(reader.result || ''));
             stopAutoRefresh();
             state.symbol = file.name.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 14);
+            if (state.drawings) state.drawings.setSymbol(state.symbol);
             state.bars = bars;
             state.hasVolume = bars.some(b => b.volume > 0);
             state.activeSource = 'CSV';
@@ -1871,6 +1876,9 @@ function setScaleMode(mode, skipAnalysis) {
 function setMode(m) {
     state.mode = m;
     state.manualPoints = [];
+    if (m === 'manual' && state.drawings) {
+        state.drawings.setTool('cursor');
+    }
     $('modeAutoBtn').className = `px-2.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition ${
         m === 'auto' ? 'bg-card text-white border border-borderc' : 'text-slate-400 hover:text-white'
     }`;
@@ -3456,9 +3464,59 @@ function bindEvents() {
     if ($('trackedCardExpandModal')) {
         bindExpandedModalEvents($('trackedCardExpandModal'));
     }
+
+    // Grafik Çizim Araçları Kontrolleri
+    if ($('drawToolButtons')) {
+        $('drawToolButtons').addEventListener('click', e => {
+            const btn = e.target.closest('[data-draw-tool]');
+            if (!btn || !state.drawings) return;
+            state.drawings.setTool(btn.dataset.drawTool);
+        });
+    }
+    if ($('drawColorPicker')) {
+        $('drawColorPicker').addEventListener('click', e => {
+            const btn = e.target.closest('[data-draw-color]');
+            if (!btn || !state.drawings) return;
+            state.drawings.setColor(btn.dataset.drawColor);
+        });
+    }
+    if ($('drawMagnetBtn')) {
+        $('drawMagnetBtn').addEventListener('click', () => {
+            if (!state.drawings) return;
+            state.drawings.setMagnet(!state.drawings.getMagnet());
+        });
+    }
+    if ($('drawUndoBtn')) {
+        $('drawUndoBtn').addEventListener('click', () => {
+            if (state.drawings) state.drawings.undo();
+        });
+    }
+    if ($('drawClearBtn')) {
+        $('drawClearBtn').addEventListener('click', () => {
+            if (!state.drawings) return;
+            const cnt = state.drawings.getDrawings().length;
+            state.drawings.clearAll();
+            if (cnt > 0) showToast(`${state.symbol} üzerindeki ${cnt} çizim temizlendi.`);
+        });
+    }
+
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && state.expandedCardId) {
-            closeExpandedCardModal();
+        if (e.key === 'Escape') {
+            if (state.expandedCardId) {
+                closeExpandedCardModal();
+                return;
+            }
+            if (state.drawings && state.drawings.getTool() !== 'cursor') {
+                if (!state.drawings.cancelDraft()) {
+                    state.drawings.setTool('cursor');
+                }
+            }
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            const tag = (e.target && e.target.tagName) || '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+            if (state.drawings && state.drawings.undo()) {
+                e.preventDefault();
+            }
         }
     });
 
@@ -3789,9 +3847,55 @@ async function bootApp() {
 
         await loadLightweightChartsLib();
 
+        function updateDrawingToolbarUI(info) {
+            const toolWrap = $('drawToolButtons');
+            if (toolWrap) {
+                toolWrap.querySelectorAll('[data-draw-tool]').forEach(btn => {
+                    const active = btn.dataset.drawTool === info.tool;
+                    btn.className = active
+                        ? 'px-2 py-1 rounded-lg font-bold border transition bg-sky-400 text-slate-950 border-sky-300'
+                        : 'px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc';
+                });
+            }
+            const colWrap = $('drawColorPicker');
+            if (colWrap) {
+                colWrap.querySelectorAll('[data-draw-color]').forEach(btn => {
+                    const active = btn.dataset.drawColor === info.color;
+                    btn.classList.toggle('ring-2', active);
+                    btn.classList.toggle('ring-white', active);
+                    btn.classList.toggle('opacity-75', !active);
+                });
+            }
+            const magBtn = $('drawMagnetBtn');
+            if (magBtn) {
+                magBtn.className = info.magnet
+                    ? 'px-2 py-1 rounded-lg font-semibold border transition bg-sky-500/15 text-sky-300 border-sky-500/40'
+                    : 'px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-400 border-borderc';
+            }
+            const cntEl = $('drawCountBadge');
+            if (cntEl) cntEl.textContent = `(${info.count})`;
+            const hintEl = $('drawHintText');
+            if (hintEl) {
+                if (info.tool === 'cursor') hintEl.textContent = '';
+                else if (info.tool === 'hline') hintEl.textContent = 'Seviye koymak için grafiğe tıklayın (ESC: İmleç)';
+                else if (info.hasDraft) hintEl.textContent = '2. noktaya tıklayın (Sağ tık / ESC: İptal)';
+                else hintEl.textContent = '1. noktaya tıklayın (ESC: İmleç)';
+            }
+        }
+
         state.charts = createChartManager({
             priceContainer: $('priceChartContainer'),
             rsiContainer: $('rsiChartContainer'),
+            onViewportChange: () => {
+                if (state.drawings) state.drawings.redraw();
+            },
+            onRawCrosshairMove: param => {
+                if (state.drawings) state.drawings.handleMove(param);
+            },
+            onRawClick: param => {
+                if (state.drawings && state.drawings.handleClick(param)) return true;
+                return false;
+            },
             onCrosshairMove: time => {
                 const bar = state.bars.find(b => b.time === time);
                 if (bar) updateHudOhlcv(bar);
@@ -3818,6 +3922,15 @@ async function bootApp() {
             }
         });
         state.charts.init(state.scaleMode);
+
+        state.drawings = createDrawingOverlay({
+            container: $('priceChartContainer'),
+            getChartApi: () => (state.charts ? state.charts.getChartApi() : null),
+            getBars: () => state.bars,
+            fmtPrice,
+            onStateChange: updateDrawingToolbarUI
+        });
+        state.drawings.mount();
 
         preloadBinanceCatalog().then(list => {
             if (Array.isArray(list) && list.length) state.binanceCatalog = list;
