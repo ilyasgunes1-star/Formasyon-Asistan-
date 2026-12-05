@@ -89,7 +89,7 @@ import {
 
 import { buildForecastReport } from './forecastEngine.js?v=20261205fc1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261205fc2';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261205ag1';
 import { DEFAULT_OPTS } from './cloudSyncUtils.js';
 import {
     initCloudSync,
@@ -125,6 +125,8 @@ import {
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
 } from './radarUniverses.js?v=20261205rad3';
+
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261205ag1';
 
 import { createDrawingOverlay } from './chartDrawings.js?v=20261205d2';
 import {
@@ -198,6 +200,10 @@ const state = {
     radarAlertedKeys: new Set(),
     radarBarsCache: new Map(),
     radarViewMode: 'live',
+    radarAgentRunning: false,
+    radarAgentSeq: 0,
+    radarAgentSteps: [],
+    radarAgentResult: null,
     batchBtEntries: [],
     riskEquity: 10000,
     riskPct: 1,
@@ -2783,10 +2789,12 @@ function updateRadarUniverseTabsUI() {
         const count = getRadarUniverseSymbols(u.id, state.favorites).length;
         $('radarUniverseDesc').textContent = `${u.description} (${count} sembol)`;
     }
+    const isLive = state.radarViewMode === 'live';
     const isBatch = state.radarViewMode === 'batch_bt';
-    if ($('radarSmartControls')) $('radarSmartControls').classList.toggle('hidden', isBatch);
-    if ($('copyRadarTopBtn')) $('copyRadarTopBtn').classList.toggle('hidden', isBatch);
-    if (isBatch && $('radarMarketPulseBar')) $('radarMarketPulseBar').classList.add('hidden');
+    if ($('radarSmartControls')) $('radarSmartControls').classList.toggle('hidden', !isLive);
+    if ($('copyRadarTopBtn')) $('copyRadarTopBtn').classList.toggle('hidden', !isLive);
+    if ($('runRadarAgentBtn')) $('runRadarAgentBtn').classList.toggle('hidden', isBatch);
+    if (!isLive && $('radarMarketPulseBar')) $('radarMarketPulseBar').classList.add('hidden');
 
     const catWrap = $('radarCategoryTabs');
     if (catWrap) {
@@ -2845,8 +2853,10 @@ function fmtRadarEta(startedAt, completed, total) {
 
 function stopRadarScan(silent = false) {
     state.radarSeq++;
+    state.radarAgentSeq++;
     const wasScanning = state.radarScanning;
     state.radarScanning = false;
+    state.radarAgentRunning = false;
     if ($('runRadarScanBtn')) {
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = 'Yeniden Tara';
@@ -2854,6 +2864,10 @@ function stopRadarScan(silent = false) {
     if ($('runBatchBacktestBtn')) {
         $('runBatchBacktestBtn').disabled = false;
         $('runBatchBacktestBtn').textContent = '📊 Toplu Geçmiş Testi';
+    }
+    if ($('runRadarAgentBtn')) {
+        $('runRadarAgentBtn').disabled = false;
+        $('runRadarAgentBtn').textContent = '🤖 Ajanla Derin İncele';
     }
     if ($('stopRadarScanBtn')) {
         $('stopRadarScanBtn').classList.add('hidden');
@@ -3257,11 +3271,18 @@ function renderRadarResults() {
     const onlyFresh = $('radarFilterFreshOnly') ? $('radarFilterFreshOnly').checked : true;
 
     const copyBtn = $('copyRadarTopBtn');
+    const validAllCount = state.radarResults.filter(x => x && !x.error && x.pat).length;
     if (copyBtn) {
         const validTopCount = list.filter(x => x && !x.error).length;
         copyBtn.disabled = validTopCount === 0;
         copyBtn.classList.toggle('opacity-50', validTopCount === 0);
         copyBtn.classList.toggle('cursor-not-allowed', validTopCount === 0);
+    }
+    const agentBtn = $('runRadarAgentBtn');
+    if (agentBtn && !state.radarAgentRunning) {
+        agentBtn.disabled = validAllCount === 0;
+        agentBtn.classList.toggle('opacity-50', validAllCount === 0);
+        agentBtn.classList.toggle('cursor-not-allowed', validAllCount === 0);
     }
 
     if (!list.length) {
@@ -3449,6 +3470,233 @@ function renderRadarResults() {
             </div>
         </div>`;
     }).join('');
+}
+
+function renderRadarAgentView() {
+    const box = $('radarResultsContainer');
+    if (!box) return;
+    const u = getRadarUniverse(state.radarUniverse);
+    const steps = state.radarAgentSteps || [];
+    const res = state.radarAgentResult;
+
+    const statusBadge = state.radarAgentRunning
+        ? '<span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[10px] font-bold animate-pulse">🤖 Ajan Çalışıyor</span>'
+        : res && res.report && res.report.mode === 'ai'
+        ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">✓ ${escHtml((res.aiMeta && res.aiMeta.provider) || 'Yapay Zeka')}</span>`
+        : '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-200 border border-amber-500/35 font-mono text-[10px] font-bold">⚡ Yerel Ajan Ön-Raporu</span>';
+
+    const copyActionBtn = res && res.chatExportText
+        ? `<button type="button" data-radar-agent-copy="1" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-bold text-[11px] transition">📋 Araştırmayı Sohbete Kopyala</button>`
+        : '';
+
+    const headerHtml = `
+        <div class="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500/12 to-cyan-500/10 border border-purple-500/35 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-white text-xs">🤖 Radar Portföy Ajanı — ${escHtml(u ? u.label : 'Piyasa Radarı')}</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(state.timeframe.toUpperCase())}</span>
+                ${statusBadge}
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                ${copyActionBtn}
+                <button type="button" data-radar-mode="live" class="px-2.5 py-1 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 font-bold text-[11px] transition">
+                    📡 Canlı Listeye Dön
+                </button>
+            </div>
+        </div>`;
+
+    const stepIcon = st => st === 'done'
+        ? '<span class="text-emerald-400 font-bold">✓</span>'
+        : st === 'warn'
+        ? '<span class="text-amber-300 font-bold">⚠</span>'
+        : st === 'error'
+        ? '<span class="text-rose-400 font-bold">✕</span>'
+        : '<span class="text-cyan-300 font-bold animate-pulse">◌</span>';
+
+    const stepsHtml = steps.length ? `
+        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ajan Araştırma Adımları</div>
+            <div class="space-y-1">
+                ${steps.map(s => `
+                    <div class="flex items-start gap-2 text-[11px] ${s.status === 'running' ? 'text-cyan-200 font-semibold' : s.status === 'warn' ? 'text-amber-200' : 'text-slate-300'}">
+                        <span class="mt-0.5 shrink-0">${stepIcon(s.status)}</span>
+                        <span>${escHtml(s.text)}</span>
+                    </div>`).join('')}
+            </div>
+        </div>` : '';
+
+    if (state.radarAgentRunning || !res || !res.ok || !res.report) {
+        const waitBody = state.radarAgentRunning
+            ? '<div class="text-center py-6 text-cyan-200 text-xs">Ajan her aday için canlı haberleri, bilanço takvimini, makro ortamı ve korelasyonu toplayıp kıyaslıyor...</div>'
+            : '<div class="text-center py-6 text-slate-400 text-xs">İncelenecek geçerli formasyon adayı bulunamadı. Önce piyasayı tarayın.</div>';
+        box.innerHTML = `<div class="space-y-2.5">${headerHtml}${stepsHtml}${waitBody}</div>`;
+        return;
+    }
+
+    const r = res.report;
+    const candBySym = new Map((res.candidates || []).map(c => [c.symbol, c]));
+    const intelMap = res.intelMap || {};
+
+    const fallbackNotice = (res.aiMeta && res.aiMeta.fallbackReason)
+        ? `<div class="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2 flex-wrap">
+            <span>⚠ Yapay zeka bağlantısı yanıt vermediği için <b>Yerel Ajan Ön-Raporu</b> gösteriliyor. Tüm canlı haber/bilanço verisini tek tıkla kopyalayıp Gemini/ChatGPT'ye yapıştırabilirsiniz.</span>
+           </div>`
+        : '';
+
+    const verdictCard = `
+        <div class="p-3.5 rounded-xl bg-card/90 border border-borderc space-y-1.5">
+            <div class="text-xs font-extrabold text-white">📌 ${escHtml(r.marketVerdict || 'Portföy Ajanı Kararı')}</div>
+            ${r.summary ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(r.summary)}</p>` : ''}
+        </div>`;
+
+    let topPickHtml = '';
+    if (r.topPick && r.topPick.symbol) {
+        const tp = r.topPick;
+        const cand = candBySym.get(tp.symbol);
+        const curSym = cand && cand.symbolInfo ? (cand.symbolInfo.currencySign || cand.symbolInfo.currencySymbol || '') : '';
+        const convCls = tp.conviction === 'Yüksek'
+            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45'
+            : tp.conviction === 'Düşük'
+            ? 'bg-rose-500/15 text-rose-200 border-rose-500/40'
+            : 'bg-sky-500/20 text-sky-200 border-sky-500/45';
+        const dirBadge = cand && cand.dir === 'bull'
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-[10px] font-bold">LONG</span>'
+            : cand && cand.dir === 'bear'
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-mono text-[10px] font-bold">SHORT</span>'
+            : '';
+        topPickHtml = `
+            <div class="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/10 via-card/90 to-cyan-500/10 border border-emerald-500/40 space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-extrabold text-emerald-300">🏆 1 NUMARALI ÖNCELİK:</span>
+                        <span class="font-mono font-extrabold text-sm text-white">${escHtml(tp.symbol)}</span>
+                        ${cand ? `<span class="font-mono text-[11px] text-slate-300">${escHtml(curSym)}${fmtPrice(cand.price)}</span>` : ''}
+                        ${dirBadge}
+                        <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${convCls}">${escHtml(tp.action)} • Güven: ${escHtml(tp.conviction)}</span>
+                    </div>
+                    <button type="button" data-radar-open="${escHtml(tp.symbol)}" class="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-[11px] transition">Grafiği Aç</button>
+                </div>
+                ${tp.why ? `<p class="text-[11px] text-slate-200 leading-relaxed">${escHtml(tp.why)}</p>` : ''}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    ${tp.entryNote ? `<div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80"><span class="text-sky-300 font-bold">🎯 Giriş &amp; Stop:</span> <span class="text-slate-300">${escHtml(tp.entryNote)}</span></div>` : ''}
+                    ${tp.riskNote ? `<div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80"><span class="text-amber-300 font-bold">⚠ Ana Risk:</span> <span class="text-slate-300">${escHtml(tp.riskNote)}</span></div>` : ''}
+                </div>
+            </div>`;
+    }
+
+    const verdictStyleMap = {
+        'GİR': 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
+        'BEKLE': 'bg-amber-500/15 text-amber-200 border-amber-500/40',
+        'PAS GEÇ': 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+    };
+
+    const rankingsHtml = Array.isArray(r.rankings) && r.rankings.length ? `
+        <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-200 px-0.5">📊 Aday Karşılaştırma ve Öncelik Sırası</div>
+            ${r.rankings.map(row => {
+                const cand = candBySym.get(row.symbol);
+                const intel = intelMap[row.symbol] || {};
+                const vCls = verdictStyleMap[row.verdict] || verdictStyleMap.BEKLE;
+                const eventChips = [];
+                if (intel.earningsDaysAway !== null && intel.earningsDaysAway !== undefined) {
+                    eventChips.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono text-[10px]">📅 Bilanço: ${intel.earningsDaysAway === 0 ? 'BUGÜN' : `${intel.earningsDaysAway}g`}</span>`);
+                }
+                if (intel.headlines && intel.headlines.length) {
+                    eventChips.push(`<span class="px-1.5 py-0.5 rounded bg-card text-slate-300 border border-borderc font-mono text-[10px]" title="${escHtml(intel.headlines[0].title)}">📰 ${intel.headlines.length} haber</span>`);
+                }
+                if (cand && isRadarItemDoubleConfirmed(cand)) {
+                    eventChips.push('<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/40 font-mono text-[10px] font-bold">🎯 Çifte Onay</span>');
+                }
+                return `
+                    <div class="p-3 rounded-xl bg-appbg/85 border border-borderc flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5">
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="w-5 h-5 rounded-md bg-card border border-borderc font-mono text-[10px] font-bold text-slate-300 flex items-center justify-center">#${row.rank}</span>
+                                <span class="font-mono font-bold text-xs text-white">${escHtml(row.symbol)}</span>
+                                <span class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold ${vCls}">${escHtml(row.verdict)}</span>
+                                <span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-200 border border-sky-500/35 font-mono text-[10px]">Risk: ${escHtml(row.allocation)}</span>
+                                ${eventChips.join('')}
+                            </div>
+                            ${row.reason ? `<div class="text-[11px] text-slate-200 leading-snug">${escHtml(row.reason)}</div>` : ''}
+                            ${row.trapOrRisk ? `<div class="text-[10px] text-amber-300/90 leading-snug">⚠ ${escHtml(row.trapOrRisk)}</div>` : ''}
+                        </div>
+                        <button type="button" data-radar-open="${escHtml(row.symbol)}" class="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] shrink-0 transition">Grafiği Aç</button>
+                    </div>`;
+            }).join('')}
+        </div>` : '';
+
+    const rulesBlock = (r.portfolioRule || (r.avoidWarnings && r.avoidWarnings.length)) ? `
+        <div class="grid grid-cols-1 ${(r.portfolioRule && r.avoidWarnings && r.avoidWarnings.length) ? 'md:grid-cols-2' : ''} gap-2">
+            ${r.portfolioRule ? `
+                <div class="p-3 rounded-xl bg-appbg/85 border border-sky-500/30 space-y-1">
+                    <div class="text-[11px] font-bold text-sky-300">🛡 Kasa &amp; Korelasyon Kuralı</div>
+                    <p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(r.portfolioRule)}</p>
+                </div>` : ''}
+            ${r.avoidWarnings && r.avoidWarnings.length ? `
+                <div class="p-3 rounded-xl bg-appbg/85 border border-rose-500/30 space-y-1">
+                    <div class="text-[11px] font-bold text-rose-300">🚨 Dikkat &amp; Tuzak Uyarıları</div>
+                    <ul class="text-[11px] text-slate-300 space-y-0.5 list-disc pl-4">
+                        ${r.avoidWarnings.map(w => `<li>${escHtml(w)}</li>`).join('')}
+                    </ul>
+                </div>` : ''}
+        </div>` : '';
+
+    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${fallbackNotice}${verdictCard}${topPickHtml}${rankingsHtml}${rulesBlock}${stepsHtml}</div>`;
+}
+
+async function launchRadarPortfolioAgent() {
+    if (state.radarAgentRunning) return;
+    const filteredValid = getCurrentRadarFilteredList().filter(x => x && !x.error && x.pat);
+    const pool = filteredValid.length > 0
+        ? filteredValid
+        : state.radarResults.filter(x => x && !x.error && x.pat);
+
+    if (!pool.length) {
+        showToast('Önce piyasayı tarayıp en az 1 formasyon adayı oluşturun.', 'err');
+        return;
+    }
+
+    const seq = ++state.radarAgentSeq;
+    state.radarViewMode = 'agent';
+    state.radarAgentRunning = true;
+    state.radarAgentSteps = [];
+    state.radarAgentResult = null;
+    updateRadarUniverseTabsUI();
+
+    const btn = $('runRadarAgentBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '🤖 Ajan İnceliyor...';
+    }
+    renderRadarAgentView();
+
+    const u = getRadarUniverse(state.radarUniverse);
+    const pulse = calcRadarMarketPulse(state.radarResults);
+    const res = await runRadarPortfolioAgent({
+        items: pool,
+        pulse,
+        universeLabel: u ? u.label : 'Piyasa Radarı',
+        timeframe: state.timeframe,
+        workerUrl: state.workerUrl,
+        provider: state.aiProvider,
+        riskEquity: state.riskEquity,
+        riskPct: state.riskPct,
+        isCancelled: () => seq !== state.radarAgentSeq,
+        onProgress: ({ steps }) => {
+            if (seq !== state.radarAgentSeq) return;
+            state.radarAgentSteps = steps;
+            renderRadarAgentView();
+        }
+    });
+
+    if (seq !== state.radarAgentSeq) return;
+    state.radarAgentRunning = false;
+    state.radarAgentSteps = res.steps || state.radarAgentSteps;
+    state.radarAgentResult = res;
+    if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🤖 Ajanla Derin İncele';
+    }
+    renderRadarAgentView();
 }
 
 async function runMarketRadar(universeId = state.radarUniverse) {
@@ -4589,6 +4837,11 @@ function bindEvents() {
             if (state.radarViewMode === 'live') renderRadarResults();
         });
     }
+    if ($('runRadarAgentBtn')) {
+        $('runRadarAgentBtn').addEventListener('click', () => {
+            launchRadarPortfolioAgent();
+        });
+    }
     if ($('copyRadarTopBtn')) {
         $('copyRadarTopBtn').addEventListener('click', () => {
             const topList = getCurrentRadarFilteredList().filter(x => x && !x.error).slice(0, 5);
@@ -4614,6 +4867,14 @@ function bindEvents() {
         });
     }
     $('radarResultsContainer').addEventListener('click', e => {
+        const copyAgentBtn = e.target.closest('[data-radar-agent-copy]');
+        if (copyAgentBtn) {
+            const txt = state.radarAgentResult && state.radarAgentResult.chatExportText;
+            if (txt) {
+                copyText(txt, 'Ajan araştırması (haber + bilanço + teknik + korelasyon) kopyalandı! Gemini/ChatGPT\'ye yapıştırabilirsiniz.');
+            }
+            return;
+        }
         const modeBtn = e.target.closest('[data-radar-mode="live"]');
         if (modeBtn) {
             stopRadarScan(true);

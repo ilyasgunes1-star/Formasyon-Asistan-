@@ -536,5 +536,12 @@ export const CONCEPTS = {
         nedir: 'Hissenin kendi 1000 mumluk geçmişinden 4 bağımsız modeli (Çift Ölçekli Tarih Tekerrürü, Trend & Liderlik, Aşırılık Freni, Kısa Vadeli Baskı) hisseye özel öğrenen ağırlıklarla birleştirir ve 500 gerçekçi gelecek senaryosu çalıştırır.',
         neSoyler: 'Kesin fiyat kehaneti yerine önümüzdeki 5, 10 ve 20 mum için Yükseliş/Düşüş olasılığını, Temkinli–Orta–İyimser fiyat koridorunu, Asimetri avantajını, önce TP1\'e mi Stop\'a mı değme şansının yüksek olduğunu ve tahminin bozulacağı İptal Eşiğini gösterir.',
         nasil: '• Güven A ve B dereceleri 4 modelin uzlaştığını ve üst zaman dilimiyle uyumlu olduğunu gösterir; D derecesi veya %45–%55 aralığı piyasanın kararsız olduğuna işarettir.\n• En verimli vade yanında yıldız (★) ile işaretlenir; üst çubuktaki "Projeksiyon" kutusundan grafik çizimini açıp kapatabilirsiniz.\n• Alt satırdaki Öz Doğruluk Karnesi, motorun o hissedeki geçmiş yön isabetini ve koridor başarısını şeffaf biçimde verir.\n• İptal Eşiği seviyesi kırılırsa senaryonun erken bozulduğunu bilerek temkinli olun.'
+    },
+    radar_agent: {
+        title: 'Radar Portföy Ajanı (Çok Adımlı Araştırma)',
+        category: 'Karar & Skorlama',
+        nedir: 'Sinyal Radarında öne çıkan en güçlü 5 fırsatı tek tek inceleyen 4 adımlı yardımcı araştırma ajanıdır. Asla kendi başına emir göndermez; karar vermeden önce kör noktaları tarar.',
+        neSoyler: 'Adaylar için güncel haberleri, yaklaşan bilanço tarihlerini (gap riski), makro ortamı (VIX, Dolar Endeksi, Korku/Açgözlülük) ve aynı piyasa/sektörde aşırı yoğunlaşma riskini kontrol ederek en temiz 1 numaralı fırsatı ve kasa risk dağılımını çıkarır.',
+        nasil: '• Radarda tarama bittikten sonra "🤖 Ajanla Derin İncele" butonuna tıklayın.\n• Ajan sırasıyla: 1) Çifte Onay öncelikli adayları seçer, 2) Her biri için canlı haber/bilanço ve makro veriyi toplar, 3) Korelasyon ve kasa risk bütçesini denetler, 4) Yapay zeka portföy yöneticisiyle kıyaslayıp GİR / BEKLE / PAS GEÇ karar raporu sunar.\n• Yapay zeka anahtarı tanımlı olmasa bile yerel ön-rapor üretir ve tüm araştırmayı tek tıkla Gemini/ChatGPT sohbetine kopyalamanızı sağlar.'
     }
 };
