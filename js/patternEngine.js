@@ -300,6 +300,7 @@ export function evaluateCandidate(
     // Kırılım arama (son 8 bar)
     let breakoutDir = null;
     let breakoutIdx = null;
+    let failedBreakout = false;
     const searchFrom = Math.max(endLine, n - 8);
     for (let i = searchFrom; i < n; i++) {
         const r = lineValAt(u1, u2, i, isLog);
@@ -317,15 +318,37 @@ export function evaluateCandidate(
         }
     }
 
-    // Apex (Kesişim) Koruması
-    const checkEnd = breakoutIdx !== null ? breakoutIdx - 1 : n - 1;
+    // Düzeltme 5: Sahte Kırılım (İçeri Geri Dönüş / Failed Breakout) Koruması
     const curRes = lineValAt(u1, u2, n - 1, isLog);
     const curSup = lineValAt(l1, l2, n - 1, isLog);
-    const preRes = lineValAt(u1, u2, Math.max(startCommon, checkEnd), isLog);
-    const preSup = lineValAt(l1, l2, Math.max(startCommon, checkEnd), isLog);
+    if (breakoutIdx !== null && breakoutIdx < n - 1) {
+        const lastC = bars[n - 1].close;
+        const slippedBack =
+            (breakoutDir === 'bull' && lastC < curRes * 0.994) ||
+            (breakoutDir === 'bear' && lastC > curSup * 1.006);
+        if (slippedBack) {
+            if (!isManual) return null;
+            failedBreakout = true;
+            breakoutDir = null;
+            breakoutIdx = null;
+        }
+    }
+
+    // Apex (Kesişim) Koruması — Logaritmik / Lineer Ölçekle Tutarlı
+    const checkEnd = breakoutIdx !== null ? breakoutIdx - 1 : n - 1;
+    const preIdx = Math.max(startCommon, checkEnd);
+    const preRes = lineValAt(u1, u2, preIdx, isLog);
+    const preSup = lineValAt(l1, l2, preIdx, isLog);
+
+    const initVisualH = isLog
+        ? Math.log(Math.max(initRes, 1e-9) / Math.max(initSup, 1e-9))
+        : (initRes - initSup);
+    const preVisualH = isLog
+        ? Math.log(Math.max(preRes, 1e-9) / Math.max(preSup, 1e-9))
+        : (preRes - preSup);
 
     if (!isManual) {
-        if (preRes <= preSup || (preRes - preSup) < initH * 0.12) return null;
+        if (preRes <= preSup || preVisualH < initVisualH * 0.12) return null;
         if (breakoutIdx === null && curRes <= curSup) return null;
     }
 
@@ -364,13 +387,35 @@ export function evaluateCandidate(
         if (bodyBreach > 0) return null;
         if (wickBreach > 2) return null;
         if (strictTouches && (upperTouch + lowerTouch) < 5) return null;
+
+        // Düzeltme 2: Havada Kalan Çizgiler & Dengesiz Temas Yayılımı Koruması
+        const activeSpan = Math.max(1, checkEnd - startCommon);
+        const firstUTouch = Math.min(...rawUTouches);
+        const lastUTouch = Math.max(...rawUTouches);
+        const firstLTouch = Math.min(...rawLTouches);
+        const lastLTouch = Math.max(...rawLTouches);
+
+        // Her iki çizginin son teması formasyonun son %62'lik kısmında tamamen kaybolmamış olmalı
+        if (activeSpan >= 16) {
+            if ((checkEnd - lastUTouch) / activeSpan > 0.62) return null;
+            if ((checkEnd - lastLTouch) / activeSpan > 0.62) return null;
+        }
+        // Bir çizginin temasları yalnızca en başa sıkışıp kalan sürede havada kalmamalı
+        if (activeSpan >= 20) {
+            if ((lastUTouch - firstUTouch) / activeSpan < 0.25) return null;
+            if ((lastLTouch - firstLTouch) / activeSpan < 0.25) return null;
+        }
     }
 
-    // Eğimler & Formasyon Sınıflandırması (12 iki-çizgili yapı)
-    const uPct = ((lineValAt(u1, u2, n - 1, isLog) - lineValAt(u1, u2, startCommon, isLog)) / Math.max(initRes, 1e-9)) * 100;
-    const lPct = ((lineValAt(l1, l2, n - 1, isLog) - lineValAt(l1, l2, startCommon, isLog)) / Math.max(initSup, 1e-9)) * 100;
+    // Düzeltme 1: Ölçeğe Tutarlı Eğimler, Gerçek Daralma ve Formasyon Sınıflandırması (12 iki-çizgili yapı)
+    const uPct = isLog
+        ? Math.log(Math.max(preRes, 1e-9) / Math.max(initRes, 1e-9)) * 100
+        : ((preRes - initRes) / Math.max(initRes, 1e-9)) * 100;
+    const lPct = isLog
+        ? Math.log(Math.max(preSup, 1e-9) / Math.max(initSup, 1e-9)) * 100
+        : ((preSup - initSup) / Math.max(initSup, 1e-9)) * 100;
     const flat = 1.6;
-    const widthRatio = (preRes - preSup) / Math.max(initH, 1e-9);
+    const widthRatio = preVisualH / Math.max(initVisualH, 1e-9);
     const converging = widthRatio < 0.88;
     const parallel = widthRatio >= 0.84 && widthRatio <= 1.22 && Math.abs(uPct - lPct) <= Math.max(3.5, Math.abs(uPct) * 0.35);
     const formDuration = checkEnd - minStart;
@@ -415,7 +460,8 @@ export function evaluateCandidate(
             bias = 'NÖTR';
             conceptKey = 'asc_channel';
         }
-    } else if (uPct < -flat && lPct < -flat && converging) {
+    } else if (uPct < -flat && lPct < -flat && converging && (lPct - uPct) > 0.8) {
+        // Alçalan Takoz: üst çizgi alt çizgiden gerçekten daha dik inmeli ve iki çizgi daralmalı
         if (pole && pole.dir === 'bull' && formDuration <= 28) {
             name = 'Boğa Bayrağı';
             bias = 'BOĞA';
@@ -427,7 +473,8 @@ export function evaluateCandidate(
             bias = 'BOĞA';
             conceptKey = 'falling_wedge';
         }
-    } else if (uPct > flat && lPct > flat && converging) {
+    } else if (uPct > flat && lPct > flat && converging && (lPct - uPct) > 0.8) {
+        // Yükselen Takoz: alt çizgi üst çizgiden gerçekten daha dik çıkmalı ve iki çizgi daralmalı
         if (pole && pole.dir === 'bear' && formDuration <= 28) {
             name = 'Ayı Bayrağı';
             bias = 'AYI';
@@ -577,6 +624,7 @@ export function evaluateCandidate(
         volContractPct,
         breakoutDir,
         breakoutIdx,
+        failedBreakout,
         isPreliminaryBreakout,
         breakoutAtrRatio,
         isWeakBreakout,
@@ -634,6 +682,30 @@ function buildReversalCandidate({
     const isLog = scaleMode === 'log';
     const curRes = lineValAt(u1, u2, n - 1, isLog);
     const curSup = lineValAt(l1, l2, n - 1, isLog);
+    const patHeight = Math.max(initRes - initSup, 1e-9);
+
+    // Düzeltme 6: Dönüş formasyonlarında öncül trend şartı
+    // (OBO/İkili-Üçlü Tepe öncesinde yükseliş; TOBO/İkili-Üçlü Dip öncesinde düşüş olmalı)
+    const needsPriorTrend = conceptKey !== 'cup_handle' && conceptKey !== 'inv_cup_handle';
+    if (needsPriorTrend) {
+        if (startIdx < 6) return null;
+        const lookStart = Math.max(0, startIdx - 45);
+        if (dir === 'bear') {
+            let priorMin = Infinity;
+            for (let k = lookStart; k <= startIdx; k++) {
+                if (bars[k].low < priorMin) priorMin = bars[k].low;
+            }
+            const priorRise = initRes - priorMin;
+            if (priorRise < Math.max(patHeight * 0.55, initRes * 0.03)) return null;
+        } else {
+            let priorMax = -Infinity;
+            for (let k = lookStart; k <= startIdx; k++) {
+                if (bars[k].high > priorMax) priorMax = bars[k].high;
+            }
+            const priorDrop = priorMax - initSup;
+            if (priorDrop < Math.max(patHeight * 0.55, initSup * 0.03)) return null;
+        }
+    }
 
     let breakoutDir = null;
     let breakoutIdx = null;
@@ -657,9 +729,17 @@ function buildReversalCandidate({
         }
     }
 
-    // Boyun kırılımı yoksa fiyat boyun çizgisine makul mesafede olmalı (aksi halde çok eski/ilgisiz yapı)
     const lastClose = bars[n - 1].close;
-    const patHeight = Math.max(initRes - initSup, 1e-9);
+
+    // Düzeltme 5: Boyun kırılımı sonrası içeri geri dönen sahte kırılımı (fakeout) ele
+    if (breakoutIdx !== null && breakoutIdx < n - 1) {
+        const slippedBack =
+            (dir === 'bull' && lastClose < curRes * 0.994) ||
+            (dir === 'bear' && lastClose > curSup * 1.006);
+        if (slippedBack) return null;
+    }
+
+    // Boyun kırılımı yoksa fiyat boyun çizgisine makul mesafede olmalı (aksi halde çok eski/ilgisiz yapı)
     if (breakoutIdx === null) {
         const neckNow = dir === 'bull' ? curRes : curSup;
         const distToNeck = dir === 'bull' ? (neckNow - lastClose) : (lastClose - neckNow);
@@ -1681,6 +1761,41 @@ export function detectCandleConfirm(bars, pat) {
         else if (volRatio >= 0.9) volBonus = 3;
         else volBonus = -4;
     }
-    const score = found ? Math.max(4, Math.min(35, baseScore + volBonus)) : 0;
-    return { found, idx, name, conceptKey, dir, volRatio, score, desc };
+    let score = found ? Math.max(4, Math.min(35, baseScore + volBonus)) : 0;
+
+    // Düzeltme 4: Kırılım henüz yokken mum teyidi yalnızca destek/direnç yakınında tam puan alır
+    let inZone = true;
+    if (found && pat && pat.breakoutIdx === null && Number.isFinite(pat.curRes) && Number.isFinite(pat.curSup)) {
+        const locH = Math.max(pat.curRes - pat.curSup, b.close * 0.01);
+        const nearSupport = b.low <= pat.curSup + locH * 0.30;
+        const nearResistance = b.high >= pat.curRes - locH * 0.30;
+        const pushingRes = b.close >= pat.curRes - locH * 0.25;
+        const pushingSup = b.close <= pat.curSup + locH * 0.25;
+        inZone = dir === 'bull'
+            ? (nearSupport || pushingRes)
+            : dir === 'bear'
+            ? (nearResistance || pushingSup)
+            : false;
+
+        if (!inZone) {
+            score = Math.min(6, Math.max(2, Math.round(score * 0.25)));
+            desc = `${desc} (Kanal ortasında, kritik çizgiye uzak — zayıf bölge)`;
+        }
+    }
+
+    return { found, idx, name, conceptKey, dir, volRatio, score, desc, inZone };
+}
+
+/**
+ * Düzeltme 3: Mum teyidi yönü ile formasyon/işlem yönü uyumunu kontrol eder.
+ * Ters yöndeki mum teyidi artı puan yerine 0 puan + ceza (-10) üretir.
+ */
+export function evaluateCandleAlignment(candle, dir) {
+    if (!candle || !candle.found) {
+        return { effectiveScore: 0, mod: 0, aligned: false, conflict: false };
+    }
+    if (!dir || !candle.dir || candle.dir === dir) {
+        return { effectiveScore: candle.score || 0, mod: 0, aligned: true, conflict: false };
+    }
+    return { effectiveScore: 0, mod: -10, aligned: false, conflict: true };
 }

@@ -56,6 +56,7 @@ import {
     evaluateCandidate,
     detectAutoPattern,
     detectCandleConfirm,
+    evaluateCandleAlignment,
     calcSignalQualityModifiers
 } from './patternEngine.js';
 
@@ -575,19 +576,23 @@ function runAnalysis() {
     const impactMod = impactEnabled ? impactReport.scoreMod : 0;
 
     const patScore = pat ? pat.score : 0;
-    const cdlScore = candle.score;
+    const cdlAlign = evaluateCandleAlignment(candle, dir);
+    const cdlScore = cdlAlign.effectiveScore;
+    const candleConflict = cdlAlign.conflict;
     let totalScore = pat
-        ? Math.max(0, Math.min(100, patScore + cdlScore + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
+        ? Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
         : 0;
 
     const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
     if (isPreliminary) totalScore = Math.min(totalScore, 68);
     if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
     if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
+    if (candleConflict) totalScore = Math.min(totalScore, 58);
 
     state.analysis = {
         pat,
         candle,
+        candleConflict,
         rsi,
         adx,
         volProfile,
@@ -1068,6 +1073,8 @@ function updateUI() {
             badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${cls}">${escHtml(sh.text)}</span>`);
         });
     }
+    if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
+    if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
     if (a.plan && a.plan.lowRR) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Düşük R:R (<1.5)</span>');
@@ -1081,7 +1088,7 @@ function updateUI() {
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-card border-borderc text-xs text-slate-300 leading-snug';
         vBox.textContent = state.mode === 'manual'
             ? 'Grafik üzerinde 4 nokta (U1, U2, L1, L2) seçerek manuel formasyonunuzu teyit edin.'
-            : 'Sıkı gövde ihlali, Apex ve örtüşme kurallarını geçen temiz bir sıkışma bulunamadı. Pivot hassasiyetini değiştirebilir veya Manuel 4 Nokta kullanabilirsiniz.';
+            : 'Sıkı gövde ihlali, gerçek daralma ve temas dağılımı kurallarını geçen temiz bir formasyon bulunamadı. Pivot hassasiyetini değiştirebilir veya Manuel 4 Nokta kullanabilirsiniz.';
     } else if (a.totalScore >= 75) {
         vBadge.textContent = 'YÜKSEK GÜVEN';
         vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
@@ -1093,12 +1100,16 @@ function updateUI() {
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-amber-500/10 border-amber-500/35 text-xs text-amber-200 leading-snug';
         vBox.textContent = a.isPreliminary
             ? '⏳ Kırılım henüz kapanmamış canlı mumda oluştu. Sahte kırılım riskine karşı mum kapanışını bekleyin.'
+            : a.candleConflict
+            ? '⚠ Son mum formasyon yönünün tersine işaret veriyor; ek onay ve temiz kapanış bekleyin.'
             : 'Formasyon geçerli ancak kırılım hacmi, R:R oranı, MTF veya Endeks Rüzgarı katmanlarından biri tam onay vermiyor.';
     } else {
         vBadge.textContent = 'ZAYIF / ÇELİŞKİLİ';
         vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/40 text-rose-300';
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-rose-500/10 border-rose-500/35 text-xs text-rose-200 leading-snug';
-        vBox.textContent = a.conflict
+        vBox.textContent = a.candleConflict
+            ? '⚠ Mum teyidi formasyon yönüyle ters düşüyor; tuzak riski yüksek.'
+            : a.conflict
             ? '⚠ Fiyat yönü ile RSI uyumsuzluğu çelişiyor; sahte kırılım riski yüksek.'
             : 'Üst zaman dilimi veya endeks rüzgarı ters yönde / teyit zayıf. İşlemden kaçının.';
     }
@@ -1808,14 +1819,16 @@ function evaluateRadarBars(sym, bars, sourceLabel) {
     });
 
     const patScore = pat ? pat.score : 0;
-    const cdlScore = candle.score;
+    const cdlAlign = evaluateCandleAlignment(candle, dir);
+    const cdlScore = cdlAlign.effectiveScore;
     let totalScore = pat
-        ? Math.max(0, Math.min(100, patScore + cdlScore + rsiScore + qualMods.totalMod))
+        ? Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + qualMods.totalMod))
         : 0;
     const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
     if (isPreliminary) totalScore = Math.min(totalScore, 68);
     if (plan && plan.lowRR) totalScore = Math.min(totalScore, 64);
     if (pat && pat.isWeakCloseTrap) totalScore = Math.min(totalScore, 62);
+    if (cdlAlign.conflict) totalScore = Math.min(totalScore, 58);
 
     return {
         symbol: sym,

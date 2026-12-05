@@ -66,6 +66,37 @@ export function analyzeBenchmark(bars, spec, isSelf) {
  *   - Etiket "BEKLENEN TETİK" olur; ENTRY kırılım eşiğinden (LONG: curRes, SHORT: curSup),
  *     SL ise karşı kenar (curSup / curRes) +/- 0.5 * lastAtr üzerinden hesaplanır.
  */
+/**
+ * Düzeltme 7: Logaritmik ve lineer ölçeğe uygun, gerçekçi TP1 (%61.8) ve TP2 (%100) hedef hesabı.
+ * Logaritmik modda formasyonun oransal yüksekliği (en fazla 2.5x oran tavanıyla) kullanılır.
+ */
+function calcTargets({ entry, dir, initRes, initSup, isLog }) {
+    const linH = Math.abs(initRes - initSup);
+    const rawLogRatio = Math.max(1.01, initRes / Math.max(initSup, 1e-9));
+    const logRatio = Math.min(rawLogRatio, 2.5);
+
+    let tp1;
+    let tp2;
+    if (isLog) {
+        if (dir === 'bull') {
+            tp1 = entry * Math.pow(logRatio, 0.618);
+            tp2 = entry * logRatio;
+        } else {
+            tp1 = Math.max(entry * 0.05, entry / Math.pow(logRatio, 0.618));
+            tp2 = Math.max(entry * 0.05, entry / logRatio);
+        }
+    } else {
+        if (dir === 'bull') {
+            tp1 = entry + linH * 0.618;
+            tp2 = entry + linH;
+        } else {
+            tp1 = Math.max(entry * 0.05, entry - linH * 0.618);
+            tp2 = Math.max(entry * 0.05, entry - linH);
+        }
+    }
+    return { tp1, tp2 };
+}
+
 export function buildTradePlan({
     bars,
     pat,
@@ -82,9 +113,6 @@ export function buildTradePlan({
     const isLog = scaleMode === 'log';
     const lastClose = bars[n - 1].close;
     const hasBreakout = pat.breakoutIdx !== null && pat.breakoutIdx >= 0 && pat.breakoutIdx < n;
-
-    const linH = Math.abs(pat.initRes - pat.initSup);
-    const logRatio = Math.max(1.01, pat.initRes / Math.max(pat.initSup, 1e-9));
 
     let entry;
     let refAtr;
@@ -136,13 +164,18 @@ export function buildTradePlan({
         }
     }
 
-    // Sabit ENTRY (veya Beklenen Tetik) üzerinden TP1 (%61.8) ve TP2 (%100 / Log oranlı)
-    if (dir === 'bull') {
-        const raw1 = entry + linH * 0.618;
-        const raw2 = Math.max(entry + linH, entry * logRatio);
-        tp1 = Math.min(raw1, raw2);
-        tp2 = Math.max(raw1, raw2);
+    // Sabit ENTRY (veya Beklenen Tetik) üzerinden ölçeğe uyumlu TP1 (%61.8) ve TP2 (%100)
+    const rawTargets = calcTargets({
+        entry,
+        dir,
+        initRes: pat.initRes,
+        initSup: pat.initSup,
+        isLog
+    });
+    tp1 = rawTargets.tp1;
+    tp2 = rawTargets.tp2;
 
+    if (dir === 'bull') {
         if (useMtfWalls && mtfData && mtfData.nearestRes) {
             const wall = mtfData.nearestRes * 0.996;
             if (wall > entry * 1.005 && wall < tp2) {
@@ -155,11 +188,6 @@ export function buildTradePlan({
             }
         }
     } else {
-        const raw1 = Math.max(entry * 0.05, entry - linH * 0.618);
-        const raw2 = Math.max(entry * 0.05, Math.min(entry - linH, entry / logRatio));
-        tp1 = Math.max(raw1, raw2);
-        tp2 = Math.min(raw1, raw2);
-
         if (useMtfWalls && mtfData && mtfData.nearestSup) {
             const wall = mtfData.nearestSup * 1.004;
             if (wall < entry * 0.995 && wall > tp2) {
@@ -302,7 +330,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const lookbackSpan = Math.min(n - 45, 750);
     const startT = Math.max(45, n - lookbackSpan);
     const endT = n - 6;
-    const step = n > 450 ? 3 : 2;
+    const step = 2;
 
     for (let t = startT; t <= endT; t += step) {
         if (t - lastTradeEntryIdx < 8) continue;
@@ -361,8 +389,9 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const entryIdx = best.breakoutIdx;
         if (entryIdx - lastTradeEntryIdx < 8 || entryIdx >= n - 2) continue;
 
-        // Kalite filtresi: fitilli zayıf tuzak kırılımları ve ölü yatay testere kırılımlarını ele
-        if (best.isWeakCloseTrap) continue;
+        // Kalite filtresi: fitilli zayıf tuzak kırılımları, cılız kırılımlar, düşük hacimli kırılımlar ve yatay testereyi ele
+        if (best.isWeakCloseTrap || best.isWeakBreakout) continue;
+        if (best.rvol > 0 && best.rvol < 0.75) continue;
         const isRevOrRange = Boolean(
             (best.chartShape && best.chartShape.kind === 'reversal') ||
             best.conceptKey === 'horiz_channel' ||
@@ -376,36 +405,29 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const atrAtBo = (atrArr && Number.isFinite(atrArr[entryIdx]) && atrArr[entryIdx] > 0)
             ? atrArr[entryIdx]
             : (entry * 0.02);
-        const linH = Math.abs(best.initRes - best.initSup);
-        const logRatio = Math.max(1.01, best.initRes / Math.max(best.initSup, 1e-9));
         const dir = best.breakoutDir;
 
         let sl;
-        let tp1;
-        let tp2;
-
         if (dir === 'bull') {
             const brokenLine = lineValAt(best.u1, best.u2, entryIdx, isLog);
             const anchor = Math.min(bars[entryIdx].low, brokenLine);
             sl = anchor - 0.5 * atrAtBo;
             if (sl > entry - 0.8 * atrAtBo) sl = entry - 0.8 * atrAtBo;
             if (sl <= 0) sl = entry * 0.5;
-
-            const r1 = entry + linH * 0.618;
-            const r2 = Math.max(entry + linH, entry * logRatio);
-            tp1 = Math.min(r1, r2);
-            tp2 = Math.max(r1, r2);
         } else {
             const brokenLine = lineValAt(best.l1, best.l2, entryIdx, isLog);
             const anchor = Math.max(bars[entryIdx].high, brokenLine);
             sl = anchor + 0.5 * atrAtBo;
             if (sl < entry + 0.8 * atrAtBo) sl = entry + 0.8 * atrAtBo;
-
-            const r1 = Math.max(entry * 0.05, entry - linH * 0.618);
-            const r2 = Math.max(entry * 0.05, Math.min(entry - linH, entry / logRatio));
-            tp1 = Math.max(r1, r2);
-            tp2 = Math.min(r1, r2);
         }
+
+        const { tp1, tp2 } = calcTargets({
+            entry,
+            dir,
+            initRes: best.initRes,
+            initSup: best.initSup,
+            isLog
+        });
 
         const risk = Math.max(Math.abs(entry - sl), 1e-9);
         const rr1 = Math.abs(tp1 - entry) / risk;
@@ -419,12 +441,22 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         for (let f = entryIdx + 1; f <= maxFwd; f++) {
             const fb = bars[f];
             if (dir === 'bull') {
-                if (!hitTp1 && fb.low <= sl) { outcome = 'SL'; rVal = -1.0; break; }
+                if (!hitTp1 && fb.low <= sl) {
+                    const gapLoss = fb.open < sl ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
+                    outcome = 'SL';
+                    rVal = -gapLoss;
+                    break;
+                }
                 if (!hitTp1 && fb.high >= tp1) hitTp1 = true;
                 if (fb.high >= tp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
                 if (hitTp1 && fb.low <= entry) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
             } else {
-                if (!hitTp1 && fb.high >= sl) { outcome = 'SL'; rVal = -1.0; break; }
+                if (!hitTp1 && fb.high >= sl) {
+                    const gapLoss = fb.open > sl ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
+                    outcome = 'SL';
+                    rVal = -gapLoss;
+                    break;
+                }
                 if (!hitTp1 && fb.low <= tp1) hitTp1 = true;
                 if (fb.low <= tp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
                 if (hitTp1 && fb.high >= entry) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
