@@ -305,7 +305,7 @@ function detectImpulsePole(bars, patStartIdx, atrArr) {
     const bullPct = minLo > 0 ? (bullMove / minLo) * 100 : 0;
     if (minIdx < maxIdx && (maxIdx - minIdx) >= 3 && (endIdx - maxIdx) <= 4) {
         if (bullPct >= 4.0 && bullMove >= refAtr * 2.5) {
-            return { dir: 'bull', startIdx: minIdx, endIdx: maxIdx, height: bullMove, pct: bullPct };
+            return { dir: 'bull', startIdx: minIdx, endIdx: maxIdx, height: bullMove, pct: bullPct, poleHigh: maxHi, poleLow: minLo };
         }
     }
 
@@ -313,7 +313,7 @@ function detectImpulsePole(bars, patStartIdx, atrArr) {
     const bearPct = maxHi > 0 ? (bearMove / maxHi) * 100 : 0;
     if (maxIdx < minIdx && (minIdx - maxIdx) >= 3 && (endIdx - minIdx) <= 4) {
         if (bearPct >= 4.0 && bearMove >= refAtr * 2.5) {
-            return { dir: 'bear', startIdx: maxIdx, endIdx: minIdx, height: bearMove, pct: bearPct };
+            return { dir: 'bear', startIdx: maxIdx, endIdx: minIdx, height: bearMove, pct: bearPct, poleHigh: maxHi, poleLow: minLo };
         }
     }
 
@@ -496,6 +496,26 @@ export function evaluateCandidate(
     const formDuration = checkEnd - minStart;
     const pole = !isManual ? detectImpulsePole(bars, minStart, atrArr) : null;
 
+    // Bayrak / Flama Geri Çekilme Kuralı (Bulkowski / Minervini):
+    // Bayrak veya flama içi geri çekilme, direk yüksekliğinin en fazla %50'si olmalı
+    let flagValidBull = false;
+    let flagValidBear = false;
+    if (pole && pole.height > 0) {
+        let segLo = Infinity;
+        let segHi = -Infinity;
+        for (let i = minStart; i <= checkEnd; i++) {
+            if (bars[i].low < segLo) segLo = bars[i].low;
+            if (bars[i].high > segHi) segHi = bars[i].high;
+        }
+        if (pole.dir === 'bull') {
+            const retr = (pole.poleHigh - segLo) / pole.height;
+            flagValidBull = retr >= 0 && retr <= 0.50;
+        } else if (pole.dir === 'bear') {
+            const retr = (segHi - pole.poleLow) / pole.height;
+            flagValidBear = retr >= 0 && retr <= 0.50;
+        }
+    }
+
     let name = 'Simetrik Üçgen';
     let bias = 'NÖTR';
     let conceptKey = 'sym_triangle';
@@ -511,7 +531,7 @@ export function evaluateCandidate(
         bias = 'AYI';
         conceptKey = 'desc_triangle';
     } else if (uPct < -flat && lPct < -flat && parallel) {
-        if (pole && pole.dir === 'bull' && formDuration <= 32) {
+        if (flagValidBull && formDuration <= 32) {
             name = 'Boğa Bayrağı';
             bias = 'BOĞA';
             conceptKey = 'bull_flag';
@@ -524,7 +544,7 @@ export function evaluateCandidate(
             conceptKey = 'desc_channel';
         }
     } else if (uPct > flat && lPct > flat && parallel) {
-        if (pole && pole.dir === 'bear' && formDuration <= 32) {
+        if (flagValidBear && formDuration <= 32) {
             name = 'Ayı Bayrağı';
             bias = 'AYI';
             conceptKey = 'bear_flag';
@@ -537,7 +557,7 @@ export function evaluateCandidate(
         }
     } else if (uPct < -flat && lPct < -flat && converging && (lPct - uPct) > 0.8) {
         // Alçalan Takoz: üst çizgi alt çizgiden gerçekten daha dik inmeli ve iki çizgi daralmalı
-        if (pole && pole.dir === 'bull' && formDuration <= 28) {
+        if (flagValidBull && formDuration <= 28) {
             name = 'Boğa Bayrağı';
             bias = 'BOĞA';
             conceptKey = 'bull_flag';
@@ -550,7 +570,7 @@ export function evaluateCandidate(
         }
     } else if (uPct > flat && lPct > flat && converging && (lPct - uPct) > 0.8) {
         // Yükselen Takoz: alt çizgi üst çizgiden gerçekten daha dik çıkmalı ve iki çizgi daralmalı
-        if (pole && pole.dir === 'bear' && formDuration <= 28) {
+        if (flagValidBear && formDuration <= 28) {
             name = 'Ayı Bayrağı';
             bias = 'AYI';
             conceptKey = 'bear_flag';
@@ -566,13 +586,13 @@ export function evaluateCandidate(
         bias = 'NÖTR';
         conceptKey = 'horiz_channel';
     } else if (uPct < -flat && lPct > flat) {
-        if (pole && pole.dir === 'bull' && formDuration <= 28) {
+        if (flagValidBull && formDuration <= 28) {
             name = 'Boğa Flaması';
             bias = 'BOĞA';
             conceptKey = 'bull_pennant';
             const targetH = Math.min(pole.height * 0.85, initH * 2.2);
             if (targetH > initH) effInitRes = initSup + targetH;
-        } else if (pole && pole.dir === 'bear' && formDuration <= 28) {
+        } else if (flagValidBear && formDuration <= 28) {
             name = 'Ayı Flaması';
             bias = 'AYI';
             conceptKey = 'bear_pennant';
@@ -583,13 +603,18 @@ export function evaluateCandidate(
             bias = 'NÖTR';
             conceptKey = 'sym_triangle';
         }
-    } else if (uPct > flat && lPct < -flat && widthRatio > 1.12 && widthRatio <= 3.6) {
+    } else if (uPct > flat && lPct < -flat && widthRatio > 1.12 && widthRatio <= 3.4) {
         name = 'Genişleyen Takoz (Megafon)';
         bias = 'NÖTR';
         conceptKey = 'broadening_wedge';
     } else if (!isManual) {
         return null;
     }
+
+    // Üçgen Tepe (Apex) Sıkışma Zamanlaması: çok geç (%92+ uca yapışmış) üçgenleri otomatikte ele
+    const isTriangle = conceptKey === 'asc_triangle' || conceptKey === 'desc_triangle' || conceptKey === 'sym_triangle';
+    const apexProgress = 1 - widthRatio;
+    if (!isManual && isTriangle && apexProgress > 0.92) return null;
 
     // Hacim Daralması
     const midIdx = Math.floor((startCommon + checkEnd) / 2);
@@ -668,6 +693,14 @@ export function evaluateCandidate(
     if (boQual.isStrongBreakoutClose) quality += 5;
     if (conceptKey === 'bull_flag' || conceptKey === 'bear_flag' || conceptKey === 'bull_pennant' || conceptKey === 'bear_pennant') {
         quality += 4;
+    }
+    if (isTriangle) {
+        if (apexProgress >= 0.35 && apexProgress <= 0.78) quality += 5;
+        else if (apexProgress > 0.85) quality -= 10;
+    }
+    if (conceptKey === 'broadening_wedge') {
+        if ((upperTouch + lowerTouch) >= 5) quality += 6;
+        else quality -= 10;
     }
     quality -= wickBreach * 5;
     quality -= bodyBreach * 14;
@@ -971,6 +1004,11 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         for (let i = rH.length - 3; i >= Math.max(0, rH.length - 5); i--) {
             const ls = rH[i], h = rH[i + 1], rs = rH[i + 2];
             if (rs.idx < n - 25 || (rs.idx - ls.idx) < 12 || (rs.idx - ls.idx) > 95) continue;
+            // Omuz zaman simetrisi: sol ve sağ omuz genişlikleri aşırı orantısız olmamalı
+            const leftSpan = h.idx - ls.idx;
+            const rightSpan = rs.idx - h.idx;
+            if (leftSpan < 4 || rightSpan < 4) continue;
+            if (Math.max(leftSpan, rightSpan) / Math.min(leftSpan, rightSpan) > 2.4) continue;
             if (h.price <= ls.price * 1.022 || h.price <= rs.price * 1.022) continue;
             const shoulderDiff = Math.abs(ls.price - rs.price) / Math.max(h.price, 1e-9);
             if (shoulderDiff > 0.065) continue;
@@ -982,7 +1020,8 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const neckAvg = (n1.price + n2.price) / 2;
             const headHeight = h.price - neckAvg;
             if (headHeight < Math.max(neckAvg * 0.035, lastAtr * 1.8)) continue;
-            if (Math.abs(n1.price - n2.price) / headHeight > 0.45) continue;
+            // Boyun çizgisi aşırı dik eğimli olmamalı (<= %35 baş yüksekliği)
+            if (Math.abs(n1.price - n2.price) / headHeight > 0.35) continue;
             if (ls.price <= n1.price + headHeight * 0.35 || rs.price <= n2.price + headHeight * 0.35) continue;
 
             // Baş'tan yüksek ara bar olmamalı
@@ -992,7 +1031,13 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             }
             if (breached) continue;
 
-            const symBonus = Math.round((1 - shoulderDiff / 0.065) * 14);
+            // Sağ omuzda hacim zayıflaması klasik OBO teyidi (+4 bonus)
+            let lsVol = 0, rsVol = 0;
+            for (let k = ls.idx; k <= h.idx; k++) lsVol += bars[k].volume;
+            for (let k = h.idx + 1; k <= rs.idx; k++) rsVol += bars[k].volume;
+            const volBonus = (lsVol > 0 && (rsVol / Math.max(1, rs.idx - h.idx)) < (lsVol / Math.max(1, h.idx - ls.idx + 1)) * 0.92) ? 4 : 0;
+
+            const symBonus = Math.round((1 - shoulderDiff / 0.065) * 14) + volBonus;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Omuz Baş Omuz (OBO)',
@@ -1028,6 +1073,10 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         for (let i = rL.length - 3; i >= Math.max(0, rL.length - 5); i--) {
             const ls = rL[i], h = rL[i + 1], rs = rL[i + 2];
             if (rs.idx < n - 25 || (rs.idx - ls.idx) < 12 || (rs.idx - ls.idx) > 95) continue;
+            const leftSpan = h.idx - ls.idx;
+            const rightSpan = rs.idx - h.idx;
+            if (leftSpan < 4 || rightSpan < 4) continue;
+            if (Math.max(leftSpan, rightSpan) / Math.min(leftSpan, rightSpan) > 2.4) continue;
             if (h.price >= ls.price * 0.978 || h.price >= rs.price * 0.978) continue;
             const shoulderDiff = Math.abs(ls.price - rs.price) / Math.max(ls.price, 1e-9);
             if (shoulderDiff > 0.065) continue;
@@ -1039,7 +1088,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const neckAvg = (n1.price + n2.price) / 2;
             const headHeight = neckAvg - h.price;
             if (headHeight < Math.max(neckAvg * 0.035, lastAtr * 1.8)) continue;
-            if (Math.abs(n1.price - n2.price) / headHeight > 0.45) continue;
+            if (Math.abs(n1.price - n2.price) / headHeight > 0.35) continue;
             if (ls.price >= n1.price - headHeight * 0.35 || rs.price >= n2.price - headHeight * 0.35) continue;
 
             let breached = false;
@@ -1048,7 +1097,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             }
             if (breached) continue;
 
-            const symBonus = Math.round((1 - shoulderDiff / 0.065) * 14);
+            let lsVol = 0, rsVol = 0;
+            for (let k = ls.idx; k <= h.idx; k++) lsVol += bars[k].volume;
+            for (let k = h.idx + 1; k <= rs.idx; k++) rsVol += bars[k].volume;
+            const volBonus = (lsVol > 0 && (rsVol / Math.max(1, rs.idx - h.idx)) < (lsVol / Math.max(1, h.idx - ls.idx + 1)) * 0.92) ? 4 : 0;
+
+            const symBonus = Math.round((1 - shoulderDiff / 0.065) * 14) + volBonus;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Ters OBO (TOBO)',
@@ -1086,14 +1140,14 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             for (let i = rH.length - 2; i >= Math.max(0, rH.length - 4); i--) {
                 const p1 = rH[i];
                 const span = p2.idx - p1.idx;
-                if (span < 6 || span > 60) continue;
+                if (span < 8 || span > 60) continue;
                 const peakDiff = Math.abs(p1.price - p2.price) / Math.max(p1.price, p2.price);
-                if (peakDiff > 0.03) continue;
+                if (peakDiff > 0.028) continue;
 
                 const valley = minBarBetween(p1.idx, p2.idx);
                 const topAvg = (p1.price + p2.price) / 2;
                 const depth = topAvg - valley.price;
-                if (depth < Math.max(topAvg * 0.035, lastAtr * 1.5)) continue;
+                if (depth < Math.max(topAvg * 0.05, lastAtr * 1.8)) continue;
 
                 let breached = false;
                 for (let k = p1.idx + 1; k < p2.idx; k++) {
@@ -1102,7 +1156,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 if (breached) continue;
 
                 const neckRight = { idx: p2.idx, time: p2.time, price: valley.price };
-                const symBonus = Math.round((1 - peakDiff / 0.03) * 10);
+                const symBonus = Math.round((1 - peakDiff / 0.028) * 10);
                 consider(buildReversalCandidate({
                     bars,
                     name: 'İkili Tepe (M)',
@@ -1141,14 +1195,14 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             for (let i = rL.length - 2; i >= Math.max(0, rL.length - 4); i--) {
                 const p1 = rL[i];
                 const span = p2.idx - p1.idx;
-                if (span < 6 || span > 60) continue;
+                if (span < 8 || span > 60) continue;
                 const botDiff = Math.abs(p1.price - p2.price) / Math.max(p1.price, p2.price);
-                if (botDiff > 0.03) continue;
+                if (botDiff > 0.028) continue;
 
                 const peak = maxBarBetween(p1.idx, p2.idx);
                 const botAvg = (p1.price + p2.price) / 2;
                 const height = peak.price - botAvg;
-                if (height < Math.max(botAvg * 0.035, lastAtr * 1.5)) continue;
+                if (height < Math.max(botAvg * 0.05, lastAtr * 1.8)) continue;
 
                 let breached = false;
                 for (let k = p1.idx + 1; k < p2.idx; k++) {
@@ -1157,7 +1211,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 if (breached) continue;
 
                 const neckRight = { idx: p2.idx, time: p2.time, price: peak.price };
-                const symBonus = Math.round((1 - botDiff / 0.03) * 10);
+                const symBonus = Math.round((1 - botDiff / 0.028) * 10);
                 consider(buildReversalCandidate({
                     bars,
                     name: 'İkili Dip (W)',
@@ -1392,10 +1446,15 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         for (let i = rH.length - 3; i >= Math.max(0, rH.length - 5); i--) {
             const p1 = rH[i], p2 = rH[i + 1], p3 = rH[i + 2];
             if (p3.idx < n - 24 || (p3.idx - p1.idx) < 12 || (p3.idx - p1.idx) > 95) continue;
+            // Tepeler arası zaman dengesi: iki aralık birbirine aşırı orantısız olmamalı
+            const span1 = p2.idx - p1.idx;
+            const span2 = p3.idx - p2.idx;
+            if (span1 < 5 || span2 < 5) continue;
+            if (Math.max(span1, span2) / Math.min(span1, span2) > 2.5) continue;
             const maxTop = Math.max(p1.price, p2.price, p3.price);
             const minTop = Math.min(p1.price, p2.price, p3.price);
             const topDiff = (maxTop - minTop) / Math.max(maxTop, 1e-9);
-            if (topDiff > 0.032) continue;
+            if (topDiff > 0.030) continue;
 
             const v1 = minBarBetween(p1.idx, p2.idx);
             const v2 = minBarBetween(p2.idx, p3.idx);
@@ -1404,8 +1463,8 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const topAvg = (p1.price + p2.price + p3.price) / 3;
             const neckAvg = (v1.price + v2.price) / 2;
             const depth = topAvg - neckAvg;
-            if (depth < Math.max(topAvg * 0.035, lastAtr * 1.6)) continue;
-            if (Math.abs(v1.price - v2.price) / depth > 0.45) continue;
+            if (depth < Math.max(topAvg * 0.045, lastAtr * 1.8)) continue;
+            if (Math.abs(v1.price - v2.price) / depth > 0.35) continue;
 
             let breached = false;
             for (let k = p1.idx + 1; k < p3.idx; k++) {
@@ -1413,7 +1472,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             }
             if (breached) continue;
 
-            const symBonus = 4 + Math.round((1 - topDiff / 0.032) * 12);
+            const symBonus = 4 + Math.round((1 - topDiff / 0.030) * 12);
             consider(buildReversalCandidate({
                 bars,
                 name: 'Üçlü Tepe',
@@ -1449,10 +1508,14 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         for (let i = rL.length - 3; i >= Math.max(0, rL.length - 5); i--) {
             const p1 = rL[i], p2 = rL[i + 1], p3 = rL[i + 2];
             if (p3.idx < n - 24 || (p3.idx - p1.idx) < 12 || (p3.idx - p1.idx) > 95) continue;
+            const span1 = p2.idx - p1.idx;
+            const span2 = p3.idx - p2.idx;
+            if (span1 < 5 || span2 < 5) continue;
+            if (Math.max(span1, span2) / Math.min(span1, span2) > 2.5) continue;
             const maxBot = Math.max(p1.price, p2.price, p3.price);
             const minBot = Math.min(p1.price, p2.price, p3.price);
             const botDiff = (maxBot - minBot) / Math.max(maxBot, 1e-9);
-            if (botDiff > 0.032) continue;
+            if (botDiff > 0.030) continue;
 
             const pk1 = maxBarBetween(p1.idx, p2.idx);
             const pk2 = maxBarBetween(p2.idx, p3.idx);
@@ -1461,8 +1524,8 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const botAvg = (p1.price + p2.price + p3.price) / 3;
             const neckAvg = (pk1.price + pk2.price) / 2;
             const height = neckAvg - botAvg;
-            if (height < Math.max(botAvg * 0.035, lastAtr * 1.6)) continue;
-            if (Math.abs(pk1.price - pk2.price) / height > 0.45) continue;
+            if (height < Math.max(botAvg * 0.045, lastAtr * 1.8)) continue;
+            if (Math.abs(pk1.price - pk2.price) / height > 0.35) continue;
 
             let breached = false;
             for (let k = p1.idx + 1; k < p3.idx; k++) {
@@ -1470,7 +1533,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             }
             if (breached) continue;
 
-            const symBonus = 4 + Math.round((1 - botDiff / 0.032) * 12);
+            const symBonus = 4 + Math.round((1 - botDiff / 0.030) * 12);
             consider(buildReversalCandidate({
                 bars,
                 name: 'Üçlü Dip',
