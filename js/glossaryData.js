@@ -543,5 +543,12 @@ export const CONCEPTS = {
         nedir: 'Sinyal Radarında öne çıkan en güçlü 5 fırsatı tek tek inceleyen 4 adımlı yardımcı araştırma ajanıdır. Asla kendi başına emir göndermez; karar vermeden önce kör noktaları tarar.',
         neSoyler: 'Adaylar için güncel haberleri, yaklaşan bilanço tarihlerini (gap riski), makro ortamı (VIX, Dolar Endeksi, Korku/Açgözlülük) ve aynı piyasa/sektörde aşırı yoğunlaşma riskini kontrol ederek en temiz 1 numaralı fırsatı ve kasa risk dağılımını çıkarır.',
         nasil: '• Radarda tarama bittikten sonra "🤖 Ajanla Derin İncele" butonuna tıklayın.\n• Ajan sırasıyla: 1) Çifte Onay öncelikli adayları seçer, 2) Her biri için canlı haber/bilanço ve makro veriyi toplar, 3) Korelasyon ve kasa risk bütçesini denetler, 4) Yapay zeka portföy yöneticisiyle kıyaslayıp GİR / BEKLE / PAS GEÇ karar raporu sunar.\n• Yapay zeka anahtarı tanımlı olmasa bile yerel ön-rapor üretir ve tüm araştırmayı tek tıkla Gemini/ChatGPT sohbetine kopyalamanızı sağlar.'
+    },
+    trade_coach: {
+        title: 'Kişisel İşlem Koçu Ajanı (Hafızalı Disiplin)',
+        category: 'Karar & Skorlama',
+        nedir: 'Sinyal Günlüğündeki geçmiş işlemlerinizi ve (varsa) Toplu Geçmiş Testi sonuçlarınızı inceleyerek size özel performans teşhisi yapan hafızalı koç ajanıdır.',
+        neSoyler: 'Hangi piyasa, zaman dilimi, yön (LONG/SHORT) ve formasyonda gerçekten kazandığınızı; 70 altı skor, geç giriş, tahmin çatışması veya kayıp serisi gibi para kaçıran alışkanlıklarınızı net rakamlarla ortaya çıkarır.',
+        nasil: '• Sinyal Günlüğü penceresinden "🎓 Kişisel Koç Raporu" butonuna bastığınızda 4 adımda karnenizi ve size özel "5 Altın Kural" listesini çıkarır.\n• Ayrıca yeni bir grafik açtığınızda geçmiş günlüğünüzde o formasyona veya yöne dair birikmiş veriniz varsa İşlem Planı altında canlı Koç Hafızası ipucu/uyarısı gösterir.'
     }
 };
