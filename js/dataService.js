@@ -92,32 +92,57 @@ export const WORKER_CODE = `export default {
           let lastDetail = "Gemini yanit vermedi.";
           for (const model of candidates) {
             const gUrl = \`https://generativelanguage.googleapis.com/v1beta/models/\${encodeURIComponent(model)}:generateContent?key=\${encodeURIComponent(env.GEMINI_API_KEY)}\`;
-            const gRes = await fetch(gUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                system_instruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
-                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-                generationConfig: {
-                  temperature: 0.35,
-                  maxOutputTokens: 8192,
-                  responseMimeType: "application/json"
-                }
-              })
-            });
-            const gJson = await gRes.json();
+            const isGen3Or4 = /gemini-(3|4)/i.test(model);
+            const genCfg = {
+              maxOutputTokens: 4096,
+              responseMimeType: "application/json"
+            };
+            if (isGen3Or4) {
+              genCfg.thinkingConfig = {
+                thinkingLevel: (env && env.GEMINI_THINKING) || "low",
+                includeThoughts: false
+              };
+            } else {
+              genCfg.temperature = 0.35;
+            }
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 20000);
+            let gRes;
+            let gJson = null;
+            try {
+              gRes = await fetch(gUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  system_instruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+                  contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                  generationConfig: genCfg
+                }),
+                signal: ctrl.signal
+              });
+              gJson = await gRes.json();
+            } catch (fetchErr) {
+              clearTimeout(timer);
+              lastStatus = 504;
+              lastDetail = fetchErr && fetchErr.name === "AbortError" ? \`\${model} zaman asimi\` : ((fetchErr && fetchErr.message) || "Baglanti hatasi");
+              continue;
+            }
+            clearTimeout(timer);
             if (gRes.ok) {
               const parts = gJson?.candidates?.[0]?.content?.parts || [];
               const textParts = parts.filter(p => !p.thought && p.text);
               const rawText = (textParts.length ? textParts : parts).map(p => p.text || "").join("").trim();
-              return new Response(JSON.stringify({ ok: true, provider: "gemini", model, rawText }), {
-                headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
-              });
+              if (rawText) {
+                return new Response(JSON.stringify({ ok: true, provider: "gemini", model, rawText }), {
+                  headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+                });
+              }
             }
             lastStatus = gRes.status === 429 ? 429 : 502;
             lastDetail = (gJson && gJson.error && gJson.error.message) || \`HTTP \${gRes.status}\`;
-            // Model kapali, yetkisiz veya kota doluysa otomatik sonraki modele gec
-            if (![403, 404, 429].includes(gRes.status) && !String(lastDetail).toLowerCase().includes("no longer available")) {
+            const lowDetail = String(lastDetail).toLowerCase();
+            // Model kapali, yetkisiz, kota dolu veya anlik yogun (503) ise otomatik sonraki modele gec
+            if (![403, 404, 429, 500, 503].includes(gRes.status) && !lowDetail.includes("no longer available") && !lowDetail.includes("high demand") && !lowDetail.includes("overloaded")) {
               break;
             }
           }

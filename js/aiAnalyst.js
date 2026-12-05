@@ -606,7 +606,7 @@ export async function requestAiAnalysis({ workerUrl, provider = 'auto', context 
 
     const { systemPrompt, userPrompt } = buildAnalystPrompts(context);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 35000);
+    const timer = setTimeout(() => ctrl.abort(), 65000);
     let res;
     try {
         res = await fetch(`${base}/ai-analyze`, {

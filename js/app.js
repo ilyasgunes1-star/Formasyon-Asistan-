@@ -28,7 +28,7 @@ import {
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
     parseCsvText
-} from './dataService.js?v=20261205ai3';
+} from './dataService.js?v=20261205ai4';
 
 import {
     classifyAsset,
@@ -118,7 +118,7 @@ import {
     buildAnalystContext,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261205ai2';
+} from './aiAnalyst.js?v=20261205ai4';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
