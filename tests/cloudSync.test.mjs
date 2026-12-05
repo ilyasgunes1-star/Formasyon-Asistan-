@@ -11,7 +11,9 @@ import {
     cloudDocToLocalJournal,
     buildJournalUpdatePatch,
     mergeJournalLists,
-    mergeSettingsWithCloud
+    mergeSettingsWithCloud,
+    sanitizeSnapshotJson,
+    parseSnapshotJson
 } from '../js/cloudSyncUtils.js';
 
 test('Cloud Sync: sanitizeSettingsPayload enforces strict blueprint bounds and strips ghost keys', () => {
@@ -176,4 +178,44 @@ test('Cloud Sync: mergeSettingsWithCloud uploads initial local settings and pres
     assert.equal(existingCloud.resolved.workerUrl, 'https://worker.example.workers.dev');
     assert.equal(existingCloud.resolved.scaleMode, 'lin');
     assert.notEqual(settingsFingerprint(local), settingsFingerprint(existingCloud.resolved));
+});
+
+test('Cloud Sync: sanitizeSnapshotJson compacts chart snapshot and round-trips through journal payload', () => {
+    const candles = Array.from({ length: 85 }, (_, i) => [100 + i * 0.1234567, 102 + i * 0.1, 99 + i * 0.1, 101 + i * 0.1]);
+    const rawSnap = {
+        isLog: true,
+        candles,
+        lines: [{ type: 'upper', pts: [[5, 105.123456], [84, 112.987654]] }],
+        breakoutIdx: 82,
+        meta: { patQuality: 90, uTouches: 3, lTouches: 2, isBreakout: true, candleVolRatio: 1.8, rr1: 1.5, rr2: 2.8 }
+    };
+
+    const str = sanitizeSnapshotJson(rawSnap);
+    assert.ok(str && str.length <= 16000);
+    const parsed = parseSnapshotJson(str);
+    assert.ok(parsed);
+    assert.equal(parsed.candles.length, 85);
+    assert.equal(parsed.lines.length, 1);
+
+    const payload = sanitizeJournalPayload({
+        id: 'sig_snap_1',
+        symbol: 'BTCUSDT',
+        tf: '1d',
+        dir: 'bull',
+        patName: 'Yükselen Üçgen',
+        candleName: 'Boğa Marubozu',
+        score: 88,
+        entry: 110,
+        sl: 105,
+        tp1: 118,
+        tp2: 124,
+        lastPrice: 111,
+        snapshot: rawSnap
+    }, 'owner_uid_1');
+    assert.ok(payload.snapshotJson);
+
+    const localBack = cloudDocToLocalJournal(payload);
+    assert.ok(localBack.snapshot);
+    assert.equal(localBack.snapshot.candles.length, 85);
+    assert.equal(localBack.snapshot.meta.patQuality, 90);
 });
