@@ -205,10 +205,60 @@ export const WORKER_CODE = `export default {
     }
 
     if (url.pathname === "/news") {
-      const sym = (url.searchParams.get("symbol") || "").trim();
+      const sym = (url.searchParams.get("symbol") || "").trim().toUpperCase();
       if (!sym) return new Response(JSON.stringify({ ok: false, news: [], earningsDate: null }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
       let news = [];
       let earningsDate = null;
+
+      const decodeXml = s => String(s || "")
+        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+        .replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .trim();
+
+      const fetchGoogleRss = async (query, langParams) => {
+        try {
+          const rUrl = \`https://news.google.com/rss/search?q=\${encodeURIComponent(query)}&\${langParams}\`;
+          const r = await fetch(rUrl, { headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/rss+xml, application/xml, text/xml" } });
+          if (!r.ok) return [];
+          const xml = await r.text();
+          const out = [];
+          const itemRe = /<item>([\\s\\S]*?)<\\/item>/gi;
+          let m;
+          while ((m = itemRe.exec(xml)) !== null && out.length < 10) {
+            const blk = m[1];
+            const tM = /<title>([\\s\\S]*?)<\\/title>/i.exec(blk);
+            const lM = /<link>([\\s\\S]*?)<\\/link>/i.exec(blk);
+            const dM = /<pubDate>([\\s\\S]*?)<\\/pubDate>/i.exec(blk);
+            const sM = /<source[^>]*>([\\s\\S]*?)<\\/source>/i.exec(blk);
+            let title = tM ? decodeXml(tM[1]) : "";
+            const publisher = sM ? decodeXml(sM[1]) : "Google Haberler";
+            if (publisher && title.endsWith(" - " + publisher)) {
+              title = title.slice(0, -(publisher.length + 3)).trim();
+            }
+            const link = lM ? decodeXml(lM[1]) : "";
+            const tsMs = dM ? Date.parse(decodeXml(dM[1])) : NaN;
+            const publishedAt = Number.isFinite(tsMs) ? Math.floor(tsMs / 1000) : 0;
+            if (title) out.push({ title, publisher, url: link, publishedAt });
+          }
+          return out;
+        } catch (e) {
+          return [];
+        }
+      };
+
+      const isBist = sym.endsWith(".IS");
+      if (isBist) {
+        const ticker = sym.replace(/\\.IS$/, "");
+        const qTr = (ticker === "XU100" || ticker === "XU030")
+          ? "BIST 100 borsa"
+          : \`"\${ticker}" (hisse OR KAP OR BIST OR bilanço)\`;
+        news = await fetchGoogleRss(qTr, "hl=tr&gl=TR&ceid=TR:tr");
+      }
+
       for (const h of hosts) {
         try {
           const r = await fetch(\`https://\${h}/v1/finance/search?q=\${encodeURIComponent(sym)}&quotesCount=1&newsCount=8&enableFuzzyQuery=false\`, {
@@ -217,17 +267,36 @@ export const WORKER_CODE = `export default {
           if (r.ok) {
             const j = await r.json();
             if (Array.isArray(j.news)) {
-              news = j.news.map(n => ({
+              const yNews = j.news.map(n => ({
                 title: n.title || "",
                 publisher: n.publisher || "Yahoo Finance",
                 url: n.link || "",
                 publishedAt: Number(n.providerPublishTime) || 0
               })).filter(n => n.title);
+              news = news.concat(yNews);
             }
             break;
           }
         } catch (e) {}
       }
+
+      if (!isBist && news.length < 3) {
+        const cleanQ = sym.replace(/-USD$|=F$|=X$/, "");
+        const gEn = await fetchGoogleRss(\`"\${cleanQ}" (stock OR crypto OR market OR earnings)\`, "hl=en-US&gl=US&ceid=US:en");
+        news = news.concat(gEn);
+      }
+
+      const seenTitles = new Set();
+      news = news
+        .filter(n => {
+          const k = n.title.toLowerCase().slice(0, 70);
+          if (seenTitles.has(k)) return false;
+          seenTitles.add(k);
+          return true;
+        })
+        .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0))
+        .slice(0, 8);
+
       for (const h of hosts) {
         try {
           const r = await fetch(\`https://\${h}/v10/finance/quoteSummary/\${encodeURIComponent(sym)}?modules=calendarEvents\`, {

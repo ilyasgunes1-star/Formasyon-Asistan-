@@ -28,12 +28,12 @@ import {
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
     parseCsvText
-} from './dataService.js?v=20261205ai4';
+} from './dataService.js?v=20261205imp1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js';
+} from './impactEngine.js?v=20261205imp1';
 
 import {
     normTr,
@@ -612,6 +612,7 @@ function runAnalysis() {
         bars,
         benchData: (state.benchData && !state.benchData.exempt) ? state.benchData : null,
         benchBars: (state.benchData && !state.benchData.exempt) ? state.benchBars : null,
+        benchAlreadyScored: Boolean(benchMod !== 0),
         macroMap: state.impactFeed.macroMap,
         fearGreed: state.impactFeed.fearGreed,
         fundingRate: state.impactFeed.fundingRate,
@@ -854,10 +855,22 @@ function renderImpactCard() {
             const titleHtml = safeUrl
                 ? `<a href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="text-slate-200 hover:text-sky-300 transition underline-offset-2 hover:underline">${escHtml(h.title)}</a>`
                 : `<span class="text-slate-200">${escHtml(h.title)}</span>`;
+            const recBadge = h.recencyTag
+                ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                    h.recencyTag === 'Taze'
+                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                        : h.recencyTag === 'Güncel'
+                        ? 'bg-card text-slate-300 border-borderc'
+                        : 'bg-appbg text-slate-500 border-borderc/60'
+                }">${escHtml(h.recencyTag)}</span>`
+                : '';
             return `
                 <div class="py-2 space-y-1 text-[11px]">
                     <div class="flex items-center justify-between gap-2 font-mono tabular-nums">
-                        <span class="font-bold ${toneCls}">${escHtml(h.badgeTr)} (${ptsStr})</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold ${toneCls}">${escHtml(h.badgeTr)} (${ptsStr})</span>
+                            ${recBadge}
+                        </div>
                         <span class="text-[10px] text-slate-500 truncate">${metaLine}</span>
                     </div>
                     <p class="text-slate-300 leading-snug">${escHtml(h.reasonTr)}</p>
@@ -1908,6 +1921,13 @@ async function loadSymbol(sym, tf) {
 
     // Varlık sınıfına göre dış etki akışlarını paralel ve önbellekli çek
     const assetSpec = classifyAsset(clean, src);
+    if (assetSpec.macroSpecs && assetSpec.macroSpecs.length && state.workerUrl) {
+        extraTasks.push(
+            fetchMacroSnapshotCached(assetSpec.macroSpecs, state.workerUrl).then(mm => {
+                if (seq === state.loadSeq) state.impactFeed.macroMap = mm || {};
+            }).catch(() => {})
+        );
+    }
     if (assetSpec.assetClass === 'crypto') {
         extraTasks.push(
             fetchCryptoFearGreedCached().then(fng => {
@@ -1921,13 +1941,6 @@ async function loadSymbol(sym, tf) {
             }).catch(() => {})
         );
     } else {
-        if (assetSpec.macroSpecs && assetSpec.macroSpecs.length) {
-            extraTasks.push(
-                fetchMacroSnapshotCached(assetSpec.macroSpecs, state.workerUrl).then(mm => {
-                    if (seq === state.loadSeq) state.impactFeed.macroMap = mm || {};
-                }).catch(() => {})
-            );
-        }
         extraTasks.push(
             fetchWorkerNewsCached(clean, state.workerUrl).then(nd => {
                 if (seq === state.loadSeq) state.impactFeed.newsData = nd;

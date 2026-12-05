@@ -1,5 +1,5 @@
 // =====================================================================
-// VARLIK BAZLI OLUMLU / OLUMSUZ POTANSİYEL ETKİ MOTORU (SAF MANTIK)
+// VARLIK BAZLI OLUMLU / OLUMSUZ POTANSİYEL ETKİ MOTORU (OPTİMİZE SÜRÜM)
 // =====================================================================
 
 import { calcCorrelationAndBeta } from './indicators.js';
@@ -19,6 +19,14 @@ const INDEX_ETFS = new Set([
     'DX-Y.NYB', 'DXY'
 ]);
 
+// Döviz gelir oranı yüksek başlıca BIST ihracatçı / döviz bazlı şirketleri
+const BIST_EXPORTERS = new Set([
+    'THYAO.IS', 'PGSUS.IS', 'TAVHL.IS', 'FROTO.IS', 'TOASO.IS', 'OTKAR.IS',
+    'TUPRS.IS', 'SISE.IS', 'ARCLK.IS', 'VESTL.IS', 'EREGL.IS', 'KRDMD.IS',
+    'ASELS.IS', 'SASA.IS', 'ENKAI.IS', 'KCHOL.IS', 'SAHOL.IS', 'CCOLA.IS',
+    'AEFES.IS', 'KORDS.IS', 'AKSA.IS', 'MAVI.IS', 'DOAS.IS', 'BRISA.IS'
+]);
+
 /**
  * Seçili sembolün varlık sınıfını ve izlenecek makro referanslarını otomatik belirler.
  */
@@ -34,6 +42,7 @@ export function classifyAsset(symbol, source = 'auto') {
             labelTr: 'Değerli Metal / Emtia',
             baseCoin: isCryptoGold ? s.replace(/(USDT|USDC)$/, '') : null,
             isCryptoBacked: isCryptoGold,
+            isExporter: false,
             macroSpecs: [
                 { key: 'dxy', symbol: 'DX-Y.NYB', label: 'ABD Dolar Endeksi (DXY)' },
                 { key: 'tnx', symbol: '^TNX', label: 'ABD 10Y Tahvil Faizi' }
@@ -48,6 +57,7 @@ export function classifyAsset(symbol, source = 'auto') {
             labelTr: 'Emtia',
             baseCoin: null,
             isCryptoBacked: false,
+            isExporter: false,
             macroSpecs: [
                 { key: 'dxy', symbol: 'DX-Y.NYB', label: 'ABD Dolar Endeksi (DXY)' }
             ]
@@ -61,6 +71,7 @@ export function classifyAsset(symbol, source = 'auto') {
             labelTr: s.endsWith('=X') ? 'Döviz Paritesi' : 'Endeks / ETF',
             baseCoin: null,
             isCryptoBacked: false,
+            isExporter: false,
             macroSpecs: [
                 { key: 'vix', symbol: '^VIX', label: 'VIX Korku Endeksi' }
             ]
@@ -79,19 +90,26 @@ export function classifyAsset(symbol, source = 'auto') {
             labelTr: 'Kripto Para',
             baseCoin,
             isCryptoBacked: true,
-            macroSpecs: []
+            isExporter: false,
+            macroSpecs: [
+                { key: 'dxy', symbol: 'DX-Y.NYB', label: 'ABD Dolar Endeksi (DXY)' },
+                { key: 'vix', symbol: '^VIX', label: 'VIX Korku Endeksi' }
+            ]
         };
     }
 
     if (s.endsWith('.IS')) {
+        const isExporter = BIST_EXPORTERS.has(s);
         return {
             assetClass: 'bist',
-            subClass: 'equity',
-            labelTr: 'BIST Hisse',
+            subClass: isExporter ? 'exporter' : 'equity',
+            labelTr: isExporter ? 'BIST Hisse (İhracatçı)' : 'BIST Hisse',
             baseCoin: null,
             isCryptoBacked: false,
+            isExporter,
             macroSpecs: [
-                { key: 'usdtry', symbol: 'TRY=X', label: 'USD/TRY Kuru' }
+                { key: 'usdtry', symbol: 'TRY=X', label: 'USD/TRY Kuru' },
+                { key: 'vix', symbol: '^VIX', label: 'VIX Korku Endeksi' }
             ]
         };
     }
@@ -102,8 +120,10 @@ export function classifyAsset(symbol, source = 'auto') {
         labelTr: 'ABD / Global Hisse',
         baseCoin: null,
         isCryptoBacked: false,
+        isExporter: false,
         macroSpecs: [
-            { key: 'vix', symbol: '^VIX', label: 'VIX Korku Endeksi' }
+            { key: 'vix', symbol: '^VIX', label: 'VIX Korku Endeksi' },
+            { key: 'tnx', symbol: '^TNX', label: 'ABD 10Y Tahvil Faizi' }
         ]
     };
 }
@@ -133,22 +153,40 @@ export function summarizeMacroBars(bars, key, label) {
     };
 }
 
+// Olumsuz kelimelerin olumlu bağlamda kullanıldığı durumları (olumsuzlama / rahatlama) yakalar
+const RELIEF_POSITIVE_RULES = [
+    {
+        re: /\b(lawsuit dismissed|charges dropped|investigation (?:closed|dropped|ended)|avoids? (?:bankruptcy|default)|smaller[- ]than[- ]expected loss|loss narrows?|fears? eas(?:e|ing)|ban lifted|sanctions? lifted|penalty (?:dropped|reduced|overturned))\b|dava(?:s[iı])? (?:d[uü][sş]t[uü]|reddedildi|kazand[iı])|soru[sş]turma (?:kapand[iı]|sona erdi)|beraat|ceza(?:s[iı])? iptal|yasak kalkt[iı]|zarar(?:[iı])? azald[iı]|beklenenden az zarar/i,
+        reasonBull: 'Önceki risk/belirsizlik ortadan kalktı (rahatlama haberi) → Olumlu',
+        reasonBear: 'Riskin kalkması kısa pozisyonlar için ters tepki yaratabilir'
+    }
+];
+
+// Olumlu kelimelerin olumsuz bağlamda kullanıldığı durumları (iptal / erteleme / sulandırma) yakalar
+const REVERSAL_NEGATIVE_RULES = [
+    {
+        re: /\b(fails? to beat|dividend (?:cut|suspended|eliminated|slashed)|cancels? buyback|no rate cut|delays? rate cut|deal (?:collapses?|falls? through|canceled)|partnership ends?|approval (?:delayed|rejected|denied)|etf (?:rejected|denied))\b|temett[uü] (?:iptal|da[gğ][iı]tmayacak|vermeyecek)|faiz indirimi ertelendi|ihale iptal|anla[sş]ma (?:bozuldu|iptal)|bedelli sermaye|br[uü]t takas|kredili i[sş]lem yasa[gğ][iı]|tedbir karar[iı]/i,
+        reasonBull: 'Olumlu beklentinin iptali veya sermaye/tedbir baskısı → Satış riski',
+        reasonBear: 'İptal / tedbir / sulandırma haberi → Düşüş yönünü destekler'
+    }
+];
+
 const POSITIVE_RULES = [
     {
         weight: 2,
-        re: /\b(beats?|surpass(?:es|ed)?|record (?:profit|revenue|earnings|sales|high)|strong (?:earnings|quarter|demand)|raises? (?:guidance|outlook|forecast)|dividend (?:hike|increase)|buyback|stock split)\b|rekor k[aâ]r|beklenti(?:yi)? a[sş]t[iı]|beklenti [uü]st[uü]|g[uü][cç]l[uü] bilan[cç]o|temett[uü]|bedelsiz/i,
-        reasonBull: 'Kâr / büyüme beklentiyi aştı → Fiyatı destekler',
+        re: /\b(beats?|surpass(?:es|ed)?|record (?:profit|revenue|earnings|sales|high)|strong (?:earnings|quarter|demand)|raises? (?:guidance|outlook|forecast)|dividend (?:hike|increase)|buyback|stock split)\b|rekor k[aâ]r|beklenti(?:yi)? a[sş]t[iı]|beklenti [uü]st[uü]|g[uü][cç]l[uü] bilan[cç]o|temett[uü] da[gğ][iı]t|temett[uü] karar[iı]|bedelsiz|geri al[iı]m|k[aâ]r[iı]n[iı] art[iı]rd[iı]|net k[aâ]r(?:da)? art[iı][sş]/i,
+        reasonBull: 'Kâr / büyüme / geri alım desteği → Fiyatı destekler',
         reasonBear: 'Pozitif bilanço / büyüme haberi → Düşüş işlemine ters baskı'
     },
     {
         weight: 2,
-        re: /\b(etf (?:approval|approved|inflows?)|spot etf|upgrade[sd]?|price target (?:raised|hiked|boosted)|buy rating|outperform|overweight|partnership|major contract|deal signed|acquisition|approved by fda|adoption|institutional (?:buying|inflow))\b|hedef fiyat(?:[iı])? y[uü]kselt|al tavsiyesi|yeni s[oö]zle[sş]me|ihale kazand[iı]|i[sş] birli[gğ]i|kurumsal al[iı]m|etf giri[sş]/i,
-        reasonBull: 'Kurumsal talep, yeni anlaşma veya hedef artışı → Olumlu',
-        reasonBear: 'Kurumsal talep / hedef artışı → Düşüş beklentisini zorlaştırır'
+        re: /\b(etf (?:approval|approved|inflows?)|spot etf|upgrade[sd]?|price target (?:raised|hiked|boosted)|buy rating|outperform|overweight|partnership|major contract|deal signed|acquisition|approved by fda|adoption|institutional (?:buying|inflow))\b|hedef fiyat(?:[iı])? y[uü]kselt|al tavsiyesi|yeni s[oö]zle[sş]me|yeni i[sş] ili[sş]kisi|ihale kazand[iı]|sipari[sş] ald[iı]|i[sş] birli[gğ]i|kurumsal al[iı]m|etf giri[sş]|yat[iı]r[iı]m te[sş]vik|kapasite art[iı][sş]/i,
+        reasonBull: 'Kurumsal talep, yeni iş/ihale veya hedef artışı → Olumlu',
+        reasonBear: 'Kurumsal talep / yeni sözleşme → Düşüş beklentisini zorlaştırır'
     },
     {
         weight: 1,
-        re: /\b(rate cut|fed cuts?|dovish|cooling inflation|stimulus|rall(?:y|ies|ied)|surges?|soars?|jumps?|rebounds?|breakout|bullish|optimism|expands?)\b|faiz indirimi|enflasyon geriledi|te[sş]vik|g[uü][cç]l[uü] y[uü]kseli[sş]|toparlanma/i,
+        re: /\b(rate cut|fed cuts?|dovish|cooling inflation|stimulus|rall(?:y|ies|ied)|surges?|soars?|jumps?|rebounds?|breakout|bullish|optimism|expands?)\b|faiz indirimi|enflasyon geriledi|te[sş]vik|g[uü][cç]l[uü] y[uü]kseli[sş]|toparlanma|tavan yapt[iı]|rekor k[iı]rd[iı]/i,
         reasonBull: 'Makro destek veya pozitif piyasa ivmesi → Destekleyici',
         reasonBear: 'Pozitif piyasa ivmesi → Short yönü için riskli'
     }
@@ -157,30 +195,91 @@ const POSITIVE_RULES = [
 const NEGATIVE_RULES = [
     {
         weight: 2,
-        re: /\b(lawsuit|sec (?:charges|sues|lawsuit)|indicted|fraud|hack(?:ed|s)?|exploit(?:ed)?|breach|bankrupt(?:cy)?|default(?:s|ed)?|insolvency|delist(?:ed|ing)?|investigation|subpoena|fine[sd]?|penalty|ban(?:ned|s)?)\b|dava|soru[sş]turma|sald[iı]r[iı]|iflas|temerr[uü]t|para cezas[iı]|yasak/i,
+        re: /\b(lawsuit|sec (?:charges|sues|lawsuit)|indicted|fraud|hack(?:ed|s)?|exploit(?:ed)?|breach|bankrupt(?:cy)?|default(?:s|ed)?|insolvency|delist(?:ed|ing)?|investigation|subpoena|fine[sd]?|penalty|ban(?:ned|s)?)\b|dava|soru[sş]turma|sald[iı]r[iı]|iflas|temerr[uü]t|para cezas[iı]|yasak|spk cezas[iı]|haciz|konkordato/i,
         reasonBull: 'Hukuki, güvenlik veya kurumsal kriz riski → Satış baskısı',
         reasonBear: 'Kriz / soruşturma haberi → Düşüş yönünü destekleyebilir'
     },
     {
         weight: 2,
-        re: /\b(miss(?:es|ed)?|disappoint(?:s|ed|ing)?|cuts? (?:guidance|outlook|forecast)|lowers? (?:guidance|outlook)|downgrade[sd]?|sell rating|underperform|underweight|price target (?:cut|lowered)|layoffs?|job cuts?|recall|warning|loss widens)\b|zarar a[cç][iı]klad[iı]|beklenti alt[iı]|hedef fiyat d[uü][sş][uü]r|sat tavsiyesi|i[sş]ten [cç][iı]karma|[uü]retim durdur/i,
-        reasonBull: 'Zayıf beklenti, not indirimi veya zarar uyarısı → Olumsuz',
+        re: /\b(miss(?:es|ed)?|disappoint(?:s|ed|ing)?|cuts? (?:guidance|outlook|forecast)|lowers? (?:guidance|outlook)|downgrade[sd]?|sell rating|underperform|underweight|price target (?:cut|lowered)|layoffs?|job cuts?|recall|warning|loss widens)\b|zarar a[cç][iı]klad[iı]|net zarar|beklenti alt[iı]|hedef fiyat d[uü][sş][uü]r|sat tavsiyesi|i[sş]ten [cç][iı]karma|[uü]retim durdur|hisse sat[iı][sş][iı]|ortak sat[iı][sş][iı]/i,
+        reasonBull: 'Zayıf beklenti, ortak satışı, not indirimi veya zarar → Olumsuz',
         reasonBear: 'Zayıf beklenti / not indirimi → Düşüş yönünü destekler'
     },
     {
         weight: 1,
-        re: /\b(rate hike|hawkish|inflation (?:surges?|rises?|hot)|tariff(?:s)?|sanction(?:s|ed)?|war escalat|recession|plunges?|crashes?|slumps?|tumbles?|sell-?off|outflows?|bearish|fears?|warning)\b|faiz art[iı][sş][iı]|enflasyon y[uü]kseldi|yapt[iı]r[iı]m|tarife|resesyon|sert d[uü][sş][uü][sş]|fon [cç][iı]k[iı][sş]/i,
+        re: /\b(rate hike|hawkish|inflation (?:surges?|rises?|hot)|tariff(?:s)?|sanction(?:s|ed)?|war escalat|recession|plunges?|crashes?|slumps?|tumbles?|sell-?off|outflows?|bearish|fears?|warning)\b|faiz art[iı][sş][iı]|enflasyon y[uü]kseldi|yapt[iı]r[iı]m|tarife|resesyon|sert d[uü][sş][uü][sş]|fon [cç][iı]k[iı][sş]|taban oldu/i,
         reasonBull: 'Makro baskı, tarife veya fon çıkışı → Baskı oluşturabilir',
         reasonBear: 'Makro baskı / fon çıkışı → Düşüş yönünü destekler'
     }
 ];
 
 /**
- * Tek bir gerçek haber başlığını şeffaf kurallarla OLUMLU / OLUMSUZ / NÖTR olarak puanlar.
+ * Haberin yayınlanma zamanına göre tazelik ağırlığı (son 24 saat en etkili, 7+ gün düşük).
  */
-export function scoreHeadline(item, dir = 'bull') {
+export function calcHeadlineRecency(publishedAt, nowSec = Math.floor(Date.now() / 1000)) {
+    const ts = Number(publishedAt) || 0;
+    if (ts <= 0 || !Number.isFinite(nowSec)) {
+        return { weight: 1.0, tag: '' };
+    }
+    const ageHours = Math.max(0, (nowSec - ts) / 3600);
+    if (ageHours <= 24) return { weight: 1.35, tag: 'Taze' };
+    if (ageHours <= 72) return { weight: 1.0, tag: 'Güncel' };
+    if (ageHours <= 168) return { weight: 0.65, tag: 'Eski' };
+    return { weight: 0.35, tag: 'Arşiv' };
+}
+
+/**
+ * Tek bir gerçek haber başlığını bağlam/olumsuzlama koruması + tazelik ağırlığıyla
+ * OLUMLU / OLUMSUZ / NÖTR olarak puanlar.
+ */
+export function scoreHeadline(item, dir = 'bull', nowSec = Math.floor(Date.now() / 1000)) {
     const title = String((item && item.title) || '').trim();
     const effectiveDir = dir === 'bear' ? 'bear' : 'bull';
+    const recency = calcHeadlineRecency(item && item.publishedAt, nowSec);
+
+    // 1) Önce bağlam/olumsuzlama istisnalarını kontrol et ("dava düştü", "temettü iptal" vb.)
+    for (const r of RELIEF_POSITIVE_RULES) {
+        if (r.re.test(title)) {
+            const alignedPts = effectiveDir === 'bear' ? -2 : 2;
+            const polarity = alignedPts > 0 ? 'positive' : 'negative';
+            return {
+                title,
+                publisher: String((item && item.publisher) || 'Piyasa'),
+                url: String((item && item.url) || ''),
+                publishedAt: Number(item && item.publishedAt) || 0,
+                recencyWeight: recency.weight,
+                recencyTag: recency.tag,
+                assetRaw: 2,
+                polarity,
+                points: alignedPts,
+                weightedPoints: Number((alignedPts * recency.weight).toFixed(2)),
+                badgeTr: alignedPts > 0 ? 'OLUMLU' : 'OLUMSUZ',
+                reasonTr: effectiveDir === 'bull' ? r.reasonBull : r.reasonBear
+            };
+        }
+    }
+    for (const r of REVERSAL_NEGATIVE_RULES) {
+        if (r.re.test(title)) {
+            const alignedPts = effectiveDir === 'bear' ? 2 : -2;
+            const polarity = alignedPts > 0 ? 'positive' : 'negative';
+            return {
+                title,
+                publisher: String((item && item.publisher) || 'Piyasa'),
+                url: String((item && item.url) || ''),
+                publishedAt: Number(item && item.publishedAt) || 0,
+                recencyWeight: recency.weight,
+                recencyTag: recency.tag,
+                assetRaw: -2,
+                polarity,
+                points: alignedPts,
+                weightedPoints: Number((alignedPts * recency.weight).toFixed(2)),
+                badgeTr: alignedPts > 0 ? 'OLUMLU' : 'OLUMSUZ',
+                reasonTr: effectiveDir === 'bull' ? r.reasonBull : r.reasonBear
+            };
+        }
+    }
+
+    // 2) Standart olumlu / olumsuz finansal kural taraması
     let posHit = null;
     let negHit = null;
     let posW = 0;
@@ -231,9 +330,12 @@ export function scoreHeadline(item, dir = 'bull') {
         publisher: String((item && item.publisher) || 'Piyasa'),
         url: String((item && item.url) || ''),
         publishedAt: Number(item && item.publishedAt) || 0,
+        recencyWeight: recency.weight,
+        recencyTag: recency.tag,
         assetRaw,
         polarity,
         points: alignedPts,
+        weightedPoints: Number((alignedPts * recency.weight).toFixed(2)),
         badgeTr,
         reasonTr
     };
@@ -300,12 +402,14 @@ export function buildImpactReport({
     bars = [],
     benchData = null,
     benchBars = null,
+    benchAlreadyScored = false,
     macroMap = null,
     fearGreed = null,
     fundingRate = null,
     newsData = null,
     journal = [],
-    isCsv = false
+    isCsv = false,
+    nowSec = Math.floor(Date.now() / 1000)
 }) {
     const asset = classifyAsset(symbol, source);
     const effectiveDir = dir === 'bear' ? 'bear' : 'bull';
@@ -316,7 +420,7 @@ export function buildImpactReport({
     const factors = [];
     const shields = [];
 
-    // 1. 50-Bar Korelasyon & Beta (Lider Endeks ile)
+    // 1. 50-Bar Korelasyon & Beta (Lider Endeks ile — çifte puanlama korumalı)
     const corr = (benchData && !benchData.isSelf && Array.isArray(benchBars) && benchBars.length >= 20)
         ? calcCorrelationAndBeta(bars, benchBars, 50)
         : null;
@@ -328,24 +432,32 @@ export function buildImpactReport({
             (effectiveDir === 'bear' && benchData.trend === 'BOĞA');
 
         if (corr.r >= 0.45 && leaderAligned) {
+            // Ana skorda Endeks Rüzgarı zaten puanlandıysa çifte ödülü önle (+1 beta/bağlılık teyidi ver)
+            const pts = benchAlreadyScored ? (corr.r >= 0.6 ? 1 : 0) : 2;
             factors.push({
                 id: 'leader_corr',
                 title: `${benchData.symbol} Korelasyonu`,
                 polarity: 'positive',
-                points: 2,
+                points: pts,
                 badgeTr: 'OLUMLU',
                 detailVal: `r=${corr.r.toFixed(2)} · β=${corr.beta.toFixed(2)}`,
-                reasonTr: `Ürün ${benchData.symbol} ile güçlü uyumlu ve lider aynı yönde → Hareketi destekler`
+                reasonTr: benchAlreadyScored
+                    ? `Ürün ${benchData.symbol} ile güçlü uyumlu ve lider aynı yönde (çifte puanlamayı önlemek için dengeli etki)`
+                    : `Ürün ${benchData.symbol} ile güçlü uyumlu ve lider aynı yönde → Hareketi destekler`
             });
         } else if (corr.r >= 0.45 && leaderOpposed) {
+            // Ana skorda Endeks Rüzgarı zaten kırıldıysa sadece yüksek bağlılık/beta farkını ekle
+            const pts = benchAlreadyScored ? (corr.r >= 0.6 || corr.beta >= 1.2 ? -1 : 0) : -3;
             factors.push({
                 id: 'leader_corr',
                 title: `${benchData.symbol} Korelasyonu`,
                 polarity: 'negative',
-                points: -3,
+                points: pts,
                 badgeTr: 'OLUMSUZ',
                 detailVal: `r=${corr.r.toFixed(2)} · β=${corr.beta.toFixed(2)}`,
-                reasonTr: `Ürün ${benchData.symbol} ile yüksek bağlı ama lider ters yönde → Ters rüzgar baskısı`
+                reasonTr: benchAlreadyScored
+                    ? `Ürün ${benchData.symbol} ile yüksek bağlı ama lider ters yönde (çifte cezayı önlemek için dengeli etki)`
+                    : `Ürün ${benchData.symbol} ile yüksek bağlı ama lider ters yönde → Ters rüzgar baskısı`
             });
         } else if (corr.r <= -0.35 && leaderOpposed) {
             factors.push({
@@ -474,8 +586,11 @@ export function buildImpactReport({
             const dxyUp = m.trend === 'UP' || m.chg5 >= 0.6;
             const dxyDown = m.trend === 'DOWN' || m.chg5 <= -0.6;
             const detail = `${m.lastClose.toFixed(2)} (${m.chg5 >= 0 ? '+' : ''}${m.chg5}%)`;
+            const isCrypto = asset.assetClass === 'crypto';
+            const mag = isCrypto ? 1 : 2;
+            const targetName = isCrypto ? 'Kripto likiditesi' : 'Emtia fiyatları';
             if (dxyDown) {
-                const pts = effectiveDir === 'bull' ? 2 : -2;
+                const pts = effectiveDir === 'bull' ? mag : -mag;
                 factors.push({
                     id: 'macro_dxy',
                     title: 'ABD Dolar Endeksi (DXY)',
@@ -484,11 +599,11 @@ export function buildImpactReport({
                     badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                     detailVal: detail,
                     reasonTr: effectiveDir === 'bull'
-                        ? 'Dolar Endeksi zayıflıyor → Emtia fiyatlarını yukarı destekler'
-                        : 'Dolar Endeksi zayıflıyor → Emtiada düşüş işlemine ters destek oluşur'
+                        ? `Dolar Endeksi zayıflıyor → ${targetName} için destekleyici rüzgar`
+                        : `Dolar Endeksi zayıflıyor → Düşüş işlemine ters destek oluşturabilir`
                 });
             } else if (dxyUp) {
-                const pts = effectiveDir === 'bull' ? -2 : 2;
+                const pts = effectiveDir === 'bull' ? -mag : mag;
                 factors.push({
                     id: 'macro_dxy',
                     title: 'ABD Dolar Endeksi (DXY)',
@@ -497,8 +612,8 @@ export function buildImpactReport({
                     badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                     detailVal: detail,
                     reasonTr: effectiveDir === 'bull'
-                        ? 'Dolar Endeksi güçleniyor → Emtia üzerinde ters korelasyon satış baskısı yaratır'
-                        : 'Dolar Endeksi güçleniyor → Emtiada düşüş beklentisini destekler'
+                        ? `Dolar Endeksi güçleniyor → ${targetName} üzerinde ters korelasyon baskısı yaratır`
+                        : `Dolar Endeksi güçleniyor → Düşüş beklentisini destekler`
                 });
             } else {
                 factors.push({
@@ -508,18 +623,23 @@ export function buildImpactReport({
                     points: 0,
                     badgeTr: 'NÖTR',
                     detailVal: detail,
-                    reasonTr: 'Dolar Endeksi yatay seyrediyor → Emtia üzerinde belirgin kur baskısı yok'
+                    reasonTr: 'Dolar Endeksi yatay seyrediyor → Belirgin küresel dolar baskısı yok'
                 });
             }
         }
 
         if (macroMap.tnx) {
             const m = macroMap.tnx;
-            const tnxUp = m.chg5 >= 2.5 || (m.trend === 'UP' && m.chg20 >= 3);
-            const tnxDown = m.chg5 <= -2.5 || (m.trend === 'DOWN' && m.chg20 <= -3);
+            const isStock = asset.assetClass === 'global_stock';
+            const tnxUp = isStock
+                ? (m.chg5 >= 3.0 || (m.trend === 'UP' && m.chg20 >= 4.0))
+                : (m.chg5 >= 2.5 || (m.trend === 'UP' && m.chg20 >= 3));
+            const tnxDown = isStock
+                ? (m.chg5 <= -3.0 || (m.trend === 'DOWN' && m.chg20 <= -4.0))
+                : (m.chg5 <= -2.5 || (m.trend === 'DOWN' && m.chg20 <= -3));
             const detail = `%${m.lastClose.toFixed(2)} (${m.chg5 >= 0 ? '+' : ''}${m.chg5}%)`;
             if (tnxDown) {
-                const pts = effectiveDir === 'bull' ? 2 : -1;
+                const pts = isStock ? (effectiveDir === 'bull' ? 1 : -1) : (effectiveDir === 'bull' ? 2 : -1);
                 factors.push({
                     id: 'macro_tnx',
                     title: 'ABD 10Y Tahvil Faizi',
@@ -527,12 +647,16 @@ export function buildImpactReport({
                     points: pts,
                     badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                     detailVal: detail,
-                    reasonTr: effectiveDir === 'bull'
-                        ? 'Tahvil faizleri geriliyor → Altın ve değerli metaller için güçlü destek'
-                        : 'Tahvil faizleri geriliyor → Değerli metallerde aşağı yönü zorlaştırabilir'
+                    reasonTr: isStock
+                        ? (effectiveDir === 'bull'
+                            ? 'Tahvil faizleri geriliyor → Hisse değerlemeleri için nefes ve destek'
+                            : 'Tahvil faizleri geriliyor → Hisselerde alış iştahını artırarak düşüşü zorlaştırabilir')
+                        : (effectiveDir === 'bull'
+                            ? 'Tahvil faizleri geriliyor → Altın ve değerli metaller için güçlü destek'
+                            : 'Tahvil faizleri geriliyor → Değerli metallerde aşağı yönü zorlaştırabilir')
                 });
             } else if (tnxUp) {
-                const pts = effectiveDir === 'bull' ? -2 : 1;
+                const pts = isStock ? (effectiveDir === 'bull' ? -1 : 1) : (effectiveDir === 'bull' ? -2 : 1);
                 factors.push({
                     id: 'macro_tnx',
                     title: 'ABD 10Y Tahvil Faizi',
@@ -540,9 +664,13 @@ export function buildImpactReport({
                     points: pts,
                     badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                     detailVal: detail,
-                    reasonTr: effectiveDir === 'bull'
-                        ? 'Tahvil faizleri yükseliyor → Faizsiz değerli metaller üzerinde baskı yaratır'
-                        : 'Tahvil faizleri yükseliyor → Değerli metallerde geri çekilmeyi destekler'
+                    reasonTr: isStock
+                        ? (effectiveDir === 'bull'
+                            ? 'Tahvil faizleri sert yükseliyor → Özellikle büyüme/teknoloji hisselerinde değerleme baskısı'
+                            : 'Tahvil faizlerindeki sert yükseliş → Hisse satış baskısını destekliyor')
+                        : (effectiveDir === 'bull'
+                            ? 'Tahvil faizleri yükseliyor → Faizsiz değerli metaller üzerinde baskı yaratır'
+                            : 'Tahvil faizleri yükseliyor → Değerli metallerde geri çekilmeyi destekler')
                 });
             } else {
                 factors.push({
@@ -552,7 +680,7 @@ export function buildImpactReport({
                     points: 0,
                     badgeTr: 'NÖTR',
                     detailVal: detail,
-                    reasonTr: 'ABD 10Y faizleri dengeli → Ek reel faiz şoku bulunmuyor'
+                    reasonTr: 'ABD 10Y faizleri dengeli → Ek faiz şoku bulunmuyor'
                 });
             }
         }
@@ -562,8 +690,10 @@ export function buildImpactReport({
             const vixHigh = m.lastClose >= 24 || m.chg5 >= 15;
             const vixCalm = m.lastClose <= 16.5 && m.chg5 <= 5;
             const detail = `${m.lastClose.toFixed(1)} (${m.chg5 >= 0 ? '+' : ''}${m.chg5}%)`;
+            const isLightVix = asset.assetClass === 'crypto' || asset.assetClass === 'bist';
+            const highMag = isLightVix ? 1 : 2;
             if (vixHigh) {
-                const pts = effectiveDir === 'bull' ? -2 : 2;
+                const pts = effectiveDir === 'bull' ? -highMag : highMag;
                 factors.push({
                     id: 'macro_vix',
                     title: 'VIX Korku Endeksi',
@@ -572,24 +702,26 @@ export function buildImpactReport({
                     badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                     detailVal: detail,
                     reasonTr: effectiveDir === 'bull'
-                        ? 'Küresel oynaklık ve korku yüksek → Hisse alımlarında ani satış dalgası riski'
+                        ? 'Küresel oynaklık ve korku yüksek → Riskli varlıklarda ani satış dalgası riski'
                         : 'Küresel oynaklık yüksek → Düşüş yönlü kurulumları destekleyen ortam'
                 });
                 if (effectiveDir === 'bull') {
                     shields.push({ tone: 'amber', text: `⚠ Yüksek VIX (${m.lastClose.toFixed(1)})` });
                 }
             } else if (vixCalm) {
-                const pts = effectiveDir === 'bull' ? 1 : -1;
+                const pts = isLightVix ? 0 : (effectiveDir === 'bull' ? 1 : -1);
                 factors.push({
                     id: 'macro_vix',
                     title: 'VIX Korku Endeksi',
-                    polarity: pts > 0 ? 'positive' : 'negative',
+                    polarity: pts > 0 ? 'positive' : pts < 0 ? 'negative' : 'neutral',
                     points: pts,
-                    badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
+                    badgeTr: pts > 0 ? 'OLUMLU' : pts < 0 ? 'OLUMSUZ' : 'NÖTR',
                     detailVal: detail,
-                    reasonTr: effectiveDir === 'bull'
-                        ? 'VIX sakin ve düşük → Risk iştahı hisse piyasalarını destekliyor'
-                        : 'Piyasa sakin ve risk iştahı güçlü → Short işlemlerde yükseliş direnci olabilir'
+                    reasonTr: isLightVix
+                        ? 'Küresel VIX sakin → Dışarıdan ani panik baskısı görünmüyor'
+                        : (effectiveDir === 'bull'
+                            ? 'VIX sakin ve düşük → Risk iştahı hisse piyasalarını destekliyor'
+                            : 'Piyasa sakin ve risk iştahı güçlü → Short işlemlerde yükseliş direnci olabilir')
                 });
             } else {
                 factors.push({
@@ -608,15 +740,30 @@ export function buildImpactReport({
             const m = macroMap.usdtry;
             const detail = `${m.lastClose.toFixed(2)} (${m.chg5 >= 0 ? '+' : ''}${m.chg5}%)`;
             if (m.chg5 >= 2.0) {
-                factors.push({
-                    id: 'macro_usdtry',
-                    title: 'USD/TRY Kur Hareketi',
-                    polarity: 'negative',
-                    points: -1,
-                    badgeTr: 'DİKKAT',
-                    detailVal: detail,
-                    reasonTr: 'Kurda hızlı yükseliş var → İhracatçı hisseleri desteklerken iç piyasa hisselerinde oynaklık yaratabilir'
-                });
+                if (asset.isExporter) {
+                    const pts = effectiveDir === 'bull' ? 1 : -1;
+                    factors.push({
+                        id: 'macro_usdtry',
+                        title: 'USD/TRY Kur Hareketi',
+                        polarity: pts > 0 ? 'positive' : 'negative',
+                        points: pts,
+                        badgeTr: pts > 0 ? 'OLUMLU' : 'DİKKAT',
+                        detailVal: detail,
+                        reasonTr: effectiveDir === 'bull'
+                            ? 'Kurda yükseliş var → Döviz gelirli ihracatçı şirket için gelir/marj desteği sağlar'
+                            : 'Kur yükselirken ihracatçı hisseler TL bazlı dirençli kalabilir'
+                    });
+                } else {
+                    factors.push({
+                        id: 'macro_usdtry',
+                        title: 'USD/TRY Kur Hareketi',
+                        polarity: 'negative',
+                        points: -1,
+                        badgeTr: 'DİKKAT',
+                        detailVal: detail,
+                        reasonTr: 'Kurda hızlı yükseliş var → İç piyasa/TL gelirli hisselerde maliyet ve oynaklık baskısı yaratabilir'
+                    });
+                }
             } else {
                 factors.push({
                     id: 'macro_usdtry',
@@ -659,12 +806,12 @@ export function buildImpactReport({
         });
     }
 
-    // 6. Canlı Haber Başlıkları & Otomatik Olumlu/Olumsuz Ton Özeti
+    // 6. Canlı Haber Başlıkları & Tazelik Ağırlıklı Ton Özeti
     const rawHeadlines = (newsData && Array.isArray(newsData.headlines)) ? newsData.headlines : [];
     const headlines = rawHeadlines
         .filter(h => h && h.title)
         .slice(0, 8)
-        .map(h => scoreHeadline(h, effectiveDir));
+        .map(h => scoreHeadline(h, effectiveDir, nowSec));
 
     const newsStatus = isCsv
         ? 'csv_mode'
@@ -673,15 +820,17 @@ export function buildImpactReport({
     if (headlines.length > 0) {
         const posCount = headlines.filter(h => h.polarity === 'positive').length;
         const negCount = headlines.filter(h => h.polarity === 'negative').length;
-        const rawNewsSum = headlines.reduce((acc, h) => acc + h.points, 0);
-        const newsPts = Math.max(-3, Math.min(3, Math.round(rawNewsSum * 0.6)));
+        const freshCount = headlines.filter(h => h.recencyTag === 'Taze').length;
+        const weightedNewsSum = headlines.reduce((acc, h) => acc + (Number(h.weightedPoints) || h.points || 0), 0);
+        const newsPts = Math.max(-3, Math.min(3, Math.round(weightedNewsSum * 0.6)));
         const polarity = newsPts > 0 ? 'positive' : newsPts < 0 ? 'negative' : 'neutral';
         const badgeTr = newsPts > 0 ? 'OLUMLU' : newsPts < 0 ? 'OLUMSUZ' : 'NÖTR';
+        const freshNote = freshCount > 0 ? ` (${freshCount} taze)` : '';
         const reasonTr = newsPts > 0
-            ? `Son ${headlines.length} haberde olumlu başlıklar baskın (${posCount} olumlu / ${negCount} olumsuz) → Yönü destekliyor`
+            ? `Son ${headlines.length} haberde${freshNote} olumlu başlıklar baskın (${posCount} olumlu / ${negCount} olumsuz) → Yönü destekliyor`
             : newsPts < 0
-            ? `Son ${headlines.length} haberde olumsuz başlıklar baskın (${negCount} olumsuz / ${posCount} olumlu) → Baskı oluşturabilir`
-            : `Son ${headlines.length} haberde olumlu ve olumsuz tonlar dengede (${posCount} olumlu / ${negCount} olumsuz)`;
+            ? `Son ${headlines.length} haberde${freshNote} olumsuz başlıklar baskın (${negCount} olumsuz / ${posCount} olumlu) → Baskı oluşturabilir`
+            : `Son ${headlines.length} haberde${freshNote} olumlu ve olumsuz tonlar dengede (${posCount} olumlu / ${negCount} olumsuz)`;
 
         factors.push({
             id: 'news_sentiment',
