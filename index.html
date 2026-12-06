@@ -248,6 +248,10 @@
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkEma" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>EMA 50/200</span></label>
                             <button type="button" data-concept="ema_50_200" class="help-dot help-dot-xs" aria-label="EMA 50 200 açıklaması">?</button>
                         </span>
+                        <span class="inline-flex items-center gap-1" data-tip-title="Supertrend (10, 3) Kâr Takip Çizgisi" data-tip="TP1 görüldükten sonra kalan %50 pozisyonu trend boyunca taşımak için dinamik Supertrend (10, 3) takip çizgisini grafikte açıp kapatır. Giriş puanını değiştirmez.">
+                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkSupertrend" type="checkbox" checked class="accent-emerald-400"><span>Supertrend</span></label>
+                            <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend kâr takip açıklaması">?</button>
+                        </span>
                         <span class="inline-flex items-center gap-1" data-tip-title="Hacim Profili (POC) &amp; VWAP" data-tip="Son 120 barın en yoğun hacim seviyesi olan POC çizgisini ve kurumsal maliyet ortalaması VWAP'ı grafikte gösterir.">
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkPocVwap" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>POC/VWAP</span></label>
                             <button type="button" data-concept="poc_vwap" class="help-dot help-dot-xs" aria-label="POC VWAP açıklaması">?</button>
@@ -824,6 +828,7 @@
                     </div>
                 </div>
                 <div id="btAdaptiveNotice" class="hidden mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug"></div>
+                <div id="btRunnerLine" class="hidden mb-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-200 leading-snug flex items-center justify-between gap-2 flex-wrap"></div>
                 <div class="w-full h-1.5 bg-appbg rounded-full overflow-hidden border border-borderc/80 mb-2">
                     <div id="btWinBar" class="h-full bg-indigo-400 rounded-full transition-all duration-300" style="width: 0%;"></div>
                 </div>
@@ -879,6 +884,7 @@
                     </div>
                 </div>
                 <div id="planPriceStatusBox" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
+                <div id="planTrailingBox" class="hidden mt-2 p-2.5 rounded-xl border text-[11px] leading-snug"></div>
                 <div id="planGuardNotice" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
                 <div id="coachMemoryHint" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
 
@@ -1336,6 +1342,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261206sig5"></script>
+    <script type="module" src="./js/app.js?v=20261206st1"></script>
 </body>
 </html>
