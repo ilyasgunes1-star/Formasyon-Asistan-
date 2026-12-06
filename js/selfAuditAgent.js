@@ -10,7 +10,7 @@
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
 import { classifyAsset } from './impactEngine.js?v=20261205imp1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261205rad3';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206rad6';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;

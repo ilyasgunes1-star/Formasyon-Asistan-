@@ -513,8 +513,26 @@ export function calcRadarMarketPulse(results = []) {
 }
 
 /**
+ * 460 piyasalık Yalın-5 doğrulamasında kanıtlanmış Akıllı Öncelik puanı:
+ * Doygunlaşan 95–100 skor yerine yüksek R:R, pozitif Monte Carlo avantajı (TP1% - SL%)
+ * ve Retest teyidini öne çıkararak en yüksek Kâr Faktörlü fırsatları en üste taşır.
+ */
+export function calcRadarSmartPriority(item) {
+    if (!item || item.error) return -9999;
+    const rr2 = (item.plan && Number.isFinite(item.plan.rr2)) ? Math.max(0, item.plan.rr2) : 0;
+    const hasTpSl = Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct);
+    const mcEdge = hasTpSl
+        ? Math.max(-15, Math.min(35, item.forecastTp1Pct - item.forecastSlPct))
+        : (Number.isFinite(item.forecastTp1Pct) ? Math.max(-10, Math.min(20, item.forecastTp1Pct - 45)) : 0);
+    const retestBonus = item.retestConfirmed ? 4 : 0;
+    const readyBonus = (item.hasBreakout && Number(item.totalScore) >= 70 && isRadarItemActionable(item)) ? 6 : 0;
+    const scoreTie = (Number(item.totalScore) || 0) * 0.1;
+    return Number((Math.min(4.5, rr2) * 14 + mcEdge * 0.7 + retestBonus + readyBonus + scoreTie).toFixed(2));
+}
+
+/**
  * Radar sonuçlarını seçili sekme (ready/watchlist/double/all), yön (all/bull/bear)
- * ve akıllı sıralamaya (score/tp1Prob/rr2/asymmetry) göre süzer ve sıralar.
+ * ve akıllı sıralamaya (smart/rr2/mcEdge/score/tp1Prob/asymmetry) göre süzer ve sıralar.
  * Varsayılan olarak yalnızca 70+ ve taze/işleme uygun fırsatları döndürür.
  */
 export function filterAndSortRadarResults(
@@ -550,6 +568,13 @@ export function filterAndSortRadarResults(
     }
 
     const metricOf = item => {
+        if (sortBy === 'smart') return calcRadarSmartPriority(item);
+        if (sortBy === 'mcEdge') {
+            if (Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct)) {
+                return item.forecastTp1Pct - item.forecastSlPct;
+            }
+            return Number.isFinite(item.forecastTp1Pct) ? item.forecastTp1Pct - 50 : -999;
+        }
         if (sortBy === 'tp1Prob') return Number.isFinite(item.forecastTp1Pct) ? item.forecastTp1Pct : -1;
         if (sortBy === 'rr2') return (item.plan && Number.isFinite(item.plan.rr2)) ? item.plan.rr2 : -1;
         if (sortBy === 'asymmetry') {
@@ -567,6 +592,9 @@ export function filterAndSortRadarResults(
         const ma = metricOf(a);
         const mb = metricOf(b);
         if (mb !== ma) return mb - ma;
+        const pa = calcRadarSmartPriority(a);
+        const pb = calcRadarSmartPriority(b);
+        if (pb !== pa) return pb - pa;
         if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
         return Number(b.hasBreakout) - Number(a.hasBreakout);
     });
@@ -592,7 +620,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
         `Aşağıda ${universeLabel} (${String(timeframe).toUpperCase()}) taramasından süzülen en güçlü ${top.length} fırsat yer alıyor.`,
         '',
         'GÖREVİN:',
-        '1) Bu fırsatları risk/ödül, kırılım kalitesi, stop güvenliği ve olasılık üstünlüğü açısından birbirleriyle kıyasla.',
+        '1) Bu fırsatları risk/ödül (R:R), kırılım kalitesi, stop güvenliği ve Monte Carlo olasılık avantajı açısından birbirleriyle kıyasla.',
         '2) Bugün en temiz, en düşük tuzak riskli 1–2 tanesini öncelik sırasına koy ve nedenlerini net açıkla.',
         '3) Diğerlerinde gördüğün gizli riskleri veya "bekle / pas geç" sebeplerini kısa maddelerle belirt.',
         '4) Tamamen sade, anlaşılır Türkçe ile yanıt ver.',
@@ -617,6 +645,11 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
         if (it.plan) {
             const slInfo = it.slMeta ? ` (${it.slMeta.anchorLabel}, ${it.slMeta.atrMultiple}×ATR${it.slMeta.roundProtected ? `, ${it.slMeta.roundProtected} korumalı` : ''})` : '';
             lines.push(`   • Plan: Giriş ${curSym}${fmt(it.plan.entry)} | Stop ${curSym}${fmt(it.plan.sl)}${slInfo} | TP1 ${curSym}${fmt(it.plan.tp1)} (1:${it.plan.rr1.toFixed(2)}) | TP2 ${curSym}${fmt(it.plan.tp2)} (1:${it.plan.rr2.toFixed(2)})`);
+            if (it.plan.trailingRunner && it.plan.trailingRunner.ready) {
+                const tr = it.plan.trailingRunner;
+                const lockTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kilitli)` : ' (Başabaş tabanı)';
+                lines.push(`   • TP1 Sonrası Kalan %50 Takip (Supertrend 10, 3): ${curSym}${fmt(tr.activeStop)}${lockTxt}`);
+            }
         }
         if (it.forecastGrade) {
             const fDirTxt = it.forecastDir === 'bull' ? `Yükseliş %${it.forecastUpPct}` : it.forecastDir === 'bear' ? `Düşüş %${it.forecastDownPct}` : `Kararsız %${it.forecastUpPct}/%${it.forecastDownPct}`;

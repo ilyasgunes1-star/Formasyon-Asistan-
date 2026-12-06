@@ -83,7 +83,7 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206st1';
+} from './tradePlanAndBacktest.js?v=20261206rad6';
 
 import {
     loadLightweightChartsLib,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261205rad3';
+} from './radarUniverses.js?v=20261206rad6';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261205ag1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206rad6';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206st1';
+} from './tradeCoachAgent.js?v=20261206rad6';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,7 +148,7 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261205aud1';
+} from './selfAuditAgent.js?v=20261206rad6';
 
 import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261205d2';
 import {
@@ -175,7 +175,7 @@ const state = {
     forecastHorizon: 10,
     radarPreset: 'ready',
     radarDirFilter: 'all',
-    radarSortBy: 'score',
+    radarSortBy: 'smart',
     sourceMode: 'auto',
     activeSource: 'Binance',
     scaleMode: localStorage.getItem(STORAGE_SCALE_KEY) || 'log',
@@ -2595,6 +2595,59 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
 
     const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
+
+    // Hızlı Erken Çıkış: Formasyon yoksa ağır göstergeleri (RSI, MTF, Hacim Profili, OBV, Trend/VCP,
+    // Piyasa Yapısı, EMA50/200, Testere, İşlem Planı) hiç hesaplamadan "formasyon yok" sonucunu döndür.
+    // Bu semboller zaten işlem adayı sayılmaz (puan 0, işleme uygun değil); fırsat listesi aynı kalır, büyük taramalar belirgin hızlanır.
+    if (!pat) {
+        return {
+            symbol: sym,
+            symbolInfo: resolveSymbolInfo(sym, sourceLabel === 'Binance' ? 'binance' : 'yahoo', LOCAL_SYMBOLS),
+            source: sourceLabel,
+            error: null,
+            price: bars[n - 1].close,
+            pat: null,
+            candle: { found: false },
+            adxLast: adx.last,
+            dir: null,
+            plan: null,
+            slMeta: null,
+            totalScore: 0,
+            scoreCapped: false,
+            capReasons: [],
+            mtfMod: 0,
+            benchMod: 0,
+            isPreliminary: false,
+            statusCode: null,
+            statusText: '',
+            statusTone: 'slate',
+            structureAligned: false,
+            structureEventLabel: '',
+            hasBreakout: false,
+            retestConfirmed: false,
+            liquiditySweep: false,
+            isStrongBreakoutClose: false,
+            isExhaustionBreakout: false,
+            postBreakoutWarning: null,
+            rsiMomentumShift: null,
+            forecastGrade: null,
+            forecastDir: null,
+            forecastUpPct: null,
+            forecastDownPct: null,
+            forecastTp1Pct: null,
+            forecastSlPct: null,
+            forecastAsymmetry: null,
+            forecastEta: null,
+            forecastInvalidation: null,
+            forecastHorizon: null,
+            forecastMemoryLabel: '',
+            forecastAligned: false,
+            forecastConflict: false,
+            mcStopRiskHigh: false,
+            actionable: false
+        };
+    }
+
     const candle = detectCandleConfirm(bars, pat);
     const rsi = analyzeRSI(bars, state.rsiPeriod);
 
@@ -2647,6 +2700,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
 
     const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
     const obvData = analyzeOBV(bars, 90);
+    const supertrend = calcSupertrend(bars, 10, 3.0);
     const plan = buildTradePlan({
         bars,
         pat,
@@ -2655,7 +2709,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         lastAtr,
         scaleMode: state.scaleMode,
         mtfData,
-        useMtfWalls
+        useMtfWalls,
+        supertrend
     });
     const pocVwapAlign = (plan && volProfile.hasVolume)
         ? analyzePocVwapAlignment({
@@ -2755,6 +2810,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
     let forecastInvalidation = null;
     let forecastHorizon = null;
     let forecastMemoryLabel = '';
+    let mcStopRiskHigh = false;
 
     if (pat && totalScore >= 58 && bars.length >= 40) {
         const fc = buildForecastReport({
@@ -2802,6 +2858,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
                 forecastSlPct
             });
             totalScore = fcCap.totalScore;
+            mcStopRiskHigh = Boolean(fcCap.mcStopRiskHigh);
             scoreInfo = {
                 ...scoreInfo,
                 totalScore: fcCap.totalScore,
@@ -2864,7 +2921,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         forecastHorizon,
         forecastMemoryLabel,
         forecastAligned: Boolean(forecastDir && dir && forecastDir === dir && (forecastGrade === 'A' || forecastGrade === 'B')),
-        forecastConflict: Boolean(forecastDir && forecastDir !== 'neutral' && dir && forecastDir !== dir)
+        forecastConflict: Boolean(forecastDir && forecastDir !== 'neutral' && dir && forecastDir !== dir),
+        mcStopRiskHigh
     };
     result.actionable = isRadarItemActionable(result);
     return result;
@@ -3055,6 +3113,27 @@ function renderBatchBacktestReport() {
             </div>
         </div>`;
 
+    // 🚀 TP1 Sonrası Supertrend (10, 3) Kâr Takibi ile Sabit TP2 Çıkışı Karşılaştırması
+    let runnerHtml = '';
+    if (Number.isFinite(agg.runnerNetR)) {
+        const runDiff = Number((agg.runnerNetR - agg.netR).toFixed(2));
+        const runBetter = runDiff >= 0;
+        const runPfStr = agg.runnerProfitFactor >= 9.99 ? '9.99+' : Number(agg.runnerProfitFactor || 0).toFixed(2);
+        const runNetCls = agg.runnerNetR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+        const diffCls = runBetter ? 'text-emerald-300' : 'text-amber-300';
+        runnerHtml = `
+        <div class="px-3 py-2 rounded-xl ${runBetter ? 'bg-emerald-500/8 border-emerald-500/30' : 'bg-amber-500/8 border-amber-500/30'} border flex flex-wrap items-center justify-between gap-2" title="TP1'de pozisyonun %50'si kapatılır; kalan %50 sabit TP2 yerine Supertrend (10, 3) takip stobu ile taşınır. Bu kutu iki yöntemin aynı işlemlerdeki toplam sonucunu karşılaştırır.">
+            <span class="font-bold text-[11px] text-white">🚀 TP1 Sonrası Supertrend (10, 3) Kâr Takibi</span>
+            <div class="font-mono text-[11px] flex flex-wrap items-center gap-2.5 tabular-nums">
+                <span class="text-slate-400">Sabit TP2: <b class="${netCls}">${fmtSignedR(agg.netR)}</b></span>
+                <span class="text-slate-400">ST Takip: <b class="${runNetCls}">${fmtSignedR(agg.runnerNetR)}</b></span>
+                <span class="text-slate-400">PF: <b class="text-sky-300">${runPfStr}</b></span>
+                <span class="text-slate-400">İşlem başı: <b class="${runNetCls}">${fmtSignedR(Number(agg.runnerExpectancyR || 0))}</b></span>
+                <span class="px-1.5 py-0.5 rounded bg-appbg/80 border border-borderc ${diffCls} font-bold">Fark: ${fmtSignedR(runDiff)}</span>
+            </div>
+        </div>`;
+    }
+
     const bullRCls = agg.byDir.bull.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
     const bearRCls = agg.byDir.bear.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
     const dirHtml = `
@@ -3149,7 +3228,7 @@ function renderBatchBacktestReport() {
             Not: Tüm işlemler geleceği görme hatası olmadan, komisyon/kayma payı düşülerek ve mum mum kronolojik Hedef/Stop sırasıyla hesaplanır. Sembol kartlarına tıklayarak grafiği doğrudan açabilirsiniz.
         </div>`;
 
-    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${kpiHtml}${dirHtml}${patTableHtml}${symBlocks}${footNote}</div>`;
+    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${kpiHtml}${runnerHtml}${dirHtml}${patTableHtml}${symBlocks}${footNote}</div>`;
 }
 
 async function runBatchBacktestRadar(universeId = state.radarUniverse) {
@@ -3274,7 +3353,7 @@ function getCurrentRadarFilteredList() {
         minScore: 70,
         preset: state.radarPreset || 'ready',
         dirFilter: state.radarDirFilter || 'all',
-        sortBy: state.radarSortBy || 'score'
+        sortBy: state.radarSortBy || 'smart'
     });
 }
 
@@ -3321,8 +3400,8 @@ function updateRadarSmartControlsUI(pulse) {
         });
     }
 
-    if ($('radarSortSelect') && $('radarSortSelect').value !== (state.radarSortBy || 'score')) {
-        $('radarSortSelect').value = state.radarSortBy || 'score';
+    if ($('radarSortSelect') && $('radarSortSelect').value !== (state.radarSortBy || 'smart')) {
+        $('radarSortSelect').value = state.radarSortBy || 'smart';
     }
 
     const pulseBar = $('radarMarketPulseBar');
@@ -3491,6 +3570,29 @@ function renderRadarResults() {
             ? `<span class="text-slate-500">•</span><span class="font-mono text-[10px] text-slate-300" title="Stop-Loss v2 çapası">${escHtml(item.slMeta.anchorLabel)} (${item.slMeta.atrMultiple}×ATR${item.slMeta.roundProtected ? ` • ${escHtml(item.slMeta.roundProtected)} koruma` : ''})</span>`
             : '';
 
+        // Kompakt 1 satırlık İşlem Planı şeridi: Giriş • Stop (-%X) • TP1 (+%Y) • 🚀 ST Takip
+        let planStripHtml = '';
+        if (item.plan && Number.isFinite(item.plan.entry) && Number.isFinite(item.plan.sl) && Number.isFinite(item.plan.tp1)) {
+            const p = item.plan;
+            const slDist = Math.abs(p.slPct);
+            const tp1Dist = Math.abs(p.tp1Pct);
+            let stHtml = '';
+            if (p.trailingRunner && p.trailingRunner.ready && Number.isFinite(p.trailingRunner.activeStop)) {
+                const tr = p.trailingRunner;
+                const lockTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` <b class="text-emerald-300">+${tr.lockedR.toFixed(2)}R</b>` : '';
+                stHtml = `<span class="text-slate-500">•</span><span class="text-cyan-300" title="TP1 sonrası kalan %50 pozisyon Supertrend (10, 3) takip stobuyla taşınır">🚀 ST Takip ${escHtml(curSym)}${fmtPrice(tr.activeStop)}${lockTxt}</span>`;
+            }
+            planStripHtml = `
+                <div class="mt-1 px-2 py-1 rounded-lg bg-appbg/60 border border-borderc/60 flex items-center gap-1.5 flex-wrap font-mono text-[10px] text-slate-300 tabular-nums">
+                    <span>${p.hasBreakout ? 'Giriş' : 'Tetik'} <b class="text-white">${escHtml(curSym)}${fmtPrice(p.entry)}</b></span>
+                    <span class="text-slate-500">•</span>
+                    <span>Stop <b class="text-rose-300">${escHtml(curSym)}${fmtPrice(p.sl)}</b> <span class="text-rose-300/80">(-%${slDist.toFixed(1)})</span></span>
+                    <span class="text-slate-500">•</span>
+                    <span>TP1 <b class="text-emerald-300">${escHtml(curSym)}${fmtPrice(p.tp1)}</b> <span class="text-emerald-300/80">(+%${tp1Dist.toFixed(1)})</span></span>
+                    ${stHtml}
+                </div>`;
+        }
+
         let forecastStripHtml = '';
         if (item.forecastGrade) {
             const gCls = gradeClsMap[item.forecastGrade] || gradeClsMap.C;
@@ -3499,8 +3601,13 @@ function renderRadarResults() {
                 : item.forecastDir === 'bear'
                 ? `<span class="text-rose-300 font-bold">↓ %${item.forecastDownPct}</span>`
                 : `<span class="text-slate-300 font-semibold">↔ %${item.forecastUpPct}/%${item.forecastDownPct}</span>`;
-            const tpSlHtml = Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct)
+            const hasTpSl = Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct);
+            const tpSlHtml = hasTpSl
                 ? `<span class="text-slate-500">•</span><span>Önce TP1 <b class="${item.forecastTp1Pct >= item.forecastSlPct ? 'text-emerald-300' : 'text-amber-300'}">%${item.forecastTp1Pct}</b> / SL <b class="text-rose-300">%${item.forecastSlPct}</b></span>`
+                : '';
+            const mcEdgeVal = hasTpSl ? Math.round(item.forecastTp1Pct - item.forecastSlPct) : null;
+            const edgeHtml = mcEdgeVal !== null
+                ? `<span class="text-slate-500">•</span><span title="Simülasyonda önce TP1 olasılığı ile önce Stop olasılığı arasındaki fark (puan)">Avantaj <b class="${mcEdgeVal >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${mcEdgeVal >= 0 ? '+' : ''}${mcEdgeVal}p</b></span>`
                 : '';
             const asymHtml = Number.isFinite(item.forecastAsymmetry)
                 ? `<span class="text-slate-500">•</span><span class="text-slate-300">Asimetri <b>${item.forecastAsymmetry}x</b></span>`
@@ -3512,7 +3619,7 @@ function renderRadarResults() {
                 <div class="mt-1 px-2 py-1 rounded-lg bg-card/75 border border-borderc/70 flex items-center gap-1.5 flex-wrap font-mono text-[10px] text-slate-300 tabular-nums">
                     <span class="px-1.5 py-0.5 rounded border font-bold ${gCls}">Tahmin ${escHtml(item.forecastGrade)}</span>
                     <span>${item.forecastHorizon || 10}m: ${dirProbTxt}</span>
-                    ${tpSlHtml}${asymHtml}${etaHtml}
+                    ${tpSlHtml}${edgeHtml}${asymHtml}${etaHtml}
                 </div>`;
         }
 
@@ -3538,6 +3645,7 @@ function renderRadarResults() {
                     <span class="font-mono text-[10px] text-sky-300">${adxTxt}</span>
                     ${slChipHtml}
                 </div>
+                ${planStripHtml}
                 ${forecastStripHtml}
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -5719,7 +5827,7 @@ function bindEvents() {
     }
     if ($('radarSortSelect')) {
         $('radarSortSelect').addEventListener('change', e => {
-            state.radarSortBy = e.target.value || 'score';
+            state.radarSortBy = e.target.value || 'smart';
             if (state.radarViewMode === 'live') renderRadarResults();
         });
     }

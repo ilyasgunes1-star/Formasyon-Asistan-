@@ -952,6 +952,9 @@ export function aggregateBatchBacktest(entries = []) {
     let open = 0;
     let grossWinR = 0;
     let grossLossR = 0;
+    let runnerGrossWinR = 0;
+    let runnerGrossLossR = 0;
+    let runnerTotalR = 0;
 
     for (const entry of list) {
         if (!entry || entry.error || !entry.backtest) continue;
@@ -971,7 +974,8 @@ export function aggregateBatchBacktest(entries = []) {
                 continue;
             }
             const rVal = Number(tr.rVal) || 0;
-            allClosed.push({ ...tr, symbol: entry.symbol, rVal });
+            const runnerR = Number.isFinite(Number(tr.runnerR)) ? Number(tr.runnerR) : rVal;
+            allClosed.push({ ...tr, symbol: entry.symbol, rVal, runnerR });
 
             const isWin = tr.outcome === 'TP2' || tr.outcome === 'TP1';
             if (tr.outcome === 'TP2') tp2++;
@@ -984,6 +988,10 @@ export function aggregateBatchBacktest(entries = []) {
 
             if (rVal > 0) grossWinR += rVal;
             else if (rVal < 0) grossLossR += Math.abs(rVal);
+
+            runnerTotalR += runnerR;
+            if (runnerR > 0) runnerGrossWinR += runnerR;
+            else if (runnerR < 0) runnerGrossLossR += Math.abs(runnerR);
 
             // Yön kırılımı (LONG / SHORT)
             const dBucket = tr.dir === 'bear' ? byDir.bear : byDir.bull;
@@ -1057,6 +1065,11 @@ export function aggregateBatchBacktest(entries = []) {
         ? Number((grossWinR / grossLossR).toFixed(2))
         : (grossWinR > 0 ? 9.99 : 0);
     const expectancyR = closed > 0 ? Number((netR / closed).toFixed(2)) : 0;
+    const runnerNetR = Number(runnerTotalR.toFixed(2));
+    const runnerProfitFactor = runnerGrossLossR > 0
+        ? Number((runnerGrossWinR / runnerGrossLossR).toFixed(2))
+        : (runnerGrossWinR > 0 ? 9.99 : 0);
+    const runnerExpectancyR = closed > 0 ? Number((runnerNetR / closed).toFixed(2)) : 0;
 
     byDir.bull.winRate = byDir.bull.closed > 0 ? Math.round((byDir.bull.wins / byDir.bull.closed) * 100) : 0;
     byDir.bear.winRate = byDir.bear.closed > 0 ? Math.round((byDir.bear.wins / byDir.bear.closed) * 100) : 0;
@@ -1088,6 +1101,9 @@ export function aggregateBatchBacktest(entries = []) {
         netR,
         profitFactor,
         expectancyR,
+        runnerNetR,
+        runnerProfitFactor,
+        runnerExpectancyR,
         maxConsecLoss,
         maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
         byDir,
