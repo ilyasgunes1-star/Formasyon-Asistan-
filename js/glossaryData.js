@@ -557,5 +557,12 @@ export const CONCEPTS = {
         nedir: 'Sistemin hem ana grafikte hem de Sinyal Radarında ürettiği tüm taze 70+ onaylı kırılım sinyallerini insan seçimine bırakmadan arka planda otomatik kaydeden ve aradaki gerçek mumlarla kronolojik doğrulayan bağımsız denetim ajanıdır.',
         neSoyler: 'Sistemin gerçek piyasada kaç sinyal ürettiğini, kaçının TP2 / TP1+Başabaş / Stop / Süre Aşımı olduğunu, kıl payı fitille patlayan stop (Stop Avı) oranını, Çifte Onay ve diğer rozetlerin gerçek A/B katkısını, Tahmin Motorunun canlı isabetini ve son dönem performans kaymasını (Drift) gösterir.',
         nasil: '• Siz grafikleri veya Radarı kullandıkça taze 70+ kırılımlar otomatik olarak mühürlenir (aynı sinyal tekrar yazılmaz).\n• Tarayıcı günlerce kapalı kalsa bile "🔄 Mumlarla Doğrula" dediğinizde aradaki tüm mumlar sırayla okunup önce Stop mu yoksa Hedef mi gerçekleştiği %100 eksiksiz işlenir.\n• "🤖 Sistem İyileştirme Raporu" biriken veriye göre somut ayar önerileri sunar; "Excel (CSV)" ve "Yedekle" ile defterinizi güvenle saklayabilirsiniz.'
+    },
+    supertrend_runner: {
+        title: 'TP1 Sonrası Kâr Takibi — Supertrend (10, 3)',
+        category: 'Karar & Skorlama',
+        nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1 görüldükten sonra kalan %50 pozisyonu yönetmek için kullanılır.',
+        neSoyler: 'TP1\'de pozisyonun yarısı kârla kapatılıp kalan yarının stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
+        nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %50 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
     }
 };

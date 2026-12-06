@@ -1063,6 +1063,97 @@ export function calcMarketChopProfile(bars, { erPeriod = 30, chopPeriod = 14, me
     };
 }
 
+/**
+ * Supertrend (10, 3.0) — Oynaklığa Uyarlı Trend & TP1 Sonrası Kalan %50 Kâr Takip Çizgisi
+ * - Yükselişte yeşil destek (bullSeries), düşüşte kırmızı direnç (bearSeries) üretir.
+ * - Yön değişimlerinde çirkin çapraz çizgi oluşmaması için boşluk (whitespace) ile ayrılır.
+ */
+export function calcSupertrend(bars, period = 10, mult = 3.0) {
+    const n = Array.isArray(bars) ? bars.length : 0;
+    if (n < period + 2) {
+        return {
+            ready: false,
+            period,
+            mult,
+            dir: new Array(n).fill(0),
+            line: new Array(n).fill(null),
+            bullSeries: [],
+            bearSeries: [],
+            last: { dir: 'neutral', value: null, prevDir: 'neutral', flipped: false }
+        };
+    }
+
+    const atrArr = calcATR(bars, period);
+    const dir = new Array(n).fill(0);
+    const line = new Array(n).fill(null);
+    const bullSeries = new Array(n);
+    const bearSeries = new Array(n);
+
+    let finalUpper = null;
+    let finalLower = null;
+    let curDir = 1;
+
+    for (let i = 0; i < n; i++) {
+        const b = bars[i];
+        const a = atrArr[i];
+        if (i < period || !Number.isFinite(a) || a <= 0) {
+            bullSeries[i] = { time: b.time };
+            bearSeries[i] = { time: b.time };
+            continue;
+        }
+
+        const hl2 = (b.high + b.low) / 2;
+        const basicUpper = hl2 + mult * a;
+        const basicLower = hl2 - mult * a;
+        const prevClose = bars[i - 1].close;
+
+        if (finalUpper === null) {
+            finalUpper = basicUpper;
+            finalLower = basicLower;
+            curDir = b.close >= hl2 ? 1 : -1;
+        } else {
+            finalUpper = (basicUpper < finalUpper || prevClose > finalUpper) ? basicUpper : finalUpper;
+            finalLower = (basicLower > finalLower || prevClose < finalLower) ? basicLower : finalLower;
+            if (curDir === 1 && b.close < finalLower) curDir = -1;
+            else if (curDir === -1 && b.close > finalUpper) curDir = 1;
+        }
+
+        const val = curDir === 1 ? finalLower : finalUpper;
+        dir[i] = curDir;
+        line[i] = val;
+        if (curDir === 1) {
+            bullSeries[i] = { time: b.time, value: val };
+            bearSeries[i] = { time: b.time };
+        } else {
+            bullSeries[i] = { time: b.time };
+            bearSeries[i] = { time: b.time, value: val };
+        }
+    }
+
+    const lastDirNum = dir[n - 1];
+    const prevDirNum = n >= 2 ? dir[n - 2] : 0;
+    const toLabel = d => (d === 1 ? 'bull' : d === -1 ? 'bear' : 'neutral');
+    const lastDir = toLabel(lastDirNum);
+    const prevDir = toLabel(prevDirNum);
+
+    return {
+        ready: lastDirNum !== 0 && Number.isFinite(line[n - 1]),
+        period,
+        mult,
+        dir,
+        line,
+        bullSeries,
+        bearSeries,
+        last: {
+            dir: lastDir,
+            value: Number.isFinite(line[n - 1]) ? line[n - 1] : null,
+            prevDir,
+            flipped: lastDirNum !== 0 && prevDirNum !== 0 && lastDirNum !== prevDirNum
+        }
+    };
+}
+
+
 
 
 

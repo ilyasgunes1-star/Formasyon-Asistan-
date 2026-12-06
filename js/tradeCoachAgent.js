@@ -8,7 +8,7 @@
 // 4) Yeni grafik açıldığında geçmiş hafızanıza göre canlı koç uyarısı verir
 
 import { classifyAsset } from './impactEngine.js?v=20261205imp1';
-import { calcJournalSummary, aggregateBatchBacktest } from './tradePlanAndBacktest.js?v=20261206sig4';
+import { calcJournalSummary, aggregateBatchBacktest } from './tradePlanAndBacktest.js?v=20261206st1';
 
 function round2(v) {
     return Number((Number(v) || 0).toFixed(2));

@@ -314,7 +314,17 @@ export function buildAnalystContext({
             rr2: Number.isFinite(plan.rr2) ? Number(plan.rr2.toFixed(2)) : null,
             lowRR: Boolean(plan.lowRR),
             priceStatusCode: plan.priceStatus ? plan.priceStatus.code : null,
-            priceStatusText: plan.priceStatus ? plan.priceStatus.text : null
+            priceStatusText: plan.priceStatus ? plan.priceStatus.text : null,
+            trailingRunner: plan.trailingRunner && plan.trailingRunner.ready ? {
+                method: plan.trailingRunner.method,
+                activeStop: fmtNum(plan.trailingRunner.activeStop),
+                supertrendLine: fmtNum(plan.trailingRunner.stLine),
+                supertrendDir: plan.trailingRunner.stDir,
+                aligned: Boolean(plan.trailingRunner.aligned),
+                aboveBreakeven: Boolean(plan.trailingRunner.aboveBreakeven),
+                lockedR: plan.trailingRunner.lockedR,
+                tp1Reached: Boolean(plan.trailingRunner.tp1Reached)
+            } : null
         };
     }
 
@@ -327,6 +337,8 @@ export function buildAnalystContext({
             profitFactor: bt.profitFactor,
             expectancyR: bt.expectancyR,
             netR: bt.netR,
+            runnerNetR: Number.isFinite(bt.runnerNetR) ? bt.runnerNetR : null,
+            runnerProfitFactor: Number.isFinite(bt.runnerProfitFactor) ? bt.runnerProfitFactor : null,
             maxConsecLoss: bt.maxConsecLoss,
             activePatternStat: patStat ? {
                 closed: patStat.closed,
@@ -573,6 +585,11 @@ export function buildChatExportPrompt(context) {
         lines.push(`• Yön: ${pl.direction} | Giriş: ${valOrDash(pl.entry)} | Stop-Loss: ${valOrDash(pl.stopLoss)} (Mesafe: %${valOrDash(pl.stopDistancePct)})`);
         lines.push(`• Hedef 1 (TP1): ${valOrDash(pl.tp1)} (R:R 1:${valOrDash(pl.rr1)}) | Hedef 2 (TP2): ${valOrDash(pl.tp2)} (R:R 1:${valOrDash(pl.rr2)})${pl.lowRR ? ' | ⚠ Düşük R:R (<1:1.5)' : ''}`);
         if (pl.priceStatusText) lines.push(`• Güncel Fiyat Konumu: ${pl.priceStatusText}`);
+        if (pl.trailingRunner) {
+            const tr = pl.trailingRunner;
+            const lockedTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kâr kilitli)` : ' (Başabaş tabanı)';
+            lines.push(`• TP1 Sonrası Kalan %50 Takip (${tr.method}): Canlı Takip Stopu ${valOrDash(tr.activeStop)}${lockedTxt} | Supertrend Çizgisi: ${valOrDash(tr.supertrendLine)} (${tr.aligned ? 'Yönle uyumlu' : 'Ters yönde'})`);
+        }
     } else {
         lines.push('• Aktif işlem planı oluşmadı.');
     }
@@ -654,6 +671,10 @@ export function buildChatExportPrompt(context) {
     if (c.backtest) {
         const bt = c.backtest;
         lines.push(`• Kapanan İşlem: ${bt.closedTrades} | İsabet: %${bt.winRatePct} | Kâr Faktörü: ${bt.profitFactor} | Ort. Beklenti: ${bt.expectancyR >= 0 ? '+' : ''}${bt.expectancyR}R | Net Getiri: ${bt.netR >= 0 ? '+' : ''}${bt.netR}R`);
+        if (Number.isFinite(bt.runnerNetR)) {
+            const rPfTxt = Number.isFinite(bt.runnerProfitFactor) ? (bt.runnerProfitFactor >= 9.9 ? '∞' : bt.runnerProfitFactor) : '-';
+            lines.push(`• TP1 Sonrası Supertrend (10, 3) Kâr Takibi Karşılaştırması: Net ${bt.runnerNetR >= 0 ? '+' : ''}${bt.runnerNetR}R (Kâr Faktörü: ${rPfTxt})`);
+        }
         if (bt.activePatternStat) {
             const ps = bt.activePatternStat;
             lines.push(`• Bu Formasyondaki Özel Geçmiş: ${ps.closed} işlem, %${ps.winRatePct} isabet, Net ${ps.netR >= 0 ? '+' : ''}${ps.netR}R`);

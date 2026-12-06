@@ -4,7 +4,7 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots } from './indicators.js';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend } from './indicators.js';
 import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js';
 
 export function analyzeMtf(mtfBars, refPrice, upperTf) {
@@ -349,7 +349,8 @@ export function buildTradePlan({
     lastAtr,
     scaleMode = 'log',
     mtfData = null,
-    useMtfWalls = true
+    useMtfWalls = true,
+    supertrend = null
 }) {
     if (!bars || !bars.length || !pat || !dir) return null;
 
@@ -534,6 +535,37 @@ export function buildTradePlan({
         };
     }
 
+    // TP1 Sonrası Kalan %50 Kâr Takip Seviyesi — Supertrend (10, 3) + Başabaş Tabanı
+    const stObj = (supertrend && supertrend.ready) ? supertrend : (bars.length >= 15 ? calcSupertrend(bars, 10, 3.0) : null);
+    let trailingRunner = null;
+    if (stObj && stObj.ready && stObj.last && Number.isFinite(stObj.last.value)) {
+        const stLine = stObj.last.value;
+        const stDir = stObj.last.dir;
+        const aligned = stDir === dir;
+        const activeStop = dir === 'bull'
+            ? (aligned ? Math.max(entry, stLine) : entry)
+            : (aligned ? Math.min(entry, stLine) : entry);
+        const aboveBreakeven = dir === 'bull'
+            ? activeStop > entry * 1.0005
+            : activeStop < entry * 0.9995;
+        const lockedR = risk > 0
+            ? Number((((dir === 'bull' ? (activeStop - entry) : (entry - activeStop)) / risk)).toFixed(2))
+            : 0;
+        const tp1Reached = Boolean(priceStatus && (priceStatus.code === 'tp1_hit' || priceStatus.code === 'tp2_hit'));
+        trailingRunner = {
+            method: 'Supertrend (10, 3)',
+            ready: true,
+            stLine,
+            stDir,
+            aligned,
+            activeStop,
+            aboveBreakeven,
+            lockedR: Math.max(0, lockedR),
+            tp1Reached,
+            flippedAgainst: Boolean(stDir !== 'neutral' && stDir !== dir)
+        };
+    }
+
     return {
         dir,
         hasBreakout,
@@ -557,7 +589,8 @@ export function buildTradePlan({
         slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
         tp1Pct: ((tp1 - entry) / Math.max(entry, 1e-9)) * 100,
         tp2Pct: ((tp2 - entry) / Math.max(entry, 1e-9)) * 100,
-        priceStatus
+        priceStatus,
+        trailingRunner
     };
 }
 
@@ -579,6 +612,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             netR: 0,
             profitFactor: 0,
             expectancyR: 0,
+            runnerNetR: 0,
+            runnerProfitFactor: 0,
             maxConsecLoss: 0,
             maxDrawdownR: 0,
             feePct,
@@ -593,6 +628,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const adxData = calcADX(bars, 14);
     const ema50Arr = calcEMA(bars, 50);
     const ema200Arr = calcEMA(bars, 200);
+    const stData = calcSupertrend(bars, 10, 3.0);
     const trades = [];
     let lastTradeEntryIdx = -999;
 
@@ -743,9 +779,50 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         }
 
         // F) Gerçekçi gidiş-dönüş komisyon ve kayma payı (kapanan işlemlerden düşülür)
-        if (outcome !== 'OPEN' && feePct > 0) {
-            const feeR = Math.min(0.15, (entry * feePct) / risk);
+        const feeR = (outcome !== 'OPEN' && feePct > 0) ? Math.min(0.15, (entry * feePct) / risk) : 0;
+        if (outcome !== 'OPEN' && feeR > 0) {
             rVal -= feeR;
+        }
+
+        // G) Paralel Hibrit Supertrend(10,3) Koşucu Kıyaslaması (TP1 sonrası kalan %50 trend takibi)
+        let runnerR = rVal;
+        if (hitTp1 && stData && stData.ready) {
+            let trailStop = entry;
+            let runnerHit = false;
+            const maxRunFwd = Math.min(n - 1, entryIdx + 60);
+            let tp1SeenRun = false;
+            for (let f = entryIdx + 1; f <= maxRunFwd; f++) {
+                const fb = bars[f];
+                if (!tp1SeenRun) {
+                    if (dir === 'bull' ? fb.high >= tp1 : fb.low <= tp1) tp1SeenRun = true;
+                    continue;
+                }
+                const prevStDir = stData.dir[f - 1];
+                const prevStLine = stData.line[f - 1];
+                if (Number.isFinite(prevStLine)) {
+                    if (dir === 'bull' && prevStDir === 1) trailStop = Math.max(entry, trailStop, prevStLine);
+                    else if (dir === 'bear' && prevStDir === -1) trailStop = Math.min(entry, trailStop, prevStLine);
+                }
+                const hitTrail = dir === 'bull' ? (fb.low <= trailStop) : (fb.high >= trailStop);
+                if (hitTrail) {
+                    const part2R = Math.max(0, dir === 'bull' ? (trailStop - entry) / risk : (entry - trailStop) / risk);
+                    runnerR = (0.5 * rr1 + 0.5 * part2R) - feeR;
+                    runnerHit = true;
+                    break;
+                }
+                if ((dir === 'bull' && stData.dir[f] === -1) || (dir === 'bear' && stData.dir[f] === 1)) {
+                    const exitPx = dir === 'bull' ? Math.max(entry, fb.close) : Math.min(entry, fb.close);
+                    const part2R = Math.max(0, dir === 'bull' ? (exitPx - entry) / risk : (entry - exitPx) / risk);
+                    runnerR = (0.5 * rr1 + 0.5 * part2R) - feeR;
+                    runnerHit = true;
+                    break;
+                }
+            }
+            if (!runnerHit && tp1SeenRun) {
+                const lastFb = bars[maxRunFwd];
+                const part2R = Math.max(0, dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk);
+                runnerR = (0.5 * rr1 + 0.5 * part2R) - feeR;
+            }
         }
 
         lastTradeEntryIdx = entryIdx;
@@ -755,13 +832,16 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             name: best.name,
             conceptKey: best.conceptKey || 'unknown',
             outcome,
-            rVal: Number(rVal.toFixed(2))
+            rVal: Number(rVal.toFixed(2)),
+            runnerR: Number(runnerR.toFixed(2))
         });
     }
 
     const byPattern = {};
     let grossWinR = 0;
     let grossLossR = 0;
+    let runnerGrossWinR = 0;
+    let runnerGrossLossR = 0;
     let curLossStreak = 0;
     let maxConsecLoss = 0;
     let equityR = 0;
@@ -793,6 +873,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                 curLossStreak++;
                 if (curLossStreak > maxConsecLoss) maxConsecLoss = curLossStreak;
             }
+            if (tr.runnerR > 0) runnerGrossWinR += tr.runnerR;
+            else if (tr.runnerR < 0) runnerGrossLossR += Math.abs(tr.runnerR);
             equityR += tr.rVal;
             if (equityR > peakR) peakR = equityR;
             const dd = peakR - equityR;
@@ -819,6 +901,10 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         ? Number((grossWinR / grossLossR).toFixed(2))
         : (grossWinR > 0 ? 9.99 : 0);
     const expectancyR = closed > 0 ? Number((netR / closed).toFixed(2)) : 0;
+    const runnerNetR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.runnerR : 0), 0).toFixed(2));
+    const runnerProfitFactor = runnerGrossLossR > 0
+        ? Number((runnerGrossWinR / runnerGrossLossR).toFixed(2))
+        : (runnerGrossWinR > 0 ? 9.99 : 0);
 
     return {
         total: trades.length,
@@ -831,6 +917,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         netR,
         profitFactor,
         expectancyR,
+        runnerNetR,
+        runnerProfitFactor,
         maxConsecLoss,
         maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
         feePct,

@@ -43,6 +43,8 @@ export function createChartManager({
     let volSeries = null;
     let ema50Series = null;
     let ema200Series = null;
+    let supertrendBullSeries = null;
+    let supertrendBearSeries = null;
     let rsiSeries = null;
     let priceOverlays = [];
     let priceLines = [];
@@ -140,6 +142,18 @@ export function createChartManager({
         ema200Series = priceChart.addLineSeries({
             color: '#f59e0b',
             lineWidth: 1.5,
+            priceLineVisible: false,
+            lastValueVisible: false
+        });
+        supertrendBullSeries = priceChart.addLineSeries({
+            color: 'rgba(16,185,129,0.88)',
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: false
+        });
+        supertrendBearSeries = priceChart.addLineSeries({
+            color: 'rgba(244,63,94,0.88)',
+            lineWidth: 2,
             priceLineVisible: false,
             lastValueVisible: false
         });
@@ -316,6 +330,16 @@ export function createChartManager({
         } else {
             ema50Series.setData([]);
             ema200Series.setData([]);
+        }
+
+        if (supertrendBullSeries && supertrendBearSeries) {
+            if (options.showSupertrend && a.supertrend && a.supertrend.ready) {
+                supertrendBullSeries.setData(a.supertrend.bullSeries || []);
+                supertrendBearSeries.setData(a.supertrend.bearSeries || []);
+            } else {
+                supertrendBullSeries.setData([]);
+                supertrendBearSeries.setData([]);
+            }
         }
 
         const rsiPlotData = activeForecastH && activeForecastH.futureSeries && activeForecastH.futureSeries.whitespace.length

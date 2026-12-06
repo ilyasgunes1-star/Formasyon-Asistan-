@@ -55,8 +55,9 @@ import {
     analyzeTrendTemplateAndVCP,
     analyzeMarketStructure,
     calcRelativeStrength,
-    calcMarketChopProfile
-} from './indicators.js?v=20261206sig4';
+    calcMarketChopProfile,
+    calcSupertrend
+} from './indicators.js?v=20261206st1';
 
 import {
     evaluateCandidate,
@@ -82,16 +83,16 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206sig4';
+} from './tradePlanAndBacktest.js?v=20261206st1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261205fc1';
+} from './chartManager.js?v=20261206st1';
 
 import { buildForecastReport } from './forecastEngine.js?v=20261206sig4';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261205aud1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206st1';
 import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261205sync2';
 import {
     initCloudSync,
@@ -135,7 +136,7 @@ import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261205ag2';
+} from './tradeCoachAgent.js?v=20261206st1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -156,10 +157,11 @@ import {
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261205fc1';
+} from './aiAnalyst.js?v=20261206st1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
+const STORAGE_SUPERTREND_OPT_KEY = 'ta_supertrend_opt';
 let applyingRemoteState = false;
 let cloudUiState = { status: 'signed_out', detail: 'Yerel mod', user: null, configAvailable: false };
 
@@ -521,6 +523,7 @@ function getChartOptions() {
         showPlan: $('chkPlan').checked,
         showMtfWalls: $('chkMtfWalls').checked,
         showEma: $('chkEma').checked,
+        showSupertrend: $('chkSupertrend') ? $('chkSupertrend').checked : true,
         showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : true,
         showForecast: $('chkForecastCone') ? $('chkForecastCone').checked : true,
         forecastHorizon: state.forecastHorizon || 10
@@ -540,6 +543,7 @@ function runAnalysis() {
     const adx = calcADX(bars, 14);
     const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
     const obvData = analyzeOBV(bars, 90);
+    const supertrend = calcSupertrend(bars, 10, 3.0);
 
     // Canlı (kapanmamış) son mum tespiti
     const tfSec = TF_SECONDS[state.timeframe] || 86400;
@@ -608,7 +612,7 @@ function runAnalysis() {
         }
     }
 
-    // İşlem Planı (Düzeltme 1 + Düzeltme 2 + Stop-Loss v2)
+    // İşlem Planı (Düzeltme 1 + Düzeltme 2 + Stop-Loss v2 + Supertrend Kâr Takibi)
     const plan = buildTradePlan({
         bars,
         pat,
@@ -617,7 +621,8 @@ function runAnalysis() {
         lastAtr,
         scaleMode: state.scaleMode,
         mtfData: state.mtfData,
-        useMtfWalls: $('chkMtfWalls').checked
+        useMtfWalls: $('chkMtfWalls').checked,
+        supertrend
     });
 
     const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
@@ -768,6 +773,7 @@ function runAnalysis() {
         forecast,
         ema50,
         ema200,
+        supertrend,
         lastAtr,
         squeeze,
         liveLastBar,
@@ -1686,9 +1692,10 @@ function updateUI() {
             </div>`).join('')
         : '<div class="text-[11px] text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Görüş hattı temiz aktif RSI uyumsuzluğu yok.</div>';
 
-    // 4. İşlem Planı Kartı (Düzeltme 1 + Düzeltme 2)
+    // 4. İşlem Planı Kartı (Düzeltme 1 + Düzeltme 2 + Supertrend Kâr Takibi)
     const guardBox = $('planGuardNotice');
     const statusBox = $('planPriceStatusBox');
+    const trailingBox = $('planTrailingBox');
     const entryLabelEl = $('planEntryLabel');
     const slLabelEl = $('planSlLabel');
 
@@ -1742,6 +1749,48 @@ function updateUI() {
             statusBox.classList.remove('hidden');
         }
 
+        if (trailingBox) {
+            const tr = pl.trailingRunner;
+            const isStoppedOut = Boolean(pl.priceStatus && pl.priceStatus.code === 'sl_zone');
+            if (tr && tr.ready && !isStoppedOut) {
+                const lockedBadge = tr.aboveBreakeven && tr.lockedR > 0
+                    ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 font-mono text-[10px] font-bold">+${tr.lockedR.toFixed(2)}R Kilitli</span>`
+                    : `<span class="px-1.5 py-0.5 rounded bg-card/80 text-slate-300 border border-borderc font-mono text-[10px]">Başabaş Tabanı</span>`;
+                let toneCls;
+                let noteTxt;
+                if (tr.flippedAgainst) {
+                    toneCls = 'bg-amber-500/10 border-amber-500/35 text-amber-200';
+                    noteTxt = tr.tp1Reached
+                        ? `Supertrend (${fmtPrice(tr.stLine)}) işlem yönüne ters döndü — kalan %50 için kârı koruyup çıkış değerlendirilebilir.`
+                        : `Supertrend (${fmtPrice(tr.stLine)}) şu an ters yönde; TP1 görülünce kalan %50 en az başabaş (${fmtPrice(tr.activeStop)}) seviyesinde korunur.`;
+                } else if (tr.tp1Reached || tr.aboveBreakeven) {
+                    toneCls = 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100';
+                    noteTxt = tr.tp1Reached
+                        ? `TP1 görüldü ✓ Kalan %50'yi sabit TP2'de kesmek yerine Supertrend (${fmtPrice(tr.stLine)}) ile sür.`
+                        : `Supertrend (${fmtPrice(tr.stLine)}) şimdiden kâr bölgesinde; TP1 sonrası kalan %50 için hazır takip stopu.`;
+                } else {
+                    toneCls = 'bg-appbg/80 border-emerald-500/25 text-slate-200';
+                    noteTxt = `TP1'de yarısında kâr al; kalan %50'yi en az başabaş (${fmtPrice(pl.entry)}) tabanıyla Supertrend (${fmtPrice(tr.stLine)}) üzerinden taşı.`;
+                }
+                trailingBox.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="inline-flex items-center gap-1 font-semibold text-[10px] uppercase tracking-wide text-emerald-300">
+                            <span>🚀 TP1 Sonrası Kalan %50 Takip (Supertrend 10, 3)</span>
+                            <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend takip açıklaması">?</button>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="font-mono font-bold text-white text-xs tabular-nums">${fmtPrice(tr.activeStop)}</span>
+                            ${lockedBadge}
+                        </span>
+                    </div>
+                    <div class="text-[10px] opacity-90 mt-1 leading-snug">${noteTxt}</div>`;
+                trailingBox.className = `mt-2 p-2.5 rounded-xl border text-[11px] leading-snug ${toneCls}`;
+                trailingBox.classList.remove('hidden');
+            } else {
+                trailingBox.classList.add('hidden');
+            }
+        }
+
         const notes = [];
         if (pl.lowRR) notes.push('⚠ Risk/Ödül oranı 1:1.5 altında; profesyonel kurala göre bu kurulumda risk yüksek.');
         if (pl.mtfCapped) notes.push('ℹ Hedef, önünde yer alan yakın MTF Direnç/Destek duvarına göre otomatik sınırlandı.');
@@ -1770,6 +1819,7 @@ function updateUI() {
         $('planTp2Pct').textContent = '-%';
         $('planRr2Val').textContent = 'R:R -';
         if (statusBox) statusBox.classList.add('hidden');
+        if (trailingBox) trailingBox.classList.add('hidden');
         guardBox.classList.add('hidden');
     }
     const coachHintEl = $('coachMemoryHint');
@@ -1842,6 +1892,34 @@ function updateUI() {
                 dd <= 2.0 ? 'text-slate-200' : dd <= 4.0 ? 'text-amber-300' : 'text-rose-400'
             }`;
         }
+        const btRunnerEl = $('btRunnerLine');
+        if (btRunnerEl) {
+            if (bt.closed > 0 && Number.isFinite(bt.runnerNetR)) {
+                const fixedR = Number(bt.netR || 0);
+                const runR = Number(bt.runnerNetR || 0);
+                const diffR = Number((runR - fixedR).toFixed(2));
+                const rPf = Number(bt.runnerProfitFactor || 0);
+                const rPfTxt = rPf >= 9.9 ? '∞' : rPf.toFixed(2);
+                btRunnerEl.className = `mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug flex items-center justify-between gap-2 flex-wrap ${
+                    runR >= fixedR
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                        : 'bg-appbg/80 border-borderc text-slate-300'
+                }`;
+                btRunnerEl.innerHTML = `
+                    <span class="inline-flex items-center gap-1">
+                        <span>🚀 TP1 Sonrası Supertrend:</span>
+                        <b class="${runR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${runR >= 0 ? '+' : ''}${runR.toFixed(2)}R</b>
+                        <span class="opacity-80">(KF ${rPfTxt})</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1">
+                        <span class="${diffR > 0 ? 'text-emerald-300 font-bold' : diffR < 0 ? 'text-amber-300' : 'text-slate-400'}">Sabit TP2'ye fark: ${diffR >= 0 ? '+' : ''}${diffR.toFixed(2)}R</span>
+                        <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend takip açıklaması">?</button>
+                    </span>`;
+                btRunnerEl.classList.remove('hidden');
+            } else {
+                btRunnerEl.classList.add('hidden');
+            }
+        }
         $('btWinBar').style.width = `${bt.winRate}%`;
         $('btWinBar').className = `h-full rounded-full transition-all duration-300 ${
             bt.winRate >= 55 ? 'bg-emerald-400' : bt.winRate >= 40 ? 'bg-amber-400' : 'bg-rose-400'
@@ -1878,6 +1956,7 @@ function updateUI() {
         if ($('btPfVal')) { $('btPfVal').textContent = '-'; $('btPfVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
         if ($('btExpVal')) { $('btExpVal').textContent = '-'; $('btExpVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
         if ($('btDdVal')) { $('btDdVal').textContent = '-'; $('btDdVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
+        if ($('btRunnerLine')) $('btRunnerLine').classList.add('hidden');
         $('btWinBar').style.width = '0%';
         $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
     }
@@ -5212,7 +5291,24 @@ function saveLocalOpts() {
     } catch (e) {}
 }
 
+function saveLocalSupertrendOpt() {
+    try {
+        if ($('chkSupertrend')) {
+            localStorage.setItem(STORAGE_SUPERTREND_OPT_KEY, $('chkSupertrend').checked ? '1' : '0');
+        }
+    } catch (e) {}
+}
+
+function loadLocalSupertrendOpt() {
+    try {
+        if (!$('chkSupertrend')) return;
+        const saved = localStorage.getItem(STORAGE_SUPERTREND_OPT_KEY);
+        $('chkSupertrend').checked = saved === null ? true : saved !== '0';
+    } catch (e) {}
+}
+
 function loadLocalOpts() {
+    loadLocalSupertrendOpt();
     try {
         const raw = localStorage.getItem(STORAGE_OPTS_KEY);
         if (!raw) return;
@@ -6139,6 +6235,22 @@ function bindEvents() {
             if (state.bars.length) runAnalysis();
         });
     });
+    if ($('chkSupertrend')) {
+        $('chkSupertrend').addEventListener('change', () => {
+            saveLocalSupertrendOpt();
+            if (state.charts && state.bars.length && state.analysis) {
+                state.charts.render({
+                    bars: state.bars,
+                    analysis: state.analysis,
+                    mtfData: state.mtfData,
+                    mode: state.mode,
+                    manualPoints: state.manualPoints,
+                    scaleMode: state.scaleMode,
+                    options: getChartOptions()
+                });
+            }
+        });
+    }
     $('chkMtf').addEventListener('change', () => {
         saveLocalOpts();
         triggerSettingsCloudSync();
