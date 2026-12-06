@@ -220,3 +220,93 @@ test('Signal Precision v4 (4): Calibrated Forecast Engine never awards Grade A i
     assert.equal(fc.memory.regime, 'MEAN_REV');
     assert.notEqual(fc.confidenceGrade, 'A', 'Mean-reverting choppy market must NEVER receive Forecast Grade A');
 });
+
+test('Signal Precision v5: EMA50 trend floor, >=1.05x volume participation, BOS/CHoCH structural confirmation, and Monte Carlo Stop-Risk shield', () => {
+    // 5A) EMA50 trend floor caps non-reversal LONG below EMA50 at 66, exempts reversal neckline breakouts
+    const contPat = { conceptKey: 'asc_triangle', breakoutIdx: 50, breakoutDir: 'bull', isStrongBreakoutClose: false, rvol: 1.25 };
+    const revPat = { ...contPat, conceptKey: 'double_bottom', chartShape: { kind: 'reversal' } };
+    const qmBelowEma50 = calcSignalQualityModifiers({
+        pat: contPat,
+        dir: 'bull',
+        adxLast: { adx: 24, dir: 'bull' },
+        emaStretch: { distAtr50: -0.9, aligned50: false, against50: true, aligned200: false, againstBoth: true, overextended: false },
+        marketStructure: { event: 'BOS', eventDir: 'bull', label: 'Boğa BOS' }
+    });
+    assert.equal(qmBelowEma50.ema50Against, true);
+    const capEmaCont = applySignalSafetyCaps({ rawScore: 84, pat: contPat, qualMods: qmBelowEma50 });
+    assert.equal(capEmaCont.totalScore, 66, 'Non-reversal continuation below EMA50 must cap at 66');
+    assert.ok(capEmaCont.capReasons.includes('EMA50 Ana Trendine Ters'));
+
+    const capEmaRev = applySignalSafetyCaps({ rawScore: 84, pat: revPat, qualMods: qmBelowEma50 });
+    assert.equal(capEmaRev.totalScore, 84, 'Reversal pattern neckline breakout should remain exempt from EMA50 continuation cap');
+
+    // 5B) Volume participation: rvol=0.95 (<1.05) triggers low-vol cap, rvol=1.15 passes
+    const lowVolPat = { ...contPat, rvol: 0.95 };
+    const qmLowVol = calcSignalQualityModifiers({
+        pat: lowVolPat,
+        dir: 'bull',
+        adxLast: { adx: 24, dir: 'bull' },
+        marketStructure: { event: 'BOS', eventDir: 'bull', label: 'Boğa BOS' }
+    });
+    assert.equal(qmLowVol.isLowVolBreakout, true, 'rvol 0.95 (<1.05) must trigger isLowVolBreakout');
+    assert.equal(applySignalSafetyCaps({ rawScore: 84, pat: lowVolPat, qualMods: qmLowVol }).totalScore, 66);
+
+    const okVolPat = { ...contPat, rvol: 1.15 };
+    const qmOkVol = calcSignalQualityModifiers({
+        pat: okVolPat,
+        dir: 'bull',
+        adxLast: { adx: 24, dir: 'bull' },
+        marketStructure: { event: 'BOS', eventDir: 'bull', label: 'Boğa BOS' }
+    });
+    assert.equal(qmOkVol.isLowVolBreakout, false, 'rvol 1.15 (>=1.05) must pass volume check');
+    assert.equal(applySignalSafetyCaps({ rawScore: 84, pat: okVolPat, qualMods: qmOkVol }).totalScore, 84);
+
+    // 5C) Structural BOS/CHoCH confirmation: diagonal breakout without BOS/CHoCH & without strongVol caps at 67; strongVol escapes
+    const noStructMs = { event: null, eventDir: null, label: 'Yatay / Yapısal Kırılım Yok' };
+    const qmNoStruct = calcSignalQualityModifiers({
+        pat: okVolPat,
+        dir: 'bull',
+        adxLast: { adx: 24, dir: 'bull' },
+        marketStructure: noStructMs
+    });
+    assert.equal(qmNoStruct.needsStructureConfirm, true);
+    const capNoStruct = applySignalSafetyCaps({ rawScore: 84, pat: okVolPat, qualMods: qmNoStruct });
+    assert.equal(capNoStruct.totalScore, 67);
+    assert.ok(capNoStruct.capReasons.includes('Yapısal Kırılım (BOS/CHoCH) Bekleniyor'));
+
+    const strongVolPat = { ...okVolPat, isStrongBreakoutClose: true, rvol: 1.8 };
+    const qmStrongNoStruct = calcSignalQualityModifiers({
+        pat: strongVolPat,
+        dir: 'bull',
+        adxLast: { adx: 24, dir: 'bull' },
+        marketStructure: noStructMs
+    });
+    assert.equal(qmStrongNoStruct.needsStructureConfirm, false, 'Strong institutional breakout volume should satisfy structural check');
+    assert.equal(applySignalSafetyCaps({ rawScore: 84, pat: strongVolPat, qualMods: qmStrongNoStruct }).totalScore, 84);
+
+    // 5D) Monte Carlo Stop-Risk shield: slPct - tp1Pct >= 15 caps at 66 even if direction is neutral
+    const mcHighRisk = applyForecastSafetyCap({
+        totalScore: 85,
+        rawScore: 85,
+        dir: 'bull',
+        forecast: {
+            ready: true,
+            bestHorizon: 10,
+            horizons: { 10: { direction: 'neutral', planOutcome: { tp1Pct: 22, slPct: 44, neitherPct: 34 } } }
+        }
+    });
+    assert.equal(mcHighRisk.mcStopRiskHigh, true);
+    assert.equal(mcHighRisk.totalScore, 66);
+    assert.ok(mcHighRisk.capReasons.includes('Yüksek Stop Riski (Simülasyon)'));
+
+    const mcHealthy = applyForecastSafetyCap({
+        totalScore: 85,
+        rawScore: 85,
+        dir: 'bull',
+        forecastDir: 'neutral',
+        forecastTp1Pct: 45,
+        forecastSlPct: 32
+    });
+    assert.equal(mcHealthy.mcStopRiskHigh, false);
+    assert.equal(mcHealthy.totalScore, 85);
+});
