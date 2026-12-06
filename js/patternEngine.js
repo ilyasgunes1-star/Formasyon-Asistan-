@@ -108,6 +108,7 @@ export function calcSignalQualityModifiers({
     marketStructure = null,
     relStrength = null,
     emaStretch = null,
+    chopProfile = null,
     postBreakoutCandleWarning = false
 }) {
     if (!pat || !dir) {
@@ -123,6 +124,9 @@ export function calcSignalQualityModifiers({
             emaMod: 0,
             totalMod: 0,
             isChoppyMarket: false,
+            isMeanRevertingChop: false,
+            isLowEfficiencyChop: false,
+            chopShieldTriggered: false,
             isLowVolBreakout: false,
             isExhaustionBreakout: false,
             isOverextended: false,
@@ -170,6 +174,37 @@ export function calcSignalQualityModifiers({
             regimeMod = 4;
             regimeAligned = true;
         }
+    }
+
+    // Yatay / Testere Kalkanı (Varyans Oranı + Kaufman Verimlilik Oranı + ADX)
+    // Güçlü kurumsal hacimli kırılımlara çıkış izni verir (aşırı testere hariç)
+    const hasStrongBo = Boolean(pat.isStrongBreakoutClose);
+    const isMeanRevertingChop = Boolean(chopProfile && chopProfile.ready && chopProfile.isMeanReverting);
+    const isLowEfficiencyChop = Boolean(
+        chopProfile &&
+        chopProfile.ready &&
+        Number.isFinite(chopProfile.er) &&
+        chopProfile.er < 0.16 &&
+        adxLast &&
+        Number.isFinite(adxLast.adx) &&
+        adxLast.adx < 22
+    );
+    const isExtremeWhipsaw = Boolean(
+        chopProfile &&
+        chopProfile.ready &&
+        Number.isFinite(chopProfile.vr) &&
+        chopProfile.vr <= 0.72 &&
+        adxLast &&
+        Number.isFinite(adxLast.adx) &&
+        adxLast.adx < 22
+    );
+    const chopShieldTriggered = Boolean(
+        isExtremeWhipsaw ||
+        (!hasStrongBo && (isMeanRevertingChop || isLowEfficiencyChop))
+    );
+    if (chopShieldTriggered) {
+        isChoppyMarket = true;
+        if (regimeMod >= 0) regimeMod -= 6;
     }
 
     let qualityMod = 0;
@@ -298,6 +333,9 @@ export function calcSignalQualityModifiers({
         emaMod,
         totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod,
         isChoppyMarket,
+        isMeanRevertingChop,
+        isLowEfficiencyChop,
+        chopShieldTriggered,
         isLowVolBreakout,
         isExhaustionBreakout,
         isOverextended,
@@ -2328,6 +2366,7 @@ export function applySignalSafetyCaps({
     cdlAlign = null,
     candle = null,
     conflict = false,
+    forecastConflict = false,
     mtfMod = 0
 }) {
     if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
@@ -2355,12 +2394,21 @@ export function applySignalSafetyCaps({
     if (pat.isExhaustionBreakout) applyCap(64, 'Tükeniş Kırılımı — Retest Bekle');
     if (qualMods && qualMods.isLowVolBreakout) applyCap(66, 'Hacimsiz Kırılım');
     if (qualMods && qualMods.isOverextended) applyCap(66, 'Ortalamadan Aşırı Uzamış');
+    if (qualMods && qualMods.chopShieldTriggered) {
+        applyCap(
+            66,
+            qualMods.isMeanRevertingChop
+                ? 'Testere / Geri Dönüşlü Piyasa'
+                : 'Yatay / Verimsiz Piyasa (Kalkan)'
+        );
+    }
     if (qualMods && qualMods.fallingKnife && mtfMod < 0) {
         applyCap(62, 'Ters Ana Trend (Düşen Bıçak)');
     } else if (qualMods && qualMods.fallingKnife && !isReversal) {
         applyCap(66, 'Ana Trende Ters');
     }
     if (conflict) applyCap(65, 'Ters RSI Uyumsuzluğu');
+    if (forecastConflict) applyCap(66, 'Tahmin Motoru ile Çatışma');
     if (qualMods && qualMods.pocWallBlocked && qualMods.structureOpposed) {
         applyCap(64, 'Hacim Duvarı & Ters Yapı');
     }
@@ -2373,5 +2421,44 @@ export function applySignalSafetyCaps({
         totalScore,
         scoreCapped: rawScore > totalScore,
         capReasons
+    };
+}
+
+/**
+ * Tahmin Motoru yönü ile Formasyon/Plan yönü ters düştüğünde (Tahmin Çatışması)
+ * sinyali 70+ Güçlü Sinyal eşiğinin altında (66 tavan) tutan ortak güvenlik filtresi.
+ */
+export function applyForecastSafetyCap({
+    totalScore,
+    rawScore = totalScore,
+    scoreCapped = false,
+    capReasons = [],
+    dir = null,
+    forecast = null,
+    forecastDir = null
+}) {
+    let fDir = forecastDir;
+    if (!fDir && forecast && forecast.ready && forecast.horizons) {
+        const fh = forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
+        fDir = fh ? fh.direction : null;
+    }
+    const forecastConflict = Boolean(fDir && fDir !== 'neutral' && dir && fDir !== dir);
+    let nextScore = Number.isFinite(totalScore) ? totalScore : 0;
+    const nextReasons = Array.isArray(capReasons) ? [...capReasons] : [];
+    let nextCapped = Boolean(scoreCapped);
+
+    if (forecastConflict && nextScore > 66) {
+        nextScore = 66;
+        nextCapped = true;
+        if (!nextReasons.includes('Tahmin Motoru ile Çatışma')) {
+            nextReasons.push('Tahmin Motoru ile Çatışma');
+        }
+    }
+
+    return {
+        totalScore: nextScore,
+        scoreCapped: nextCapped || (Number.isFinite(rawScore) && rawScore > nextScore),
+        capReasons: nextReasons,
+        forecastConflict
     };
 }

@@ -8,8 +8,10 @@
 // - TP1 vs Stop Temas Olasılığı + Tahmini Süre + Tahmin İptal Eşiği
 // =====================================================================
 
-import { calcEMA, calcWilderRSI } from './indicators.js';
+import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js';
 import { resampleToUpperTf } from './radarUniverses.js';
+
+export { calcMarketMemory };
 
 const HORIZONS = [5, 10, 20];
 
@@ -35,51 +37,6 @@ function quantile(sorted, q) {
     const hi = Math.ceil(pos);
     if (lo === hi) return sorted[lo];
     return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
-}
-
-/**
- * 14) Piyasa Hafızası Ölçümü (Lo-MacKinlay Varyans Oranı / Hurst Benzeri Kalıcılık)
- * VR > 1.15 -> Trend Hafızalı, VR < 0.85 -> Geri Dönüşlü/Testere, Arası -> Rastgele
- */
-export function calcMarketMemory(logRets, lookback = 100) {
-    const slice = logRets.slice(-Math.min(lookback, logRets.length));
-    const m = slice.length;
-    if (m < 30) {
-        return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Yetersiz Veri' };
-    }
-    const mean1 = slice.reduce((a, x) => a + x, 0) / m;
-    let var1 = 0;
-    for (let i = 0; i < m; i++) var1 += (slice[i] - mean1) ** 2;
-    var1 /= Math.max(1, m - 1);
-    if (var1 <= 1e-12) {
-        return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Düşük Hareket' };
-    }
-
-    const q = 5;
-    const qRets = [];
-    for (let i = q - 1; i < m; i++) {
-        let sum = 0;
-        for (let k = i - q + 1; k <= i; k++) sum += slice[k];
-        qRets.push(sum);
-    }
-    const meanQ = qRets.reduce((a, x) => a + x, 0) / qRets.length;
-    let varQ = 0;
-    for (let i = 0; i < qRets.length; i++) varQ += (qRets[i] - meanQ) ** 2;
-    varQ /= Math.max(1, qRets.length - 1);
-
-    const vr = clamp(varQ / (q * var1), 0.35, 2.2);
-    const hurstApprox = Number(clamp(0.5 + Math.log(vr) / (2 * Math.log(q)), 0.20, 0.82).toFixed(2));
-
-    let regime = 'RANDOM';
-    let label = 'Rastgele / Karışık Hafıza';
-    if (vr >= 1.15) {
-        regime = 'TREND';
-        label = 'Trend Hafızalı (Kalıcı)';
-    } else if (vr <= 0.85) {
-        regime = 'MEAN_REV';
-        label = 'Geri Dönüşlü (Testere)';
-    }
-    return { regime, vr: Number(vr.toFixed(2)), hurstApprox, label };
 }
 
 /**
@@ -1051,12 +1008,14 @@ export function buildForecastReport({
 
     let confScore = 0;
     const edgeMag = Math.abs(refH.upPct - 50);
-    if (edgeMag >= 14) confScore += 32;
-    else if (edgeMag >= 9) confScore += 22;
-    else if (edgeMag >= 6) confScore += 12;
+    if (edgeMag >= 9) confScore += 24;
+    else if (edgeMag >= 6) confScore += 13;
+    // Tek yönlü aşırı uzama freni: uzlaşı zayıfken ekstrem olasılıkları ödüllendirme
+    if (edgeMag >= 15 && consensusPct < 75) confScore -= 5;
 
-    if (consensusPct >= 75) confScore += 26;
+    if (consensusPct >= 75) confScore += 28;
     else if (consensusPct >= 50) confScore += 14;
+    else if (refH.direction !== 'neutral') confScore -= 6;
 
     if (calibration.sampleCount >= 10 && calibration.dirAccuracyPct >= 58) confScore += 22;
     else if (calibration.sampleCount >= 8 && calibration.dirAccuracyPct >= 52) confScore += 12;
@@ -1065,18 +1024,47 @@ export function buildForecastReport({
     if (refH.upperTfStatus === 'aligned') confScore += 12;
     else if (refH.upperTfStatus === 'conflict') confScore -= 12;
 
-    if (memory.regime === 'RANDOM') confScore -= 10;
+    // Geri dönüşlü (testere) hafızada yön tahmini en zayıftır; rastgelede hafif temkin
+    if (memory.regime === 'MEAN_REV') confScore -= 14;
+    else if (memory.regime === 'RANDOM') confScore -= 6;
+
     if (analogs.count >= 6 && analogs.avgSimilarity >= 68) confScore += 8;
+
+    if (
+        pat &&
+        pat.breakoutDir &&
+        !pat.isWeakBreakout &&
+        !pat.isWeakCloseTrap &&
+        !pat.isExhaustionBreakout &&
+        refH.direction !== 'neutral'
+    ) {
+        confScore += pat.breakoutDir === refH.direction ? 6 : -6;
+    }
+
+    const lastE50 = e50Arr[n - 1];
+    const dirDistE50 = (targetSign !== 0 && Number.isFinite(lastE50) && refAtr > 0)
+        ? (targetSign * (lastClose - lastE50)) / refAtr
+        : 0;
+    const forecastOverextended = dirDistE50 >= 2.8;
+    if (forecastOverextended) confScore -= 10;
+
+    const calibOkForA = calibration.sampleCount < 8 || calibration.dirAccuracyPct >= 50;
+    const eligibleForA =
+        consensusPct >= 75 &&
+        memory.regime !== 'MEAN_REV' &&
+        refH.upperTfStatus !== 'conflict' &&
+        !forecastOverextended &&
+        calibOkForA;
 
     let confidenceGrade = 'D';
     let confidenceLabel = 'Düşük Güven / Kararsız';
     if (refH.direction === 'neutral' || confScore < 35) {
         confidenceGrade = 'D';
         confidenceLabel = 'Düşük Güven / Kararsız';
-    } else if (confScore >= 72) {
+    } else if (confScore >= 72 && eligibleForA) {
         confidenceGrade = 'A';
         confidenceLabel = 'Yüksek Güven (Güçlü Uzlaşı)';
-    } else if (confScore >= 54) {
+    } else if (confScore >= 54 && (memory.regime !== 'MEAN_REV' || confScore >= 64)) {
         confidenceGrade = 'B';
         confidenceLabel = 'İyi Güven';
     } else {

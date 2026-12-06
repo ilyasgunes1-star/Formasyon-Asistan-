@@ -54,8 +54,9 @@ import {
     analyzeOBV,
     analyzeTrendTemplateAndVCP,
     analyzeMarketStructure,
-    calcRelativeStrength
-} from './indicators.js?v=20261205sig3';
+    calcRelativeStrength,
+    calcMarketChopProfile
+} from './indicators.js?v=20261206sig4';
 
 import {
     evaluateCandidate,
@@ -65,8 +66,9 @@ import {
     calcSignalQualityModifiers,
     calcEmaStretch,
     calcRsiScoreAndConflict,
-    applySignalSafetyCaps
-} from './patternEngine.js?v=20261205sig3';
+    applySignalSafetyCaps,
+    applyForecastSafetyCap
+} from './patternEngine.js?v=20261206sig4';
 
 import { analyzeRSI } from './rsiEngine.js?v=20261205sig3';
 
@@ -80,14 +82,14 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261205sig3';
+} from './tradePlanAndBacktest.js?v=20261206sig4';
 
 import {
     loadLightweightChartsLib,
     createChartManager
 } from './chartManager.js?v=20261205fc1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261205fc1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206sig4';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261205aud1';
 import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261205sync2';
@@ -645,6 +647,8 @@ function runAnalysis() {
         ? calcRelativeStrength(bars, state.benchBars, 50)
         : null;
 
+    const chopProfile = calcMarketChopProfile(bars);
+
     const qualMods = calcSignalQualityModifiers({
         pat,
         dir,
@@ -656,6 +660,7 @@ function runAnalysis() {
         marketStructure,
         relStrength,
         emaStretch,
+        chopProfile,
         postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
     });
 
@@ -688,7 +693,7 @@ function runAnalysis() {
         : 0;
 
     const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
-    const { totalScore, scoreCapped, capReasons } = applySignalSafetyCaps({
+    const baseCap = applySignalSafetyCaps({
         rawScore,
         pat,
         plan,
@@ -716,11 +721,24 @@ function runAnalysis() {
         pat,
         candle,
         plan,
-        totalScore,
+        totalScore: baseCap.totalScore,
         btFeedback,
         impactReport,
         benchStatus
     });
+
+    const fcCap = applyForecastSafetyCap({
+        totalScore: baseCap.totalScore,
+        rawScore,
+        scoreCapped: baseCap.scoreCapped,
+        capReasons: baseCap.capReasons,
+        dir,
+        forecast
+    });
+    const totalScore = fcCap.totalScore;
+    const scoreCapped = fcCap.scoreCapped;
+    const capReasons = fcCap.capReasons;
+    const forecastConflict = fcCap.forecastConflict;
 
     state.analysis = {
         pat,
@@ -730,6 +748,8 @@ function runAnalysis() {
         rawScore,
         scoreCapped,
         capReasons,
+        forecastConflict,
+        chopProfile,
         emaStretch,
         rsi,
         adx,
@@ -1471,7 +1491,13 @@ function updateUI() {
     if (a.squeeze && a.squeeze.isSqueeze) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">⚡ Squeeze (%${a.squeeze.pct})</span>`);
     if (a.benchStatus === 'tailwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ${bd.symbol} Uyumlu</span>`);
     if (a.benchStatus === 'headwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${bd.symbol} Ters Rüzgar</span>`);
-    if (a.qualMods && a.qualMods.isChoppyMarket && a.adx && Number.isFinite(a.adx.last.adx)) {
+    if (a.qualMods && a.qualMods.chopShieldTriggered) {
+        const ch = a.chopProfile || {};
+        const chInfo = ch.isMeanReverting
+            ? `Testere Kalkanı (VR ${ch.vr})`
+            : `Yatay Kalkan (Verim ${Number.isFinite(ch.er) ? Math.round(ch.er * 100) + '%' : '-'})`;
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Yatay / geri dönüşlü piyasa tespit edildi — güçlü kurumsal hacim olmadan 70+ sinyale izin verilmez">🛡 ${chInfo}</span>`);
+    } else if (a.qualMods && a.qualMods.isChoppyMarket && a.adx && Number.isFinite(a.adx.last.adx)) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Yatay Testere (ADX ${a.adx.last.adx.toFixed(0)})</span>`);
     }
     if (a.qualMods && a.qualMods.vwapAligned) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/40">✓ VWAP Uyumlu</span>');
@@ -1527,6 +1553,7 @@ function updateUI() {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})</span>`);
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
+    if (a.forecastConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="Formasyon yönü ile Tahmin Motoru yönü ters düşüyor — puan 66 ile sınırlandı">⚠ Tahmin Çatışması</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
@@ -2658,6 +2685,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         dir
     });
 
+    const chopProfile = pat ? calcMarketChopProfile(bars) : null;
+
     let qualMods = calcSignalQualityModifiers({
         pat,
         dir,
@@ -2668,6 +2697,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         marketStructure,
         relStrength,
         emaStretch,
+        chopProfile,
         postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
     });
 
@@ -2676,9 +2706,9 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
     const cdlScore = cdlAlign.effectiveScore;
 
     const computeScoreInfo = qm => {
-        if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
+        if (!pat) return { totalScore: 0, rawScore: 0, scoreCapped: false, capReasons: [] };
         const raw = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod));
-        return applySignalSafetyCaps({
+        const capped = applySignalSafetyCaps({
             rawScore: raw,
             pat,
             plan,
@@ -2688,6 +2718,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
             conflict,
             mtfMod
         });
+        return { ...capped, rawScore: raw };
     };
 
     let scoreInfo = computeScoreInfo(qualMods);
@@ -2711,6 +2742,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
                 marketStructure,
                 relStrength,
                 emaStretch,
+                chopProfile,
                 postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
             });
             scoreInfo = computeScoreInfo(qualMods);
@@ -2764,6 +2796,22 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
             forecastEta = fh && fh.planOutcome ? fh.planOutcome.medianBarsToTp1 : null;
             forecastInvalidation = fc.invalidationPrice;
             forecastMemoryLabel = fc.memory ? fc.memory.label : '';
+
+            const fcCap = applyForecastSafetyCap({
+                totalScore,
+                rawScore: scoreInfo.rawScore,
+                scoreCapped: scoreInfo.scoreCapped,
+                capReasons: scoreInfo.capReasons,
+                dir,
+                forecastDir
+            });
+            totalScore = fcCap.totalScore;
+            scoreInfo = {
+                ...scoreInfo,
+                totalScore: fcCap.totalScore,
+                scoreCapped: fcCap.scoreCapped,
+                capReasons: fcCap.capReasons
+            };
         }
     }
 

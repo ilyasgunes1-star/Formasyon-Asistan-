@@ -940,6 +940,130 @@ export function calcRelativeStrength(symBars, benchBars, lookback = 50) {
     };
 }
 
+/**
+ * Piyasa Hafızası Ölçümü (Lo-MacKinlay Varyans Oranı / Hurst Benzeri Kalıcılık)
+ * VR >= 1.15 -> Trend Hafızalı, VR <= 0.85 -> Geri Dönüşlü/Testere, Arası -> Rastgele
+ */
+export function calcMarketMemory(logRets, lookback = 100) {
+    if (!Array.isArray(logRets) || logRets.length < 30) {
+        return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Yetersiz Veri' };
+    }
+    const slice = logRets.slice(-Math.min(lookback, logRets.length));
+    const m = slice.length;
+    if (m < 30) {
+        return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Yetersiz Veri' };
+    }
+    const mean1 = slice.reduce((a, x) => a + x, 0) / m;
+    let var1 = 0;
+    for (let i = 0; i < m; i++) var1 += (slice[i] - mean1) ** 2;
+    var1 /= Math.max(1, m - 1);
+    if (var1 <= 1e-12) {
+        return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Düşük Hareket' };
+    }
+
+    const q = 5;
+    const qRets = [];
+    for (let i = q - 1; i < m; i++) {
+        let sum = 0;
+        for (let k = i - q + 1; k <= i; k++) sum += slice[k];
+        qRets.push(sum);
+    }
+    const meanQ = qRets.reduce((a, x) => a + x, 0) / qRets.length;
+    let varQ = 0;
+    for (let i = 0; i < qRets.length; i++) varQ += (qRets[i] - meanQ) ** 2;
+    varQ /= Math.max(1, qRets.length - 1);
+
+    const vr = Math.max(0.35, Math.min(2.2, varQ / (q * var1)));
+    const hurstApprox = Number(Math.max(0.20, Math.min(0.82, 0.5 + Math.log(vr) / (2 * Math.log(q)))).toFixed(2));
+
+    let regime = 'RANDOM';
+    let label = 'Rastgele / Karışık Hafıza';
+    if (vr >= 1.15) {
+        regime = 'TREND';
+        label = 'Trend Hafızalı (Kalıcı)';
+    } else if (vr <= 0.85) {
+        regime = 'MEAN_REV';
+        label = 'Geri Dönüşlü (Testere)';
+    }
+    return { regime, vr: Number(vr.toFixed(2)), hurstApprox, label };
+}
+
+/**
+ * Yatay / Testere Piyasa Kalkanı Profili:
+ * - Kaufman Verimlilik Oranı (ER): Net yol / toplam kat edilen yol (düşük ER = yönsüz testere)
+ * - Choppiness Index (CHOP): 61.8+ sıkışma/yatay, 38.2- güçlü trend
+ * - Lo-MacKinlay Varyans Oranı (VR): <= 0.85 geri dönüşlü (mean-reverting) testere hafızası
+ */
+export function calcMarketChopProfile(bars, { erPeriod = 30, chopPeriod = 14, memoryLookback = 100 } = {}) {
+    const n = Array.isArray(bars) ? bars.length : 0;
+    if (n < 32) {
+        return {
+            ready: false,
+            er: null,
+            chop: null,
+            vr: 1.0,
+            memRegime: 'RANDOM',
+            memLabel: 'Yetersiz Veri',
+            isMeanReverting: false,
+            isLowEfficiency: false
+        };
+    }
+
+    // 1) Kaufman Efficiency Ratio (erPeriod bar)
+    const effLen = Math.min(erPeriod, n - 1);
+    const netMove = Math.abs(bars[n - 1].close - bars[n - 1 - effLen].close);
+    let pathLen = 0;
+    for (let i = n - effLen; i < n; i++) {
+        pathLen += Math.abs(bars[i].close - bars[i - 1].close);
+    }
+    const er = pathLen > 1e-9 ? Number((netMove / pathLen).toFixed(3)) : 0;
+
+    // 2) Choppiness Index (chopPeriod bar)
+    let chop = 50;
+    if (n > chopPeriod + 1) {
+        let sumTr = 0;
+        let maxH = -Infinity;
+        let minL = Infinity;
+        for (let i = n - chopPeriod; i < n; i++) {
+            const pc = bars[i - 1].close;
+            const tr = Math.max(
+                bars[i].high - bars[i].low,
+                Math.abs(bars[i].high - pc),
+                Math.abs(bars[i].low - pc)
+            );
+            sumTr += tr;
+            if (bars[i].high > maxH) maxH = bars[i].high;
+            if (bars[i].low < minL) minL = bars[i].low;
+        }
+        const rng = maxH - minL;
+        if (rng > 1e-9 && sumTr > 1e-9) {
+            chop = Number(Math.max(0, Math.min(100, (100 * Math.log10(sumTr / rng)) / Math.log10(chopPeriod))).toFixed(1));
+        }
+    }
+
+    // 3) Piyasa Hafızası (Varyans Oranı)
+    const startIdx = Math.max(1, n - memoryLookback);
+    const logRets = [];
+    for (let i = startIdx; i < n; i++) {
+        const prev = bars[i - 1].close;
+        const cur = bars[i].close;
+        if (prev > 0 && cur > 0) logRets.push(Math.log(cur / prev));
+    }
+    const mem = calcMarketMemory(logRets, memoryLookback);
+
+    return {
+        ready: true,
+        er,
+        chop,
+        vr: mem.vr,
+        memRegime: mem.regime,
+        memLabel: mem.label,
+        isMeanReverting: mem.regime === 'MEAN_REV',
+        isLowEfficiency: er < 0.16
+    };
+}
+
+
 
 
 

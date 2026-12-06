@@ -99,6 +99,7 @@ function calcTargets({ entry, dir, initRes, initSup, isLog }) {
 
 const WIDE_CHANNEL_KEYS = new Set(['asc_channel', 'desc_channel', 'horiz_channel', 'broadening_wedge']);
 const TIGHT_CONT_KEYS = new Set(['bull_flag', 'bear_flag', 'bull_pennant', 'bear_pennant']);
+const TRIANGLE_APEX_KEYS = new Set(['asc_triangle', 'desc_triangle', 'sym_triangle']);
 
 function calcWickNoiseBonus(bars, endIdx) {
     if (!Array.isArray(bars) || !bars.length) return { bonus: 0, wickAdjusted: false };
@@ -171,10 +172,10 @@ export function avoidRoundNumberMagnet(sl, dir, entry, refAtr, maxAtrCap = 3.0) 
 }
 
 /**
- * Yüksek isabetli yapısal ve oynaklığa duyarlı Stop Loss (SL) hesaplayıcısı (v2).
+ * Yüksek isabetli yapısal ve oynaklığa duyarlı Stop Loss (SL) hesaplayıcısı (v2.1).
  * Hem canlı işlem planında (buildTradePlan) hem geçmiş testte (runMiniBacktest) birebir ortak kullanılır:
  * 1) Kırılım sonrası: kırılan çizgi (0.75×ATR tampon) + kırılım mumu + son 4 barlık yerel pivot
- *    + formasyona özel yapısal omurga (Bayrak/Flama karşı kenarı, Kulp/Sağ Omuz) korunur.
+ *    + formasyona özel yapısal omurga (Bayrak/Flama, Dar Üçgen kırılım anı karşı kenarı, Kulp/Sağ Omuz) korunur.
  * 2) Fitilli/gürültülü piyasalarda otomatik +0.20×ATR fitil koruma tamponu ekler.
  * 3) En az 1.20×ATR (+fitil bonusu) nefes payı bırakır (erken fitil stop avını azaltır), en fazla 3.0×ATR risk tavanı uygular.
  * 4) Psikolojik yuvarlak sayıların (4.00, 50, 100 vb.) hemen önüne düşen stopları duvarın arkasına taşır.
@@ -209,7 +210,7 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
                 swingLow - 0.25 * refAtr
             );
 
-            // Formasyona özel yapısal omurga (Kulp / Sağ Omuz / Bayrak alt kenarı makul mesafedeyse koru)
+            // Formasyona özel yapısal omurga (Kulp / Sağ Omuz / Bayrak / Dar Üçgen kırılım anı alt kenarı)
             if ((key === 'cup_handle' || key === 'inv_head_shoulders') && pat.l2 && Number.isFinite(pat.l2.price)) {
                 const spineSl = pat.l2.price - (0.25 + wickBonus * 0.4) * refAtr;
                 if (spineSl < sl && (entry - spineSl) <= 2.6 * refAtr) {
@@ -223,6 +224,16 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
                     sl = flagSl;
                     anchor = Math.min(anchor, pat.curSup);
                     anchorLabel = 'Bayrak Altı';
+                }
+            } else if (TRIANGLE_APEX_KEYS.has(key) && pat.l1 && pat.l2) {
+                const oppAtBo = lineValAt(pat.l1, pat.l2, boIdx, isLog);
+                if (Number.isFinite(oppAtBo) && oppAtBo < entry) {
+                    const apexSl = oppAtBo - (0.28 + wickBonus * 0.4) * refAtr;
+                    if (apexSl < sl && (entry - apexSl) <= 2.25 * refAtr) {
+                        sl = apexSl;
+                        anchor = Math.min(anchor, oppAtBo);
+                        anchorLabel = 'Üçgen Altı';
+                    }
                 }
             }
 
@@ -257,6 +268,16 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
                     sl = flagSl;
                     anchor = Math.max(anchor, pat.curRes);
                     anchorLabel = 'Bayrak Üstü';
+                }
+            } else if (TRIANGLE_APEX_KEYS.has(key) && pat.u1 && pat.u2) {
+                const oppAtBo = lineValAt(pat.u1, pat.u2, boIdx, isLog);
+                if (Number.isFinite(oppAtBo) && oppAtBo > entry) {
+                    const apexSl = oppAtBo + (0.28 + wickBonus * 0.4) * refAtr;
+                    if (apexSl > sl && (apexSl - entry) <= 2.25 * refAtr) {
+                        sl = apexSl;
+                        anchor = Math.max(anchor, oppAtBo);
+                        anchorLabel = 'Üçgen Üstü';
+                    }
                 }
             }
 
