@@ -1120,9 +1120,10 @@
                             <button type="button" data-radar-dir="bear" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-rose-300 transition">SHORT</button>
                         </div>
                         <select id="radarSortSelect" aria-label="Radar sıralama ölçütü" class="bg-card border border-borderc rounded-lg px-2 py-1 text-[11px] text-slate-200 font-semibold focus:outline-none focus:border-sky-400">
-                            <option value="score">Sırala: Güven Skoru</option>
-                            <option value="tp1Prob">Sırala: TP1 Olasılığı</option>
+                            <option value="smart" selected>Sırala: ⭐ Akıllı Öncelik (R:R + Avantaj)</option>
                             <option value="rr2">Sırala: En İyi R:R</option>
+                            <option value="mcEdge">Sırala: TP1−SL Avantajı (Sim.)</option>
+                            <option value="score">Sırala: Güven Skoru</option>
                             <option value="asymmetry">Sırala: Asimetri</option>
                         </select>
                     </div>
@@ -1334,6 +1335,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261206v6"></script>
+    <script type="module" src="./js/app.js?v=20261206rad6"></script>
 </body>
 </html>
