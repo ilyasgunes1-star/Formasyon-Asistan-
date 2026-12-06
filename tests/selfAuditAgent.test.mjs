@@ -86,7 +86,7 @@ test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt 
         { time: 1000, open: 99, high: 101, low: 98, close: 100 },
         { time: 2000, open: 100, high: 103, low: 98, close: 102 },   // MAE = (100-98)/5 = 0.4R
         { time: 3000, open: 102, high: 108, low: 101, close: 107 },  // TP1 hit on bar 2
-        { time: 4000, open: 107, high: 116, low: 106, close: 115 },  // TP2 hit on bar 3 -> realizedR = 0.5*1.5 + 0.5*3.0 = 2.25R
+        { time: 4000, open: 107, high: 116, low: 106, close: 115 },  // TP2 hit on bar 3 -> realizedR = 0.20*1.5 + 0.80*3.0 = 2.70R
         { time: 5000, open: 115, high: 117, low: 113, close: 114 },
         { time: 6000, open: 114, high: 116, low: 112, close: 115 }   // Bar 5 (forecast horizon) -> close 115 > 100 & in [98, 118]
     ];
@@ -95,12 +95,12 @@ test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt 
     assert.equal(vA.barsToTp1, 2);
     assert.equal(vA.barsToClose, 3);
     assert.equal(vA.maeR, 0.4);
-    assert.equal(vA.realizedR, 2.22); // 2.25R - 0.03R komisyon
+    assert.equal(vA.realizedR, 2.67); // 2.70R - 0.03R komisyon = 2.67
     assert.equal(vA.forecastEvaluated, true);
     assert.equal(vA.forecastDirHit, true);
     assert.equal(vA.forecastCorridorHit, true);
 
-    // B) TP1 hit then reversal to Entry -> TP1_BE partial win (+0.75R - 0.03R)
+    // B) TP1 hit then reversal to Entry -> TP1_BE partial win (+0.30R - 0.03R = 0.27R)
     const recB = makeBaseSignal();
     const barsB = [
         { time: 2000, open: 100, high: 108, low: 99, close: 107 },
@@ -108,7 +108,7 @@ test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt 
     ];
     const vB = verifyAuditRecordWithBars(recB, barsB);
     assert.equal(vB.status, 'TP1_BE');
-    assert.equal(vB.realizedR, 0.72);
+    assert.equal(vB.realizedR, 0.27);
 
     // C) Stop-Loss hit + Kıl Payı Stop (Stop-Hunt: recovers to TP1 within 10 bars after SL!)
     const recC = makeBaseSignal();

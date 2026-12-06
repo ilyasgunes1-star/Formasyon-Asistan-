@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
     evaluateJournalEntry,
     aggregateBatchBacktest,
-    buildTradePlan
+    buildTradePlan,
+    calcPositionSizing,
+    calcAdaptiveRiskSuggestion
 } from '../js/tradePlanAndBacktest.js';
 import {
     calcSignalQualityModifiers,
@@ -16,6 +18,8 @@ import { buildForecastReport } from '../js/forecastEngine.js';
 import { buildRadarAgentPrompts } from '../js/radarAgent.js';
 import { buildAnalystContext, buildChatExportPrompt } from '../js/aiAnalyst.js';
 import {
+    AUDIT_PRIMARY_MIN_SCORE,
+    buildAuditRecord,
     appendAuditRecordIfNew,
     computeSelfAuditReport,
     buildDeterministicAuditAdvice,
@@ -29,7 +33,7 @@ import {
     DEFAULT_OPTS
 } from '../js/cloudSyncUtils.js';
 import { WORKER_CODE } from '../js/dataService.js';
-import { getRadarUniverseSymbols } from '../js/radarUniverses.js';
+import { RADAR_READY_MIN_SCORE, getRadarUniverseSymbols, filterAndSortRadarResults } from '../js/radarUniverses.js';
 
 function makeSeries(count, startPrice, stepPct = 0.002, startTime = 1700000000, stepSec = 86400) {
     const bars = [];
@@ -71,10 +75,10 @@ test('Core Fix 1: evaluateJournalEntry prevents same-bar TP1 + BE collision (sta
     assert.equal(afterTp1Bar.hitTp1, true);
     assert.equal(afterTp1Bar.realizedR, null);
 
-    // Sonraki mumda giriş seviyesine (100) geri çekilirse BE ile kapanmalı.
+    // Sonraki mumda giriş seviyesine (100) geri çekilirse BE ile kapanmalı (0.20*2 - 0.03 = 0.37R).
     const nextBeBar = evaluateJournalEntry(afterTp1Bar, 99.5, 108, 99.5, 107);
     assert.equal(nextBeBar.status, 'CLOSED');
-    assert.ok(nextBeBar.realizedR > 0.5 && nextBeBar.realizedR < 1.1, `Expected ~+1R minus fee, got ${nextBeBar.realizedR}`);
+    assert.ok(nextBeBar.realizedR > 0.3 && nextBeBar.realizedR < 0.5, `Expected ~+0.37R minus fee, got ${nextBeBar.realizedR}`);
 
     // Short yönü için simetrik doğrulama: aynı mumda yüksek fitil entry üstünde (102) ama SL altında (105), düşük TP1'e (90) değiyor.
     const shortItem = {
@@ -94,7 +98,7 @@ test('Core Fix 1: evaluateJournalEntry prevents same-bar TP1 + BE collision (sta
     assert.equal(shortAfterTp1.realizedR, null);
     const shortNextBe = evaluateJournalEntry(shortAfterTp1, 100.5, 100.5, 92, 93);
     assert.equal(shortNextBe.status, 'CLOSED');
-    assert.ok(shortNextBe.realizedR > 0.5 && shortNextBe.realizedR < 1.1);
+    assert.ok(shortNextBe.realizedR > 0.3 && shortNextBe.realizedR < 0.5);
 });
 
 test('Core Fix 2: aggregateBatchBacktest aggregates earlyProtectNetR across symbols', () => {
@@ -542,4 +546,82 @@ test('Core Fix 11: forecastEngine uses 6-bar median barStepSec so Monday 3-day w
     const ser = fc.horizons[fc.bestHorizon].futureSeries.median;
     const step = ser[1].time - ser[0].time;
     assert.equal(step, 86400, `Expected median daily step 86400s despite 3-day Monday gap, got ${step}`);
+});
+
+test('Core Fix 12: applySignalSafetyCaps caps already-stopped sl_zone setups at 64 and journal uses 20%/80% TP1/Runner split', () => {
+    const capped = applySignalSafetyCaps({
+        rawScore: 86,
+        pat: { breakoutIdx: 30, breakoutDir: 'bull' },
+        plan: { lowRR: false, priceStatus: { code: 'sl_zone' } }
+    });
+    assert.equal(capped.totalScore, 64);
+    assert.ok(capped.capReasons.includes('Stop Seviyesi İhlal Edildi'));
+
+    // 20/80 split verification on TP2: rr1=2, rr2=4 => 0.20*2 + 0.80*4 - 0.03 = 3.57R
+    const tp1State = { id: 'sp20', symbol: 'NVDA', dir: 'bull', entry: 100, sl: 95, tp1: 110, tp2: 120, status: 'TP1', hitTp1: true };
+    const hitTp2 = evaluateJournalEntry(tp1State, 121, 121.5, 112, 113);
+    assert.equal(hitTp2.status, 'TP2');
+    assert.equal(hitTp2.realizedR, 3.57);
+});
+
+test('Aday 2 (1,200-Market Sweet Point): active POC/VWAP, >=70 ready/audit threshold, 20%/80% sizing, and Elite 1.25R + MTF Ters 0.65R Adaptive Risk', () => {
+    // 1) POC/VWAP remains active in score calculation
+    const mods = calcSignalQualityModifiers({
+        pat: { conceptKey: 'falling_wedge', breakoutIdx: 40, chartShape: null },
+        dir: 'bull',
+        pocVwapAlign: { mod: -2, pocWallBlocked: true, vwapAligned: true, vwapAgainst: false }
+    });
+    assert.equal(mods.pocVwapMod, -2);
+    assert.equal(mods.pocWallBlocked, true);
+    assert.equal(mods.vwapAligned, true);
+
+    // 2) >=70 ready threshold in Radar & Self-Audit
+    assert.equal(RADAR_READY_MIN_SCORE, 70);
+    assert.equal(AUDIT_PRIMARY_MIN_SCORE, 70);
+    const radarFiltered = filterAndSortRadarResults([
+        { symbol: 'A', totalScore: 69, hasBreakout: true, actionable: true, dir: 'bull', statusCode: 'entry_retest', plan: { rr2: 2.2 } },
+        { symbol: 'B', totalScore: 70, hasBreakout: true, actionable: true, dir: 'bull', statusCode: 'entry_retest', plan: { rr2: 2.2 } }
+    ], { preset: 'ready', onlyHigh: true, onlyFresh: true });
+    assert.deepEqual(radarFiltered.map(x => x.symbol), ['B']);
+
+    const auditShadow69 = buildAuditRecord({
+        symbol: 'AAA', tf: '1d', signalBarTime: 1000, price: 100, totalScore: 69, allowShadow: true,
+        pat: { name: 'Yükselen Üçgen', breakoutDir: 'bull', breakoutIdx: 20, isPreliminaryBreakout: false },
+        plan: { dir: 'bull', entry: 100, sl: 95, tp1: 108, tp2: 116, rr1: 1.6, rr2: 3.2, lowRR: false, priceStatus: { code: 'entry_retest' } }
+    });
+    assert.equal(auditShadow69.isShadow, true);
+    assert.equal(auditShadow69.scoreBand, '55–69');
+
+    // 3) Position sizing 20%/80% + backward-compatible 50%/50% fields
+    const sz = calcPositionSizing({ equity: 10000, riskPct: 1, entry: 100, sl: 95, tp1: 110, tp2: 120, dir: 'bull' });
+    assert.equal(sz.qty, 20);
+    assert.equal(sz.tp1SplitQty, 4);
+    assert.equal(sz.runnerQty, 16);
+    assert.equal(sz.tp1SplitProfit, 40);
+    assert.equal(sz.runnerTp2Profit, 320);
+    assert.equal(sz.runnerSplitTotalProfit, 360);
+    assert.equal(sz.halfQty, 10);
+
+    // 4) Adaptive Risk Suggestion (Standard / MTF Counter-Trend 0.65R / Elite 1.25R / Combined 0.813R; no ATR% penalty)
+    const stdHighAtr = calcAdaptiveRiskSuggestion({ baseRiskPct: 1, lastClose: 100, lastAtr: 4.5, totalScore: 74, mtfMod: 0, doubleConfirmed: false });
+    assert.equal(stdHighAtr.volBrake, false);
+    assert.equal(stdHighAtr.mtfBrake, false);
+    assert.equal(stdHighAtr.multiplier, 1);
+    assert.equal(stdHighAtr.suggestedRiskPct, 1);
+
+    const mtfBrake = calcAdaptiveRiskSuggestion({ baseRiskPct: 2, lastClose: 100, lastAtr: 2.0, totalScore: 75, mtfMod: -18, doubleConfirmed: false });
+    assert.equal(mtfBrake.mtfBrake, true);
+    assert.equal(mtfBrake.multiplier, 0.65);
+    assert.equal(mtfBrake.suggestedRiskPct, 1.3);
+
+    const elite = calcAdaptiveRiskSuggestion({ baseRiskPct: 1, lastClose: 100, lastAtr: 2.0, totalScore: 82, mtfMod: 12, doubleConfirmed: false });
+    assert.equal(elite.eliteBoost, true);
+    assert.equal(elite.multiplier, 1.25);
+    assert.equal(elite.suggestedRiskPct, 1.25);
+
+    const both = calcAdaptiveRiskSuggestion({ baseRiskPct: 2, lastClose: 100, lastAtr: 2.0, totalScore: 76, mtfMod: -18, doubleConfirmed: true });
+    assert.equal(both.mtfBrake, true);
+    assert.equal(both.eliteBoost, true);
+    assert.equal(both.multiplier, 0.813);
+    assert.equal(both.suggestedRiskPct, 1.63);
 });

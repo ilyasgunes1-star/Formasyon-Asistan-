@@ -125,17 +125,17 @@ test('Paket A (3a): evaluateJournalEntry applies gap SL, uncapped fee, conservat
     assert.equal(gapSl.status, 'SL');
     assert.equal(gapSl.realizedR, -1.83);
 
-    // TP1 açık işlemde ağırlıklı liveR: rr1=2, cur=105 -> curRawR=1 -> 0.5*2 + 0.5*1 = 1.50R
+    // TP1 açık işlemde ağırlıklı liveR: rr1=2, cur=105 -> curRawR=1 -> 0.20*2 + 0.80*1 = 1.20R
     const tp1Open = evaluateJournalEntry(base, 110, 111, 101, 102);
     assert.equal(tp1Open.status, 'TP1');
     const tp1Pullback = evaluateJournalEntry(tp1Open, 105, 108, 104, 107);
     assert.equal(tp1Pullback.status, 'TP1');
-    assert.equal(tp1Pullback.liveR, 1.5);
+    assert.equal(tp1Pullback.liveR, 1.2);
 
-    // Aynı mumda hem BE (100) hem TP2 (120) değerse muhafazakâr BE (CLOSED) yazılır: 0.5*2 - 0.03 = 0.97R
+    // Aynı mumda hem BE (100) hem TP2 (120) değerse muhafazakâr BE (CLOSED) yazılır: 0.20*2 - 0.03 = 0.37R
     const beVsTp2 = evaluateJournalEntry(tp1Open, 118, 122, 99.5, 108);
     assert.equal(beVsTp2.status, 'CLOSED');
-    assert.equal(beVsTp2.realizedR, 0.97);
+    assert.equal(beVsTp2.realizedR, 0.37);
 
     // Zaten kapanmış eski kaydın realizedR değeri değiştirilmez
     const legacyClosed = { ...base, status: 'SL', realizedR: -1.0 };

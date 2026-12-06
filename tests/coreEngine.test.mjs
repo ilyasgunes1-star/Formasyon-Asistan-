@@ -1277,7 +1277,7 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(j1Tp1.hitTp1, true);
     const j1Tp2 = evaluateJournalEntry(j1Tp1, 121, 121.5, 110);
     assert.equal(j1Tp2.status, 'TP2');
-    assert.equal(j1Tp2.realizedR, 2.97);
+    assert.equal(j1Tp2.realizedR, 3.57);
 
     const j2Base = { id: 'j2', symbol: 'NVDA', dir: 'bull', entry: 100, sl: 95, tp1: 110, tp2: 120, status: 'OPEN', hitTp1: false };
     const j2Sl = evaluateJournalEntry(j2Base, 94, 99, 94);
@@ -1288,7 +1288,7 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(summary.total, 2);
     assert.equal(summary.closed, 2);
     assert.equal(summary.winRate, 50);
-    assert.equal(summary.netR, 1.94);
+    assert.equal(summary.netR, 2.54);
 
     // 6) All 5 new glossary concepts exist
     assert.ok(
