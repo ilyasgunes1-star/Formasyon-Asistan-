@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206a1';
+} from './dataService.js?v=20261206b1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206a1';
+} from './impactEngine.js?v=20261206b1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206a1';
+} from './autocompleteService.js?v=20261206b1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206a1';
+} from './indicators.js?v=20261206b1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206a1';
+} from './patternEngine.js?v=20261206b1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206a1';
+import { analyzeRSI } from './rsiEngine.js?v=20261206b1';
 
 import {
     analyzeMtf,
@@ -83,17 +83,17 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206a1';
+} from './tradePlanAndBacktest.js?v=20261206b1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206a1';
+} from './chartManager.js?v=20261206b1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206a1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206b1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206a1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206a1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206b1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206b1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,14 +107,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206a1';
+} from './cloudSync.js?v=20261206b1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206a1';
+} from './journalCardRenderer.js?v=20261206b1';
 
 import {
     RADAR_CATEGORIES,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206a1';
+} from './radarUniverses.js?v=20261206b1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206a1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206b1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206a1';
+} from './tradeCoachAgent.js?v=20261206b1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,16 +148,16 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206a1';
+} from './selfAuditAgent.js?v=20261206b1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206a1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206b1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206a1';
+} from './aiAnalyst.js?v=20261206b1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -711,8 +711,9 @@ function runAnalysis() {
         qualMods,
         cdlAlign,
         candle,
-        conflict,
-        mtfMod
+        earningsDaysAway: (impactReport && Number.isFinite(impactReport.earningsDaysAway))
+            ? impactReport.earningsDaysAway
+            : null
     });
 
     const forecast = buildForecastReport({
@@ -2900,6 +2901,15 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         plan,
         slMeta: plan && plan.slMeta ? plan.slMeta : null,
         totalScore,
+        scoreBreakdown: {
+            form: patScore,
+            candle: cdlScore + cdlAlign.mod,
+            rsi: rsiScore,
+            mtf: mtfMod,
+            bench: benchMod,
+            impact: 0,
+            qualTotal: qualMods ? qualMods.totalMod : 0
+        },
         scoreCapped: Boolean(scoreInfo.scoreCapped),
         capReasons: scoreInfo.capReasons || [],
         mtfMod,
@@ -4845,7 +4855,17 @@ function autoRecordChartSignalToAudit(a, bars) {
         adxLast: a.adx && a.adx.last,
         totalScore: a.totalScore,
         qualMods: a.qualMods,
-        forecast: a.forecast
+        forecast: a.forecast,
+        scoreBreakdown: {
+            form: a.patScore,
+            candle: (Number(a.cdlScore) || 0) + (Number(a.cdlMod) || 0),
+            rsi: a.rsiScore,
+            mtf: a.mtfMod,
+            bench: a.benchMod,
+            impact: a.impactMod,
+            qualTotal: a.qualMods ? a.qualMods.totalMod : 0
+        },
+        allowShadow: true
     });
     if (!rec) return;
     const res = appendAuditRecordIfNew(state.auditRecords, rec);
@@ -4869,7 +4889,9 @@ function autoRecordRadarSignalToAudit(item, bars) {
         plan: item.plan,
         adxLast: item.adxLast,
         totalScore: item.totalScore,
-        radarItem: item
+        radarItem: item,
+        scoreBreakdown: item.scoreBreakdown || null,
+        allowShadow: true
     });
     if (!rec) return;
     const res = appendAuditRecordIfNew(state.auditRecords, rec);

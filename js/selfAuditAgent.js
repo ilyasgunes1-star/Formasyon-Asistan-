@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
-import { calcSupertrend } from './indicators.js?v=20261206a1';
-import { classifyAsset } from './impactEngine.js?v=20261206a1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206a1';
+import { calcSupertrend } from './indicators.js?v=20261206b1';
+import { classifyAsset } from './impactEngine.js?v=20261206b1';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206b1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -27,7 +27,8 @@ function getScoreBand(score) {
     const s = Number(score) || 0;
     if (s >= 80) return '80+';
     if (s >= 75) return '75–79';
-    return '70–74';
+    if (s >= 70) return '70–74';
+    return '55–69';
 }
 
 function normalizeAdxRegime(adxLast) {
@@ -37,9 +38,23 @@ function normalizeAdxRegime(adxLast) {
     return 'Yatay / Zayıf';
 }
 
+function sanitizeScoreBreakdown(sb) {
+    if (!sb || typeof sb !== 'object') return null;
+    const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    return {
+        form: num(sb.form),
+        candle: num(sb.candle),
+        rsi: num(sb.rsi),
+        mtf: num(sb.mtf),
+        bench: num(sb.bench),
+        impact: num(sb.impact),
+        qualTotal: num(sb.qualTotal)
+    };
+}
+
 /**
  * Ana grafik veya Sinyal Radarından üretilen taze 70+ onaylı kırılım sinyalini
- * standart bir Öz-Denetim kaydına çevirir. Uygun değilse null döner.
+ * (veya allowShadow: true iken 55–69 gölge kalibrasyon sinyalini) standart bir Öz-Denetim kaydına çevirir.
  */
 export function buildAuditRecord({
     symbol,
@@ -54,10 +69,14 @@ export function buildAuditRecord({
     totalScore,
     qualMods = null,
     forecast = null,
-    radarItem = null
+    radarItem = null,
+    scoreBreakdown = null,
+    allowShadow = false
 } = {}) {
     if (!symbol || !pat || !plan || !plan.dir) return null;
-    if (Number(totalScore) < 70) return null;
+    const numScore = Number(totalScore);
+    const isShadow = Boolean(allowShadow && numScore >= 55 && numScore < 70);
+    if (numScore < 70 && !isShadow) return null;
 
     // Kırılmamış veya bayatlamış (TP1/TP2/SL/Geç Giriş/Düşük R:R) sinyalleri kaydetme
     const hasBreakout = Boolean(pat.breakoutDir || (radarItem && radarItem.hasBreakout));
@@ -123,6 +142,7 @@ export function buildAuditRecord({
 
     const q = qualMods || radarItem || {};
     const barTs = Number(signalBarTime) || Math.floor(Date.now() / 1000);
+    const cleanBreakdown = sanitizeScoreBreakdown(scoreBreakdown || (radarItem && radarItem.scoreBreakdown));
 
     return {
         id: `aud_${barTs}_${cleanSym}_${cleanTf}_${Math.random().toString(36).slice(2, 6)}`,
@@ -136,8 +156,10 @@ export function buildAuditRecord({
         dir,
         patName: pat.name || 'Formasyon',
         candleName: candle && candle.found ? candle.name : 'Mum Teyidi Yok',
-        score: Number(totalScore),
-        scoreBand: getScoreBand(totalScore),
+        score: numScore,
+        scoreBand: getScoreBand(numScore),
+        isShadow,
+        scoreBreakdown: cleanBreakdown,
         priceAtSignal: Number.isFinite(Number(price)) ? Number(price) : entry,
         entry,
         sl,
@@ -500,7 +522,11 @@ function summarizeSubset(label, subset) {
  * MAE/MFE stop-avı oranı, Tahmin Motoru canlı isabeti ve Drift uyarısı üretir.
  */
 export function computeSelfAuditReport(records = []) {
-    const all = Array.isArray(records) ? records.filter(Boolean) : [];
+    const rawAll = Array.isArray(records) ? records.filter(Boolean) : [];
+    const all = rawAll.filter(r => !r.isShadow);
+    const shadowClosed = rawAll
+        .filter(r => Boolean(r.isShadow) && isClosedStatus(r.status))
+        .sort((a, b) => (Number(a.signalBarTime) || 0) - (Number(b.signalBarTime) || 0));
     const closed = all
         .filter(r => isClosedStatus(r.status))
         .sort((a, b) => (Number(a.signalBarTime) || 0) - (Number(b.signalBarTime) || 0));
@@ -579,7 +605,8 @@ export function computeSelfAuditReport(records = []) {
         summarizeSubset('OBV Uyumlu', closed.filter(r => f(r).obvAligned)),
         summarizeSubset('Skor 80+', closed.filter(r => r.score >= 80)),
         summarizeSubset('Skor 75–79', closed.filter(r => r.score >= 75 && r.score < 80)),
-        summarizeSubset('Skor 70–74', closed.filter(r => r.score < 75))
+        summarizeSubset('Skor 70–74', closed.filter(r => r.score < 75)),
+        summarizeSubset('👻 Gölge Grup (55–69)', shadowClosed)
     ];
 
     // Tahmin Motoru Canlı Sınavı
@@ -641,6 +668,7 @@ export function computeSelfAuditReport(records = []) {
         total: all.length,
         openCount: open.length,
         closedCount,
+        shadowCount: shadowClosed.length,
         tp2,
         tp1Be,
         sl,

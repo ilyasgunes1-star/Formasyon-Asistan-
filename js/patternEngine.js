@@ -3,7 +3,7 @@
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261206a1';
+import { findPivots } from './indicators.js?v=20261206b1';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -2385,7 +2385,8 @@ export function applySignalSafetyCaps({
     plan = null,
     qualMods = null,
     cdlAlign = null,
-    candle = null
+    candle = null,
+    earningsDaysAway = null
 }) {
     if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
 
@@ -2432,6 +2433,11 @@ export function applySignalSafetyCaps({
     // 4) EMA50 Ana Trend Zemin Kuralı (dönüş formasyonları muaf)
     if (qualMods && qualMods.ema50Against && !isReversal) {
         applyCap(66, 'EMA50 Ana Trendine Ters');
+    }
+
+    // 5) Yaklaşan Bilanço Gap Kalkanı (0–3 gün içinde bilanço açıklanacaksa sürpriz boşluk riski)
+    if (Number.isFinite(earningsDaysAway) && earningsDaysAway >= 0 && earningsDaysAway <= 3) {
+        applyCap(65, 'Yaklaşan Bilanço Gap Riski');
     }
 
     return {

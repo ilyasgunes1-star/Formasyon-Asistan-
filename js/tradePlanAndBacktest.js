@@ -4,8 +4,8 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend } from './indicators.js?v=20261206a1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206a1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend } from './indicators.js?v=20261206b1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206b1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için minimum istatistiksel örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 20;
@@ -29,8 +29,10 @@ export function analyzeMtf(mtfBars, refPrice, upperTf) {
     }
 
     const { highs, lows } = findPivots(mtfBars, 4);
-    const above = highs.map(x => x.price).filter(p => p > refPrice * 1.005).sort((a, b) => a - b);
-    const below = lows.map(x => x.price).filter(p => p < refPrice * 0.995).sort((a, b) => b - a);
+    // Destek-direnç polarite dönüşümü: eski kırılan destek direnç, eski kırılan direnç destek olabilir
+    const allPivots = [...highs, ...lows].map(x => x.price).filter(Number.isFinite);
+    const above = allPivots.filter(p => p > refPrice * 1.005).sort((a, b) => a - b);
+    const below = allPivots.filter(p => p < refPrice * 0.995).sort((a, b) => b - a);
     return { upperTf, trend, e50, e200, rsi, nearestRes: above[0] || null, nearestSup: below[0] || null };
 }
 
@@ -589,8 +591,8 @@ export function buildTradePlan({
         rr1,
         rr2,
         mtfCapped,
-        lowRr1: rr1 < 0.85,
-        lowRR: rr2 < 1.5 || rr1 < 0.85,
+        lowRr1: rr1 < 1.05,
+        lowRR: rr2 < 1.50 || rr1 < 1.05,
         slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
         tp1Pct: ((tp1 - entry) / Math.max(entry, 1e-9)) * 100,
         tp2Pct: ((tp2 - entry) / Math.max(entry, 1e-9)) * 100,
@@ -636,6 +638,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             expectancyR: 0,
             runnerNetR: 0,
             runnerProfitFactor: 0,
+            earlyProtectNetR: 0,
             maxConsecLoss: 0,
             maxDrawdownR: 0,
             feePct,
@@ -871,6 +874,65 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             }
         }
 
+        // H) Paralel Erken Koruma A/B Ölçümü (TP1 mesafesinin %75'ine ulaşınca stopu -0.25R'ye çek)
+        let earlyProtectR = rVal;
+        if (outcome !== 'OPEN') {
+            const tp75 = dir === 'bull' ? (entry + 0.75 * (tp1 - entry)) : (entry - 0.75 * (entry - tp1));
+            const earlySl = dir === 'bull' ? (entry - 0.25 * risk) : (entry + 0.25 * risk);
+            let epArmed = false;
+            let epHitTp1 = false;
+            let epDone = false;
+            let epVal = 0;
+            for (let f = entryIdx; f <= maxFwd; f++) {
+                const fb = bars[f];
+                const curSl = epArmed ? earlySl : sl;
+                if (dir === 'bull') {
+                    if (!epHitTp1 && fb.low <= curSl) {
+                        if (epArmed) {
+                            epVal = -0.25;
+                        } else {
+                            const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
+                            epVal = -gapLoss;
+                        }
+                        epDone = true;
+                        break;
+                    }
+                    if (!epHitTp1 && fb.high >= tp75) epArmed = true;
+                    if (!epHitTp1 && fb.high >= tp1) epHitTp1 = true;
+                    const hitBe = epHitTp1 && fb.low <= entry;
+                    const hitTp2 = fb.high >= tp2;
+                    if (hitBe) { epVal = 0.5 * rr1; epDone = true; break; }
+                    if (hitTp2) { epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
+                } else {
+                    if (!epHitTp1 && fb.high >= curSl) {
+                        if (epArmed) {
+                            epVal = -0.25;
+                        } else {
+                            const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
+                            epVal = -gapLoss;
+                        }
+                        epDone = true;
+                        break;
+                    }
+                    if (!epHitTp1 && fb.low <= tp75) epArmed = true;
+                    if (!epHitTp1 && fb.low <= tp1) epHitTp1 = true;
+                    const hitBe = epHitTp1 && fb.high >= entry;
+                    const hitTp2 = fb.low <= tp2;
+                    if (hitBe) { epVal = 0.5 * rr1; epDone = true; break; }
+                    if (hitTp2) { epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
+                }
+            }
+            if (!epDone) {
+                if (epHitTp1) {
+                    epVal = 0.5 * rr1;
+                } else if (reachedTimeoutWindow) {
+                    const closePx = bars[maxFwd].close;
+                    epVal = dir === 'bull' ? (closePx - entry) / risk : (entry - closePx) / risk;
+                }
+            }
+            earlyProtectR = epVal - feeR;
+        }
+
         lastTradeEntryIdx = entryIdx;
         trades.push({
             time: bars[entryIdx].time,
@@ -879,7 +941,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             conceptKey: best.conceptKey || 'unknown',
             outcome,
             rVal: Number(rVal.toFixed(2)),
-            runnerR: Number(runnerR.toFixed(2))
+            runnerR: Number(runnerR.toFixed(2)),
+            earlyProtectR: Number(earlyProtectR.toFixed(2))
         });
     }
 
@@ -957,6 +1020,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const runnerProfitFactor = runnerGrossLossR > 0
         ? Number((runnerGrossWinR / runnerGrossLossR).toFixed(2))
         : (runnerGrossWinR > 0 ? 9.99 : 0);
+    const earlyProtectNetR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.earlyProtectR : 0), 0).toFixed(2));
 
     const out = {
         total: trades.length,
@@ -973,6 +1037,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         expectancyR,
         runnerNetR,
         runnerProfitFactor,
+        earlyProtectNetR,
         maxConsecLoss,
         maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
         feePct,
