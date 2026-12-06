@@ -388,7 +388,7 @@ export const CONCEPTS = {
         category: 'Karar & Skorlama',
         nedir: 'Kırılım gerçekleştiğinde Giriş (ENTRY) kırılım mumunun kapanışına sabitlenir; TP1 (%61.8) ve TP2 (%100 / Log oranlı) canlı fiyat oynadıkça kaymadan bu sabit giriş üzerinden hesaplanır.',
         neSoyler: 'Fiyat hedefin büyük kısmını zaten gitmişse "Geç Giriş / Retest bekle" uyarısıyla tepe/dip kovalamanızı engeller.',
-        nasil: '• Fiyat TP1\'e ulaştığında pozisyonun yarısını kapatıp Stop-Loss\'u giriş fiyatına (Breakeven) çekmek istikrarı artırır.'
+        nasil: '• Fiyat TP1\'e ulaştığında pozisyonun %35\'inde kâr alıp Stop-Loss\'u giriş fiyatına (Breakeven) çekmek, kalan %65\'i ise TP2 veya Supertrend ile taşımak kâr faktörünü artırır.'
     },
     confidence_score: {
         title: 'Birleşik Güven Skoru (0–100)',
@@ -437,7 +437,7 @@ export const CONCEPTS = {
         category: 'Karar & Skorlama',
         nedir: 'Kasa tutarınız ve işlem başı maksimum risk yüzdeniz (%1–%2) ile Giriş–Stop mesafesine göre tam kaç adet/lot almanız gerektiğini hesaplar.',
         neSoyler: 'Stop mesafesi ne kadar geniş veya dar olursa olsun, stop olduğunuzda kasanızın her zaman yalnızca belirlediğiniz sabit tutarı kadar risk almanızı sağlar.',
-        nasil: '• TP1\'e ulaşıldığında pozisyonun yarısında kâr alıp kalan yarının stopunu Giriş fiyatına (Breakeven) çekerek işlemi risksiz hale getirin.'
+        nasil: '• TP1\'e ulaşıldığında pozisyonun %35\'inde kâr alıp kalan %65\'in stopunu Giriş fiyatına (Breakeven) çekerek işlemi risksiz biçimde trende taşıyın.'
     },
     trade_journal: {
         title: 'Sinyal Günlüğü (Takibe Al)',
@@ -561,8 +561,8 @@ export const CONCEPTS = {
     supertrend_runner: {
         title: 'TP1 Sonrası Kâr Takibi — Supertrend (10, 3)',
         category: 'Karar & Skorlama',
-        nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1 görüldükten sonra kalan %50 pozisyonu yönetmek için kullanılır.',
-        neSoyler: 'TP1\'de pozisyonun yarısı kârla kapatılıp kalan yarının stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
-        nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %50 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
+        nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1\'de %35 kâr alındıktan sonra kalan %65 pozisyonu yönetmek için kullanılır.',
+        neSoyler: 'TP1\'de pozisyonun %35\'i kârla kapatılıp kalan %65\'in stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
+        nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %65 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
     }
 };

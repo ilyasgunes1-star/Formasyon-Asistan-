@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
-import { calcSupertrend } from './indicators.js?v=20261206e1';
-import { classifyAsset } from './impactEngine.js?v=20261206e1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206e1';
+import { calcSupertrend } from './indicators.js?v=20261206f1';
+import { classifyAsset } from './impactEngine.js?v=20261206f1';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206f1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -331,7 +331,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                     hitTp1 = true;
                     barsToTp1 = barNum;
                     status = 'TP2';
-                    realizedR = round2(0.5 * rr1 + 0.5 * rr2 - feeR);
+                    realizedR = round2(0.35 * rr1 + 0.65 * rr2 - feeR);
                     barsToClose = barNum;
                     break;
                 }
@@ -348,13 +348,13 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 if (hitBe) {
                     // Aynı mumda hem BE hem TP2 değerse muhafazakâr olarak BE yazılır
                     status = 'TP1_BE';
-                    realizedR = round2(0.5 * rr1 - feeR);
+                    realizedR = round2(0.35 * rr1 - feeR);
                     barsToClose = barNum;
                     break;
                 }
                 if (hit2) {
                     status = 'TP2';
-                    realizedR = round2(0.5 * rr1 + 0.5 * rr2 - feeR);
+                    realizedR = round2(0.35 * rr1 + 0.65 * rr2 - feeR);
                     barsToClose = barNum;
                     break;
                 }
@@ -362,7 +362,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 if (barNum >= tp1MaxBars) {
                     const curR = isBull ? (b.close - entry) / riskDist : (entry - b.close) / riskDist;
                     status = 'TP1_BE';
-                    realizedR = round2(0.5 * rr1 + 0.5 * Math.max(0, curR) - feeR);
+                    realizedR = round2(0.35 * rr1 + 0.65 * Math.max(0, curR) - feeR);
                     barsToClose = barNum;
                     break;
                 }
@@ -379,7 +379,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
         }
     }
 
-    // Paralel Supertrend (10, 3) Koşucu Doğrulaması (TP1 sonrası kalan %50 trend takibi)
+    // Paralel Supertrend (10, 3) Koşucu Doğrulaması (TP1'de %35 kâr al + kalan %65 trend takibi)
     let runnerR = realizedR;
     if (hitTp1 && sortedBars.length >= 15) {
         const stData = calcSupertrend(sortedBars, 10, 3.0);
@@ -404,14 +404,14 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 const hitTrail = isBull ? (b.low <= trailStop) : (b.high >= trailStop);
                 if (hitTrail) {
                     const part2R = Math.max(0, isBull ? (trailStop - entry) / riskDist : (entry - trailStop) / riskDist);
-                    runnerR = round2(0.5 * rr1 + 0.5 * part2R - feeR);
+                    runnerR = round2(0.35 * rr1 + 0.65 * part2R - feeR);
                     runnerHit = true;
                     break;
                 }
                 if ((isBull && stData.dir[fIdx] === -1) || (!isBull && stData.dir[fIdx] === 1)) {
                     const exitPx = isBull ? Math.max(entry, b.close) : Math.min(entry, b.close);
                     const part2R = Math.max(0, isBull ? (exitPx - entry) / riskDist : (entry - exitPx) / riskDist);
-                    runnerR = round2(0.5 * rr1 + 0.5 * part2R - feeR);
+                    runnerR = round2(0.35 * rr1 + 0.65 * part2R - feeR);
                     runnerHit = true;
                     break;
                 }
@@ -419,7 +419,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
             if (!runnerHit && tp1SeenRun && maxRunBars > 0) {
                 const lastRunBar = future[maxRunBars - 1].bar;
                 const part2R = Math.max(0, isBull ? (lastRunBar.close - entry) / riskDist : (entry - lastRunBar.close) / riskDist);
-                runnerR = round2(0.5 * rr1 + 0.5 * part2R - feeR);
+                runnerR = round2(0.35 * rr1 + 0.65 * part2R - feeR);
             }
         }
     }
@@ -462,7 +462,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
     const lastBar = future[future.length - 1].bar;
     const curRawR = isBull ? (lastBar.close - entry) / riskDist : (entry - lastBar.close) / riskDist;
     const liveR = status === 'TP1_OPEN'
-        ? round2(0.5 * rr1 + 0.5 * Math.max(0, curRawR))
+        ? round2(0.35 * rr1 + 0.65 * Math.max(0, curRawR))
         : realizedR !== null
         ? realizedR
         : round2(curRawR);

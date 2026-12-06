@@ -3,7 +3,7 @@
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261206e1';
+import { findPivots } from './indicators.js?v=20261206f1';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -2415,6 +2415,7 @@ export function applySignalSafetyCaps({
         else applyCap(68, 'Kırılım Bekleniyor');
     }
     if (pat.isPreliminaryBreakout) applyCap(68, 'Mum Kapanışı Bekleniyor');
+    if (plan && plan.priceStatus && plan.priceStatus.code === 'sl_zone') applyCap(64, 'Stop Seviyesi İhlal Edildi');
     if (plan && plan.lowRR) applyCap(64, plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük Risk/Ödül');
     if (pat.isWeakBreakout) applyCap(63, 'Cılız Kırılım Mumu');
     if (pat.isWeakCloseTrap) applyCap(62, 'Fitilli Zayıf Kapanış');

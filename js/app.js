@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206e1';
+} from './dataService.js?v=20261206f1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206e1';
+} from './impactEngine.js?v=20261206f1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206e1';
+} from './autocompleteService.js?v=20261206f1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206e1';
+} from './indicators.js?v=20261206f1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206e1';
+} from './patternEngine.js?v=20261206f1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206e1';
+import { analyzeRSI } from './rsiEngine.js?v=20261206f1';
 
 import {
     analyzeMtf,
@@ -83,17 +83,17 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206e1';
+} from './tradePlanAndBacktest.js?v=20261206f1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206e1';
+} from './chartManager.js?v=20261206f1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206e1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206f1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206e1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206e1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206f1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206f1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,14 +107,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206e1';
+} from './cloudSync.js?v=20261206f1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206e1';
+} from './journalCardRenderer.js?v=20261206f1';
 
 import {
     RADAR_CATEGORIES,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206e1';
+} from './radarUniverses.js?v=20261206f1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206e1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206f1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206e1';
+} from './tradeCoachAgent.js?v=20261206f1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,16 +148,16 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206e1';
+} from './selfAuditAgent.js?v=20261206f1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206e1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206f1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206e1';
+} from './aiAnalyst.js?v=20261206f1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -1682,21 +1682,21 @@ function updateUI() {
                 if (tr.flippedAgainst) {
                     toneCls = 'bg-amber-500/10 border-amber-500/35 text-amber-200';
                     noteTxt = tr.tp1Reached
-                        ? `Supertrend (${fmtPrice(tr.stLine)}) işlem yönüne ters döndü — kalan %50 için kârı koruyup çıkış değerlendirilebilir.`
-                        : `Supertrend (${fmtPrice(tr.stLine)}) şu an ters yönde; TP1 görülünce kalan %50 en az başabaş (${fmtPrice(tr.activeStop)}) seviyesinde korunur.`;
+                        ? `Supertrend (${fmtPrice(tr.stLine)}) işlem yönüne ters döndü — kalan %65 için kârı koruyup çıkış değerlendirilebilir.`
+                        : `Supertrend (${fmtPrice(tr.stLine)}) şu an ters yönde; TP1 görülünce kalan %65 en az başabaş (${fmtPrice(tr.activeStop)}) seviyesinde korunur.`;
                 } else if (tr.tp1Reached || tr.aboveBreakeven) {
                     toneCls = 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100';
                     noteTxt = tr.tp1Reached
-                        ? `TP1 görüldü ✓ Kalan %50'yi sabit TP2'de kesmek yerine Supertrend (${fmtPrice(tr.stLine)}) ile sür.`
-                        : `Supertrend (${fmtPrice(tr.stLine)}) şimdiden kâr bölgesinde; TP1 sonrası kalan %50 için hazır takip stopu.`;
+                        ? `TP1 görüldü ✓ Kalan %65'i sabit TP2'de kesmek yerine Supertrend (${fmtPrice(tr.stLine)}) ile sür.`
+                        : `Supertrend (${fmtPrice(tr.stLine)}) şimdiden kâr bölgesinde; TP1 sonrası kalan %65 için hazır takip stopu.`;
                 } else {
                     toneCls = 'bg-appbg/80 border-emerald-500/25 text-slate-200';
-                    noteTxt = `TP1'de yarısında kâr al; kalan %50'yi en az başabaş (${fmtPrice(pl.entry)}) tabanıyla Supertrend (${fmtPrice(tr.stLine)}) üzerinden taşı.`;
+                    noteTxt = `TP1'de %35 kâr al; kalan %65'i en az başabaş (${fmtPrice(pl.entry)}) tabanıyla Supertrend (${fmtPrice(tr.stLine)}) üzerinden taşı.`;
                 }
                 trailingBox.innerHTML = `
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <span class="inline-flex items-center gap-1 font-semibold text-[10px] uppercase tracking-wide text-emerald-300">
-                            <span>🚀 TP1 Sonrası Kalan %50 Takip (Supertrend 10, 3)</span>
+                            <span>🚀 TP1 Sonrası Kalan %65 Takip (Supertrend 10, 3)</span>
                             <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend takip açıklaması">?</button>
                         </span>
                         <span class="inline-flex items-center gap-1.5">
@@ -3149,7 +3149,7 @@ function renderBatchBacktestReport() {
         const runNetCls = agg.runnerNetR >= 0 ? 'text-emerald-300' : 'text-rose-300';
         const diffCls = runBetter ? 'text-emerald-300' : 'text-amber-300';
         runnerHtml = `
-        <div class="px-3 py-2 rounded-xl ${runBetter ? 'bg-emerald-500/8 border-emerald-500/30' : 'bg-amber-500/8 border-amber-500/30'} border flex flex-wrap items-center justify-between gap-2" title="TP1'de pozisyonun %50'si kapatılır; kalan %50 sabit TP2 yerine Supertrend (10, 3) takip stobu ile taşınır. Bu kutu iki yöntemin aynı işlemlerdeki toplam sonucunu karşılaştırır.">
+        <div class="px-3 py-2 rounded-xl ${runBetter ? 'bg-emerald-500/8 border-emerald-500/30' : 'bg-amber-500/8 border-amber-500/30'} border flex flex-wrap items-center justify-between gap-2" title="TP1'de pozisyonun %35'i kapatılır; kalan %65 sabit TP2 yerine Supertrend (10, 3) takip stobu ile taşınır. Bu kutu iki yöntemin aynı işlemlerdeki toplam sonucunu karşılaştırır.">
             <span class="font-bold text-[11px] text-white">🚀 TP1 Sonrası Supertrend (10, 3) Kâr Takibi</span>
             <div class="font-mono text-[11px] flex flex-wrap items-center gap-2.5 tabular-nums">
                 <span class="text-slate-400">Sabit TP2: <b class="${netCls}">${fmtSignedR(agg.netR)}</b></span>
@@ -3607,7 +3607,7 @@ function renderRadarResults() {
             if (p.trailingRunner && p.trailingRunner.ready && Number.isFinite(p.trailingRunner.activeStop)) {
                 const tr = p.trailingRunner;
                 const lockTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` <b class="text-emerald-300">+${tr.lockedR.toFixed(2)}R</b>` : '';
-                stHtml = `<span class="text-slate-500">•</span><span class="text-cyan-300" title="TP1 sonrası kalan %50 pozisyon Supertrend (10, 3) takip stobuyla taşınır">🚀 ST Takip ${escHtml(curSym)}${fmtPrice(tr.activeStop)}${lockTxt}</span>`;
+                stHtml = `<span class="text-slate-500">•</span><span class="text-cyan-300" title="TP1'de %35 kâr alındıktan sonra kalan %65 pozisyon Supertrend (10, 3) takip stobuyla taşınır">🚀 ST Takip ${escHtml(curSym)}${fmtPrice(tr.activeStop)}${lockTxt}</span>`;
             }
             planStripHtml = `
                 <div class="mt-1 px-2 py-1 rounded-lg bg-appbg/60 border border-borderc/60 flex items-center gap-1.5 flex-wrap font-mono text-[10px] text-slate-300 tabular-nums">
