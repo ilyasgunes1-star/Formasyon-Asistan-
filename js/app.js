@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206d1';
+} from './dataService.js?v=20261206e1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206d1';
+} from './impactEngine.js?v=20261206e1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206d1';
+} from './autocompleteService.js?v=20261206e1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206d1';
+} from './indicators.js?v=20261206e1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206d1';
+} from './patternEngine.js?v=20261206e1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206d1';
+import { analyzeRSI } from './rsiEngine.js?v=20261206e1';
 
 import {
     analyzeMtf,
@@ -83,17 +83,17 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206d1';
+} from './tradePlanAndBacktest.js?v=20261206e1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206d1';
+} from './chartManager.js?v=20261206e1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206d1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206e1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206d1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206d1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206e1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206e1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,14 +107,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206d1';
+} from './cloudSync.js?v=20261206e1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206d1';
+} from './journalCardRenderer.js?v=20261206e1';
 
 import {
     RADAR_CATEGORIES,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206d1';
+} from './radarUniverses.js?v=20261206e1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206d1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206e1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206d1';
+} from './tradeCoachAgent.js?v=20261206e1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,16 +148,16 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206d1';
+} from './selfAuditAgent.js?v=20261206e1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206d1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206e1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206d1';
+} from './aiAnalyst.js?v=20261206e1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';

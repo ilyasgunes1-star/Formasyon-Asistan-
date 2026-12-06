@@ -3,7 +3,7 @@
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261206d1';
+import { findPivots } from './indicators.js?v=20261206e1';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -217,7 +217,9 @@ export function calcSignalQualityModifiers({
         qualityMod += 6;
     }
     if (pat.breakoutIdx !== null) {
-        if (pat.isWeakCloseTrap) {
+        if (pat.isStrongBreakoutClose) {
+            qualityMod += 6;
+        } else if (pat.isWeakCloseTrap) {
             qualityMod -= 8;
         } else if (pat.rvol > 0 && pat.rvol < 1.05) {
             qualityMod -= pat.rvol < 0.75 ? 7 : pat.rvol < 0.90 ? 5 : 3;
@@ -331,8 +333,6 @@ export function calcSignalQualityModifiers({
         }
     }
 
-    const rawTotalMod = regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod;
-
     return {
         regimeMod,
         qualityMod,
@@ -343,7 +343,7 @@ export function calcSignalQualityModifiers({
         structureMod,
         rsMod,
         emaMod,
-        totalMod: Math.max(-22, Math.min(14, rawTotalMod)),
+        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod,
         isChoppyMarket,
         isMeanRevertingChop,
         isLowEfficiencyChop,
@@ -2242,20 +2242,15 @@ export function detectCandleConfirm(bars, pat) {
     }
     let score = found ? Math.max(4, Math.min(maxScoreCap, baseScore + volBonus)) : 0;
 
-    // Kırılım sonrası son 3 mumda ters güçlü dönüş mumu (alarm) veya retest mumunda uyumlu teyit kontrolü
+    // Kırılım sonrası son mumda ters güçlü dönüş mumu (alarm) veya retest mumunda uyumlu teyit kontrolü
     let postBreakoutWarning = null;
     let retestCandleConfirmed = false;
     if (pat && pat.breakoutIdx !== null && pat.breakoutDir && pat.breakoutIdx < n - 1) {
-        const scanFloor = Math.max(pat.breakoutIdx + 1, n - 3);
-        for (let k = n - 1; k >= scanFloor; k--) {
-            const latestSig = detectSingleBarPattern(bars, k, null, false);
-            if (latestSig.found && latestSig.dir && latestSig.dir !== pat.breakoutDir && latestSig.baseScore >= 19) {
-                postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: k };
-                desc = `${desc} ⚠ Kırılım sonrası ters dönüş uyarısı: ${latestSig.name}.`;
-                break;
-            }
-        }
-        if (!postBreakoutWarning && pat.retestConfirmed && pat.retestIdx !== null && pat.retestIdx > pat.breakoutIdx && pat.retestIdx < n) {
+        const latestSig = detectSingleBarPattern(bars, n - 1, null, false);
+        if (latestSig.found && latestSig.dir && latestSig.dir !== pat.breakoutDir && latestSig.baseScore >= 19) {
+            postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: n - 1 };
+            desc = `${desc} ⚠ Son mumda ters dönüş uyarısı: ${latestSig.name}.`;
+        } else if (pat.retestConfirmed && pat.retestIdx !== null && pat.retestIdx > pat.breakoutIdx && pat.retestIdx < n) {
             const retSig = detectSingleBarPattern(bars, pat.retestIdx, null, false);
             if (retSig.found && retSig.dir === pat.breakoutDir && retSig.baseScore >= 18) {
                 retestCandleConfirmed = true;
@@ -2452,10 +2447,8 @@ export function applySignalSafetyCaps({
         applyCap(65, 'Yaklaşan Bilanço Gap Riski');
     }
 
-    // 6) Üst Vade Direnç/Destek Duvarı Kalkanı
-    if (plan && plan.mtfWallBlocked) {
-        applyCap(66, 'Üst Vade Direnç/Destek Duvarı');
-    }
+    // Not: plan.mtfWallBlocked bilgi/analist bayrağı olarak korunur; MTF duvarı TP1'i yeterince sıkıştırırsa
+    // zaten yukarıdaki lowRR (rr1 < 1.05 / rr2 < 1.50) kalkanı devreye girer, ekstra 66 tavanı iyi kırılımları boğar.
 
     return {
         totalScore,
