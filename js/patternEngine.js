@@ -130,6 +130,8 @@ export function calcSignalQualityModifiers({
             isLowVolBreakout: false,
             isExhaustionBreakout: false,
             isOverextended: false,
+            ema50Against: false,
+            needsStructureConfirm: false,
             postBreakoutCandleWarning: false,
             regimeAligned: false,
             pocWallBlocked: false,
@@ -219,8 +221,8 @@ export function calcSignalQualityModifiers({
             qualityMod += 6;
         } else if (pat.isWeakCloseTrap) {
             qualityMod -= 8;
-        } else if (pat.rvol > 0 && pat.rvol < 0.85) {
-            qualityMod -= pat.rvol < 0.70 ? 7 : 4;
+        } else if (pat.rvol > 0 && pat.rvol < 1.05) {
+            qualityMod -= pat.rvol < 0.75 ? 7 : pat.rvol < 0.90 ? 5 : 3;
             isLowVolBreakout = true;
         }
         if (isExhaustionBreakout) {
@@ -280,6 +282,7 @@ export function calcSignalQualityModifiers({
     // EMA50/200 Ana Trend & Aşırı Uzama (Parabolik Tükeniş) Kontrolü
     let emaMod = 0;
     let isOverextended = false;
+    const ema50Against = Boolean(emaStretch && emaStretch.against50);
     if (emaStretch) {
         if (emaStretch.overextended) {
             emaMod -= 7;
@@ -296,6 +299,7 @@ export function calcSignalQualityModifiers({
     let structureAligned = false;
     let structureOpposed = false;
     let structureEventLabel = '';
+    const structureEvaluated = Boolean(marketStructure && marketStructure.label && marketStructure.label !== 'Yetersiz Veri');
     if (marketStructure && marketStructure.event && marketStructure.eventDir) {
         structureEventLabel = `${marketStructure.eventDir === 'bull' ? 'Boğa' : 'Ayı'} ${marketStructure.event}`;
         if (marketStructure.eventDir === dir) {
@@ -306,6 +310,14 @@ export function calcSignalQualityModifiers({
             structureOpposed = true;
         }
     }
+    const isReversalOnly = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
+    const needsStructureConfirm = Boolean(
+        pat.breakoutIdx !== null &&
+        !isReversalOnly &&
+        structureEvaluated &&
+        !structureAligned &&
+        !hasStrongBo
+    );
 
     // D) William O'Neil / Mansfield Göreceli Güç (RS)
     let rsMod = 0;
@@ -339,6 +351,8 @@ export function calcSignalQualityModifiers({
         isLowVolBreakout,
         isExhaustionBreakout,
         isOverextended,
+        ema50Against,
+        needsStructureConfirm,
         postBreakoutCandleWarning: Boolean(postBreakoutCandleWarning),
         regimeAligned,
         pocWallBlocked,
@@ -2288,20 +2302,22 @@ export function evaluateCandleAlignment(candle, dir) {
  */
 export function calcEmaStretch({ lastClose, e50, e200, lastAtr, dir }) {
     if (!Number.isFinite(lastClose) || !dir) {
-        return { distAtr50: 0, aligned50: false, aligned200: false, againstBoth: false, overextended: false };
+        return { distAtr50: 0, aligned50: false, against50: false, aligned200: false, againstBoth: false, overextended: false };
     }
     const atr = Number.isFinite(lastAtr) && lastAtr > 0 ? lastAtr : lastClose * 0.02;
-    const distAtr50 = Number.isFinite(e50)
+    const hasE50 = Number.isFinite(e50);
+    const distAtr50 = hasE50
         ? Number((((dir === 'bull' ? (lastClose - e50) : (e50 - lastClose)) / atr)).toFixed(2))
         : 0;
-    const aligned50 = Number.isFinite(e50) && (dir === 'bull' ? lastClose >= e50 : lastClose <= e50);
+    const aligned50 = hasE50 && (dir === 'bull' ? lastClose >= e50 : lastClose <= e50);
+    const against50 = hasE50 && !aligned50;
     const aligned200 = Number.isFinite(e200) && (dir === 'bull' ? lastClose >= e200 : lastClose <= e200);
-    const againstBoth = Number.isFinite(e50) && Number.isFinite(e200) && (
+    const againstBoth = hasE50 && Number.isFinite(e200) && (
         dir === 'bull' ? (lastClose < e50 && lastClose < e200) : (lastClose > e50 && lastClose > e200)
     );
-    const overextended = Number.isFinite(e50) && distAtr50 > 3.2;
+    const overextended = hasE50 && distAtr50 > 3.2;
 
-    return { distAtr50, aligned50, aligned200, againstBoth, overextended };
+    return { distAtr50, aligned50, against50, aligned200, againstBoth, overextended };
 }
 
 /**
@@ -2371,12 +2387,13 @@ export function applySignalSafetyCaps({
 }) {
     if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
 
-    let totalScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+    const initialScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+    let totalScore = initialScore;
     const capReasons = [];
     const applyCap = (limit, reason) => {
-        if (totalScore > limit) {
-            totalScore = limit;
-            capReasons.push(reason);
+        if (initialScore > limit) {
+            if (totalScore > limit) totalScore = limit;
+            if (!capReasons.includes(reason)) capReasons.push(reason);
         }
     };
 
@@ -2402,6 +2419,12 @@ export function applySignalSafetyCaps({
                 : 'Yatay / Verimsiz Piyasa (Kalkan)'
         );
     }
+    if (qualMods && qualMods.ema50Against && !isReversal) {
+        applyCap(66, 'EMA50 Ana Trendine Ters');
+    }
+    if (qualMods && qualMods.needsStructureConfirm) {
+        applyCap(67, 'Yapısal Kırılım (BOS/CHoCH) Bekleniyor');
+    }
     if (qualMods && qualMods.fallingKnife && mtfMod < 0) {
         applyCap(62, 'Ters Ana Trend (Düşen Bıçak)');
     } else if (qualMods && qualMods.fallingKnife && !isReversal) {
@@ -2425,8 +2448,10 @@ export function applySignalSafetyCaps({
 }
 
 /**
- * Tahmin Motoru yönü ile Formasyon/Plan yönü ters düştüğünde (Tahmin Çatışması)
- * sinyali 70+ Güçlü Sinyal eşiğinin altında (66 tavan) tutan ortak güvenlik filtresi.
+ * Tahmin Motoru güvenlik süzgeci:
+ * 1) Tahmin yönü formasyon yönüyle ters düşüyorsa (Tahmin Çatışması) -> 66 tavan
+ * 2) 500 senaryolu Monte Carlo simülasyonunda Stop olasılığı TP1 olasılığından
+ *    en az 15 puan yüksekse (Yüksek Stop Riski) -> 66 tavan
  */
 export function applyForecastSafetyCap({
     totalScore,
@@ -2435,23 +2460,43 @@ export function applyForecastSafetyCap({
     capReasons = [],
     dir = null,
     forecast = null,
-    forecastDir = null
+    forecastDir = null,
+    forecastTp1Pct = null,
+    forecastSlPct = null
 }) {
     let fDir = forecastDir;
-    if (!fDir && forecast && forecast.ready && forecast.horizons) {
+    let tp1Pct = Number.isFinite(forecastTp1Pct) ? forecastTp1Pct : null;
+    let slPct = Number.isFinite(forecastSlPct) ? forecastSlPct : null;
+    if (forecast && forecast.ready && forecast.horizons) {
         const fh = forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
-        fDir = fh ? fh.direction : null;
+        if (!fDir && fh) fDir = fh.direction;
+        if (tp1Pct === null && fh && fh.planOutcome && Number.isFinite(fh.planOutcome.tp1Pct)) {
+            tp1Pct = fh.planOutcome.tp1Pct;
+        }
+        if (slPct === null && fh && fh.planOutcome && Number.isFinite(fh.planOutcome.slPct)) {
+            slPct = fh.planOutcome.slPct;
+        }
     }
     const forecastConflict = Boolean(fDir && fDir !== 'neutral' && dir && fDir !== dir);
-    let nextScore = Number.isFinite(totalScore) ? totalScore : 0;
+    const mcStopRiskHigh = Boolean(Number.isFinite(tp1Pct) && Number.isFinite(slPct) && (slPct - tp1Pct) >= 15);
+
+    const baseScore = Number.isFinite(totalScore) ? totalScore : 0;
+    let nextScore = baseScore;
     const nextReasons = Array.isArray(capReasons) ? [...capReasons] : [];
     let nextCapped = Boolean(scoreCapped);
 
-    if (forecastConflict && nextScore > 66) {
-        nextScore = 66;
+    if (forecastConflict && baseScore > 66) {
+        nextScore = Math.min(nextScore, 66);
         nextCapped = true;
         if (!nextReasons.includes('Tahmin Motoru ile Çatışma')) {
             nextReasons.push('Tahmin Motoru ile Çatışma');
+        }
+    }
+    if (mcStopRiskHigh && baseScore > 66) {
+        nextScore = Math.min(nextScore, 66);
+        nextCapped = true;
+        if (!nextReasons.includes('Yüksek Stop Riski (Simülasyon)')) {
+            nextReasons.push('Yüksek Stop Riski (Simülasyon)');
         }
     }
 
@@ -2459,6 +2504,7 @@ export function applyForecastSafetyCap({
         totalScore: nextScore,
         scoreCapped: nextCapped || (Number.isFinite(rawScore) && rawScore > nextScore),
         capReasons: nextReasons,
-        forecastConflict
+        forecastConflict,
+        mcStopRiskHigh
     };
 }

@@ -68,7 +68,7 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206sig4';
+} from './patternEngine.js?v=20261206sig5';
 
 import { analyzeRSI } from './rsiEngine.js?v=20261205sig3';
 
@@ -739,6 +739,7 @@ function runAnalysis() {
     const scoreCapped = fcCap.scoreCapped;
     const capReasons = fcCap.capReasons;
     const forecastConflict = fcCap.forecastConflict;
+    const mcStopRiskHigh = fcCap.mcStopRiskHigh;
 
     state.analysis = {
         pat,
@@ -749,6 +750,7 @@ function runAnalysis() {
         scoreCapped,
         capReasons,
         forecastConflict,
+        mcStopRiskHigh,
         chopProfile,
         emaStretch,
         rsi,
@@ -1554,6 +1556,8 @@ function updateUI() {
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
     if (a.forecastConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="Formasyon yönü ile Tahmin Motoru yönü ters düşüyor — puan 66 ile sınırlandı">⚠ Tahmin Çatışması</span>');
+    if (a.mcStopRiskHigh) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="500 senaryolu olasılık simülasyonunda önce Stop olma riski TP1 olasılığından en az 15 puan yüksek — puan 66 ile sınırlandı">⚠ Yüksek Stop Riski (Sim.)</span>');
+    if (a.qualMods && a.qualMods.ema50Against && !(a.pat && a.pat.chartShape && a.pat.chartShape.kind === 'reversal')) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Fiyat EMA50 ana trendinin ters tarafında — 70+ güçlü sinyal sınırlandı">⚠ EMA50 Ters Taraf</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
@@ -2803,7 +2807,9 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
                 scoreCapped: scoreInfo.scoreCapped,
                 capReasons: scoreInfo.capReasons,
                 dir,
-                forecastDir
+                forecastDir,
+                forecastTp1Pct,
+                forecastSlPct
             });
             totalScore = fcCap.totalScore;
             scoreInfo = {
