@@ -425,8 +425,8 @@ test('Core Fix 8: WORKER_CODE enforces strict new URL(reqOrigin) check (blocks p
     assert.ok(!macroSyms.includes('USDTRY=X'), 'global_macro must not include broken USDTRY=X');
 });
 
-test('Core Fix 9: patternEngine calibration (no +6 strong-bo duplicate, totalMod clamp [-22,14], fresh RSI>74 softening, 3-bar postBreakoutWarning, mtfWallBlocked 66 cap)', () => {
-    // 1) No +6 duplicate on isStrongBreakoutClose + totalMod clamp at +14
+test('Core Fix 9: patternEngine preserves 80+ elite separation (strong-bo +6, unclamped totalMod, 1-bar postBreakoutWarning, info-only mtfWallBlocked) and fresh RSI>74 softening', () => {
+    // 1) Strong breakout bonus (+6) and unclamped multi-layer confluence preserve 80+ elite band separation
     const highMods = calcSignalQualityModifiers({
         pat: {
             breakoutIdx: 50,
@@ -445,8 +445,8 @@ test('Core Fix 9: patternEngine calibration (no +6 strong-bo duplicate, totalMod
         relStrength: { status: 'LEADER' },
         emaStretch: { aligned50: true, aligned200: true, against50: false, overextended: false }
     });
-    assert.equal(highMods.qualityMod, 6, 'qualityMod should only reflect liquiditySweep (+6), not duplicate +6 for isStrongBreakoutClose');
-    assert.equal(highMods.totalMod, 14, 'totalMod must be clamped at +14');
+    assert.equal(highMods.qualityMod, 12, 'qualityMod includes liquiditySweep (+6) + isStrongBreakoutClose (+6)');
+    assert.ok(highMods.totalMod > 14, 'Unclamped totalMod preserves multi-layer score separation');
 
     // 2) Fresh non-overextended RSI > 74 / < 26 softening (16 vs 8)
     const freshBull = calcRsiScoreAndConflict({ lastRSI: 77, signals: [] }, 'bull', { overextended: false, distAtr50: 1.5 });
@@ -458,26 +458,30 @@ test('Core Fix 9: patternEngine calibration (no +6 strong-bo duplicate, totalMod
     assert.equal(freshBear.rsiScore, 16);
     assert.equal(stretchedBear.rsiScore, 8);
 
-    // 3) 3-bar postBreakoutWarning scan catches opposing Bearish Engulfing 2 bars ago (n - 3)
+    // 3) postBreakoutWarning checks latest bar (n - 1) so older 2-3 bar pullbacks do not over-block breakouts
     const bars = makeSeries(35, 100, 0.003);
     const boIdx = 30;
-    // Place a strong green bar at 31, strong bearish engulfing at 32 (n - 3), quiet small bars at 33 & 34
     bars[31] = { time: bars[31].time, open: 108, high: 112, low: 107.5, close: 111.5, volume: 150000 };
     bars[32] = { time: bars[32].time, open: 112.0, high: 112.5, low: 105.0, close: 105.5, volume: 220000 };
     bars[33] = { time: bars[33].time, open: 105.5, high: 106.2, low: 105.1, close: 105.8, volume: 90000 };
     bars[34] = { time: bars[34].time, open: 105.8, high: 106.4, low: 105.4, close: 106.0, volume: 95000 };
-    const cdl = detectCandleConfirm(bars, { breakoutIdx: boIdx, breakoutDir: 'bull' });
-    assert.ok(cdl.postBreakoutWarning, 'Must detect opposing Bearish Engulfing within last 3 post-breakout bars');
-    assert.equal(cdl.postBreakoutWarning.idx, 32);
+    const quietLatest = detectCandleConfirm(bars, { breakoutIdx: boIdx, breakoutDir: 'bull' });
+    assert.equal(quietLatest.postBreakoutWarning, null, 'Older bar at n-3 should not trigger postBreakoutWarning once price stabilizes');
 
-    // 4) mtfWallBlocked triggers 66 safety cap
-    const capped = applySignalSafetyCaps({
+    // Opposing reversal on the latest bar (n - 1) still triggers postBreakoutWarning
+    bars[33] = { time: bars[33].time, open: 108, high: 112, low: 107.5, close: 111.5, volume: 150000 };
+    bars[34] = { time: bars[34].time, open: 112.0, high: 112.5, low: 105.0, close: 105.5, volume: 220000 };
+    const latestRev = detectCandleConfirm(bars, { breakoutIdx: boIdx, breakoutDir: 'bull' });
+    assert.ok(latestRev.postBreakoutWarning && latestRev.postBreakoutWarning.idx === 34);
+
+    // 4) mtfWallBlocked is informational only (does not hard-cap at 66 when R:R is healthy)
+    const notCapped = applySignalSafetyCaps({
         rawScore: 84,
         pat: { breakoutIdx: 30, breakoutDir: 'bull' },
         plan: { mtfWallBlocked: true, lowRR: false }
     });
-    assert.equal(capped.totalScore, 66);
-    assert.ok(capped.capReasons.includes('Üst Vade Direnç/Destek Duvarı'));
+    assert.equal(notCapped.totalScore, 84);
+    assert.equal(notCapped.capReasons.includes('Üst Vade Direnç/Destek Duvarı'), false);
 });
 
 test('Core Fix 10: buildTradePlan sets mtfWallBlocked when MTF wall sits inside raw TP1 and aiAnalyst forwards it', () => {
