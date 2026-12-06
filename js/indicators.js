@@ -1079,6 +1079,7 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
             line: new Array(n).fill(null),
             bullSeries: [],
             bearSeries: [],
+            segments: [],
             last: { dir: 'neutral', value: null, prevDir: 'neutral', flipped: false }
         };
     }
@@ -1088,6 +1089,8 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
     const line = new Array(n).fill(null);
     const bullSeries = new Array(n);
     const bearSeries = new Array(n);
+    const segments = [];
+    let activeSeg = null;
 
     let finalUpper = null;
     let finalLower = null;
@@ -1099,6 +1102,7 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
         if (i < period || !Number.isFinite(a) || a <= 0) {
             bullSeries[i] = { time: b.time };
             bearSeries[i] = { time: b.time };
+            activeSeg = null;
             continue;
         }
 
@@ -1119,6 +1123,7 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
         }
 
         const val = curDir === 1 ? finalLower : finalUpper;
+        const segDir = curDir === 1 ? 'bull' : 'bear';
         dir[i] = curDir;
         line[i] = val;
         if (curDir === 1) {
@@ -1127,6 +1132,12 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
         } else {
             bullSeries[i] = { time: b.time };
             bearSeries[i] = { time: b.time, value: val };
+        }
+        if (!activeSeg || activeSeg.dir !== segDir) {
+            activeSeg = { dir: segDir, points: [{ time: b.time, value: val }] };
+            segments.push(activeSeg);
+        } else {
+            activeSeg.points.push({ time: b.time, value: val });
         }
     }
 
@@ -1144,6 +1155,7 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
         line,
         bullSeries,
         bearSeries,
+        segments,
         last: {
             dir: lastDir,
             value: Number.isFinite(line[n - 1]) ? line[n - 1] : null,

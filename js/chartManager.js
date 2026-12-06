@@ -2,7 +2,7 @@
 // GRAFİK MOTORU (LIGHTWEIGHT CHARTS v4.1.3 PİKSEL HİZALI FİYAT + RSI)
 // =====================================================================
 
-import { lineValAt } from './patternEngine.js?v=20261206i1';
+import { lineValAt } from './patternEngine.js?v=20261206j1';
 
 export function loadLightweightChartsLib() {
     if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
@@ -43,8 +43,6 @@ export function createChartManager({
     let volSeries = null;
     let ema50Series = null;
     let ema200Series = null;
-    let supertrendBullSeries = null;
-    let supertrendBearSeries = null;
     let rsiSeries = null;
     let priceOverlays = [];
     let priceLines = [];
@@ -142,18 +140,6 @@ export function createChartManager({
         ema200Series = priceChart.addLineSeries({
             color: '#f59e0b',
             lineWidth: 1.5,
-            priceLineVisible: false,
-            lastValueVisible: false
-        });
-        supertrendBullSeries = priceChart.addLineSeries({
-            color: 'rgba(16,185,129,0.88)',
-            lineWidth: 2,
-            priceLineVisible: false,
-            lastValueVisible: false
-        });
-        supertrendBearSeries = priceChart.addLineSeries({
-            color: 'rgba(244,63,94,0.88)',
-            lineWidth: 2,
             priceLineVisible: false,
             lastValueVisible: false
         });
@@ -332,13 +318,43 @@ export function createChartManager({
             ema200Series.setData([]);
         }
 
-        if (supertrendBullSeries && supertrendBearSeries) {
-            if (options.showSupertrend && a.supertrend && a.supertrend.ready) {
-                supertrendBullSeries.setData(a.supertrend.bullSeries || []);
-                supertrendBearSeries.setData(a.supertrend.bearSeries || []);
-            } else {
-                supertrendBullSeries.setData([]);
-                supertrendBearSeries.setData([]);
+        // Supertrend: Lightweight Charts LineSeries boşluk (whitespace) üzerinde
+        // çapraz köprü çizdiği için her kesintisiz boğa/ayı segmentini ayrı seri olarak çiz.
+        if (options.showSupertrend && a.supertrend && a.supertrend.ready) {
+            let stSegments = Array.isArray(a.supertrend.segments) ? a.supertrend.segments : null;
+            if (!stSegments && Array.isArray(a.supertrend.dir) && Array.isArray(a.supertrend.line)) {
+                stSegments = [];
+                let cur = null;
+                for (let i = 0; i < n; i++) {
+                    const d = a.supertrend.dir[i];
+                    const v = a.supertrend.line[i];
+                    if ((d !== 1 && d !== -1) || !Number.isFinite(v)) {
+                        cur = null;
+                        continue;
+                    }
+                    const segDir = d === 1 ? 'bull' : 'bear';
+                    if (!cur || cur.dir !== segDir) {
+                        cur = { dir: segDir, points: [{ time: bars[i].time, value: v }] };
+                        stSegments.push(cur);
+                    } else {
+                        cur.points.push({ time: bars[i].time, value: v });
+                    }
+                }
+            }
+            if (stSegments && stSegments.length) {
+                for (const seg of stSegments) {
+                    if (!seg || !Array.isArray(seg.points) || !seg.points.length) continue;
+                    const stLine = priceChart.addLineSeries({
+                        color: seg.dir === 'bull' ? 'rgba(16,185,129,0.9)' : 'rgba(244,63,94,0.9)',
+                        lineWidth: 2,
+                        priceLineVisible: false,
+                        lastValueVisible: false,
+                        pointMarkersVisible: seg.points.length === 1,
+                        pointMarkersRadius: 2.5
+                    });
+                    stLine.setData(seg.points);
+                    priceOverlays.push(stLine);
+                }
             }
         }
 
