@@ -4,7 +4,7 @@
 // Tur 2 (Hakem): Baş Portföy Hakemi + Öz-Denetim Meta-Denetmen Hafızası
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261206i1';
+import { findPivots } from './indicators.js?v=20261206k1';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;
@@ -104,26 +104,132 @@ export function buildCommitteeContext({
 } = {}) {
     const ctx = analystContext || {};
     const swingPivots = extractRecentSwingPivots(bars, 16);
+    const scores = ctx.scores && typeof ctx.scores === 'object' ? ctx.scores : null;
+
+    // 1) Meta (buildAnalystContext düz alanları + eski meta şekli uyumu)
+    const meta = ctx.meta || {
+        symbol: ctx.symbol || '-',
+        symbolName: ctx.symbolName || null,
+        timeframe: ctx.timeframe || '1D',
+        lastClose: ctx.lastPrice ?? null,
+        lastBarChangePct: ctx.lastBarChangePct ?? null,
+        liveUnclosedBar: Boolean(ctx.liveUnclosedBar)
+    };
+
+    // 2) Formasyon (buildAnalystContext: null veya { name, direction, state, ... })
+    let pattern = { found: false };
+    if (ctx.pattern && typeof ctx.pattern === 'object') {
+        const hasFoundFlag = Object.prototype.hasOwnProperty.call(ctx.pattern, 'found');
+        const found = hasFoundFlag ? Boolean(ctx.pattern.found) : Boolean(ctx.pattern.name);
+        const hasBreakoutFlag = Object.prototype.hasOwnProperty.call(ctx.pattern, 'hasBreakout');
+        const stateStr = String(ctx.pattern.state || '');
+        const hasBreakout = hasBreakoutFlag
+            ? Boolean(ctx.pattern.hasBreakout)
+            : /kırılım onaylı|ön kırılım/i.test(stateStr);
+        pattern = {
+            ...ctx.pattern,
+            found,
+            hasBreakout
+        };
+    }
+
+    // 3) İşlem Planı (stopLoss <-> sl, priceStatusCode <-> priceStatus uyumu)
+    let tradePlan = null;
+    if (ctx.tradePlan && typeof ctx.tradePlan === 'object') {
+        const slVal = ctx.tradePlan.sl ?? ctx.tradePlan.stopLoss ?? null;
+        const priceStatus = ctx.tradePlan.priceStatus || (
+            ctx.tradePlan.priceStatusCode
+                ? { code: ctx.tradePlan.priceStatusCode, text: ctx.tradePlan.priceStatusText || ctx.tradePlan.priceStatusCode }
+                : null
+        );
+        tradePlan = {
+            ...ctx.tradePlan,
+            sl: slVal,
+            stopLoss: ctx.tradePlan.stopLoss ?? slVal,
+            priceStatus
+        };
+    }
+
+    // 4) Sinyal Özeti (buildAnalystContext.scores -> signalSummary uyumu)
+    const signalSummary = ctx.signalSummary || {
+        totalScore: scores ? (Number(scores.total) || 0) : 0,
+        rawBeforeCaps: scores ? (Number(scores.rawBeforeCaps ?? scores.total) || 0) : 0,
+        capped: scores ? Boolean(scores.capped) : false,
+        capReasons: scores && Array.isArray(scores.capReasons) ? scores.capReasons : [],
+        direction: (pattern && pattern.direction) || (tradePlan && tradePlan.direction) || 'NÖTR',
+        mtfMod: scores ? (Number(scores.mtfMod) || 0) : 0,
+        benchMod: scores ? (Number(scores.benchMod) || 0) : 0,
+        impactMod: scores ? (Number(scores.impactMod) || 0) : 0
+    };
+
+    // 5) MTF & Lider Endeks (upperTimeframe + benchmark -> mtfAndBenchmark uyumu)
+    let mtfAndBenchmark = ctx.mtfAndBenchmark || null;
+    if (!mtfAndBenchmark) {
+        const bm = ctx.benchmark || null;
+        const benchmarkLabel = bm && bm.symbol
+            ? `${bm.symbol} ${bm.trend || 'Nötr'}${Number.isFinite(bm.chg20Pct) ? ` (${bm.chg20Pct >= 0 ? '+' : ''}${bm.chg20Pct}%)` : ''}`
+            : null;
+        mtfAndBenchmark = {
+            mtfMod: scores ? (Number(scores.mtfMod) || 0) : 0,
+            benchMod: scores ? (Number(scores.benchMod) || 0) : 0,
+            upperTimeframe: ctx.upperTimeframe || null,
+            benchmark: bm,
+            benchmarkLabel
+        };
+    }
+
+    // 6) Tahmin (horizonBest / horizon10 planOutcome -> üst düzey planOutcome uyumu)
+    let forecast = null;
+    if (ctx.forecast && typeof ctx.forecast === 'object') {
+        const planOutcome = ctx.forecast.planOutcome
+            || (ctx.forecast.horizonBest && ctx.forecast.horizonBest.planOutcome)
+            || (ctx.forecast.horizon10 && ctx.forecast.horizon10.planOutcome)
+            || null;
+        forecast = {
+            ...ctx.forecast,
+            planOutcome
+        };
+    }
+
+    // 7) Dış Etki (netScore <-> score uyumu)
+    let externalImpact = null;
+    if (ctx.externalImpact && typeof ctx.externalImpact === 'object') {
+        const extScore = ctx.externalImpact.score ?? ctx.externalImpact.netScore ?? 0;
+        externalImpact = {
+            ...ctx.externalImpact,
+            score: extScore,
+            netScore: ctx.externalImpact.netScore ?? extScore
+        };
+    }
+
+    const tapeIntuition = ctx.tapeIntuition || ctx.marketTapeIntuition || null;
+
     const rawHeadlines = (impactFeed && impactFeed.newsData && Array.isArray(impactFeed.newsData.headlines))
         ? impactFeed.newsData.headlines.slice(0, 8).map(h => ({
             title: String(h.title || '').trim(),
             publisher: String(h.publisher || '').trim(),
             ageHours: Number.isFinite(h.ageHours) ? Math.round(h.ageHours) : null
         })).filter(h => h.title)
+        : (externalImpact && Array.isArray(externalImpact.headlines))
+        ? externalImpact.headlines.slice(0, 8).map(h => ({
+            title: String(h.title || '').trim(),
+            publisher: String(h.publisher || '').trim(),
+            ageHours: null
+        })).filter(h => h.title)
         : [];
 
     return {
-        meta: ctx.meta || { symbol: '-', timeframe: '1D', lastClose: null },
-        signalSummary: ctx.signalSummary || {},
-        pattern: ctx.pattern || { found: false },
-        tradePlan: ctx.tradePlan || null,
+        meta,
+        signalSummary,
+        pattern,
+        tradePlan,
         indicators: ctx.indicators || {},
-        mtfAndBenchmark: ctx.mtfAndBenchmark || {},
+        mtfAndBenchmark,
         backtest: ctx.backtest || null,
-        forecast: ctx.forecast || null,
-        tapeIntuition: ctx.tapeIntuition || null,
+        forecast,
+        tapeIntuition,
         swingPivots,
-        externalImpact: ctx.externalImpact || null,
+        externalImpact,
         rawHeadlines,
         adaptiveRisk: adaptiveRisk || null,
         coachHint: coachHint || null,
@@ -402,8 +508,19 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
         : 'ZAYIF';
     const secondEye = [];
     if (piv.structureHint) secondEye.push(`Ham pivot yapısı: ${piv.structureHint}`);
-    if (tape && Array.isArray(tape.hiddenClues) && tape.hiddenClues.length) {
-        secondEye.push(...tape.hiddenClues.slice(0, 2));
+    if (tape) {
+        if (Array.isArray(tape.hiddenClues) && tape.hiddenClues.length) {
+            secondEye.push(...tape.hiddenClues.slice(0, 2));
+        }
+        if (tape.volumePriceAnomaly) secondEye.push(String(tape.volumePriceAnomaly));
+        if (tape.roundNumberNote) secondEye.push(String(tape.roundNumberNote));
+        if (Array.isArray(tape.unfilledGaps) && tape.unfilledGaps.length) {
+            const g = tape.unfilledGaps[tape.unfilledGaps.length - 1];
+            secondEye.push(`Kapanmamış fiyat boşluğu: ${g.from}–${g.to} (%${g.distPct})`);
+        }
+        if (tape.wickPressureLast6 && (tape.wickPressureLast6.upperRejects >= 3 || tape.wickPressureLast6.lowerAbsorbs >= 3)) {
+            secondEye.push(`Son 6 mum fitil baskısı: ${tape.wickPressureLast6.upperRejects} üst ret / ${tape.wickPressureLast6.lowerAbsorbs} alt emilim.`);
+        }
     }
     if (!secondEye.length) secondEye.push('Son 10 mum şeridinde aşırı fitil reddi veya gap anomalisi saptanmadı.');
 
