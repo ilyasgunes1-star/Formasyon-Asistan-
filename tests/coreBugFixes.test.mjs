@@ -3,8 +3,15 @@ import assert from 'node:assert/strict';
 
 import {
     evaluateJournalEntry,
-    aggregateBatchBacktest
+    aggregateBatchBacktest,
+    buildTradePlan
 } from '../js/tradePlanAndBacktest.js';
+import {
+    calcSignalQualityModifiers,
+    calcRsiScoreAndConflict,
+    detectCandleConfirm,
+    applySignalSafetyCaps
+} from '../js/patternEngine.js';
 import { buildForecastReport } from '../js/forecastEngine.js';
 import { buildRadarAgentPrompts } from '../js/radarAgent.js';
 import { buildAnalystContext, buildChatExportPrompt } from '../js/aiAnalyst.js';
@@ -16,6 +23,7 @@ import {
 } from '../js/selfAuditAgent.js';
 import {
     mergeJournalLists,
+    mergeAuditLists,
     auditFingerprint,
     sanitizeAuditCloudPayload,
     DEFAULT_OPTS
@@ -331,7 +339,7 @@ test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past in
     const listB = listA.map((r, i) => (i === 70 ? { ...r, status: 'TP2', barsElapsed: 9 } : r));
     assert.notEqual(auditFingerprint(listA), auditFingerprint(listB), 'auditFingerprint must detect updates past index 60');
 
-    // sanitizeAuditCloudPayload drops isShadow records first when exceeding MAX_APPDATA_JSON_LEN (650KB)
+    // sanitizeAuditCloudPayload keeps primary records first, caps shadow at 150, and drops shadow first when > 650KB
     const hugeAudit = [];
     for (let i = 0; i < 60; i++) {
         hugeAudit.push({
@@ -341,7 +349,8 @@ test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past in
             isShadow: false,
             status: 'TP1',
             score: 78,
-            patName: 'A'.repeat(2500)
+            recordedAt: 1000 + i,
+            patName: 'A'.repeat(3600)
         });
     }
     for (let i = 0; i < 240; i++) {
@@ -352,7 +361,8 @@ test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past in
             isShadow: true,
             status: 'SL',
             score: 60,
-            patName: 'B'.repeat(2500)
+            recordedAt: 5000 + i,
+            patName: 'B'.repeat(3600)
         });
     }
     const sanitized = sanitizeAuditCloudPayload(hugeAudit, 'owner_uid');
@@ -363,18 +373,169 @@ test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past in
     assert.equal(keptPrimary, 60, 'All primary records should survive before any primary record is trimmed');
     assert.equal(keptShadow, 0, 'Shadow records should be dropped first when exceeding payload budget');
 
+    // mergeAuditLists must protect primary (70+) records even when newer shadow records exceed maxItems
+    const mergedAudit = mergeAuditLists(
+        Array.from({ length: 200 }, (_, i) => ({ id: `sh_${i}`, symbol: `S${i}`, isShadow: true, recordedAt: 9000 + i, status: 'OPEN' })),
+        Array.from({ length: 180 }, (_, i) => ({ id: `pr_${i}`, symbol: `P${i}`, isShadow: false, recordedAt: 1000 + i, status: 'TP2' })),
+        250
+    );
+    assert.equal(mergedAudit.filter(r => !r.isShadow).length, 180, 'All 180 primary records must survive mergeAuditLists');
+    assert.equal(mergedAudit.filter(r => r.isShadow).length, 70, 'Shadow records should fill only remaining capacity');
+
     // Backward-compatible DEFAULT_OPTS check (no Firestore Rules migration required)
     assert.equal(Object.keys(DEFAULT_OPTS).length, 12);
     assert.equal('showPocVwap' in DEFAULT_OPTS, false);
 });
 
-test('Core Fix 8: WORKER_CODE enforces ALLOWED_ORIGINS on /ai-analyze & /ai-status and global_macro uses TRY=X', () => {
-    assert.match(WORKER_CODE, /ALLOWED_ORIGINS/);
+test('Core Fix 8: WORKER_CODE enforces strict new URL(reqOrigin) check (blocks prefix bypass) and global_macro uses TRY=X', () => {
+    assert.match(WORKER_CODE, /new URL\(reqOrigin\)/);
+    assert.doesNotMatch(WORKER_CODE, /reqOrigin\.startsWith/);
     assert.match(WORKER_CODE, /status:\s*403/);
     assert.match(WORKER_CODE, /\/ai-analyze/);
     assert.match(WORKER_CODE, /\/ai-status/);
 
+    // Evaluate the exact origin check logic against valid and bypass-attempt origins
+    const checkOrigin = (reqOrigin, env = {}) => {
+        const cleaned = (reqOrigin || '').trim();
+        const extra = env && env.ALLOWED_ORIGIN ? String(env.ALLOWED_ORIGIN).trim() : '';
+        if (!cleaned) return false;
+        try {
+            const urlObj = new URL(cleaned);
+            return Boolean(
+                urlObj.origin === 'https://ilyasgunes1-star.github.io' ||
+                (extra && urlObj.origin === extra) ||
+                ((urlObj.protocol === 'http:' || urlObj.protocol === 'https:') &&
+                    (urlObj.hostname === 'localhost' || urlObj.hostname === '127.0.0.1'))
+            );
+        } catch (e) {
+            return false;
+        }
+    };
+    assert.equal(checkOrigin('https://ilyasgunes1-star.github.io'), true);
+    assert.equal(checkOrigin('http://localhost:5500'), true);
+    assert.equal(checkOrigin('http://127.0.0.1:8080'), true);
+    assert.equal(checkOrigin('https://custom.example.com', { ALLOWED_ORIGIN: 'https://custom.example.com' }), true);
+    assert.equal(checkOrigin('https://ilyasgunes1-star.github.io.evil.com'), false, 'Subdomain prefix spoof must be blocked');
+    assert.equal(checkOrigin('http://localhost.evil.com'), false, 'Localhost prefix spoof must be blocked');
+    assert.equal(checkOrigin(''), false, 'Empty origin must be blocked');
+    assert.equal(checkOrigin('not-a-url'), false, 'Malformed origin must be blocked');
+
     const macroSyms = getRadarUniverseSymbols('global_macro');
     assert.ok(macroSyms.includes('TRY=X'), 'global_macro must include TRY=X');
     assert.ok(!macroSyms.includes('USDTRY=X'), 'global_macro must not include broken USDTRY=X');
+});
+
+test('Core Fix 9: patternEngine calibration (no +6 strong-bo duplicate, totalMod clamp [-22,14], fresh RSI>74 softening, 3-bar postBreakoutWarning, mtfWallBlocked 66 cap)', () => {
+    // 1) No +6 duplicate on isStrongBreakoutClose + totalMod clamp at +14
+    const highMods = calcSignalQualityModifiers({
+        pat: {
+            breakoutIdx: 50,
+            isStrongBreakoutClose: true,
+            liquiditySweep: { dir: 'bull' },
+            rvol: 2.0,
+            chartShape: { kind: 'continuation' }
+        },
+        dir: 'bull',
+        adxLast: { adx: 32, pdi: 30, mdi: 12 },
+        pocVwapAlign: { mod: 4, vwapAligned: true },
+        obvData: { hasVolume: true, bullDiv: true, bearDiv: false },
+        btFeedback: { mod: 4, status: 'strong' },
+        trendVcp: { stage: 'STAGE2_BULL', isVcp: true },
+        marketStructure: { event: 'BOS', eventDir: 'bull', label: 'Boğa BOS' },
+        relStrength: { status: 'LEADER' },
+        emaStretch: { aligned50: true, aligned200: true, against50: false, overextended: false }
+    });
+    assert.equal(highMods.qualityMod, 6, 'qualityMod should only reflect liquiditySweep (+6), not duplicate +6 for isStrongBreakoutClose');
+    assert.equal(highMods.totalMod, 14, 'totalMod must be clamped at +14');
+
+    // 2) Fresh non-overextended RSI > 74 / < 26 softening (16 vs 8)
+    const freshBull = calcRsiScoreAndConflict({ lastRSI: 77, signals: [] }, 'bull', { overextended: false, distAtr50: 1.5 });
+    const stretchedBull = calcRsiScoreAndConflict({ lastRSI: 77, signals: [] }, 'bull', { overextended: false, distAtr50: 2.8 });
+    const freshBear = calcRsiScoreAndConflict({ lastRSI: 23, signals: [] }, 'bear', { overextended: false, distAtr50: 1.8 });
+    const stretchedBear = calcRsiScoreAndConflict({ lastRSI: 23, signals: [] }, 'bear', { overextended: true, distAtr50: 3.5 });
+    assert.equal(freshBull.rsiScore, 16);
+    assert.equal(stretchedBull.rsiScore, 8);
+    assert.equal(freshBear.rsiScore, 16);
+    assert.equal(stretchedBear.rsiScore, 8);
+
+    // 3) 3-bar postBreakoutWarning scan catches opposing Bearish Engulfing 2 bars ago (n - 3)
+    const bars = makeSeries(35, 100, 0.003);
+    const boIdx = 30;
+    // Place a strong green bar at 31, strong bearish engulfing at 32 (n - 3), quiet small bars at 33 & 34
+    bars[31] = { time: bars[31].time, open: 108, high: 112, low: 107.5, close: 111.5, volume: 150000 };
+    bars[32] = { time: bars[32].time, open: 112.0, high: 112.5, low: 105.0, close: 105.5, volume: 220000 };
+    bars[33] = { time: bars[33].time, open: 105.5, high: 106.2, low: 105.1, close: 105.8, volume: 90000 };
+    bars[34] = { time: bars[34].time, open: 105.8, high: 106.4, low: 105.4, close: 106.0, volume: 95000 };
+    const cdl = detectCandleConfirm(bars, { breakoutIdx: boIdx, breakoutDir: 'bull' });
+    assert.ok(cdl.postBreakoutWarning, 'Must detect opposing Bearish Engulfing within last 3 post-breakout bars');
+    assert.equal(cdl.postBreakoutWarning.idx, 32);
+
+    // 4) mtfWallBlocked triggers 66 safety cap
+    const capped = applySignalSafetyCaps({
+        rawScore: 84,
+        pat: { breakoutIdx: 30, breakoutDir: 'bull' },
+        plan: { mtfWallBlocked: true, lowRR: false }
+    });
+    assert.equal(capped.totalScore, 66);
+    assert.ok(capped.capReasons.includes('Üst Vade Direnç/Destek Duvarı'));
+});
+
+test('Core Fix 10: buildTradePlan sets mtfWallBlocked when MTF wall sits inside raw TP1 and aiAnalyst forwards it', () => {
+    const bars = makeSeries(40, 100, 0.002);
+    bars[39] = { time: bars[39].time, open: 109, high: 111, low: 108.5, close: 110, volume: 180000 };
+    const atrArr = bars.map(() => 2.0);
+    const pat = {
+        name: 'Üçgen',
+        conceptKey: 'sym_triangle',
+        breakoutIdx: 39,
+        breakoutDir: 'bull',
+        initRes: 110,
+        initSup: 95,
+        u1: { idx: 10, price: 110 },
+        u2: { idx: 35, price: 110 },
+        l1: { idx: 12, price: 95 },
+        l2: { idx: 36, price: 104 }
+    };
+    const blockedPlan = buildTradePlan({
+        bars,
+        pat,
+        dir: 'bull',
+        atrArr,
+        lastAtr: 2.0,
+        scaleMode: 'linear',
+        mtfData: { nearestRes: 114, nearestSup: 90 },
+        useMtfWalls: true
+    });
+    assert.equal(blockedPlan.mtfWallBlocked, true);
+
+    const clearPlan = buildTradePlan({
+        bars,
+        pat,
+        dir: 'bull',
+        atrArr,
+        lastAtr: 2.0,
+        scaleMode: 'linear',
+        mtfData: { nearestRes: 140, nearestSup: 90 },
+        useMtfWalls: true
+    });
+    assert.equal(clearPlan.mtfWallBlocked, false);
+
+    const ctx = buildAnalystContext({
+        symbol: 'AAPL',
+        timeframe: '1d',
+        bars,
+        analysis: { pat, plan: blockedPlan }
+    });
+    assert.equal(ctx.tradePlan.mtfWallBlocked, true);
+});
+
+test('Core Fix 11: forecastEngine uses 6-bar median barStepSec so Monday 3-day weekend gap does not stretch future timestamps', () => {
+    const bars = makeSeries(120, 100, 0.001, 1700000000, 86400);
+    // Simulate Monday bar having a 3-day (259200s) weekend gap from Friday
+    bars[bars.length - 1].time = bars[bars.length - 2].time + 86400 * 3;
+    const fc = buildForecastReport({ bars, timeframe: '1d', symbol: 'AAPL' });
+    assert.equal(fc.ready, true);
+    const ser = fc.horizons[fc.bestHorizon].futureSeries.median;
+    const step = ser[1].time - ser[0].time;
+    assert.equal(step, 86400, `Expected median daily step 86400s despite 3-day Monday gap, got ${step}`);
 });

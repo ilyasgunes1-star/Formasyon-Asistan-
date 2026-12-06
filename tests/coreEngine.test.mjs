@@ -1207,7 +1207,7 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(obvRes.hasVolume, true);
     assert.ok(obvRes.bullDiv, 'Bullish OBV divergence must be detected on lower price low + higher OBV low');
 
-    // 3) Adaptive Backtest Feedback (pattern-specific >=20 + symbol fallback >=30)
+    // 3) Adaptive Backtest Feedback (pattern-specific >=8 + symbol fallback >=12, max ±4)
     const strongBt = {
         total: 42,
         closed: 40,
@@ -1218,7 +1218,7 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
         }
     };
     const fbStrong = calcBacktestFeedback(strongBt, 'falling_wedge');
-    assert.equal(fbStrong.mod, 5);
+    assert.equal(fbStrong.mod, 4);
     assert.equal(fbStrong.status, 'strong');
     assert.equal(fbStrong.scope, 'pattern');
 
@@ -1232,7 +1232,7 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
         }
     };
     const fbWeak = calcBacktestFeedback(weakBt, 'rising_wedge');
-    assert.equal(fbWeak.mod, -6);
+    assert.equal(fbWeak.mod, -4);
     assert.equal(fbWeak.status, 'weak');
     assert.equal(fbWeak.scope, 'symbol', 'Must fall back to symbol stats when pattern closed < 20 and symbol closed >= 30');
 
@@ -1247,9 +1247,9 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
         btFeedback: fbStrong
     });
     assert.equal(combinedMods.obvMod, 5);
-    assert.equal(combinedMods.btMod, 5);
+    assert.equal(combinedMods.btMod, 4);
     assert.equal(combinedMods.pocVwapMod, -2);
-    assert.equal(combinedMods.totalMod, 6 + 0 - 2 + 5 + 5);
+    assert.equal(combinedMods.totalMod, 6 + 0 - 2 + 5 + 4);
 
     // 4) Position Sizing & Breakeven Plan
     const sz = calcPositionSizing({

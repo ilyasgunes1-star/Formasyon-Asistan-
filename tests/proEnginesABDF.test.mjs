@@ -221,7 +221,7 @@ test('Pro Engine F: Professional Backtest Metrics (Profit Factor, Expectancy, Ma
         byPattern: {}
     }, 'sym_triangle');
     assert.equal(pfStrong.status, 'strong');
-    assert.equal(pfStrong.mod, 5);
+    assert.equal(pfStrong.mod, 4);
     assert.ok(pfStrong.label.includes('KF 2.20'));
 
     // All 4 new glossary concepts exist

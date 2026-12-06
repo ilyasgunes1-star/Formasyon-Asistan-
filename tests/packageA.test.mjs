@@ -72,41 +72,41 @@ test('Paket A (1b): aggregateBatchBacktest counts TIMEOUT trades in closed/wins/
     assert.equal(agg.sampleWarning, true);
 });
 
-test('Paket A (2): calcBacktestFeedback enforces 20/30 minimum closed samples and scales score with min(1, closed/40)', () => {
-    assert.equal(MIN_FEEDBACK_PATTERN_CLOSED, 20);
-    assert.equal(MIN_FEEDBACK_SYMBOL_CLOSED, 30);
-    assert.equal(FEEDBACK_FULL_WEIGHT_CLOSED, 40);
+test('Paket A (2): calcBacktestFeedback enforces 8/12 minimum closed samples and scales ±4 score with min(1, closed/20)', () => {
+    assert.equal(MIN_FEEDBACK_PATTERN_CLOSED, 8);
+    assert.equal(MIN_FEEDBACK_SYMBOL_CLOSED, 12);
+    assert.equal(FEEDBACK_FULL_WEIGHT_CLOSED, 20);
 
-    // 19 formasyon / 29 sembol -> eşik altı, mod=0 ve scope='low_sample'
+    // 7 formasyon / 11 sembol -> eşik altı, mod=0 ve scope='low_sample'
     const low = calcBacktestFeedback({
-        total: 29,
-        closed: 29,
+        total: 11,
+        closed: 11,
         winRate: 80,
         netR: 15,
         profitFactor: 3.0,
         expectancyR: 0.5,
-        byPattern: { bull_flag: { closed: 19, winRate: 84, netR: 12, profitFactor: 3.5, expectancyR: 0.6 } }
+        byPattern: { bull_flag: { closed: 7, winRate: 84, netR: 12, profitFactor: 3.5, expectancyR: 0.6 } }
     }, 'bull_flag');
     assert.equal(low.mod, 0);
     assert.equal(low.scope, 'low_sample');
     assert.equal(low.status, 'neutral');
 
-    // 20 formasyon -> eşik geçti, yarım ağırlık (5 * 20/40 = 2.5 -> 3)
+    // 10 formasyon -> eşik geçti, yarım ağırlık (4 * 10/20 = 2)
     const halfPat = calcBacktestFeedback({
-        total: 20,
-        closed: 20,
+        total: 10,
+        closed: 10,
         winRate: 75,
         netR: 10,
-        byPattern: { bull_flag: { closed: 20, winRate: 75, netR: 10, profitFactor: 2.2, expectancyR: 0.5 } }
+        byPattern: { bull_flag: { closed: 10, winRate: 75, netR: 10, profitFactor: 2.2, expectancyR: 0.5 } }
     }, 'bull_flag');
     assert.equal(halfPat.scope, 'pattern');
     assert.equal(halfPat.status, 'strong');
-    assert.equal(halfPat.mod, 3);
+    assert.equal(halfPat.mod, 2);
 
-    // 30 sembol zayıf -> (-6 * 30/40 = -4.5 -> -4 veya -5)
+    // 15 sembol zayıf -> (-4 * 15/20 = -3)
     const symWeak = calcBacktestFeedback({
-        total: 30,
-        closed: 30,
+        total: 15,
+        closed: 15,
         winRate: 30,
         netR: -8,
         profitFactor: 0.6,
@@ -115,7 +115,7 @@ test('Paket A (2): calcBacktestFeedback enforces 20/30 minimum closed samples an
     }, 'bull_flag');
     assert.equal(symWeak.scope, 'symbol');
     assert.equal(symWeak.status, 'weak');
-    assert.equal(symWeak.mod, Math.round(-6 * (30 / 40)));
+    assert.equal(symWeak.mod, -3);
 });
 
 test('Paket A (3a): evaluateJournalEntry applies gap SL, uncapped fee, conservative BE>TP2, weighted TP1 liveR, and preserves closed records', () => {
