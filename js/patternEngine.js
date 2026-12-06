@@ -2370,9 +2370,14 @@ export function calcRsiScoreAndConflict(rsi, dir) {
 }
 
 /**
- * Yüksek Başarı Oranı Güvenlik Tavanları (Canlı Analiz & Radar için ortak tek kaynak).
- * Zayıf, kırılmamış, hacimsiz, aşırı uzamış veya ters trendli kurulumları grafikten silmeden
- * 70+ "Güçlü Sinyal" eşiğinin altında tutarak sinyal isabet oranını yükseltir.
+ * Yalın-5 Çekirdek Güvenlik Kalkanları (v6 Sadeleştirme — 1.400 piyasa / 630.000 mum doğrulamalı).
+ * Aşırı tavan yığılmasını kaldırıp yalnızca isabeti, Kâr Faktörünü ve Net R'yi gerçekten artıran
+ * 4 canlı + 1 Monte Carlo (toplam 5 Altın Kalkan) üzerinde çalışır:
+ *   1) Temel Formasyon, Mum Tuzakları & Min R:R (kırılım onayı, düşük R:R, cılız/fitilli/tükeniş/ters mum)
+ *   2) Hacim Katılımı (rvol < 1.05x hacimsiz kırılım)
+ *   3) Testere / Verimsizlik Kalkanı (chopShieldTriggered)
+ *   4) EMA50 Ana Trend Zemin Kuralı (dönüş formasyonları hariç)
+ *   5) Monte Carlo Stop-Risk Kalkanı (applyForecastSafetyCap içinde)
  */
 export function applySignalSafetyCaps({
     rawScore,
@@ -2380,10 +2385,7 @@ export function applySignalSafetyCaps({
     plan = null,
     qualMods = null,
     cdlAlign = null,
-    candle = null,
-    conflict = false,
-    forecastConflict = false,
-    mtfMod = 0
+    candle = null
 }) {
     if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
 
@@ -2399,7 +2401,7 @@ export function applySignalSafetyCaps({
 
     const isReversal = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
 
-    // 1) Henüz kırılmamış yapılar "İzleme" sınıfında kalır (70+ Güçlü Sinyal sadece onaylı kırılımlara açılır)
+    // 1) Temel Formasyon, Mum Tuzakları & Min R:R
     if (pat.breakoutIdx === null) {
         if (isReversal) applyCap(64, 'Boyun Kırılımı Bekleniyor');
         else applyCap(68, 'Kırılım Bekleniyor');
@@ -2409,8 +2411,15 @@ export function applySignalSafetyCaps({
     if (pat.isWeakBreakout) applyCap(63, 'Cılız Kırılım Mumu');
     if (pat.isWeakCloseTrap) applyCap(62, 'Fitilli Zayıf Kapanış');
     if (pat.isExhaustionBreakout) applyCap(64, 'Tükeniş Kırılımı — Retest Bekle');
+    if (candle && candle.postBreakoutWarning) {
+        applyCap(60, `Ters Dönüş Mumu (${candle.postBreakoutWarning.name})`);
+    }
+    if (cdlAlign && cdlAlign.conflict) applyCap(58, 'Ters Mum Teyidi');
+
+    // 2) Hacim Katılımı (>= 1.05x ortalama hacim)
     if (qualMods && qualMods.isLowVolBreakout) applyCap(66, 'Hacimsiz Kırılım');
-    if (qualMods && qualMods.isOverextended) applyCap(66, 'Ortalamadan Aşırı Uzamış');
+
+    // 3) Testere / Verimsizlik Kalkanı
     if (qualMods && qualMods.chopShieldTriggered) {
         applyCap(
             66,
@@ -2419,26 +2428,11 @@ export function applySignalSafetyCaps({
                 : 'Yatay / Verimsiz Piyasa (Kalkan)'
         );
     }
+
+    // 4) EMA50 Ana Trend Zemin Kuralı (dönüş formasyonları muaf)
     if (qualMods && qualMods.ema50Against && !isReversal) {
         applyCap(66, 'EMA50 Ana Trendine Ters');
     }
-    if (qualMods && qualMods.needsStructureConfirm) {
-        applyCap(67, 'Yapısal Kırılım (BOS/CHoCH) Bekleniyor');
-    }
-    if (qualMods && qualMods.fallingKnife && mtfMod < 0) {
-        applyCap(62, 'Ters Ana Trend (Düşen Bıçak)');
-    } else if (qualMods && qualMods.fallingKnife && !isReversal) {
-        applyCap(66, 'Ana Trende Ters');
-    }
-    if (conflict) applyCap(65, 'Ters RSI Uyumsuzluğu');
-    if (forecastConflict) applyCap(66, 'Tahmin Motoru ile Çatışma');
-    if (qualMods && qualMods.pocWallBlocked && qualMods.structureOpposed) {
-        applyCap(64, 'Hacim Duvarı & Ters Yapı');
-    }
-    if (candle && candle.postBreakoutWarning) {
-        applyCap(60, `Ters Dönüş Mumu (${candle.postBreakoutWarning.name})`);
-    }
-    if (cdlAlign && cdlAlign.conflict) applyCap(58, 'Ters Mum Teyidi');
 
     return {
         totalScore,
@@ -2448,10 +2442,11 @@ export function applySignalSafetyCaps({
 }
 
 /**
- * Tahmin Motoru güvenlik süzgeci:
- * 1) Tahmin yönü formasyon yönüyle ters düşüyorsa (Tahmin Çatışması) -> 66 tavan
- * 2) 500 senaryolu Monte Carlo simülasyonunda Stop olasılığı TP1 olasılığından
- *    en az 15 puan yüksekse (Yüksek Stop Riski) -> 66 tavan
+ * 5. Altın Kalkan — Monte Carlo Stop-Risk Kalkanı (v6 Yalın-5):
+ * 500 senaryolu Monte Carlo simülasyonunda Stop olasılığı TP1 olasılığından
+ * en az 15 puan yüksekse (Yüksek Stop Riski) skoru 66 ile sınırlar.
+ * Not: Yön çatışması (forecastConflict) yalnızca bilgi/denetim amaçlı döndürülür;
+ * kârlı ivme kırılımlarını boğmaması için artık sert tavan uygulamaz.
  */
 export function applyForecastSafetyCap({
     totalScore,
@@ -2485,13 +2480,6 @@ export function applyForecastSafetyCap({
     const nextReasons = Array.isArray(capReasons) ? [...capReasons] : [];
     let nextCapped = Boolean(scoreCapped);
 
-    if (forecastConflict && baseScore > 66) {
-        nextScore = Math.min(nextScore, 66);
-        nextCapped = true;
-        if (!nextReasons.includes('Tahmin Motoru ile Çatışma')) {
-            nextReasons.push('Tahmin Motoru ile Çatışma');
-        }
-    }
     if (mcStopRiskHigh && baseScore > 66) {
         nextScore = Math.min(nextScore, 66);
         nextCapped = true;

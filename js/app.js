@@ -69,7 +69,7 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206sig5';
+} from './patternEngine.js?v=20261206v6';
 
 import { analyzeRSI } from './rsiEngine.js?v=20261205sig3';
 
@@ -524,7 +524,7 @@ function getChartOptions() {
         showMtfWalls: $('chkMtfWalls').checked,
         showEma: $('chkEma').checked,
         showSupertrend: $('chkSupertrend') ? $('chkSupertrend').checked : true,
-        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : true,
+        showPocVwap: false,
         showForecast: $('chkForecastCone') ? $('chkForecastCone').checked : true,
         forecastHorizon: state.forecastHorizon || 10
     };
@@ -1266,72 +1266,6 @@ function updateUI() {
             adxBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition';
         }
     }
-    const pocBadge = $('hudPocVwapBadge');
-    if (pocBadge) {
-        if (a.volProfile && a.volProfile.hasVolume && Number.isFinite(a.volProfile.poc)) {
-            pocBadge.textContent = `POC: ${fmtPrice(a.volProfile.poc)} • VWAP: ${fmtPrice(a.volProfile.lastVwap)}`;
-            pocBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums hover:border-amber-400/60 transition ${
-                a.qualMods && a.qualMods.pocWallBlocked
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                    : a.qualMods && a.qualMods.vwapAligned
-                    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
-                    : 'bg-appbg text-slate-300 border-borderc'
-            }`;
-        } else {
-            pocBadge.textContent = 'POC: -';
-            pocBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-amber-400/60 transition';
-        }
-    }
-    const obvBadge = $('hudObvBadge');
-    if (obvBadge) {
-        if (a.obvData && a.obvData.hasVolume) {
-            const hasBull = Boolean(a.obvData.bullDiv);
-            const hasBear = Boolean(a.obvData.bearDiv);
-            obvBadge.textContent = hasBull ? 'OBV: +Uyumsuzluk' : hasBear ? 'OBV: -Uyumsuzluk' : a.obvData.obvTrend === 'bull' ? 'OBV: ↑' : 'OBV: ↓';
-            obvBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums hover:border-sky-400/60 transition ${
-                hasBull ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
-                hasBear ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
-                'bg-appbg text-slate-300 border-borderc'
-            }`;
-        } else {
-            obvBadge.textContent = 'OBV: -';
-            obvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition';
-        }
-    }
-    const tvBadge = $('hudTrendVcpBadge');
-    if (tvBadge && a.trendVcp) {
-        const tv = a.trendVcp;
-        const vcpTag = tv.isVcp ? ' • VCP ✓' : '';
-        if (tv.stage === 'STAGE2_BULL') {
-            tvBadge.textContent = `Şablon: Boğa (${tv.bullScore}/6)${vcpTag}`;
-            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:border-emerald-400 transition';
-        } else if (tv.stage === 'STAGE4_BEAR') {
-            tvBadge.textContent = `Şablon: Düşüş (${tv.bearScore}/5)${vcpTag}`;
-            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums bg-rose-500/15 text-rose-300 border-rose-500/35 hover:border-rose-400 transition';
-        } else if (tv.isVcp) {
-            tvBadge.textContent = `Şablon: VCP Daralma ✓`;
-            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums bg-sky-500/15 text-sky-300 border-sky-500/35 hover:border-sky-400 transition';
-        } else {
-            tvBadge.textContent = `Şablon: ${tv.ready ? 'Geçiş' : 'Kısa'}`;
-            tvBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-emerald-400/60 transition';
-        }
-    }
-    const msBadge = $('hudStructureBadge');
-    if (msBadge && a.marketStructure) {
-        const ms = a.marketStructure;
-        if (ms.event) {
-            const isBullEv = ms.eventDir === 'bull';
-            msBadge.textContent = `Yapı: ${isBullEv ? 'Boğa' : 'Ayı'} ${ms.event}`;
-            msBadge.className = `text-[10px] font-mono px-1.5 py-0.5 rounded border tabular-nums transition ${
-                isBullEv
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:border-emerald-400'
-                    : 'bg-rose-500/15 text-rose-300 border-rose-500/35 hover:border-rose-400'
-            }`;
-        } else {
-            msBadge.textContent = `Yapı: ${ms.trend === 'bull' ? 'Yükselen' : ms.trend === 'bear' ? 'Düşen' : 'Nötr'}`;
-            msBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-purple-400/60 transition';
-        }
-    }
     updateHudOhlcv(last);
     updateCurFavButtons();
 
@@ -1508,13 +1442,9 @@ function updateUI() {
     } else if (a.qualMods && a.qualMods.isChoppyMarket && a.adx && Number.isFinite(a.adx.last.adx)) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Yatay Testere (ADX ${a.adx.last.adx.toFixed(0)})</span>`);
     }
-    if (a.qualMods && a.qualMods.vwapAligned) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/40">✓ VWAP Uyumlu</span>');
-    if (a.qualMods && a.qualMods.obvAligned) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ OBV ${a.plan && a.plan.dir === 'bear' ? 'Dağıtım' : 'Birikim'}</span>`);
     if (a.qualMods && a.qualMods.btStatus === 'strong' && a.qualMods.btLabel) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/40">${a.qualMods.btLabel}</span>`);
     }
-    if (a.qualMods && a.qualMods.pocWallBlocked) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ POC Hacim Duvarı</span>');
-    if (a.qualMods && a.qualMods.obvOpposed) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ OBV Ters Uyumsuz</span>');
     if (a.qualMods && a.qualMods.btStatus === 'weak' && a.qualMods.btLabel) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">${a.qualMods.btLabel}</span>`);
     }
@@ -1528,21 +1458,6 @@ function updateUI() {
             badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${cls}">${escHtml(sh.text)}</span>`);
         });
     }
-    if (a.qualMods && a.qualMods.trendAligned) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ Trend Şablonu Uyumlu</span>');
-    if (a.qualMods && a.qualMods.vcpConfirmed) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/40">✓ VCP Daralma</span>');
-    if (a.qualMods && a.qualMods.fallingKnife) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Düşen Bıçak / Ters Trend</span>');
-    if (a.qualMods && a.qualMods.structureAligned && a.qualMods.structureEventLabel) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/40">✓ Yapı: ${a.qualMods.structureEventLabel}</span>`);
-    }
-    if (a.qualMods && a.qualMods.structureOpposed && a.qualMods.structureEventLabel) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Yapı (${a.qualMods.structureEventLabel})</span>`);
-    }
-    if (a.marketStructure && a.plan) {
-        const fvg = a.plan.dir === 'bull' ? a.marketStructure.nearestBullFvg : a.marketStructure.nearestBearFvg;
-        if (fvg) {
-            badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/40">FVG ${a.plan.dir === 'bull' ? 'Destek' : 'Direnç'}: ${fmtPrice(fvg.bottom)}–${fmtPrice(fvg.top)}</span>`);
-        }
-    }
     if (a.qualMods && a.qualMods.rsLeader && a.relStrength) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">🏆 Piyasa Lideri (RS ${a.relStrength.rsChg20Pct >= 0 ? '+' : ''}${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
     }
@@ -1554,14 +1469,10 @@ function updateUI() {
         const msAligned = a.plan && ms.dir === a.plan.dir;
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${msAligned ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/15 text-amber-300 border-amber-500/40'}">${msAligned ? '✓' : '⚠'} ${escHtml(ms.label)}</span>`);
     }
-    if (a.qualMods && a.qualMods.isOverextended && a.emaStretch) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ EMA50'den Aşırı Uzamış (${a.emaStretch.distAtr50}×ATR)</span>`);
-    }
     if (a.candle && a.candle.postBreakoutWarning) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})</span>`);
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
-    if (a.forecastConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="Formasyon yönü ile Tahmin Motoru yönü ters düşüyor — puan 66 ile sınırlandı">⚠ Tahmin Çatışması</span>');
     if (a.mcStopRiskHigh) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="500 senaryolu olasılık simülasyonunda önce Stop olma riski TP1 olasılığından en az 15 puan yüksek — puan 66 ile sınırlandı">⚠ Yüksek Stop Riski (Sim.)</span>');
     if (a.qualMods && a.qualMods.ema50Against && !(a.pat && a.pat.chartShape && a.pat.chartShape.kind === 'reversal')) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Fiyat EMA50 ana trendinin ters tarafında — 70+ güçlü sinyal sınırlandı">⚠ EMA50 Ters Taraf</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
@@ -3534,20 +3445,14 @@ function renderRadarResults() {
         const tags = [];
         if (doubleConfirmed) {
             tags.push('<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" title="70+ onaylı kırılım ile Tahmin Motoru (A/B) aynı yönde eşleşti">🎯 Çifte Onay</span>');
-        } else if (item.forecastConflict) {
-            tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 text-[10px] font-mono font-semibold" title="Formasyon yönü ile Tahmin Motoru yönü ters düşüyor — dikkatli olun">⚠ Tahmin Çatışması</span>');
         }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
             tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${stInfo.cls}">${stInfo.text}</span>`);
         }
         if (item.retestConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">Retest ✓</span>');
-        if (item.trendAligned) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Trend ✓</span>');
-        if (item.vcpConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">VCP</span>');
-        if (item.structureAligned && item.structureEventLabel) tags.push(`<span class="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/35 text-[10px] font-mono">${escHtml(item.structureEventLabel)}</span>`);
         if (item.liquiditySweep) tags.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-mono">Likidite</span>');
         if (item.isStrongBreakoutClose) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Güçlü Hacim</span>');
-        if (item.obvAligned) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">OBV ✓</span>');
         if (item.rsiMomentumShift && item.rsiMomentumShift.label) {
             const msAligned = item.dir && item.rsiMomentumShift.dir === item.dir;
             const msCls = msAligned
@@ -3558,12 +3463,8 @@ function renderRadarResults() {
                 : (item.rsiMomentumShift.dir === 'bull' ? 'RSI 50↑' : 'RSI 50↓');
             tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${msCls}" title="${escHtml(item.rsiMomentumShift.label)}">${msShort}</span>`);
         }
-        if (item.pocWallBlocked) tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono">⚠ POC</span>');
         if (item.postBreakoutWarning && item.postBreakoutWarning.name) {
             tags.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 text-[10px] font-mono" title="Kırılım sonrası ters dönüş mumu: ${escHtml(item.postBreakoutWarning.name)}">⚠ Ters Mum</span>`);
-        }
-        if (item.isOverextended) {
-            tags.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-mono" title="Fiyat EMA50\'den aşırı uzaklaşmış — geri çekilme riski">⚠ Uzamış</span>');
         }
         if (item.isExhaustionBreakout) {
             tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono" title="Hacim patlamasına rağmen zayıf fitilli kapanış — tükeniş riski">⚠ Tükeniş</span>');
