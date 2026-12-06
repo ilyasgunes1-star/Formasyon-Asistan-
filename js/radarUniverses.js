@@ -1,5 +1,5 @@
 // =====================================================================
-// PİYASA TARAMA EVRENLERİ — KÜRESEL STANDART ENDEKSLER (13 EVREN / 5 KATEGORİ)
+// PİYASA TARAMA EVRENLERİ — KÜRESEL STANDART ENDEKSLER (14 EVREN / 5 KATEGORİ)
 // =====================================================================
 
 // 1) NASDAQ-100 (Resmî NDX — 100 hisse)
@@ -99,7 +99,7 @@ const RAW_SP500_FULL = [
     'ZTS'
 ];
 
-// 5) ABD ORTA / KÜÇÜK ÖLÇEK LİDERLERİ (Russell 2000 & S&P MidCap 400 — 100 yüksek likiditeli büyüme/momentum hissesi)
+// 5) ABD ORTA / KÜÇÜK ÖLÇEK LİDERLERİ (Russell 2000 & S&P MidCap 400 — 250 yüksek likiditeli büyüme/momentum hissesi)
 const RAW_US_MID_SMALL_100 = [
     'AFRM', 'AI', 'ALAB', 'ANF', 'APPF', 'AR', 'AROC', 'ASTS', 'ATI', 'AVAV',
     'AXSM', 'BROS', 'BURL', 'BWXT', 'CART', 'CAVA', 'CELH', 'CFLT', 'CHWY', 'CLF',
@@ -111,6 +111,56 @@ const RAW_US_MID_SMALL_100 = [
     'PATH', 'PCVX', 'PINS', 'PIPR', 'PL', 'PSN', 'QBTS', 'QUBT', 'RDDT', 'RGTI',
     'RIOT', 'ROIV', 'RXRX', 'S', 'SAIC', 'SE', 'SHAK', 'SMR', 'SNAP', 'SNOW',
     'SOUN', 'SPOT', 'XYZ', 'TOST', 'TREX', 'TWLO', 'U', 'UPST', 'WING', 'XPO'
+];
+
+const RAW_US_MID_SMALL_NEXT_150 = [
+    // Sanayi, Altyapı, Havacılık & Enerji Ekipmanları (30)
+    'AA', 'AAON', 'ACHR', 'ACM', 'AGCO', 'AIR', 'ALV', 'APG', 'ARLP', 'ASGN',
+    'ATKR', 'AYI', 'BC', 'BE', 'BWA', 'CAR', 'CCJ', 'CENX', 'CLH', 'CMC',
+    'CNM', 'CWAN', 'DY', 'ENS', 'ESE', 'FLNC', 'FLR', 'FLS', 'LEU', 'UEC',
+    // Yarı İletken, Donanım, Optik & Bulut Altyapısı (30)
+    'ACLS', 'AMBA', 'AMKR', 'APLD', 'ASAN', 'BILL', 'BOX', 'BRZE', 'CAMT', 'CCCS',
+    'CIFR', 'CLS', 'CNXC', 'CORZ', 'DBX', 'DOCN', 'DOCU', 'FOUR', 'FRSH', 'FSLY',
+    'GCT', 'GLOB', 'HLIT', 'KLIC', 'LASR', 'LSCC', 'MATX', 'MTSI', 'MXL', 'ONTO',
+    // Yazılım, Siber Güvenlik, İnternet & Depolama (30)
+    'NBIS', 'NCNO', 'NTNX', 'NYT', 'OKTA', 'PAYO', 'PCTY', 'PEGA', 'PLTK', 'PRGS',
+    'QLYS', 'RBLX', 'RBRK', 'RMBS', 'RNG', 'ROKU', 'RPAY', 'SANM', 'SITM', 'SMTC',
+    'SN', 'SNDK', 'SPT', 'TENB', 'TTMI', 'TWST', 'UI', 'VECO', 'VRT', 'WULF',
+    // Finans, Fintech & Yatırım Bankacılığı (20)
+    'AFG', 'ALLY', 'AMG', 'ARES', 'AX', 'BHF', 'BOKF', 'CADE', 'CBSH', 'CFR',
+    'CMA', 'COLB', 'EWBC', 'FNB', 'HLI', 'HLNE', 'HOOD', 'IBKR', 'JEF', 'LPLA',
+    // Sağlık, MedTech & Biyoteknoloji (20)
+    'ACAD', 'ACHC', 'ADMA', 'ALKS', 'ARWR', 'BBIO', 'BEAM', 'BMRN', 'CORT', 'CYTK',
+    'DOCS', 'EXAS', 'EXEL', 'FOLD', 'GKOS', 'HALO', 'INSP', 'IONS', 'KRYS', 'VKTX',
+    // Tüketim, Perakende, Madencilik & Enerji Üretimi (20)
+    'AEO', 'AN', 'ARMK', 'ASO', 'BOOT', 'CASY', 'CROX', 'DKS', 'EAT', 'FND',
+    'KGC', 'LAD', 'MTDR', 'NU', 'OVV', 'PAAS', 'PR', 'RRC', 'SFM', 'UUUU'
+];
+
+// 5B) ABD TEMATİK & MOMENTUM LİDERLERİ (AI, Çip, Uzay, Savunma, Nükleer, Fintech & Küresel ADR — 120 hisse)
+const RAW_US_THEMATIC_120 = [
+    // AI, Veri Merkezi & Bulut Altyapısı (24)
+    'NVDA', 'PLTR', 'APP', 'NBIS', 'VRT', 'CLS', 'SMCI', 'DELL', 'ANET', 'NET',
+    'SNOW', 'DDOG', 'MDB', 'CRWD', 'PANW', 'ZS', 'S', 'AI', 'SOUN', 'TEM',
+    'APLD', 'CORZ', 'IREN', 'CIFR',
+    // Yarı İletken, Depolama & Optik Ağ (20)
+    'AVGO', 'AMD', 'TSM', 'ASML', 'ARM', 'MU', 'MRVL', 'INTC', 'SNDK', 'WDC',
+    'STX', 'ALAB', 'CRDO', 'COHR', 'LITE', 'FN', 'CAMT', 'ONTO', 'LSCC', 'MPWR',
+    // Uzay, Havacılık & Yeni Nesil Savunma (16)
+    'RKLB', 'ASTS', 'LUNR', 'PL', 'JOBY', 'ACHR', 'KTOS', 'AVAV', 'LHX', 'RTX',
+    'LMT', 'NOC', 'HWM', 'AXON', 'BWXT', 'LDOS',
+    // Nükleer, Güç Şebekesi & Temiz Enerji (16)
+    'OKLO', 'SMR', 'CCJ', 'LEU', 'UEC', 'VST', 'CEG', 'GEV', 'TLN', 'NRG',
+    'BE', 'FSLR', 'ENPH', 'NXT', 'FLNC', 'ETN',
+    // Fintech, Kripto Hisseleri & Dijital Platform (20)
+    'COIN', 'MSTR', 'HOOD', 'SOFI', 'AFRM', 'UPST', 'NU', 'XYZ', 'TOST', 'IBKR',
+    'MARA', 'RIOT', 'CLSK', 'WULF', 'HUT', 'RDDT', 'SPOT', 'DUOL', 'RBLX', 'DKNG',
+    // Büyüme Tüketim, Sağlık & Biyoteknoloji (12)
+    'HIMS', 'CAVA', 'ELF', 'ONON', 'BROS', 'WING', 'CVNA', 'TSLA', 'VKTX', 'ALNY',
+    'INSM', 'NVO',
+    // Küresel ABD ADR Liderleri (12)
+    'MELI', 'SE', 'SHOP', 'BABA', 'PDD', 'JD', 'BIDU', 'FUTU', 'TCOM', 'GRAB',
+    'XPEV', 'LI'
 ];
 
 // 6) BIST 30 (Resmî BIST 30 / VİOP ana hisseleri — 30 hisse)
@@ -270,11 +320,20 @@ export const RADAR_UNIVERSES = [
     {
         id: 'us_mid_small',
         category: 'us',
-        label: '🚀 ABD Orta/Küçük (Mid/Small 100)',
-        shortLabel: 'Mid/Small 100',
-        description: 'Russell 2000 & S&P MidCap 400 içindeki en yüksek hacimli 100 büyüme/momentum hissesi',
+        label: '🚀 ABD Orta/Küçük (Mid/Small 250)',
+        shortLabel: 'Mid/Small 250',
+        description: 'Russell 2000 & S&P MidCap 400 içindeki en yüksek hacimli 250 büyüme/momentum hissesi',
         sourceHint: 'yahoo',
-        symbols: dedupeSymbols(RAW_US_MID_SMALL_100)
+        symbols: dedupeSymbols([...RAW_US_MID_SMALL_100, ...RAW_US_MID_SMALL_NEXT_150])
+    },
+    {
+        id: 'us_thematic',
+        category: 'us',
+        label: '⚡ ABD Tematik & Momentum (120)',
+        shortLabel: 'Tematik 120',
+        description: 'AI, veri merkezi, yarı iletken, uzay/savunma, nükleer, fintech ve küresel ABD ADR liderleri (120 hisse)',
+        sourceHint: 'yahoo',
+        symbols: dedupeSymbols(RAW_US_THEMATIC_120)
     },
     {
         id: 'bist30',
