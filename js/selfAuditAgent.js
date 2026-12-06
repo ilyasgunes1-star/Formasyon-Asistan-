@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
-import { calcSupertrend } from './indicators.js?v=20261206f1';
-import { classifyAsset } from './impactEngine.js?v=20261206f1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206f1';
+import { calcSupertrend } from './indicators.js?v=20261206h1';
+import { classifyAsset } from './impactEngine.js?v=20261206h1';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206h1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -27,7 +27,7 @@ function getScoreBand(score) {
     const s = Number(score) || 0;
     if (s >= 80) return '80+';
     if (s >= 75) return '75–79';
-    if (s >= 70) return '70–74';
+    if (s >= AUDIT_PRIMARY_MIN_SCORE) return '70–74';
     return '55–69';
 }
 
@@ -56,6 +56,8 @@ function sanitizeScoreBreakdown(sb) {
  * Ana grafik veya Sinyal Radarından üretilen taze 70+ onaylı kırılım sinyalini
  * (veya allowShadow: true iken 55–69 gölge kalibrasyon sinyalini) standart bir Öz-Denetim kaydına çevirir.
  */
+export const AUDIT_PRIMARY_MIN_SCORE = 70;
+
 export function buildAuditRecord({
     symbol,
     tf = '1d',
@@ -75,8 +77,8 @@ export function buildAuditRecord({
 } = {}) {
     if (!symbol || !pat || !plan || !plan.dir) return null;
     const numScore = Number(totalScore);
-    const isShadow = Boolean(allowShadow && numScore >= 55 && numScore < 70);
-    if (numScore < 70 && !isShadow) return null;
+    const isShadow = Boolean(allowShadow && numScore >= 55 && numScore < AUDIT_PRIMARY_MIN_SCORE);
+    if (numScore < AUDIT_PRIMARY_MIN_SCORE && !isShadow) return null;
 
     // Kırılmamış veya bayatlamış (TP1/TP2/SL/Geç Giriş/Düşük R:R) sinyalleri kaydetme
     const hasBreakout = Boolean(pat.breakoutDir || (radarItem && radarItem.hasBreakout));
@@ -331,7 +333,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                     hitTp1 = true;
                     barsToTp1 = barNum;
                     status = 'TP2';
-                    realizedR = round2(0.35 * rr1 + 0.65 * rr2 - feeR);
+                    realizedR = round2(0.20 * rr1 + 0.80 * rr2 - feeR);
                     barsToClose = barNum;
                     break;
                 }
@@ -348,13 +350,13 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 if (hitBe) {
                     // Aynı mumda hem BE hem TP2 değerse muhafazakâr olarak BE yazılır
                     status = 'TP1_BE';
-                    realizedR = round2(0.35 * rr1 - feeR);
+                    realizedR = round2(0.20 * rr1 - feeR);
                     barsToClose = barNum;
                     break;
                 }
                 if (hit2) {
                     status = 'TP2';
-                    realizedR = round2(0.35 * rr1 + 0.65 * rr2 - feeR);
+                    realizedR = round2(0.20 * rr1 + 0.80 * rr2 - feeR);
                     barsToClose = barNum;
                     break;
                 }
@@ -362,7 +364,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 if (barNum >= tp1MaxBars) {
                     const curR = isBull ? (b.close - entry) / riskDist : (entry - b.close) / riskDist;
                     status = 'TP1_BE';
-                    realizedR = round2(0.35 * rr1 + 0.65 * Math.max(0, curR) - feeR);
+                    realizedR = round2(0.20 * rr1 + 0.80 * Math.max(0, curR) - feeR);
                     barsToClose = barNum;
                     break;
                 }
@@ -379,7 +381,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
         }
     }
 
-    // Paralel Supertrend (10, 3) Koşucu Doğrulaması (TP1'de %35 kâr al + kalan %65 trend takibi)
+    // Paralel Supertrend (10, 3) Koşucu Doğrulaması (TP1'de %20 kâr al + kalan %80 trend takibi)
     let runnerR = realizedR;
     if (hitTp1 && sortedBars.length >= 15) {
         const stData = calcSupertrend(sortedBars, 10, 3.0);
@@ -404,14 +406,14 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 const hitTrail = isBull ? (b.low <= trailStop) : (b.high >= trailStop);
                 if (hitTrail) {
                     const part2R = Math.max(0, isBull ? (trailStop - entry) / riskDist : (entry - trailStop) / riskDist);
-                    runnerR = round2(0.35 * rr1 + 0.65 * part2R - feeR);
+                    runnerR = round2(0.20 * rr1 + 0.80 * part2R - feeR);
                     runnerHit = true;
                     break;
                 }
                 if ((isBull && stData.dir[fIdx] === -1) || (!isBull && stData.dir[fIdx] === 1)) {
                     const exitPx = isBull ? Math.max(entry, b.close) : Math.min(entry, b.close);
                     const part2R = Math.max(0, isBull ? (exitPx - entry) / riskDist : (entry - exitPx) / riskDist);
-                    runnerR = round2(0.35 * rr1 + 0.65 * part2R - feeR);
+                    runnerR = round2(0.20 * rr1 + 0.80 * part2R - feeR);
                     runnerHit = true;
                     break;
                 }
@@ -419,7 +421,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
             if (!runnerHit && tp1SeenRun && maxRunBars > 0) {
                 const lastRunBar = future[maxRunBars - 1].bar;
                 const part2R = Math.max(0, isBull ? (lastRunBar.close - entry) / riskDist : (entry - lastRunBar.close) / riskDist);
-                runnerR = round2(0.35 * rr1 + 0.65 * part2R - feeR);
+                runnerR = round2(0.20 * rr1 + 0.80 * part2R - feeR);
             }
         }
     }
@@ -462,7 +464,7 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
     const lastBar = future[future.length - 1].bar;
     const curRawR = isBull ? (lastBar.close - entry) / riskDist : (entry - lastBar.close) / riskDist;
     const liveR = status === 'TP1_OPEN'
-        ? round2(0.35 * rr1 + 0.65 * Math.max(0, curRawR))
+        ? round2(0.20 * rr1 + 0.80 * Math.max(0, curRawR))
         : realizedR !== null
         ? realizedR
         : round2(curRawR);
@@ -618,8 +620,8 @@ export function computeSelfAuditReport(records = []) {
     // A/B Bileşen Katkı Sınavı
     const f = r => r.flags || {};
     const componentAudit = [
-        summarizeSubset('🎯 Çifte Onaylı (70+ & Tahmin A/B)', closed.filter(r => f(r).doubleConfirmed)),
-        summarizeSubset('Normal 70+ (Çifte Onaysız)', closed.filter(r => !f(r).doubleConfirmed && !f(r).forecastConflict)),
+        summarizeSubset(`🎯 Çifte Onaylı (${AUDIT_PRIMARY_MIN_SCORE}+ & Tahmin A/B)`, closed.filter(r => f(r).doubleConfirmed)),
+        summarizeSubset(`Normal ${AUDIT_PRIMARY_MIN_SCORE}+ (Çifte Onaysız)`, closed.filter(r => !f(r).doubleConfirmed && !f(r).forecastConflict)),
         summarizeSubset('⚠ Tahmin Çatışmalı', closed.filter(r => f(r).forecastConflict)),
         summarizeSubset('Retest Onaylı', closed.filter(r => f(r).retestConfirmed)),
         summarizeSubset('İlk Kırılım (Retestsiz)', closed.filter(r => !f(r).retestConfirmed)),
@@ -628,8 +630,8 @@ export function computeSelfAuditReport(records = []) {
         summarizeSubset('OBV Uyumlu', closed.filter(r => f(r).obvAligned)),
         summarizeSubset('Skor 80+', closed.filter(r => r.score >= 80)),
         summarizeSubset('Skor 75–79', closed.filter(r => r.score >= 75 && r.score < 80)),
-        summarizeSubset('Skor 70–74', closed.filter(r => r.score < 75)),
-        summarizeSubset('👻 Gölge Grup (55–69)', shadowClosed)
+        summarizeSubset(`Skor ${AUDIT_PRIMARY_MIN_SCORE}–74`, closed.filter(r => r.score < 75)),
+        summarizeSubset(`👻 Gölge Grup (55–${AUDIT_PRIMARY_MIN_SCORE - 1})`, shadowClosed)
     ];
 
     // Tahmin Motoru Canlı Sınavı

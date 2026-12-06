@@ -388,14 +388,14 @@ export const CONCEPTS = {
         category: 'Karar & Skorlama',
         nedir: 'Kırılım gerçekleştiğinde Giriş (ENTRY) kırılım mumunun kapanışına sabitlenir; TP1 (%61.8) ve TP2 (%100 / Log oranlı) canlı fiyat oynadıkça kaymadan bu sabit giriş üzerinden hesaplanır.',
         neSoyler: 'Fiyat hedefin büyük kısmını zaten gitmişse "Geç Giriş / Retest bekle" uyarısıyla tepe/dip kovalamanızı engeller.',
-        nasil: '• Fiyat TP1\'e ulaştığında pozisyonun %35\'inde kâr alıp Stop-Loss\'u giriş fiyatına (Breakeven) çekmek, kalan %65\'i ise TP2 veya Supertrend ile taşımak kâr faktörünü artırır.'
+        nasil: '• Fiyat TP1\'e ulaştığında pozisyonun %20\'sinde kâr alıp Stop-Loss\'u giriş fiyatına (Breakeven) çekmek, kalan %80\'i ise Supertrend (10, 3) veya TP2 ile taşımak kâr faktörünü ve trend yakalama gücünü en üst düzeye çıkarır.'
     },
     confidence_score: {
         title: 'Birleşik Güven Skoru (0–100)',
         category: 'Karar & Skorlama',
         nedir: 'Formasyon kalitesi (%35), mum & hacim teyidi (%35), RSI uyumu (%30), MTF katsayısı (-18/+12) ve Lider Endeks Rüzgarının (-10/+5) toplamıdır.',
         neSoyler: 'Sinyalin tek bir göstergeye değil, çoklu teknik ve makro katmanlara ne kadar dayandığını gösterir.',
-        nasil: '• 75–100: Katmanlar uyumlu; işlem planı değerlendirilebilir.\n• 50–74: Eksik teyit veya kapanmamış mum; ek onay bekleyin.\n• 0–49: Çelişkili veya zayıf kurulum; pas geçin.'
+        nasil: '• 80–100: Elit kurulum; MTF uyumlu veya Çifte Onaylıysa 1.25R ölçekleme değerlendirilebilir.\n• 70–79: İşleme hazır onaylı kırılım; standart 1.0R (MTF tersse 0.65R) işlem planı uygundur.\n• 55–69: Eksik teyit veya izleme/gölge bölgesi; ek onay bekleyin.\n• 0–54: Çelişkili veya zayıf kurulum; pas geçin.'
     },
     market_tailwind: {
         title: 'Lider Endeks Rüzgarı (BTC / XU100 / SPY)',
@@ -407,9 +407,9 @@ export const CONCEPTS = {
     mini_backtest: {
         title: '1000 Barlık Mini Backtest Karnesi',
         category: 'Karar & Skorlama',
-        nedir: 'Ekrandaki 1000 barın geçmişinde aynı formasyon + Kırılan Çizgi ATR Stop + kademeli TP1/TP2 kurallarının geleceği görmeden (sıfır lookahead) simüle edilmesidir.',
+        nedir: 'Ekrandaki 1000 barın geçmişinde aynı formasyon + Kırılan Çizgi ATR Stop + kademeli %20 TP1 / %80 TP2-Runner kurallarının geleceği görmeden (sıfır lookahead) simüle edilmesidir.',
         neSoyler: 'Algoritmanın bu spesifik hisse/coin ve zaman diliminde tarihsel olarak yüzde kaç başarı ve kaç R getiri ürettiğini rakamla gösterir.',
-        nasil: '• TP2: Tam hedefe ulaşan işlem (+R).\n• TP1: %61.8 hedefe ulaşıp kalanı Breakeven kapanan güvenli kâr.\n• SL: Stop-Loss olan işlem (-1.0R).'
+        nasil: '• TP2: Tam hedefe ulaşan işlem (+R).\n• TP1: %61.8 hedefe ulaşıp kalan %80\'i Breakeven kapanan güvenli kâr.\n• SL: Stop-Loss olan işlem (-1.0R).'
     },
     poc_vwap: {
         title: 'Hacim Profili (POC) & Kurumsal VWAP',
@@ -433,11 +433,11 @@ export const CONCEPTS = {
         nasil: '• Geçmiş isabeti ≥ %62 ve net R pozitifse örneklem ağırlığına göre en fazla +4 puan bonus, isabet ≤ %38 veya net R ≤ -1.5R ise en fazla -4 puan kesinti uygulanır.'
     },
     position_sizing: {
-        title: 'R-Bazlı Pozisyon Boyutu & Breakeven Planı',
+        title: 'R-Bazlı Pozisyon Boyutu & Akıllı Risk Ölçekleme',
         category: 'Karar & Skorlama',
-        nedir: 'Kasa tutarınız ve işlem başı maksimum risk yüzdeniz (%1–%2) ile Giriş–Stop mesafesine göre tam kaç adet/lot almanız gerektiğini hesaplar.',
-        neSoyler: 'Stop mesafesi ne kadar geniş veya dar olursa olsun, stop olduğunuzda kasanızın her zaman yalnızca belirlediğiniz sabit tutarı kadar risk almanızı sağlar.',
-        nasil: '• TP1\'e ulaşıldığında pozisyonun %35\'inde kâr alıp kalan %65\'in stopunu Giriş fiyatına (Breakeven) çekerek işlemi risksiz biçimde trende taşıyın.'
+        nedir: 'Kasa tutarınız ve işlem başı maksimum risk yüzdeniz (%1–%2) ile Giriş–Stop mesafesine göre tam kaç adet/lot almanız gerektiğini hesaplar; ayrıca üst zaman dilimi (MTF) ve kurulum kalitesine göre Akıllı Risk önerisi sunar.',
+        neSoyler: 'Stop mesafesi ne kadar geniş veya dar olursa olsun stop olduğunuzda yalnızca sabit risk tutarınızı kaybetmenizi sağlar; Çifte Onaylı / 80+ MTF uyumlu elit kurulumlarda 1.25R, üst zaman dilimi (MTF) ters yönlü kurulumlarda 0.65R temkinli risk önerir.',
+        nasil: '• TP1\'e ulaşıldığında pozisyonun %20\'sinde kâr alıp kalan %80\'in stopunu Giriş fiyatına (Breakeven) çekerek işlemi risksiz biçimde Supertrend (10, 3) trend takibine taşıyın.'
     },
     trade_journal: {
         title: 'Sinyal Günlüğü (Takibe Al)',
@@ -561,8 +561,8 @@ export const CONCEPTS = {
     supertrend_runner: {
         title: 'TP1 Sonrası Kâr Takibi — Supertrend (10, 3)',
         category: 'Karar & Skorlama',
-        nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1\'de %35 kâr alındıktan sonra kalan %65 pozisyonu yönetmek için kullanılır.',
-        neSoyler: 'TP1\'de pozisyonun %35\'i kârla kapatılıp kalan %65\'in stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
-        nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %65 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
+        nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1\'de %20 kâr alındıktan sonra kalan %80 pozisyonu yönetmek için kullanılır.',
+        neSoyler: 'TP1\'de pozisyonun %20\'si kârla kapatılıp kalan %80\'in stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
+        nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %80 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
     }
 };

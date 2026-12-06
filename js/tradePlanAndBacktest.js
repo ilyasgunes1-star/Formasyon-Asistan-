@@ -4,17 +4,17 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261206f1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206f1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261206h1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206h1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
 export const MIN_FEEDBACK_SYMBOL_CLOSED = 12;
 export const FEEDBACK_FULL_WEIGHT_CLOSED = 20;
 
-// TP1 kâr alma (%35) ve TP2 / Supertrend (10,3) taşıma (%65) pozisyon bölüşümü (1.120 piyasa doğrulamalı)
-export const TP1_TAKE_PROFIT_WEIGHT = 0.35;
-export const RUNNER_POSITION_WEIGHT = 0.65;
+// TP1 kâr alma (%20) ve TP2 / Supertrend (10,3) taşıma (%80) pozisyon bölüşümü (1.200 piyasa gerçek kod doğrulamalı)
+export const TP1_TAKE_PROFIT_WEIGHT = 0.20;
+export const RUNNER_POSITION_WEIGHT = 0.80;
 
 export function analyzeMtf(mtfBars, refPrice, upperTf) {
     if (!mtfBars || mtfBars.length < 25) return null;
@@ -868,7 +868,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             rVal -= feeR;
         }
 
-        // G) Paralel Hibrit Supertrend(10,3) Koşucu Kıyaslaması (TP1'de %35 kâr al + kalan %65 trend takibi)
+        // G) Paralel Hibrit Supertrend(10,3) Koşucu Kıyaslaması (TP1'de %20 kâr al + kalan %80 trend takibi)
         let runnerR = rVal;
         if (hitTp1 && stData && stData.ready) {
             let trailStop = entry;
@@ -1406,11 +1406,17 @@ export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir }
     const tp1Profit = qty * tp1Dist;
     const tp2Profit = qty * tp2Dist;
 
-    // TP1'de %50 kâr al + kalan %50 stopunu girişe (Breakeven) çek planı
+    // Geriye uyumlu %50/%50 alanları + Aday 2 (%20 TP1 kâr al / %80 Runner) alanları
     const halfQty = qty / 2;
     const tp1HalfProfit = halfQty * tp1Dist;
     const tp2HalfProfit = halfQty * tp2Dist;
     const splitTotalProfit = tp1HalfProfit + tp2HalfProfit;
+
+    const tp1SplitQty = qty * TP1_TAKE_PROFIT_WEIGHT;
+    const runnerQty = qty * RUNNER_POSITION_WEIGHT;
+    const tp1SplitProfit = tp1SplitQty * tp1Dist;
+    const runnerTp2Profit = runnerQty * tp2Dist;
+    const runnerSplitTotalProfit = tp1SplitProfit + runnerTp2Profit;
 
     return {
         dir: dir || 'bull',
@@ -1420,6 +1426,8 @@ export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir }
         stopDist,
         qty,
         halfQty,
+        tp1SplitQty,
+        runnerQty,
         positionValue,
         capitalUsagePct,
         tp1Profit,
@@ -1427,7 +1435,70 @@ export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir }
         tp1HalfProfit,
         tp2HalfProfit,
         splitTotalProfit,
+        tp1SplitProfit,
+        runnerTp2Profit,
+        runnerSplitTotalProfit,
         breakevenSl: entry
+    };
+}
+
+/**
+ * Aday 2 (1.200 piyasa gerçek kod doğrulamalı) Akıllı Risk Ölçekleme Önerisi:
+ * - Çifte Onaylı (70+ & Tahmin A/B) veya 80+ & MTF Uyumlu elit kurulumlarda -> 1.25R
+ * - Üst zaman dilimi trendi işlem yönüne tersken (mtfMod < 0) MTF Ters Freni -> 0.65R
+ * - İkisi aynı anda varsa 0.65 × 1.25 = 0.813R (temkinli çifte onay)
+ * Not: Oynaklık farkı stop mesafesi (ATR) üzerinden adet hesabına zaten yansıdığı için ek ATR% freni uygulanmaz.
+ */
+export function calcAdaptiveRiskSuggestion({
+    baseRiskPct = 1,
+    lastClose = null,
+    lastAtr = null,
+    totalScore = 0,
+    mtfMod = 0,
+    doubleConfirmed = false
+} = {}) {
+    const base = Number.isFinite(Number(baseRiskPct)) && Number(baseRiskPct) > 0 ? Number(baseRiskPct) : 1;
+    const closePx = Number(lastClose);
+    const atrVal = Number(lastAtr);
+    const atrPct = (Number.isFinite(closePx) && closePx > 0 && Number.isFinite(atrVal) && atrVal > 0)
+        ? Number(((atrVal / closePx) * 100).toFixed(2))
+        : null;
+    const mtfBrake = Boolean(Number(mtfMod) < 0);
+    const volBrake = false;
+    const eliteBoost = Boolean(doubleConfirmed || (Number(totalScore) >= 80 && Number(mtfMod) > 0));
+    const multiplier = Number(((mtfBrake ? 0.65 : 1.0) * (eliteBoost ? 1.25 : 1.0)).toFixed(3));
+    const suggestedRiskPct = Number((base * multiplier).toFixed(2));
+
+    let badgeLabel = '1.0R Standart';
+    let reasonTr = 'Üst vade çelişkisi yok, standart kurulum — temel risk yüzdeniz uygundur.';
+    let tone = 'slate';
+    if (mtfBrake && eliteBoost) {
+        badgeLabel = '0.81R Temkinli Çifte Onay';
+        reasonTr = 'Çifte Onaylı kurulum ancak üst zaman dilimi (MTF) ters yönde — temkinli risk ölçeklemesi önerilir.';
+        tone = 'amber';
+    } else if (mtfBrake) {
+        badgeLabel = '0.65R MTF Ters Freni';
+        reasonTr = 'Üst zaman dilimi (MTF) işlem yönüne ters — %65 temkinli riskle işlem önerilir.';
+        tone = 'amber';
+    } else if (eliteBoost) {
+        badgeLabel = '1.25R Elit Kurulum';
+        reasonTr = doubleConfirmed
+            ? 'Çifte Onaylı (70+ & Tahmin Uyumlu) güçlü kurulum — 1.25R ölçekleme uygun.'
+            : '80+ Elit skor ve Üst Vade (MTF) uyumlu kurulum — 1.25R ölçekleme uygun.';
+        tone = 'emerald';
+    }
+
+    return {
+        baseRiskPct: base,
+        multiplier,
+        suggestedRiskPct,
+        atrPct,
+        mtfBrake,
+        volBrake,
+        eliteBoost,
+        badgeLabel,
+        reasonTr,
+        tone
     };
 }
 
@@ -1514,7 +1585,7 @@ export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPri
     const curRawR = item.dir === 'bull'
         ? ((latestPrice - entry) / risk)
         : ((entry - latestPrice) / risk);
-    // TP1 sonrası %35 kilitlendiği için canlı R ağırlıklı (%35 TP1 + %65 kalan) hesaplanır
+    // TP1 sonrası %20 kilitlendiği için canlı R ağırlıklı (%20 TP1 + %80 kalan) hesaplanır
     const liveR = status === 'TP1'
         ? Number((TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * Math.max(0, curRawR)).toFixed(2))
         : Number(curRawR.toFixed(2));

@@ -15,13 +15,13 @@ import {
     fetchCryptoFearGreedCached,
     fetchBinanceFundingCached,
     fetchMacroSnapshotCached
-} from './dataService.js?v=20261206f1';
-import { classifyAsset } from './impactEngine.js?v=20261206f1';
+} from './dataService.js?v=20261206h1';
+import { classifyAsset } from './impactEngine.js?v=20261206h1';
 import {
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
-} from './radarUniverses.js?v=20261206f1';
+} from './radarUniverses.js?v=20261206h1';
 
 const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },
@@ -226,7 +226,7 @@ export function buildRadarAgentPrompts({
         'KURALLAR:',
         '- Asla hayali veri uydurma; sadece verilen rakamlara ve başlıklara dayan.',
         '- Bilançoya 0–3 gün kalan, olumsuz hukuki/bedelli haberi olan, ters dönüş mumu veya Yüksek Stop Riski (Monte Carlo simülasyonu) taşıyan adaylarda açıkça temkinli ol (BEKLE veya PAS GEÇ).',
-        '- Yüksek R:R (risk/ödül) ve pozitif TP1−SL avantajına sahip temiz kırılımları öne çıkar; TP1\'de %35 kâr alıp kalan %65 için Supertrend (10, 3) kâr takibini uygulama notuna dahil et.',
+        '- Yüksek R:R (risk/ödül) ve pozitif TP1−SL avantajına sahip temiz kırılımları öne çıkar; TP1\'de %20 kâr alıp kalan %80 için Supertrend (10, 3) kâr takibini uygulama notuna dahil et.',
         '- Aynı sektör/piyasadaki yüksek korelasyonlu adayların hepsine birden tam pozisyon önerme; en temiz 1–2 tanesini öne çıkar.',
         '- Tamamen sade, anlaşılır Türkçe kullan (yazılım/kod terimi kullanma).',
         '- YANITINI YALNIZCA AŞAĞIDAKİ GEÇERLİ JSON FORMATINDA VER (başında veya sonunda açıklama/kod bloğu olmasın):',

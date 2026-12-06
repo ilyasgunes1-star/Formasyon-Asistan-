@@ -323,6 +323,7 @@ export function buildAnalystContext({
             mtfCapped: Boolean(plan.mtfCapped),
             mtfWallBlocked: Boolean(plan.mtfWallBlocked),
             slAnchor: plan.slMeta ? `${plan.slMeta.anchorLabel} (${plan.slMeta.atrMultiple}×ATR)` : null,
+            adaptiveRisk: a.adaptiveRisk ? `${a.adaptiveRisk.badgeLabel} (${a.adaptiveRisk.multiplier}R)` : null,
             priceStatusCode: plan.priceStatus ? plan.priceStatus.code : null,
             priceStatusText: plan.priceStatus ? plan.priceStatus.text : null,
             trailingRunner: plan.trailingRunner && plan.trailingRunner.ready ? {

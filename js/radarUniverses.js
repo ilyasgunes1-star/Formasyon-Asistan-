@@ -439,12 +439,14 @@ export function resampleToUpperTf(bars, tf) {
     return out;
 }
 
+export const RADAR_READY_MIN_SCORE = 70;
+
 /**
  * Bir radar sonucunun "Çifte Onaylı" (70+ onaylı kırılım + Tahmin Motoru A/B aynı yönde) olup olmadığını denetler.
  */
 export function isRadarItemDoubleConfirmed(item) {
     if (!isRadarItemActionable(item)) return false;
-    if (Number(item.totalScore) < 70 || !item.hasBreakout) return false;
+    if (Number(item.totalScore) < RADAR_READY_MIN_SCORE || !item.hasBreakout) return false;
     const grade = item.forecastGrade || (item.forecast && item.forecast.confidenceGrade) || null;
     const fDir = item.forecastDir || null;
     return (grade === 'A' || grade === 'B') && Boolean(item.dir && fDir && fDir === item.dir);
@@ -476,7 +478,7 @@ export function calcRadarMarketPulse(results = []) {
 
     for (const item of list) {
         const actionable = isRadarItemActionable(item);
-        if (actionable && Number(item.totalScore) >= 70) {
+        if (actionable && Number(item.totalScore) >= RADAR_READY_MIN_SCORE) {
             readyCount++;
             if (item.dir === 'bull') readyLong++;
             else if (item.dir === 'bear') readyShort++;
@@ -525,7 +527,7 @@ export function calcRadarSmartPriority(item) {
         ? Math.max(-15, Math.min(35, item.forecastTp1Pct - item.forecastSlPct))
         : (Number.isFinite(item.forecastTp1Pct) ? Math.max(-10, Math.min(20, item.forecastTp1Pct - 45)) : 0);
     const retestBonus = item.retestConfirmed ? 4 : 0;
-    const readyBonus = (item.hasBreakout && Number(item.totalScore) >= 70 && isRadarItemActionable(item)) ? 6 : 0;
+    const readyBonus = (item.hasBreakout && Number(item.totalScore) >= RADAR_READY_MIN_SCORE && isRadarItemActionable(item)) ? 6 : 0;
     const scoreTie = (Number(item.totalScore) || 0) * 0.1;
     return Number((Math.min(4.5, rr2) * 14 + mcEdge * 0.7 + retestBonus + readyBonus + scoreTie).toFixed(2));
 }
@@ -540,7 +542,7 @@ export function filterAndSortRadarResults(
     {
         onlyStrong70 = true,
         onlyActionable = true,
-        minScore = 70,
+        minScore = RADAR_READY_MIN_SCORE,
         preset = null,
         dirFilter = 'all',
         sortBy = 'score'
@@ -629,7 +631,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
 
     if (pulse && pulse.scanned > 0) {
         lines.push(`=== PİYASA NABZI (${universeLabel}) ===`);
-        lines.push(`Taranan: ${pulse.scanned} | İşleme Hazır (70+): ${pulse.readyCount} (${pulse.readyLong} LONG / ${pulse.readyShort} SHORT) | Kırılım Eşiğinde: ${pulse.watchlistCount} | Çifte Onaylı: ${pulse.doubleConfirmedCount} | Genel Eğilim: ${pulse.marketTiltLabel}`);
+        lines.push(`Taranan: ${pulse.scanned} | İşleme Hazır (${RADAR_READY_MIN_SCORE}+): ${pulse.readyCount} (${pulse.readyLong} LONG / ${pulse.readyShort} SHORT) | Kırılım Eşiğinde: ${pulse.watchlistCount} | Çifte Onaylı: ${pulse.doubleConfirmedCount} | Genel Eğilim: ${pulse.marketTiltLabel}`);
         lines.push('');
     }
 
