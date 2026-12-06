@@ -1,0 +1,380 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    evaluateJournalEntry,
+    aggregateBatchBacktest
+} from '../js/tradePlanAndBacktest.js';
+import { buildForecastReport } from '../js/forecastEngine.js';
+import { buildRadarAgentPrompts } from '../js/radarAgent.js';
+import { buildAnalystContext, buildChatExportPrompt } from '../js/aiAnalyst.js';
+import {
+    appendAuditRecordIfNew,
+    computeSelfAuditReport,
+    buildDeterministicAuditAdvice,
+    buildSelfAuditAdvisorPrompts
+} from '../js/selfAuditAgent.js';
+import {
+    mergeJournalLists,
+    auditFingerprint,
+    sanitizeAuditCloudPayload,
+    DEFAULT_OPTS
+} from '../js/cloudSyncUtils.js';
+import { WORKER_CODE } from '../js/dataService.js';
+import { getRadarUniverseSymbols } from '../js/radarUniverses.js';
+
+function makeSeries(count, startPrice, stepPct = 0.002, startTime = 1700000000, stepSec = 86400) {
+    const bars = [];
+    let p = startPrice;
+    for (let i = 0; i < count; i++) {
+        const wave = Math.sin(i * 0.35) * 0.006 + stepPct;
+        const open = p;
+        const close = Math.max(startPrice * 0.1, p * (1 + wave));
+        const high = Math.max(open, close) * 1.008;
+        const low = Math.min(open, close) * 0.992;
+        bars.push({
+            time: startTime + i * stepSec,
+            open,
+            high,
+            low,
+            close,
+            volume: 100000 + (i % 7) * 15000
+        });
+        p = close;
+    }
+    return bars;
+}
+
+test('Core Fix 1: evaluateJournalEntry prevents same-bar TP1 + BE collision (stays TP1, never premature BE close)', () => {
+    const longItem = {
+        id: 'j-long-1',
+        symbol: 'AAPL',
+        dir: 'bull',
+        entry: 100,
+        sl: 95,
+        tp1: 110,
+        tp2: 120,
+        status: 'OPEN',
+        createdAt: Date.now() - 86400000
+    };
+    // Mum giriş fitiliyle 98'e inip (BE altı, SL üstü) aynı mumda 111 ile TP1'e ulaşıyor.
+    const afterTp1Bar = evaluateJournalEntry(longItem, 110, 111, 98, 100);
+    assert.equal(afterTp1Bar.status, 'TP1', 'Same bar reaching TP1 with low<=entry must transition to TP1, not CLOSED/BE');
+    assert.equal(afterTp1Bar.hitTp1, true);
+    assert.equal(afterTp1Bar.realizedR, null);
+
+    // Sonraki mumda giriş seviyesine (100) geri çekilirse BE ile kapanmalı.
+    const nextBeBar = evaluateJournalEntry(afterTp1Bar, 99.5, 108, 99.5, 107);
+    assert.equal(nextBeBar.status, 'CLOSED');
+    assert.ok(nextBeBar.realizedR > 0.5 && nextBeBar.realizedR < 1.1, `Expected ~+1R minus fee, got ${nextBeBar.realizedR}`);
+
+    // Short yönü için simetrik doğrulama: aynı mumda yüksek fitil entry üstünde (102) ama SL altında (105), düşük TP1'e (90) değiyor.
+    const shortItem = {
+        id: 'j-short-1',
+        symbol: 'AAPL',
+        dir: 'bear',
+        entry: 100,
+        sl: 105,
+        tp1: 90,
+        tp2: 80,
+        status: 'OPEN',
+        createdAt: Date.now() - 86400000
+    };
+    const shortAfterTp1 = evaluateJournalEntry(shortItem, 90, 102, 89, 100);
+    assert.equal(shortAfterTp1.status, 'TP1');
+    assert.equal(shortAfterTp1.hitTp1, true);
+    assert.equal(shortAfterTp1.realizedR, null);
+    const shortNextBe = evaluateJournalEntry(shortAfterTp1, 100.5, 100.5, 92, 93);
+    assert.equal(shortNextBe.status, 'CLOSED');
+    assert.ok(shortNextBe.realizedR > 0.5 && shortNextBe.realizedR < 1.1);
+});
+
+test('Core Fix 2: aggregateBatchBacktest aggregates earlyProtectNetR across symbols', () => {
+    const agg = aggregateBatchBacktest([
+        {
+            symbol: 'AAPL',
+            backtest: {
+                trades: [{
+                    outcome: 'TP2',
+                    dir: 'bull',
+                    rVal: 2.0,
+                    runnerR: 2.5,
+                    earlyProtectR: 1.8,
+                    patName: 'Boğa Bayrağı',
+                    conceptKey: 'flag_bull'
+                }]
+            }
+        },
+        {
+            symbol: 'NVDA',
+            backtest: {
+                trades: [{
+                    outcome: 'SL',
+                    dir: 'bull',
+                    rVal: -1.0,
+                    runnerR: -0.9,
+                    earlyProtectR: -0.4,
+                    patName: 'Boğa Bayrağı',
+                    conceptKey: 'flag_bull'
+                }]
+            }
+        }
+    ]);
+    assert.equal(agg.earlyProtectNetR, 1.4);
+    assert.equal(agg.runnerNetR, 1.6);
+});
+
+test('Core Fix 3: forecastEngine handles sub-cent coins (8 decimals + relative asymmetry) and disables 1W double counting', () => {
+    const subCentBars = makeSeries(220, 0.000012, 0.0015);
+    const fcDaily = buildForecastReport({
+        bars: subCentBars,
+        timeframe: '1d',
+        symbol: 'PEPE-USD'
+    });
+    assert.equal(fcDaily.ready, true);
+    const bestH = fcDaily.horizons[fcDaily.bestHorizon];
+    assert.ok(bestH && bestH.futureSeries && bestH.futureSeries.median.length > 1);
+    const endIdx = bestH.futureSeries.median.length - 1;
+    const medVal = bestH.futureSeries.median[endIdx].value;
+    const upVal = bestH.futureSeries.upper[endIdx].value;
+    const loVal = bestH.futureSeries.lower[endIdx].value;
+    assert.ok(medVal > 0, `Sub-cent median forecast must stay positive (8 decimals), got ${medVal}`);
+    assert.ok(upVal > loVal, `Sub-cent upper (${upVal}) must strictly exceed lower (${loVal})`);
+    assert.ok(Number.isFinite(bestH.asymmetryRatio) && bestH.asymmetryRatio > 0 && bestH.asymmetryRatio !== 1,
+        `Relative asymmetry floor must not collapse sub-cent asymmetryRatio to 1.00, got ${bestH.asymmetryRatio}`);
+
+    const weeklyBars = makeSeries(120, 100, 0.004, 1700000000, 86400 * 7);
+    const fcWeekly = buildForecastReport({
+        bars: weeklyBars,
+        timeframe: '1w',
+        symbol: 'AAPL'
+    });
+    assert.equal(fcWeekly.ready, true);
+    assert.equal(fcWeekly.upperTf.ready, false, '1W timeframe must not resample daily-to-weekly and double-count itself');
+});
+
+test('Core Fix 4: radarAgent reads macro lastClose and formats Binance fundingRatePct without x100 multiplication', () => {
+    const candidate = {
+        symbol: 'BTC-USD',
+        dir: 'bull',
+        totalScore: 82,
+        price: 65000,
+        pat: { name: 'Boğa Bayrağı' },
+        candle: { found: true, name: 'Boğa Yutan' },
+        plan: { entry: 65000, sl: 62000, tp1: 71000, tp2: 77000, rr1: 2.0, rr2: 4.0 }
+    };
+    const { userPrompt } = buildRadarAgentPrompts({
+        candidates: [candidate],
+        intelMap: {
+            'BTC-USD': {
+                fundingRatePct: 0.01,
+                fundingLabel: 'Nötr'
+            }
+        },
+        macroSnapshot: {
+            vix: { label: 'VIX', lastClose: 18.4, chg5: -4.2 },
+            spy: { label: 'S&P 500', lastClose: 525.5, chg5: 1.8 }
+        },
+        universeLabel: 'Kripto',
+        timeframe: '1D'
+    });
+
+    assert.match(userPrompt, /VIX: 18\.40/, 'Macro price must be populated from lastClose');
+    assert.match(userPrompt, /S&P 500: 525\.50/, 'SPY macro price must be populated from lastClose');
+    assert.match(userPrompt, /\+0\.0100%/, 'Binance fundingRatePct must not be multiplied by 100 again');
+    assert.doesNotMatch(userPrompt, /\+1\.0000%/, 'Double-multiplied funding rate must not appear');
+});
+
+test('Core Fix 5: aiAnalyst reads squeeze.isSqueeze, mtfData.upperTf, rsi.signals[].title, capReasons, slAnchor, and 8-decimal prices', () => {
+    const bars = makeSeries(60, 0.0000125, 0.001);
+    const ctx = buildAnalystContext({
+        symbol: 'PEPE-USD',
+        timeframe: '1d',
+        bars,
+        mtfData: {
+            upperTf: '1W',
+            trend: 'bull',
+            aboveEma50: true,
+            slope: 'up',
+            label: '1W Yükseliş'
+        },
+        analysis: {
+            totalScore: 65,
+            scoreCapped: true,
+            capReasons: ['Bilanço 2 gün içinde (Gap riski)'],
+            pat: { name: 'Üçgen', breakoutDir: 'bull', score: 80, quality: 78 },
+            plan: {
+                dir: 'bull',
+                entry: 0.00001345,
+                sl: 0.00001210,
+                tp1: 0.00001615,
+                tp2: 0.00001885,
+                rr1: 2.0,
+                rr2: 4.0,
+                mtfCapped: true,
+                slMeta: { anchorLabel: 'Kırılım Dibi', atrMultiple: 1.35 }
+            },
+            squeeze: { isSqueeze: true, squeezeBars: 5 },
+            rsi: {
+                lastRSI: 58.2,
+                signals: [{ title: 'Pozitif RSI Uyumsuzluğu' }]
+            }
+        }
+    });
+
+    assert.equal(ctx.indicators.squeezeOn, true);
+    assert.equal(ctx.upperTimeframe.tf, '1W');
+    assert.deepEqual(ctx.indicators.rsiDivergences, ['Pozitif RSI Uyumsuzluğu']);
+    assert.deepEqual(ctx.scores.capReasons, ['Bilanço 2 gün içinde (Gap riski)']);
+    assert.equal(ctx.tradePlan.mtfCapped, true);
+    assert.equal(ctx.tradePlan.slAnchor, 'Kırılım Dibi (1.35×ATR)');
+    assert.equal(ctx.tradePlan.entry, 0.00001345);
+
+    const exported = buildChatExportPrompt(ctx);
+    assert.match(exported, /kural tavanı uygulandı: Bilanço 2 gün içinde/);
+    assert.match(exported, /Çapa: Kırılım Dibi/);
+    assert.match(exported, /Üst Zaman Dilimi \(1W\)/);
+});
+
+test('Core Fix 6: selfAuditAgent protects 350 primary quota from shadow overflow and reports Supertrend runner comparison', () => {
+    let records = [];
+    for (let i = 0; i < 350; i++) {
+        const res = appendAuditRecordIfNew(records, {
+            id: `p-${i}`,
+            dedupKey: `SYM${i}|1d|flag|bull`,
+            symbol: `SYM${i}`,
+            tf: '1d',
+            dir: 'bull',
+            score: 76,
+            isShadow: false,
+            status: 'TP2',
+            realizedR: 2.0,
+            runnerR: 2.8,
+            signalBarTime: 1700000000 + i * 86400
+        });
+        records = res.records;
+    }
+    for (let i = 0; i < 180; i++) {
+        const res = appendAuditRecordIfNew(records, {
+            id: `s-${i}`,
+            dedupKey: `SHD${i}|1d|flag|bull`,
+            symbol: `SHD${i}`,
+            tf: '1d',
+            dir: 'bull',
+            score: 62,
+            isShadow: true,
+            status: 'SL',
+            realizedR: -1.0,
+            signalBarTime: 1700000000 + (400 + i) * 86400
+        });
+        records = res.records;
+    }
+
+    const primaryCount = records.filter(r => !r.isShadow).length;
+    const shadowCount = records.filter(r => r.isShadow).length;
+    assert.equal(primaryCount, 350, 'All 350 primary (70+) records must be preserved despite 180 shadow records');
+    assert.equal(shadowCount, 150, 'Shadow records must be capped independently at 150');
+
+    const report = computeSelfAuditReport(records.slice(0, 12).map((r, idx) => ({
+        ...r,
+        isShadow: false,
+        status: idx % 3 === 0 ? 'SL' : 'TP2',
+        realizedR: idx % 3 === 0 ? -1.0 : 1.5,
+        runnerR: idx % 3 === 0 ? -1.0 : 2.6
+    })));
+    const advice = buildDeterministicAuditAdvice(report);
+    const runnerHit = advice.findings.some(f => /Supertrend/i.test(String(f)));
+    assert.equal(runnerHit, true, 'Deterministic audit advice must compare Fixed vs Supertrend runner Net R');
+
+    const { userPrompt } = buildSelfAuditAdvisorPrompts(report);
+    assert.match(userPrompt, /TP1 SONRASI SUPERTREND \(10, 3\) KIYASLAMASI:/);
+});
+
+test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past index 60, drops shadow records first under size cap, and keeps DEFAULT_OPTS intact', () => {
+    const localAhead = [{
+        id: 'sig_1',
+        symbol: 'AAPL',
+        status: 'CLOSED',
+        outcome: 'TP2',
+        realizedR: 2.1,
+        entry: 100,
+        sl: 95,
+        tp1: 110,
+        tp2: 120,
+        lastPrice: 121,
+        updatedAt: 2000
+    }];
+    const cloudBehind = [{
+        id: 'sig_1',
+        symbol: 'AAPL',
+        status: 'OPEN',
+        entry: 100,
+        sl: 95,
+        tp1: 110,
+        tp2: 120,
+        lastPrice: 101,
+        updatedAt: 1000
+    }];
+    const merged = mergeJournalLists(localAhead, cloudBehind);
+    assert.equal(merged.merged[0].status, 'CLOSED');
+    assert.equal(merged.localAheadToUpdate.length, 1, 'Local-ahead status must be queued for Firestore updateDoc patch');
+    assert.equal(merged.localAheadToUpdate[0].prev.status, 'OPEN');
+    assert.equal(merged.localAheadToUpdate[0].next.status, 'CLOSED');
+
+    // auditFingerprint must reflect changes beyond index 60
+    const listA = Array.from({ length: 75 }, (_, i) => ({
+        id: `rec_${i}`,
+        status: 'OPEN',
+        barsElapsed: 1,
+        forecastEvaluated: false
+    }));
+    const listB = listA.map((r, i) => (i === 70 ? { ...r, status: 'TP2', barsElapsed: 9 } : r));
+    assert.notEqual(auditFingerprint(listA), auditFingerprint(listB), 'auditFingerprint must detect updates past index 60');
+
+    // sanitizeAuditCloudPayload drops isShadow records first when exceeding MAX_APPDATA_JSON_LEN (650KB)
+    const hugeAudit = [];
+    for (let i = 0; i < 60; i++) {
+        hugeAudit.push({
+            id: `primary_${i}`,
+            symbol: `P${i}`,
+            entry: 100,
+            isShadow: false,
+            status: 'TP1',
+            score: 78,
+            patName: 'A'.repeat(2500)
+        });
+    }
+    for (let i = 0; i < 240; i++) {
+        hugeAudit.push({
+            id: `shadow_${i}`,
+            symbol: `S${i}`,
+            entry: 100,
+            isShadow: true,
+            status: 'SL',
+            score: 60,
+            patName: 'B'.repeat(2500)
+        });
+    }
+    const sanitized = sanitizeAuditCloudPayload(hugeAudit, 'owner_uid');
+    assert.ok(sanitized && sanitized.payloadJson);
+    const parsed = JSON.parse(sanitized.payloadJson);
+    const keptPrimary = parsed.filter(r => !r.isShadow).length;
+    const keptShadow = parsed.filter(r => r.isShadow).length;
+    assert.equal(keptPrimary, 60, 'All primary records should survive before any primary record is trimmed');
+    assert.equal(keptShadow, 0, 'Shadow records should be dropped first when exceeding payload budget');
+
+    // Backward-compatible DEFAULT_OPTS check (no Firestore Rules migration required)
+    assert.equal(Object.keys(DEFAULT_OPTS).length, 12);
+    assert.equal('showPocVwap' in DEFAULT_OPTS, false);
+});
+
+test('Core Fix 8: WORKER_CODE enforces ALLOWED_ORIGINS on /ai-analyze & /ai-status and global_macro uses TRY=X', () => {
+    assert.match(WORKER_CODE, /ALLOWED_ORIGINS/);
+    assert.match(WORKER_CODE, /status:\s*403/);
+    assert.match(WORKER_CODE, /\/ai-analyze/);
+    assert.match(WORKER_CODE, /\/ai-status/);
+
+    const macroSyms = getRadarUniverseSymbols('global_macro');
+    assert.ok(macroSyms.includes('TRY=X'), 'global_macro must include TRY=X');
+    assert.ok(!macroSyms.includes('USDTRY=X'), 'global_macro must not include broken USDTRY=X');
+});
