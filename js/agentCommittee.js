@@ -1,0 +1,714 @@
+// =====================================================================
+// 4 AJANLI YATIRIM KURULU ORKESTRATÖRÜ
+// Tur 1 (Paralel): Teknik & Yapı (2. Göz) + Haber & Makro + Şeytanın Avukatı
+// Tur 2 (Hakem): Baş Portföy Hakemi + Öz-Denetim Meta-Denetmen Hafızası
+// =====================================================================
+
+import { findPivots } from './indicators.js?v=20261206i1';
+
+function fmtNum(v, maxDec = 4) {
+    if (!Number.isFinite(v)) return null;
+    const a = Math.abs(v);
+    if (a >= 100) return Number(v.toFixed(2));
+    if (a >= 1) return Number(v.toFixed(2));
+    if (a >= 0.01) return Number(v.toFixed(Math.min(4, maxDec)));
+    if (a >= 0.0001) return Number(v.toFixed(6));
+    return Number(v.toFixed(8));
+}
+
+function cleanList(arr, maxLen = 4) {
+    if (!Array.isArray(arr)) return [];
+    return arr
+        .map(x => String(x || '').replace(/^[-•*\d.)]+\s*/, '').trim())
+        .filter(Boolean)
+        .slice(0, maxLen);
+}
+
+function extractJsonObject(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+    let cand = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const s = cand.indexOf('{');
+    const e = cand.lastIndexOf('}');
+    if (s >= 0 && e > s) cand = cand.slice(s, e + 1);
+    try {
+        const obj = JSON.parse(cand);
+        return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+/**
+ * Bağımsız 2. Göz için son ham swing tepe/dip (pivot) yapısını çıkarır.
+ * Deterministik formasyon motoru formasyon bulamasa bile Teknik Ajan ham fiyat yapısını görür.
+ */
+export function extractRecentSwingPivots(bars = [], maxPivots = 16) {
+    if (!Array.isArray(bars) || bars.length < 15) {
+        return { count: 0, pivots: [], structureHint: 'Yetersiz bar' };
+    }
+    const n = bars.length;
+    const lookback = Math.min(n, 180);
+    const slice = bars.slice(n - lookback);
+    const { highs, lows } = findPivots(slice, 3);
+    const merged = [
+        ...highs.map(p => ({ type: 'H', idx: p.idx, price: p.price })),
+        ...lows.map(p => ({ type: 'L', idx: p.idx, price: p.price }))
+    ].sort((a, b) => a.idx - b.idx);
+
+    const recent = merged.slice(-Math.max(4, maxPivots));
+    const formatted = recent.map((p, i) => {
+        const prev = i > 0 ? recent[i - 1] : null;
+        const chgPct = prev && prev.price > 0
+            ? Number((((p.price - prev.price) / prev.price) * 100).toFixed(2))
+            : null;
+        return {
+            type: p.type,
+            barsAgo: (slice.length - 1) - p.idx,
+            price: fmtNum(p.price),
+            chgFromPrevPct: chgPct
+        };
+    });
+
+    const lastHighs = recent.filter(p => p.type === 'H').slice(-2);
+    const lastLows = recent.filter(p => p.type === 'L').slice(-2);
+    let structureHint = 'Karışık / Yatay salınım';
+    if (lastHighs.length === 2 && lastLows.length === 2) {
+        const hh = lastHighs[1].price > lastHighs[0].price;
+        const hl = lastLows[1].price > lastLows[0].price;
+        const lh = lastHighs[1].price < lastHighs[0].price;
+        const ll = lastLows[1].price < lastLows[0].price;
+        if (hh && hl) structureHint = 'Yükselen Tepe + Yükselen Dip (Boğa Yapısı)';
+        else if (lh && ll) structureHint = 'Alçalan Tepe + Alçalan Dip (Ayı Yapısı)';
+        else if (lh && hl) structureHint = 'Daralan Sıkışma (Alçalan Tepe + Yükselen Dip)';
+        else if (hh && ll) structureHint = 'Genişleyen Oynaklık (Yükselen Tepe + Alçalan Dip)';
+    }
+
+    return {
+        count: formatted.length,
+        pivots: formatted,
+        structureHint
+    };
+}
+
+/**
+ * 4 uzman ajanın ihtiyaç duyduğu yapılandırılmış veri bağlamını oluşturur.
+ */
+export function buildCommitteeContext({
+    analystContext,
+    bars = [],
+    coachHint = null,
+    auditSummary = null,
+    adaptiveRisk = null,
+    impactFeed = null
+} = {}) {
+    const ctx = analystContext || {};
+    const swingPivots = extractRecentSwingPivots(bars, 16);
+    const rawHeadlines = (impactFeed && impactFeed.newsData && Array.isArray(impactFeed.newsData.headlines))
+        ? impactFeed.newsData.headlines.slice(0, 8).map(h => ({
+            title: String(h.title || '').trim(),
+            publisher: String(h.publisher || '').trim(),
+            ageHours: Number.isFinite(h.ageHours) ? Math.round(h.ageHours) : null
+        })).filter(h => h.title)
+        : [];
+
+    return {
+        meta: ctx.meta || { symbol: '-', timeframe: '1D', lastClose: null },
+        signalSummary: ctx.signalSummary || {},
+        pattern: ctx.pattern || { found: false },
+        tradePlan: ctx.tradePlan || null,
+        indicators: ctx.indicators || {},
+        mtfAndBenchmark: ctx.mtfAndBenchmark || {},
+        backtest: ctx.backtest || null,
+        forecast: ctx.forecast || null,
+        tapeIntuition: ctx.tapeIntuition || null,
+        swingPivots,
+        externalImpact: ctx.externalImpact || null,
+        rawHeadlines,
+        adaptiveRisk: adaptiveRisk || null,
+        coachHint: coachHint || null,
+        auditSummary: auditSummary || null
+    };
+}
+
+/**
+ * Tur 1'de paralel çalışacak 3 uzman ajanın (Teknik, Haber/Makro, Şeytanın Avukatı) promptlarını üretir.
+ */
+export function buildSpecialistPrompts(committeeContext) {
+    const c = committeeContext || {};
+    const sym = (c.meta && c.meta.symbol) || 'VARLIK';
+    const tf = (c.meta && c.meta.timeframe) || '1D';
+
+    // 1) Teknik & Yapı Ajanı (Savcı + Bağımsız 2. Göz)
+    const techPayload = {
+        meta: c.meta,
+        signalSummary: c.signalSummary,
+        pattern: c.pattern,
+        tradePlan: c.tradePlan,
+        indicators: c.indicators,
+        mtfAndBenchmark: c.mtfAndBenchmark,
+        backtest: c.backtest,
+        forecast: c.forecast,
+        tapeIntuition: c.tapeIntuition,
+        swingPivots: c.swingPivots
+    };
+    const technical = {
+        systemPrompt: [
+            'Sen 4 Ajanlı Yatırım Kurulunun "Baş Teknik & Yapı Ajanı"sın (Savcı + Bağımsız 2. Göz).',
+            'Görevin: Deterministik formasyon/işlem planı/gösterge verilerini doğrulamak VE bağımsız 2. göz olarak ham mum şeridi (tapeIntuition) ile son 16 ham swing pivotunu (swingPivots) inceleyip motorun göremediği teknik detayları (fitil baskısı, gap mıknatısı, tepe/dip direnci veya formasyon yokken erken sıkışma) yakalamaktır.',
+            'KURALLAR:',
+            '- Asla yeni SL/TP fiyatı uydurma; varsa mevcut işlem planının kalitesini ölç.',
+            '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
+            '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
+            '{',
+            '  "stance": "GÜÇLÜ | ORTA | ZAYIF | BELİRSİZ",',
+            '  "setupQuality": 0,',
+            '  "thesis": "2-3 cümlelik net teknik tez",',
+            '  "secondEye": ["Bağımsız 2. göz bulgusu 1", "Bulgu 2"],',
+            '  "entryTrigger": "Net giriş veya bekleme şartı"',
+            '}'
+        ].join('\n'),
+        userPrompt: `VARLIK: ${sym} (${tf})\nTEKNİK & HAM YAPI VERİSİ:\n${JSON.stringify(techPayload, null, 2)}`
+    };
+
+    // 2) Haber & Makro Ajanı (Dış Dünya Okuyucusu)
+    const macroPayload = {
+        meta: c.meta,
+        direction: (c.signalSummary && c.signalSummary.direction) || 'NÖTR',
+        score: c.signalSummary ? c.signalSummary.totalScore : 0,
+        mtfAndBenchmark: c.mtfAndBenchmark,
+        externalImpact: c.externalImpact,
+        rawHeadlines: c.rawHeadlines || []
+    };
+    const macro = {
+        systemPrompt: [
+            'Sen 4 Ajanlı Yatırım Kurulunun "Haber & Makro Ajanı"sın.',
+            'Görevin: Kural tabanlı anahtar kelime puanlamasının kaçırabileceği nüansları yakalamaktır (ör. kâr iyi ama gelecek çeyrek öngörüsü düşürüldü, bilanço yaklaşımı, VIX/DXY/faiz baskısı, kripto fonlama/korku aşırı uçları, sektör korelasyonu).',
+            'KURALLAR:',
+            '- Asla haber veya bilanço tarihi uydurma! rawHeadlines boşsa açıkça "Canlı haber akışı bulunamadı" de ve yalnızca makro/endeks verisini yorumla.',
+            '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
+            '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
+            '{',
+            '  "stance": "DESTEKLİYOR | NÖTR | RİSKLİ | TEHLİKELİ",',
+            '  "eventRisk": "DÜŞÜK | ORTA | YÜKSEK",',
+            '  "newsNuance": "Haber ve bilanço başlıklarının gerçek anlamı (2 cümle)",',
+            '  "macroTailwind": "Lider endeks ve makro rüzgar özeti (1-2 cümle)",',
+            '  "catalysts": ["Katalizör veya olay riski 1", "Risk 2"]',
+            '}'
+        ].join('\n'),
+        userPrompt: `VARLIK: ${sym} (${tf})\nHABER & MAKRO VERİSİ:\n${JSON.stringify(macroPayload, null, 2)}`
+    };
+
+    // 3) Şeytanın Avukatı (Risk & İtiraz Ajanı)
+    const devilPayload = {
+        meta: c.meta,
+        signalSummary: c.signalSummary,
+        pattern: c.pattern,
+        tradePlan: c.tradePlan,
+        indicators: c.indicators,
+        forecast: c.forecast,
+        tapeIntuition: c.tapeIntuition,
+        externalImpact: c.externalImpact,
+        coachHint: c.coachHint,
+        auditSummary: c.auditSummary
+    };
+    const devil = {
+        systemPrompt: [
+            'Sen 4 Ajanlı Yatırım Kurulunun "Şeytanın Avukatı (Risk & İtiraz Ajanı)"sın.',
+            'TEK GÖREVİN: Onay yanlılığını kırmak ve "Bu işlem neden ve nasıl stop olur?" sorusuna somut delillerle karşı tez üretmektir.',
+            'KURALLAR:',
+            '- İşlemi ÖVMEN YASAKTIR! Yalnızca riskleri, tuzakları, stop avı tehlikesini, direnç duvarlarını, düşük hacmi, ters MTF/tahmini, yaklaşan bilançoyu ve kayıp serisini ara.',
+            '- Gerçekten kritik bir tehlike yoksa bunu dürüstçe "DÜŞÜK" veya "ORTA" risk olarak bildir; hayali tehlike uydurma.',
+            '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
+            '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
+            '{',
+            '  "riskLevel": "DÜŞÜK | ORTA | YÜKSEK | KRİTİK",',
+            '  "killSwitch": false,',
+            '  "killReason": "İşlemi tek başına iptal ettirecek kritik sebep varsa yaz, yoksa boş bırak",',
+            '  "objections": ["Somut itiraz 1", "Somut itiraz 2", "Somut itiraz 3"],',
+            '  "failureScenario": "Hangi fiyat/koşul kırılırsa bu işlem tamamen çöker?"',
+            '}'
+        ].join('\n'),
+        userPrompt: `VARLIK: ${sym} (${tf})\nRİSK & TUZAK DENETİM VERİSİ:\n${JSON.stringify(devilPayload, null, 2)}`
+    };
+
+    return { technical, macro, devil };
+}
+
+/**
+ * Tur 2: 3 uzman raporunu + Öz-Denetim Meta-Denetmeninin güvenilirlik hafızasını okuyup
+ * nihai kararı mühürleyen Baş Portföy Hakemi promptunu üretir.
+ */
+export function buildJudgePrompt(committeeContext, specialistReports, reliabilityBrief = null) {
+    const c = committeeContext || {};
+    const sym = (c.meta && c.meta.symbol) || 'VARLIK';
+    const tf = (c.meta && c.meta.timeframe) || '1D';
+    const rBrief = (reliabilityBrief && reliabilityBrief.ready && Array.isArray(reliabilityBrief.summaryLines) && reliabilityBrief.summaryLines.length)
+        ? reliabilityBrief.summaryLines
+        : ['Henüz yeterli doğrulanmış kurul geçmişi yok (en az 15 kapalı kurul kaydı gerekir) — tüm 3 uzmanı dengeli ağırlıkla değerlendir.'];
+
+    const systemPrompt = [
+        'Sen 4 Ajanlı Yatırım Kurulunun "Baş Portföy Hakemi"sin.',
+        'Görevin: Birbirinden bağımsız çalışan Teknik Ajan, Haber & Makro Ajanı ve Şeytanın Avukatı raporlarını okuyup çelişkileri çözmek ve tek bir net, uygulanabilir karar (GİR / BEKLE / PAS GEÇ) ile risk çarpanı (0.5 / 0.65 / 1.0 / 1.25) mühürlemektir.',
+        'KURALLAR:',
+        '- Öz-Denetim Meta-Denetmeninin geçmiş güvenilirlik brifingini mutlaka dikkate al.',
+        '- Şeytanın Avukatı killSwitch=true dediyse bunu açıkça değerlendir (kabul veya somut gerekçeyle reddet).',
+        '- Uygulama planında sistemin doğrulanmış %20 TP1 / %80 Supertrend (10, 3) Runner stratejisini ve mevcut stop/hedef rakamlarını koru; hayali fiyat üretme.',
+        '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
+        '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
+        '{',
+        '  "verdict": "GİR | BEKLE | PAS GEÇ",',
+        '  "conviction": "YÜKSEK | ORTA | DÜŞÜK",',
+        '  "riskMultiplier": 1.0,',
+        '  "headline": "Tek cümlelik net kurul kararı",',
+        '  "consensusSummary": "3 uzman arasındaki anlaşma ve çelişkiyi nasıl çözdüğünü 2-3 cümlede açıkla",',
+        '  "devilRuling": "Şeytanın Avukatının hangi itirazını haklı buldun, hangisini reddettin?",',
+        '  "executionPlan": "Giriş, Stop, %20 TP1 + %80 Supertrend (10,3) uygulama adımı",',
+        '  "invalidation": "Planı geçersiz kılacak net seviye veya koşul"',
+        '}'
+    ].join('\n');
+
+    const judgeInput = {
+        asset: `${sym} (${tf})`,
+        mathScore: c.signalSummary ? c.signalSummary.totalScore : 0,
+        direction: c.signalSummary ? c.signalSummary.direction : 'NÖTR',
+        capReasons: c.signalSummary ? (c.signalSummary.capReasons || []) : [],
+        adaptiveRiskSuggestion: c.adaptiveRisk || null,
+        tradePlan: c.tradePlan || null,
+        metaAuditorReliabilityBrief: rBrief,
+        specialistReports: {
+            technical: specialistReports.technical,
+            macro: specialistReports.macro,
+            devil: specialistReports.devil
+        }
+    };
+
+    return {
+        systemPrompt,
+        userPrompt: `KURUL DOSYASI:\n${JSON.stringify(judgeInput, null, 2)}`
+    };
+}
+
+export function parseTechnicalPayload(rawText) {
+    const obj = extractJsonObject(rawText);
+    if (!obj) return null;
+    const rawStance = String(obj.stance || 'BELİRSİZ').toLocaleUpperCase('tr-TR').trim();
+    const stance = rawStance.includes('GÜÇLÜ') ? 'GÜÇLÜ'
+        : rawStance.includes('ORTA') ? 'ORTA'
+        : rawStance.includes('ZAYIF') ? 'ZAYIF'
+        : 'BELİRSİZ';
+    const q = Number(obj.setupQuality);
+    return {
+        mode: 'ai',
+        stance,
+        setupQuality: Number.isFinite(q) ? Math.max(0, Math.min(100, Math.round(q))) : null,
+        thesis: String(obj.thesis || '').trim() || 'Teknik analiz özeti üretildi.',
+        secondEye: cleanList(obj.secondEye, 3),
+        entryTrigger: String(obj.entryTrigger || '').trim() || 'Kırılım/retest kapanışını izleyin.'
+    };
+}
+
+export function parseMacroPayload(rawText) {
+    const obj = extractJsonObject(rawText);
+    if (!obj) return null;
+    const rawStance = String(obj.stance || 'NÖTR').toLocaleUpperCase('tr-TR').trim();
+    const stance = rawStance.includes('TEHLİKE') ? 'TEHLİKELİ'
+        : rawStance.includes('RİSK') ? 'RİSKLİ'
+        : rawStance.includes('DESTEK') ? 'DESTEKLİYOR'
+        : 'NÖTR';
+    const rawEv = String(obj.eventRisk || 'ORTA').toLocaleUpperCase('tr-TR').trim();
+    const eventRisk = rawEv.includes('YÜKSEK') ? 'YÜKSEK'
+        : rawEv.includes('DÜŞÜK') ? 'DÜŞÜK'
+        : 'ORTA';
+    return {
+        mode: 'ai',
+        stance,
+        eventRisk,
+        newsNuance: String(obj.newsNuance || '').trim() || 'Belirgin haber nüansı bildirilmedi.',
+        macroTailwind: String(obj.macroTailwind || '').trim() || 'Makro görünüm dengeli.',
+        catalysts: cleanList(obj.catalysts, 3)
+    };
+}
+
+export function parseDevilPayload(rawText) {
+    const obj = extractJsonObject(rawText);
+    if (!obj) return null;
+    const rawRisk = String(obj.riskLevel || 'ORTA').toLocaleUpperCase('tr-TR').trim();
+    const riskLevel = rawRisk.includes('KRİTİK') ? 'KRİTİK'
+        : rawRisk.includes('YÜKSEK') ? 'YÜKSEK'
+        : rawRisk.includes('DÜŞÜK') ? 'DÜŞÜK'
+        : 'ORTA';
+    return {
+        mode: 'ai',
+        riskLevel,
+        killSwitch: Boolean(obj.killSwitch),
+        killReason: String(obj.killReason || '').trim(),
+        objections: cleanList(obj.objections, 4),
+        failureScenario: String(obj.failureScenario || '').trim() || 'Stop seviyesi altında kapanışta tez geçersiz olur.'
+    };
+}
+
+export function parseJudgePayload(rawText) {
+    const obj = extractJsonObject(rawText);
+    if (!obj) return null;
+    const rawV = String(obj.verdict || 'BEKLE').toLocaleUpperCase('tr-TR').trim();
+    const verdict = rawV.includes('PAS') ? 'PAS GEÇ'
+        : (rawV.includes('GİR') || rawV.includes('GIR')) && !rawV.includes('BEKLE') ? 'GİR'
+        : 'BEKLE';
+    const rawC = String(obj.conviction || 'ORTA').toLocaleUpperCase('tr-TR').trim();
+    const conviction = rawC.includes('YÜKSEK') ? 'YÜKSEK'
+        : rawC.includes('DÜŞÜK') ? 'DÜŞÜK'
+        : 'ORTA';
+    const rm = Number(obj.riskMultiplier);
+    const allowedMults = [0.5, 0.65, 0.81, 1.0, 1.25];
+    let riskMultiplier = 1.0;
+    if (Number.isFinite(rm) && rm > 0) {
+        riskMultiplier = allowedMults.reduce((best, cur) => (Math.abs(cur - rm) < Math.abs(best - rm) ? cur : best), 1.0);
+    }
+    return {
+        mode: 'ai',
+        verdict,
+        conviction,
+        riskMultiplier,
+        headline: String(obj.headline || 'Kurul kararı hazırlandı.').trim(),
+        consensusSummary: String(obj.consensusSummary || '').trim(),
+        devilRuling: String(obj.devilRuling || '').trim(),
+        executionPlan: String(obj.executionPlan || '').trim(),
+        invalidation: String(obj.invalidation || '').trim()
+    };
+}
+
+/**
+ * API anahtarı yokken veya tekil bir ajan yanıt veremediğinde devreye giren
+ * deterministik 4-rol yerel ön-kurul sentezleyici.
+ */
+export function buildDeterministicCommitteeReport(committeeContext, reliabilityBrief = null) {
+    const c = committeeContext || {};
+    const sig = c.signalSummary || {};
+    const pat = c.pattern || {};
+    const pl = c.tradePlan || null;
+    const ext = c.externalImpact || null;
+    const fc = c.forecast || null;
+    const tape = c.tapeIntuition || null;
+    const piv = c.swingPivots || { structureHint: 'Veri yok' };
+    const score = Number(sig.totalScore) || 0;
+    const caps = Array.isArray(sig.capReasons) ? sig.capReasons : [];
+    const ar = c.adaptiveRisk || null;
+
+    // 1) Teknik Ajan (Yerel)
+    const techStance = (!pat.found) ? 'BELİRSİZ'
+        : (score >= 76 && pat.hasBreakout && !caps.length) ? 'GÜÇLÜ'
+        : (score >= 65) ? 'ORTA'
+        : 'ZAYIF';
+    const secondEye = [];
+    if (piv.structureHint) secondEye.push(`Ham pivot yapısı: ${piv.structureHint}`);
+    if (tape && Array.isArray(tape.hiddenClues) && tape.hiddenClues.length) {
+        secondEye.push(...tape.hiddenClues.slice(0, 2));
+    }
+    if (!secondEye.length) secondEye.push('Son 10 mum şeridinde aşırı fitil reddi veya gap anomalisi saptanmadı.');
+
+    const technical = {
+        mode: 'deterministic',
+        stance: techStance,
+        setupQuality: score,
+        thesis: pat.found
+            ? `${pat.name || 'Formasyon'} (${sig.direction || 'NÖTR'}) için birleşik skor ${score}/100. ${pat.hasBreakout ? 'Kırılım gerçekleşmiş' : 'Henüz kırılım aşamasında'}${pl ? `, R:R 1:${pl.rr2}` : ''}.`
+            : `Matematik motoru temiz bir formasyon tespit etmedi; ham yapı "${piv.structureHint}" görünümünde.`,
+        secondEye: secondEye.slice(0, 3),
+        entryTrigger: pl
+            ? `${pat.hasBreakout ? 'Giriş' : 'Tetik'}: ${pl.entry} • Stop: ${pl.sl} • TP1: ${pl.tp1}`
+            : 'Temiz kırılım mumu kapanışını bekleyin.'
+    };
+
+    // 2) Haber & Makro Ajanı (Yerel)
+    const earningsDays = ext && Number.isFinite(ext.earningsDaysAway) ? ext.earningsDaysAway : null;
+    const extScore = ext && Number.isFinite(ext.score) ? ext.score : 0;
+    const macroStance = (earningsDays !== null && earningsDays <= 3) || extScore <= -5 ? 'TEHLİKELİ'
+        : extScore <= -2 ? 'RİSKLİ'
+        : extScore >= 3 ? 'DESTEKLİYOR'
+        : 'NÖTR';
+    const eventRisk = (earningsDays !== null && earningsDays <= 3) ? 'YÜKSEK'
+        : (earningsDays !== null && earningsDays <= 7) || extScore <= -3 ? 'ORTA'
+        : 'DÜŞÜK';
+    const catalysts = [];
+    if (earningsDays !== null && earningsDays <= 10) catalysts.push(`Yaklaşan bilanço (${earningsDays === 0 ? 'BUGÜN' : `${earningsDays} gün`})`);
+    if (ext && Array.isArray(ext.factors)) {
+        ext.factors.slice(0, 2).forEach(f => {
+            if (f && f.title) catalysts.push(`${f.title}: ${f.impactLabel || f.tone || ''}`.trim());
+        });
+    }
+    const macro = {
+        mode: 'deterministic',
+        stance: macroStance,
+        eventRisk,
+        newsNuance: (c.rawHeadlines && c.rawHeadlines.length)
+            ? `${c.rawHeadlines.length} güncel başlık tarandı; tam bağlamsal haber yorumu için AI Kurulunu çalıştırın.`
+            : 'Canlı haber akışı bulunamadı — değerlendirme makro ve lider endeks verisine dayanıyor.',
+        macroTailwind: (c.mtfAndBenchmark && c.mtfAndBenchmark.benchmarkLabel)
+            ? `Lider endeks durumu: ${c.mtfAndBenchmark.benchmarkLabel}`
+            : 'Lider endeks rüzgarı nötr.',
+        catalysts: catalysts.length ? catalysts.slice(0, 3) : ['Yakın vadeli kritik olay takvimi saptanmadı.']
+    };
+
+    // 3) Şeytanın Avukatı (Yerel)
+    const objections = [];
+    let killSwitch = false;
+    let killReason = '';
+    if (caps.length) {
+        objections.push(`Güvenlik kalkanı aktif: ${caps.join(' • ')}`);
+        if (caps.some(x => x.includes('Bilanço') || x.includes('Stop Seviyesi') || x.includes('Yüksek Stop Riski'))) {
+            killSwitch = true;
+            killReason = caps[0];
+        }
+    }
+    if (pl && pl.priceStatus && ['sl_zone', 'tp1_hit', 'tp2_hit', 'late_entry'].includes(pl.priceStatus.code)) {
+        objections.push(`Giriş zamanlaması olumsuz: ${pl.priceStatus.text || pl.priceStatus.code}`);
+        if (pl.priceStatus.code === 'sl_zone') {
+            killSwitch = true;
+            killReason = 'Stop seviyesi zaten ihlal edilmiş.';
+        }
+    }
+    if (c.mtfAndBenchmark && Number(c.mtfAndBenchmark.mtfMod) < 0) {
+        objections.push('Üst zaman dilimi (MTF) trendi işlem yönüne ters — karşı-trend riski var.');
+    }
+    if (fc && fc.planOutcome && (fc.planOutcome.slPct - fc.planOutcome.tp1Pct) >= 10) {
+        objections.push(`Simülasyonda Stop olasılığı (%${fc.planOutcome.slPct}) TP1 olasılığından (%${fc.planOutcome.tp1Pct}) belirgin yüksek.`);
+    }
+    if (c.coachHint && c.coachHint.tone === 'rose') {
+        objections.push(`Kişisel Koç uyarısı: ${c.coachHint.text}`);
+    }
+    if (!objections.length) {
+        objections.push('Kırılım sonrası sahte fitil (stop avı) riskine karşı kapanış teyidi ve disiplinli stop şarttır.');
+    }
+    const riskLevel = killSwitch ? 'KRİTİK'
+        : (objections.length >= 3 || macroStance === 'TEHLİKELİ') ? 'YÜKSEK'
+        : objections.length >= 2 ? 'ORTA'
+        : 'DÜŞÜK';
+
+    const devil = {
+        mode: 'deterministic',
+        riskLevel,
+        killSwitch,
+        killReason,
+        objections: objections.slice(0, 3),
+        failureScenario: pl ? `${pl.sl} seviyesi kırılırsa kurulum tamamen geçersiz olur.` : 'Kırılım seviyesi kaybedilirse senaryo iptal olur.'
+    };
+
+    // 4) Baş Hakem (Yerel)
+    let verdict = 'BEKLE';
+    let conviction = 'ORTA';
+    if (!pat.found || killSwitch || score < 60 || macroStance === 'TEHLİKELİ') {
+        verdict = 'PAS GEÇ';
+        conviction = killSwitch ? 'YÜKSEK' : 'ORTA';
+    } else if (score >= 70 && pat.hasBreakout && !caps.length && riskLevel !== 'KRİTİK') {
+        verdict = 'GİR';
+        conviction = (score >= 80 && riskLevel === 'DÜŞÜK') ? 'YÜKSEK' : 'ORTA';
+    }
+    const baseMult = ar && Number.isFinite(ar.multiplier) ? ar.multiplier : 1.0;
+    const riskMultiplier = verdict === 'PAS GEÇ' ? 0.5 : baseMult;
+
+    const judge = {
+        mode: 'deterministic',
+        verdict,
+        conviction,
+        riskMultiplier,
+        headline: verdict === 'GİR'
+            ? `Yerel Ön-Kurul: ${score}/100 skorlu kurulum işleme uygun (${riskMultiplier}R önerisi).`
+            : verdict === 'PAS GEÇ'
+            ? `Yerel Ön-Kurul: Kritik kalkan veya yetersiz kurulum nedeniyle PAS GEÇ.`
+            : `Yerel Ön-Kurul: Ek teyit veya retest için BEKLE.`,
+        consensusSummary: `Teknik: ${techStance} • Makro: ${macroStance} • Risk: ${riskLevel}. (Tam yapay zeka tartışması için Worker AI anahtarı veya "Sohbete Kopyala" kullanılabilir.)`,
+        devilRuling: killSwitch
+            ? `Şeytanın Avukatının kritik itirazı (${killReason}) kabul edildi.`
+            : 'Şeytanın Avukatının uyarıları risk ölçeği ve stop disiplini içinde dengelendi.',
+        executionPlan: pl
+            ? `Giriş ${pl.entry} • Stop ${pl.sl} • TP1'de (%20) ${pl.tp1} kâr al, kalan %80'i Başabaş tabanıyla Supertrend (10, 3) üzerinden sür.`
+            : 'Temiz formasyon ve işlem planı oluşmasını bekleyin.',
+        invalidation: devil.failureScenario
+    };
+
+    return {
+        ok: true,
+        mode: 'deterministic',
+        provider: 'local',
+        model: 'deterministik-ön-kurul',
+        fallbackReason: '',
+        degradedRoles: [],
+        technical,
+        macro,
+        devil,
+        judge,
+        reliabilityBrief: reliabilityBrief || null,
+        generatedAt: Date.now()
+    };
+}
+
+/**
+ * Tek tıkla Gemini / ChatGPT / Claude sohbetine yapıştırılabilecek 4 Ajanlı Kurul promptu.
+ */
+export function buildCommitteeChatExportPrompt(committeeContext, reliabilityBrief = null) {
+    const c = committeeContext || {};
+    const sym = (c.meta && c.meta.symbol) || 'VARLIK';
+    const tf = (c.meta && c.meta.timeframe) || '1D';
+    const rLines = (reliabilityBrief && reliabilityBrief.ready && reliabilityBrief.summaryLines && reliabilityBrief.summaryLines.length)
+        ? reliabilityBrief.summaryLines.join('\n- ')
+        : 'Henüz yeterli kapalı kurul kaydı yok (dengeli ağırlık kullan).';
+
+    return [
+        `Aşağıdaki ${sym} (${tf}) verisini "4 Ajanlı Yatırım Kurulu" formatında incele ve sade Türkçe yanıtla:`,
+        '1) 📊 TEKNİK & YAPI AJANI (Savcı + 2. Göz): Formasyonu, planı, mum şeridini ve ham swing pivotlarını yorumla.',
+        '2) 📰 HABER & MAKRO AJANI: Canlı haber başlıklarını (varsa), bilanço riskini ve makro rüzgarı değerlendir.',
+        '3) 😈 ŞEYTANIN AVUKATI (Risk Ajanı): İşlemi övme! Yalnızca neden stop olabileceğini ve en tehlikeli tuzakları yaz.',
+        '4) ⚖️ BAŞ PORTFÖY HAKEMİ: 3 raporu + Öz-Denetim hafızasını tartıp tek bir net karar (GİR / BEKLE / PAS GEÇ), risk çarpanı (0.65R / 1.0R / 1.25R) ve %20 TP1 / %80 Supertrend (10, 3) uygulama planı ver.',
+        '',
+        `=== ÖZ-DENETİM HAFIZASI ===\n- ${rLines}`,
+        '',
+        '=== TAM VERİ PAKETİ ===',
+        JSON.stringify(c, null, 2)
+    ].join('\n');
+}
+
+async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, fetchFn = fetch, timeoutMs = 45000 }) {
+    const base = String(workerUrl || '').trim().replace(/\/+$/, '');
+    if (!base) {
+        const err = new Error('Worker URL tanımlı değil.');
+        err.code = 'NO_WORKER';
+        throw err;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let res;
+    try {
+        res = await fetchFn(`${base}/ai-analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
+                systemPrompt,
+                userPrompt
+            }),
+            signal: ctrl.signal
+        });
+    } catch (e) {
+        const err = new Error(e && e.name === 'AbortError' ? 'Ajan yanıtı zaman aşımına uğradı.' : 'Worker bağlantısı başarısız.');
+        err.code = 'NETWORK_ERROR';
+        throw err;
+    } finally {
+        clearTimeout(timer);
+    }
+
+    let payload = null;
+    try { payload = await res.json(); } catch (e) {}
+
+    if (!res.ok || !payload || payload.ok !== true || !payload.rawText) {
+        const err = new Error((payload && payload.error) || `AI isteği başarısız (HTTP ${res.status}).`);
+        err.code = (payload && payload.errorCode) || `HTTP_${res.status}`;
+        throw err;
+    }
+    return {
+        rawText: payload.rawText,
+        provider: payload.provider || provider,
+        model: payload.model || ''
+    };
+}
+
+/**
+ * 4 Ajanlı Yatırım Kurulunu çalıştırır:
+ * - Tur 1: 3 uzman ajan (Teknik, Makro, Şeytanın Avukatı) paralel (Promise.allSettled)
+ * - Tur 2: Baş Portföy Hakemi (3 rapor + Öz-Denetim güvenilirlik brifingi)
+ * - Worker/anahtar yoksa veya tüm ajanlar başarısız olursa deterministik ön-kurul döner.
+ */
+export async function runAgentCommittee({
+    workerUrl,
+    provider = 'auto',
+    committeeContext,
+    reliabilityBrief = null,
+    onProgress = null,
+    fetchFn = fetch
+} = {}) {
+    const fallback = buildDeterministicCommitteeReport(committeeContext, reliabilityBrief);
+    const base = String(workerUrl || '').trim();
+    if (!base) {
+        return {
+            ...fallback,
+            fallbackReason: 'Cloudflare Worker adresi tanımlı değil — yerel ön-kurul raporu üretildi.'
+        };
+    }
+
+    const notify = (step, text) => {
+        if (typeof onProgress === 'function') {
+            try { onProgress({ step, text }); } catch (e) {}
+        }
+    };
+
+    const prompts = buildSpecialistPrompts(committeeContext);
+    notify(1, 'Tur 1/2: Teknik, Haber/Makro ve Şeytanın Avukatı paralel inceliyor...');
+
+    const [techRes, macroRes, devilRes] = await Promise.allSettled([
+        callWorkerRole({ workerUrl: base, provider, ...prompts.technical, fetchFn }),
+        callWorkerRole({ workerUrl: base, provider, ...prompts.macro, fetchFn }),
+        callWorkerRole({ workerUrl: base, provider, ...prompts.devil, fetchFn })
+    ]);
+
+    const degradedRoles = [];
+    let activeProvider = provider;
+    let activeModel = '';
+    let firstErrorMsg = '';
+
+    const unwrap = (res, parser, fallbackRole, roleKey) => {
+        if (res.status === 'fulfilled') {
+            activeProvider = res.value.provider || activeProvider;
+            activeModel = res.value.model || activeModel;
+            const parsed = parser(res.value.rawText);
+            if (parsed) return parsed;
+            degradedRoles.push(roleKey);
+            return fallbackRole;
+        }
+        if (!firstErrorMsg && res.reason && res.reason.message) firstErrorMsg = res.reason.message;
+        degradedRoles.push(roleKey);
+        return fallbackRole;
+    };
+
+    const technical = unwrap(techRes, parseTechnicalPayload, fallback.technical, 'technical');
+    const macro = unwrap(macroRes, parseMacroPayload, fallback.macro, 'macro');
+    const devil = unwrap(devilRes, parseDevilPayload, fallback.devil, 'devil');
+
+    // Eğer Tur 1'deki 3 ajanın tamamı başarısız olduysa Tur 2'yi boşuna bekletme
+    if (degradedRoles.length === 3) {
+        return {
+            ...fallback,
+            fallbackReason: firstErrorMsg || 'Yapay zeka servisi yanıt vermedi — yerel ön-kurul gösteriliyor.'
+        };
+    }
+
+    notify(2, 'Tur 2/2: Baş Portföy Hakemi 3 uzman raporunu ve Öz-Denetim hafızasını tartıyor...');
+    const judgePrompt = buildJudgePrompt(committeeContext, { technical, macro, devil }, reliabilityBrief);
+    let judge = fallback.judge;
+    try {
+        const jRes = await callWorkerRole({ workerUrl: base, provider, ...judgePrompt, fetchFn });
+        activeProvider = jRes.provider || activeProvider;
+        activeModel = jRes.model || activeModel;
+        const parsedJudge = parseJudgePayload(jRes.rawText);
+        if (parsedJudge) judge = parsedJudge;
+        else degradedRoles.push('judge');
+    } catch (err) {
+        degradedRoles.push('judge');
+    }
+
+    return {
+        ok: true,
+        mode: judge.mode === 'ai' ? 'ai' : 'partial_ai',
+        provider: activeProvider,
+        model: activeModel,
+        fallbackReason: degradedRoles.length
+            ? `Bazı ajanlar (${degradedRoles.join(', ')}) zaman aşımı nedeniyle yerel yedekle tamamlandı.`
+            : '',
+        degradedRoles,
+        technical,
+        macro,
+        devil,
+        judge,
+        reliabilityBrief: reliabilityBrief || null,
+        generatedAt: Date.now()
+    };
+}

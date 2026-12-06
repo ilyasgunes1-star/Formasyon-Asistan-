@@ -564,5 +564,12 @@ export const CONCEPTS = {
         nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1\'de %20 kâr alındıktan sonra kalan %80 pozisyonu yönetmek için kullanılır.',
         neSoyler: 'TP1\'de pozisyonun %20\'si kârla kapatılıp kalan %80\'in stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
         nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %80 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
+    },
+    agent_committee: {
+        title: '4 Ajanlı Yatırım Kurulu & Meta-Denetmen',
+        category: 'Karar & Skorlama',
+        nedir: 'Deterministik çekirdeğin (formasyon, plan, RSI, MTF, backtest, Monte Carlo) üstüne oturan 2 turlu çoklu-ajan karar kuruludur: Tur 1\'de Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel çalışır; Tur 2\'de Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler.',
+        neSoyler: 'Tek bir yapay zekanın onay yanlılığını kırar; Şeytanın Avukatı işleme karşı tez üretir, Öz-Denetim Meta-Denetmeni ise hem GİR hem de VETO (BEKLE/PAS GEÇ) kararlarını gerçek piyasa mumlarıyla ölçüp her ajanın güvenilirlik karnesini çıkarır.',
+        nasil: '• Yapay Zeka Analist kartındaki "🧠 4 Ajanlı Kurul" butonuna basın (AI anahtarı yoksa yerel ön-kurul üretilir ve "Kopyala" ile tüm 4 ajanlı prompt tek tıkla sohbete yapıştırılabilir).\n• Kurulun önerdiği risk çarpanını tek tıkla Pozisyon Boyutuna uygulayabilirsiniz.\n• 15+ kapanmış kurul kaydı biriktiğinde Öz-Denetim Meta-Denetmeni geçmiş ajan karnesini otomatik olarak Baş Hakeme hafıza brifingi olarak aktarır.'
     }
 };

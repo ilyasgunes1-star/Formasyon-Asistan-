@@ -531,16 +531,27 @@ export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems =
     const pickBetter = (a, b) => {
         if (!a) return b;
         if (!b) return a;
+        const mergeCommittee = (winner, other) => {
+            if (!winner.committee && other.committee) return { ...winner, committee: other.committee };
+            if (winner.committee && other.committee) {
+                const ta = Number(winner.committee.evaluatedAt) || 0;
+                const tb = Number(other.committee.evaluatedAt) || 0;
+                if (tb > ta) return { ...winner, committee: other.committee };
+            }
+            return winner;
+        };
         const ra = AUDIT_STATUS_RANK[a.status] ?? 0;
         const rb = AUDIT_STATUS_RANK[b.status] ?? 0;
-        if (rb !== ra) return rb > ra ? b : a;
+        if (rb !== ra) return rb > ra ? mergeCommittee(b, a) : mergeCommittee(a, b);
         const fa = a.forecastEvaluated ? 1 : 0;
         const fb = b.forecastEvaluated ? 1 : 0;
-        if (fb !== fa) return fb > fa ? b : a;
+        if (fb !== fa) return fb > fa ? mergeCommittee(b, a) : mergeCommittee(a, b);
         const ba = Number(a.barsElapsed) || 0;
         const bb = Number(b.barsElapsed) || 0;
-        if (bb !== ba) return bb > ba ? b : a;
-        return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0) ? b : a;
+        if (bb !== ba) return bb > ba ? mergeCommittee(b, a) : mergeCommittee(a, b);
+        return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0)
+            ? mergeCommittee(b, a)
+            : mergeCommittee(a, b);
     };
 
     for (const r of (Array.isArray(cloudRecords) ? cloudRecords : [])) {

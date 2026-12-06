@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
-import { calcSupertrend } from './indicators.js?v=20261206h1';
-import { classifyAsset } from './impactEngine.js?v=20261206h1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206h1';
+import { calcSupertrend } from './indicators.js?v=20261206i1';
+import { classifyAsset } from './impactEngine.js?v=20261206i1';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206i1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -258,6 +258,72 @@ export function appendAuditRecordIfNew(records = [], candidate) {
         added: true,
         records: out
     };
+}
+
+export const COMMITTEE_BRIEF_MIN_CLOSED = 15;
+export const COMMITTEE_CALIBRATION_MIN_CLOSED = 20;
+
+/**
+ * 4 Ajanlı Yatırım Kurulunun karar ve ajan duruşlarını mevcut (veya yeni gölge/ana)
+ * Öz-Denetim kaydına kompakt biçimde mühürler.
+ * Kurul 70+ bir sinyali PAS GEÇ / BEKLE diye veto etse bile gerçek mumlarla izlenmeye devam eder
+ * ve böylece "Kurtarılan Zarar vs Kaçırılan Kâr (Veto Sınavı)" ölçülür.
+ */
+export function attachCommitteeVerdictToAudit(records = [], {
+    symbol,
+    tf = '1d',
+    dir = null,
+    patName = null,
+    signalBarTime = null,
+    committeeResult = null,
+    fallbackRecordArgs = null
+} = {}) {
+    const list = Array.isArray(records) ? records.map(r => (r ? { ...r } : r)) : [];
+    if (!symbol || !committeeResult || !committeeResult.judge) {
+        return { attached: false, records: list };
+    }
+    const cleanSym = String(symbol).trim().toUpperCase();
+    const cleanTf = String(tf || '1d').toLowerCase();
+    const tfSec = TF_SEC_MAP[cleanTf] || 86400;
+    const barTs = Number(signalBarTime) || 0;
+
+    const stamp = {
+        mode: committeeResult.mode === 'ai' ? 'ai' : (committeeResult.mode === 'partial_ai' ? 'partial_ai' : 'deterministic'),
+        verdict: String(committeeResult.judge.verdict || 'BEKLE').toUpperCase(),
+        conviction: String(committeeResult.judge.conviction || 'ORTA').toUpperCase(),
+        riskMult: Number.isFinite(Number(committeeResult.judge.riskMultiplier)) ? Number(committeeResult.judge.riskMultiplier) : 1.0,
+        techStance: committeeResult.technical ? String(committeeResult.technical.stance || 'BELİRSİZ') : 'BELİRSİZ',
+        macroStance: committeeResult.macro ? String(committeeResult.macro.stance || 'NÖTR') : 'NÖTR',
+        devilRisk: committeeResult.devil ? String(committeeResult.devil.riskLevel || 'ORTA') : 'ORTA',
+        killSwitch: Boolean(committeeResult.devil && committeeResult.devil.killSwitch),
+        evaluatedAt: Number(committeeResult.generatedAt) || Date.now()
+    };
+
+    // 1) Aynı sembol + vade için açık veya son 10 mumdaki eşleşen kaydı bul
+    let idx = list.findIndex(r => {
+        if (!r || r.symbol !== cleanSym || r.tf !== cleanTf) return false;
+        if (dir && r.dir !== dir) return false;
+        if (patName && r.patName && r.patName !== patName) return false;
+        if (r.status === 'OPEN' || r.status === 'TP1_OPEN') return true;
+        return barTs > 0 && Math.abs((Number(r.signalBarTime) || 0) - barTs) <= tfSec * 10;
+    });
+
+    if (idx >= 0) {
+        list[idx] = { ...list[idx], committee: stamp };
+        return { attached: true, created: false, records: list };
+    }
+
+    // 2) Kayıt henüz yoksa ve fallbackRecordArgs geçerliyse gölge/ana kayıt oluşturup mühürle
+    if (fallbackRecordArgs) {
+        const built = buildAuditRecord({ ...fallbackRecordArgs, allowShadow: true });
+        if (built) {
+            built.committee = stamp;
+            const res = appendAuditRecordIfNew(list, built);
+            return { attached: res.added, created: res.added, records: res.records };
+        }
+    }
+
+    return { attached: false, created: false, records: list };
 }
 
 /**
@@ -689,6 +755,86 @@ export function computeSelfAuditReport(records = []) {
         }
     }
 
+    // 4 Ajanlı Yatırım Kurulu & Meta-Denetim Sınavı (tüm kurul damgalı kayıtlar: ana + gölge)
+    const commAll = rawAll.filter(r => r && r.committee && r.committee.verdict);
+    const commClosed = commAll.filter(r => isClosedStatus(r.status));
+    const commOpen = commAll.filter(r => !isClosedStatus(r.status));
+    const calcRoleBucket = (label, arr) => {
+        const sub = summarizeSubset(label, arr);
+        let gw = 0;
+        let gl = 0;
+        let slCnt = 0;
+        let rNet = 0;
+        for (const r of arr) {
+            const rv = Number(r.realizedR) || 0;
+            const rrv = Number.isFinite(Number(r.runnerR)) ? Number(r.runnerR) : rv;
+            if (rv > 0) gw += rv;
+            else if (rv < 0) gl += Math.abs(rv);
+            if (r.status === 'SL') slCnt++;
+            rNet += rrv;
+        }
+        return {
+            ...sub,
+            slCount: slCnt,
+            slRatePct: arr.length > 0 ? Math.round((slCnt / arr.length) * 100) : 0,
+            runnerNetR: round2(rNet),
+            profitFactor: gl > 0 ? round2(gw / gl) : (gw > 0 ? 9.99 : 0)
+        };
+    };
+
+    const enteredArr = commClosed.filter(r => r.committee.verdict === 'GİR');
+    const vetoedArr = commClosed.filter(r => r.committee.verdict === 'BEKLE' || r.committee.verdict === 'PAS GEÇ');
+    let slSavedCount = 0;
+    let slSavedR = 0;
+    let missedWinCount = 0;
+    let missedWinR = 0;
+    for (const r of vetoedArr) {
+        const rv = Number(r.realizedR) || 0;
+        if (rv < 0) {
+            slSavedCount++;
+            slSavedR += Math.abs(rv);
+        } else if (rv > 0) {
+            missedWinCount++;
+            missedWinR += rv;
+        }
+    }
+
+    const enteredStat = calcRoleBucket('🧠 Kurul: GİR', enteredArr);
+    const vetoedStat = {
+        ...calcRoleBucket('🛑 Kurul: VETO (BEKLE / PAS GEÇ)', vetoedArr),
+        slSavedCount,
+        slSavedR: round2(slSavedR),
+        missedWinCount,
+        missedWinR: round2(missedWinR),
+        netVetoEdgeR: round2(slSavedR - missedWinR)
+    };
+
+    const committeeAudit = {
+        totalEvaluated: commAll.length,
+        closedCount: commClosed.length,
+        openCount: commOpen.length,
+        entered: enteredStat,
+        vetoed: vetoedStat,
+        liftVsMathR: (enteredStat.count > 0 && closedCount > 0) ? round2(enteredStat.avgR - expectancyR) : null,
+        byAgent: {
+            technical: [
+                calcRoleBucket('Teknik Ajan: GÜÇLÜ', commClosed.filter(r => r.committee.techStance === 'GÜÇLÜ')),
+                calcRoleBucket('Teknik Ajan: ORTA', commClosed.filter(r => r.committee.techStance === 'ORTA')),
+                calcRoleBucket('Teknik Ajan: ZAYIF/BELİRSİZ', commClosed.filter(r => r.committee.techStance === 'ZAYIF' || r.committee.techStance === 'BELİRSİZ'))
+            ],
+            macro: [
+                calcRoleBucket('Makro Ajanı: DESTEKLİYOR', commClosed.filter(r => r.committee.macroStance === 'DESTEKLİYOR')),
+                calcRoleBucket('Makro Ajanı: NÖTR', commClosed.filter(r => r.committee.macroStance === 'NÖTR')),
+                calcRoleBucket('Makro Ajanı: RİSKLİ/TEHLİKELİ', commClosed.filter(r => r.committee.macroStance === 'RİSKLİ' || r.committee.macroStance === 'TEHLİKELİ'))
+            ],
+            devil: [
+                calcRoleBucket('Şeytanın Avukatı: DÜŞÜK/ORTA', commClosed.filter(r => r.committee.devilRisk === 'DÜŞÜK' || r.committee.devilRisk === 'ORTA')),
+                calcRoleBucket('Şeytanın Avukatı: YÜKSEK/KRİTİK', commClosed.filter(r => r.committee.devilRisk === 'YÜKSEK' || r.committee.devilRisk === 'KRİTİK')),
+                calcRoleBucket('Şeytanın Avukatı: Kill-Switch', commClosed.filter(r => r.committee.killSwitch))
+            ]
+        }
+    };
+
     return {
         total: all.length,
         openCount: open.length,
@@ -716,12 +862,61 @@ export function computeSelfAuditReport(records = []) {
         nearMissRatePct,
         componentAudit,
         forecastAudit,
+        committeeAudit,
         byRegime: aggGroup(closed, r => r.adxRegime),
         byMarket: aggGroup(closed, r => r.marketBucket),
         byTimeframe: aggGroup(closed, r => String(r.tf || '1d').toUpperCase()),
         byDirection: aggGroup(closed, r => r.dir === 'bull' ? 'LONG' : 'SHORT'),
         byPattern: aggGroup(closed, r => r.patName),
         drift
+    };
+}
+
+/**
+ * Öz-Denetim Meta-Denetmeninden Baş Portföy Hakemi için geçmiş ajan güvenilirlik brifingi üretir.
+ * Anti-overfit koruması: En az COMMITTEE_BRIEF_MIN_CLOSED (15) kapanmış kurul kaydı olmadan
+ * Hakem yönlendirmesi yapmaz (ready: false).
+ */
+export function buildCommitteeReliabilityBrief(report) {
+    const ca = report && report.committeeAudit ? report.committeeAudit : null;
+    if (!ca || ca.closedCount < COMMITTEE_BRIEF_MIN_CLOSED) {
+        return {
+            ready: false,
+            closedCount: ca ? ca.closedCount : 0,
+            minRequired: COMMITTEE_BRIEF_MIN_CLOSED,
+            summaryLines: []
+        };
+    }
+
+    const lines = [];
+    if (ca.entered.count > 0) {
+        lines.push(`Geçmiş ${ca.closedCount} doğrulanmış kurul kaydında GİR kararları (${ca.entered.count} işlem): %${ca.entered.winRate} isabet, PF ${ca.entered.profitFactor}, Net ${ca.entered.netR >= 0 ? '+' : ''}${ca.entered.netR}R.`);
+    }
+    if (ca.vetoed.count > 0) {
+        const edgeTxt = ca.vetoed.netVetoEdgeR >= 0
+            ? `+${ca.vetoed.netVetoEdgeR}R net fayda (vetolar kârlı)`
+            : `${ca.vetoed.netVetoEdgeR}R net fırsat kaybı (vetolar fazla katı olabilir)`;
+        lines.push(`Veto Sınavı (${ca.vetoed.count} BEKLE/PAS GEÇ): ${ca.vetoed.slSavedCount} stop kurtarıldı (+${ca.vetoed.slSavedR}R), ${ca.vetoed.missedWinCount} kâr kaçırıldı (-${ca.vetoed.missedWinR}R) → ${edgeTxt}.`);
+    }
+
+    const techStrong = ca.byAgent.technical.find(x => x.label.includes('GÜÇLÜ'));
+    if (techStrong && techStrong.count >= 4) {
+        lines.push(`Teknik Ajan "GÜÇLÜ" dediğinde (${techStrong.count} işlem): %${techStrong.winRate} isabet, PF ${techStrong.profitFactor}.`);
+    }
+    const macroRisk = ca.byAgent.macro.find(x => x.label.includes('RİSKLİ'));
+    if (macroRisk && macroRisk.count >= 4) {
+        lines.push(`Haber/Makro Ajanı "RİSKLİ/TEHLİKELİ" dediğinde (${macroRisk.count} işlem): %${macroRisk.winRate} isabet, SL oranı %${macroRisk.slRatePct}, Ort ${macroRisk.avgR >= 0 ? '+' : ''}${macroRisk.avgR}R.`);
+    }
+    const devilHigh = ca.byAgent.devil.find(x => x.label.includes('YÜKSEK/KRİTİK'));
+    if (devilHigh && devilHigh.count >= 4) {
+        lines.push(`Şeytanın Avukatı "YÜKSEK/KRİTİK" uyarısı verdiğinde (${devilHigh.count} işlem): SL oranı %${devilHigh.slRatePct}, Ort ${devilHigh.avgR >= 0 ? '+' : ''}${devilHigh.avgR}R.`);
+    }
+
+    return {
+        ready: true,
+        closedCount: ca.closedCount,
+        minRequired: COMMITTEE_BRIEF_MIN_CLOSED,
+        summaryLines: lines.slice(0, 5)
     };
 }
 
@@ -870,6 +1065,20 @@ export function buildDeterministicAuditAdvice(report) {
             findings.push(`🚀 TP1 sonrası Supertrend (10, 3) takibi ${r.runnerNetR >= 0 ? '+' : ''}${r.runnerNetR}R (PF ${r.runnerProfitFactor}) üretti — Sabit TP2'ye (${r.netR >= 0 ? '+' : ''}${r.netR}R, PF ${r.profitFactor}) kıyasla ${diffR >= 0 ? '+' : ''}${diffR}R fark.`);
         }
     }
+    if (r.committeeAudit && r.committeeAudit.closedCount >= 5) {
+        const ca = r.committeeAudit;
+        if (ca.entered.count >= 3) {
+            findings.push(`🧠 4 Ajanlı Kurul GİR kararları (${ca.entered.count} kapalı): %${ca.entered.winRate} isabet • PF ${ca.entered.profitFactor} • ${ca.entered.netR >= 0 ? '+' : ''}${ca.entered.netR}R.`);
+        }
+        if (ca.vetoed.count >= 3) {
+            findings.push(`🛑 Kurul Veto Sınavı (${ca.vetoed.count} işlem): ${ca.vetoed.slSavedCount} stop kurtarıldı (+${ca.vetoed.slSavedR}R), ${ca.vetoed.missedWinCount} kâr kaçırıldı (-${ca.vetoed.missedWinR}R) → Net ${ca.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${ca.vetoed.netVetoEdgeR}R.`);
+            if (ca.closedCount >= COMMITTEE_CALIBRATION_MIN_CLOSED && ca.vetoed.netVetoEdgeR < -1.5) {
+                calibrations.push('Kurul vetoları kârlı işlemleri fazla eliyor — Şeytanın Avukatı itirazlarında yalnızca kritik olay/bilanço risklerini sert veto sayın.');
+            } else if (ca.closedCount >= COMMITTEE_CALIBRATION_MIN_CLOSED && ca.vetoed.netVetoEdgeR >= 2.0) {
+                calibrations.push('4 Ajanlı Kurulun vetoları net kayıp önlüyor — 70+ sinyallerde işlem öncesi Kurul onayını standart adım yapın.');
+            }
+        }
+    }
 
     if (!findings.length) {
         findings.push(`Sistem ${r.closedCount} kapanan sinyalde %${r.winRate} isabet, ${r.profitFactor} Kâr Faktörü ve ${r.netR >= 0 ? '+' : ''}${r.netR}R net sonuç üretti.`);
@@ -890,8 +1099,8 @@ export function buildDeterministicAuditAdvice(report) {
 
 export function buildSelfAuditAdvisorPrompts(report) {
     const systemPrompt = [
-        'Sen sayısal kanıtlara dayalı bir Teknik Analiz Sistem Denetçisi ve Kalibrasyon Ajanısın.',
-        'Görevin: Sistemin gerçek canlı sinyallerinden elde edilen Öz-Denetim karnesini inceleyip hangi bileşenlerin para kazandırdığını, stopların dar/geniş olup olmadığını ve sistemin isabetini artırmak için hangi somut kural ayarlarının yapılması gerektiğini söylemektir.',
+        'Sen sayısal kanıtlara dayalı bir Teknik Analiz Sistem Denetçisi ve Meta-Kalibrasyon Ajanısın.',
+        'Görevin: Sistemin gerçek canlı sinyallerinden ve (varsa) 4 Ajanlı Yatırım Kurulu kararlarından elde edilen Öz-Denetim karnesini inceleyip hangi bileşenlerin ve ajanların para kazandırdığını, hangilerinin fazla korkak/iyimser kaldığını ve somut ayar önerilerini söylemektir.',
         'Tamamen sade Türkçe kullan ve YALNIZCA geçerli JSON döndür:',
         '{',
         '  "systemGrade": "A | B | C | D",',
@@ -914,6 +1123,15 @@ export function buildSelfAuditAdvisorPrompts(report) {
         `DRİFT DURUMU: ${report.drift.label}`,
         `TAHMİN MOTORU CANLI SINAVI: ${report.forecastAudit.evaluatedCount} ölçüm | Yön İsabeti %${report.forecastAudit.dirHitRate} | Koridor %${report.forecastAudit.corridorHitRate} | Dereceler: ${report.forecastAudit.byGrade.map(g => `${g.grade}:%${g.dirHitRate}(${g.count})`).join(' ')}`
     ];
+
+    if (report.committeeAudit && report.committeeAudit.closedCount > 0) {
+        const ca = report.committeeAudit;
+        lines.push(`4 AJANLI KURUL SINAVI (${ca.closedCount} kapalı): GİR %${ca.entered.winRate} (${ca.entered.count}, PF ${ca.entered.profitFactor}, ${ca.entered.netR >= 0 ? '+' : ''}${ca.entered.netR}R) | VETO (${ca.vetoed.count}): ${ca.vetoed.slSavedCount} SL kurtarıldı (+${ca.vetoed.slSavedR}R) vs ${ca.vetoed.missedWinCount} kâr kaçırıldı (-${ca.vetoed.missedWinR}R) → Net Veto Katkısı ${ca.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${ca.vetoed.netVetoEdgeR}R`);
+        const agentRows = [...ca.byAgent.technical, ...ca.byAgent.macro, ...ca.byAgent.devil].filter(x => x.count > 0);
+        if (agentRows.length) {
+            lines.push(`AJAN GÜVENİLİRLİK KARNESİ: ${agentRows.map(x => `${x.label}: %${x.winRate} / SL %${x.slRatePct} (${x.count}, ${x.netR >= 0 ? '+' : ''}${x.netR}R)`).join(' | ')}`);
+        }
+    }
 
     const compNonEmpty = report.componentAudit.filter(c => c.count > 0);
     if (compNonEmpty.length) {

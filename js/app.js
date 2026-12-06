@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206h1';
+} from './dataService.js?v=20261206i1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206h1';
+} from './impactEngine.js?v=20261206i1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206h1';
+} from './autocompleteService.js?v=20261206i1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206h1';
+} from './indicators.js?v=20261206i1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206h1';
+} from './patternEngine.js?v=20261206i1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206h1';
+import { analyzeRSI } from './rsiEngine.js?v=20261206i1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206h1';
+} from './tradePlanAndBacktest.js?v=20261206i1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206h1';
+} from './chartManager.js?v=20261206i1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206h1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206i1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206h1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206h1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206i1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206i1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206h1';
+} from './cloudSync.js?v=20261206i1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206h1';
+} from './journalCardRenderer.js?v=20261206i1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,35 +131,42 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206h1';
+} from './radarUniverses.js?v=20261206i1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206h1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206i1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206h1';
+} from './tradeCoachAgent.js?v=20261206i1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
     appendAuditRecordIfNew,
+    attachCommitteeVerdictToAudit,
     verifyAuditRecordWithBars,
     computeSelfAuditReport,
+    buildCommitteeReliabilityBrief,
     exportAuditJson,
     importAuditJson,
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206h1';
+} from './selfAuditAgent.js?v=20261206i1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206h1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206i1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206h1';
+} from './aiAnalyst.js?v=20261206i1';
+import {
+    buildCommitteeContext,
+    buildCommitteeChatExportPrompt,
+    runAgentCommittee
+} from './agentCommittee.js?v=20261206i1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -255,8 +262,11 @@ const state = {
         }
     })(),
     aiLoading: false,
+    aiMode: 'committee',
+    aiProgressText: '',
     aiSeq: 0,
     aiCache: new Map(),
+    committeeCache: new Map(),
     aiLastError: null
 };
 
@@ -1930,33 +1940,154 @@ function updateAiProviderButtonsUI() {
     });
 }
 
+function renderCommitteeResultHtml(res) {
+    const j = res.judge || {};
+    const t = res.technical || {};
+    const m = res.macro || {};
+    const d = res.devil || {};
+
+    const verdictStyle = j.verdict === 'GİR'
+        ? { icon: '✅', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45' }
+        : j.verdict === 'PAS GEÇ'
+        ? { icon: '⛔', cls: 'bg-rose-500/20 text-rose-200 border-rose-500/45' }
+        : { icon: '⏳', cls: 'bg-amber-500/20 text-amber-200 border-amber-500/45' };
+
+    const convCls = j.conviction === 'YÜKSEK'
+        ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
+        : j.conviction === 'DÜŞÜK'
+        ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
+        : 'text-sky-300 bg-sky-500/10 border-sky-500/30';
+
+    const mult = Number.isFinite(Number(j.riskMultiplier)) ? Number(j.riskMultiplier) : 1.0;
+    const baseRisk = (state.analysis && state.analysis.adaptiveRisk && Number.isFinite(state.analysis.adaptiveRisk.baseRiskPct))
+        ? state.analysis.adaptiveRisk.baseRiskPct
+        : state.riskPct;
+    const suggestedPct = Number((baseRisk * mult).toFixed(2));
+    const applyRiskBtn = (j.verdict !== 'PAS GEÇ' && Number.isFinite(suggestedPct) && suggestedPct > 0)
+        ? `<button type="button" data-apply-committee-risk="${suggestedPct}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9.5px] font-bold transition">${mult}R (%${suggestedPct}) Uygula</button>`
+        : `<span class="px-1.5 py-0.5 rounded bg-card border border-borderc text-slate-300 font-mono text-[9.5px]">${mult}R</span>`;
+
+    const modeTag = res.mode === 'ai'
+        ? `${res.provider === 'openai' ? 'ChatGPT' : 'Gemini'}${res.model ? ` · ${res.model}` : ''}`
+        : res.mode === 'partial_ai'
+        ? `${res.provider === 'openai' ? 'ChatGPT' : 'Gemini'} (Kısmi Yedek)`
+        : 'Yerel Ön-Kurul';
+    const timeStr = new Date(res.generatedAt || Date.now()).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+    const stanceTone = s => {
+        const up = String(s || '').toUpperCase();
+        if (up === 'GÜÇLÜ' || up === 'DESTEKLİYOR' || up === 'DÜŞÜK') return 'text-emerald-300 bg-emerald-500/15 border-emerald-500/35';
+        if (up === 'ZAYIF' || up === 'TEHLİKELİ' || up === 'KRİTİK' || up === 'YÜKSEK') return 'text-rose-300 bg-rose-500/15 border-rose-500/35';
+        return 'text-amber-200 bg-amber-500/15 border-amber-500/35';
+    };
+
+    const briefNote = res.reliabilityBrief && res.reliabilityBrief.ready
+        ? `<div class="text-[10px] text-purple-200/90 bg-purple-500/10 border border-purple-500/30 rounded-lg px-2 py-1">🛡️ <b>Meta-Denetmen Hafızası Aktif:</b> Baş Hakem son <b>${res.reliabilityBrief.closedCount}</b> doğrulanmış kurul kaydının ajan güvenilirlik karnesini dikkate aldı.</div>`
+        : `<div class="text-[10px] text-slate-400 bg-card/60 border border-borderc/60 rounded-lg px-2 py-1">🛡️ <b>Meta-Denetmen:</b> Bu kurul kararı Öz-Denetim defterine mühürlendi; gerçek mumlarla izlenerek ajan karnesi oluşturulacak (${res.reliabilityBrief ? res.reliabilityBrief.closedCount : 0}/15 kapalı kayıt).</div>`;
+
+    const fallbackWarn = res.fallbackReason
+        ? `<div class="text-[10px] text-amber-200 bg-amber-500/10 border border-amber-500/35 rounded-lg px-2 py-1">ℹ ${escHtml(res.fallbackReason)}</div>`
+        : '';
+
+    return `
+        <div class="space-y-2.5">
+            <!-- ⚖️ BAŞ PORTFÖY HAKEMİ KARAR KARTI -->
+            <div class="p-2.5 rounded-xl bg-gradient-to-br from-purple-500/12 via-appbg/90 to-cyan-500/10 border border-cyan-500/40 space-y-2">
+                <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold ${verdictStyle.cls}">${verdictStyle.icon} ${escHtml(j.verdict || 'BEKLE')}</span>
+                        <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${convCls}">İnanç: ${escHtml(j.conviction || 'ORTA')}</span>
+                        ${applyRiskBtn}
+                    </div>
+                    <span class="font-mono text-[9.5px] text-slate-400">⚖️ Baş Hakem · ${escHtml(modeTag)} · ${timeStr}</span>
+                </div>
+                <div class="font-bold text-white text-xs leading-snug">${escHtml(j.headline || '')}</div>
+                ${j.consensusSummary ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(j.consensusSummary)}</p>` : ''}
+                ${j.devilRuling ? `<div class="text-[10.5px] text-amber-200/95 bg-amber-500/8 border border-amber-500/25 rounded-lg px-2 py-1"><b>😈 İtiraz Hükmü:</b> ${escHtml(j.devilRuling)}</div>` : ''}
+                ${j.executionPlan ? `<div class="text-[10.5px] text-sky-100 bg-sky-500/10 border border-sky-500/30 rounded-lg px-2 py-1"><b>🎯 Uygulama (%20/%80):</b> ${escHtml(j.executionPlan)}</div>` : ''}
+                ${j.invalidation ? `<div class="text-[10px] text-rose-200/90"><b>✖ Geçersizlik:</b> ${escHtml(j.invalidation)}</div>` : ''}
+            </div>
+
+            ${fallbackWarn}
+            ${briefNote}
+
+            <!-- 3 UZMAN AJAN RAPORLARI -->
+            <div class="space-y-1.5">
+                <details open class="rounded-xl bg-card/70 border border-borderc/80 overflow-hidden">
+                    <summary class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200 hover:bg-hoverc/50 select-none">
+                        <span>📊 1. Teknik &amp; Yapı Ajanı <span class="text-[9.5px] font-normal text-cyan-300">(+ Bağımsız 2. Göz)</span></span>
+                        <span class="px-1.5 py-0.5 rounded border font-mono text-[9.5px] ${stanceTone(t.stance)}">${escHtml(t.stance || 'BELİRSİZ')}</span>
+                    </summary>
+                    <div class="px-2.5 pb-2 pt-1 space-y-1 text-[11px] text-slate-300 border-t border-borderc/50">
+                        <p class="leading-snug">${escHtml(t.thesis || '')}</p>
+                        ${t.secondEye && t.secondEye.length ? `<ul class="space-y-0.5 text-[10.5px] text-cyan-200/95">${t.secondEye.map(x => `<li>👁️ ${escHtml(x)}</li>`).join('')}</ul>` : ''}
+                        ${t.entryTrigger ? `<div class="text-[10px] text-slate-400 font-mono">Tetik: ${escHtml(t.entryTrigger)}</div>` : ''}
+                    </div>
+                </details>
+
+                <details class="rounded-xl bg-card/70 border border-borderc/80 overflow-hidden">
+                    <summary class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200 hover:bg-hoverc/50 select-none">
+                        <span>📰 2. Haber &amp; Makro Ajanı</span>
+                        <span class="px-1.5 py-0.5 rounded border font-mono text-[9.5px] ${stanceTone(m.stance)}">${escHtml(m.stance || 'NÖTR')} · Olay: ${escHtml(m.eventRisk || 'ORTA')}</span>
+                    </summary>
+                    <div class="px-2.5 pb-2 pt-1 space-y-1 text-[11px] text-slate-300 border-t border-borderc/50">
+                        <p class="leading-snug">${escHtml(m.newsNuance || '')}</p>
+                        ${m.macroTailwind ? `<p class="text-[10.5px] text-slate-400">${escHtml(m.macroTailwind)}</p>` : ''}
+                        ${m.catalysts && m.catalysts.length ? `<ul class="space-y-0.5 text-[10.5px] text-sky-200/90">${m.catalysts.map(x => `<li>• ${escHtml(x)}</li>`).join('')}</ul>` : ''}
+                    </div>
+                </details>
+
+                <details open class="rounded-xl bg-rose-950/20 border border-rose-500/35 overflow-hidden">
+                    <summary class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 text-[11px] font-bold text-rose-200 hover:bg-rose-500/10 select-none">
+                        <span>😈 3. Şeytanın Avukatı (Risk &amp; İtiraz)</span>
+                        <span class="px-1.5 py-0.5 rounded border font-mono text-[9.5px] ${stanceTone(d.riskLevel)}">${d.killSwitch ? '🚨 KILL-SWITCH · ' : ''}Risk: ${escHtml(d.riskLevel || 'ORTA')}</span>
+                    </summary>
+                    <div class="px-2.5 pb-2 pt-1 space-y-1 text-[11px] text-slate-300 border-t border-rose-500/20">
+                        ${d.killSwitch && d.killReason ? `<div class="text-[10.5px] font-bold text-rose-300 bg-rose-500/15 border border-rose-500/40 rounded-lg px-2 py-1">🚨 Kritik İptal Gerekçesi: ${escHtml(d.killReason)}</div>` : ''}
+                        ${d.objections && d.objections.length ? `<ul class="space-y-0.5 text-[10.5px] text-rose-100/90">${d.objections.map(x => `<li>⚠ ${escHtml(x)}</li>`).join('')}</ul>` : ''}
+                        ${d.failureScenario ? `<div class="text-[10px] text-slate-400"><b>Çöküş Senaryosu:</b> ${escHtml(d.failureScenario)}</div>` : ''}
+                    </div>
+                </details>
+            </div>
+            <div class="text-[10px] text-slate-500 pt-0.5">Karar destek ve eğitim amaçlıdır; yatırım tavsiyesi değildir.</div>
+        </div>`;
+}
+
 function renderAiAnalystCard() {
     const out = $('aiAnalystOutput');
     const btn = $('runAiAnalysisBtn');
     const btnTxt = $('runAiAnalysisBtnText');
+    const cBtn = $('runCommitteeBtn');
+    const cBtnTxt = $('runCommitteeBtnText');
     if (!out) return;
     updateAiProviderButtonsUI();
 
     const key = getAiCacheKey();
-    const cached = state.aiCache.get(key);
+    const cachedFast = state.aiCache.get(key);
+    const cachedCommittee = state.committeeCache.get(key);
     const hasData = Boolean(state.analysis && state.bars && state.bars.length >= 20);
 
     if (btn) btn.disabled = state.aiLoading || !hasData;
+    if (cBtn) cBtn.disabled = state.aiLoading || !hasData;
     if (btnTxt) {
-        btnTxt.textContent = state.aiLoading
-            ? 'Analist İnceliyor...'
-            : cached
-            ? 'Yorumu Yenile'
-            : 'Yapay Zeka ile Yorumla';
+        btnTxt.textContent = (state.aiLoading && state.aiMode === 'fast') ? 'Çalışıyor...' : 'Hızlı';
+    }
+    if (cBtnTxt) {
+        cBtnTxt.textContent = (state.aiLoading && state.aiMode === 'committee')
+            ? 'Kurul İnceliyor...'
+            : cachedCommittee
+            ? 'Kurulu Yenile'
+            : '4 Ajanlı Kurul';
     }
 
     if (state.aiLoading) {
         const provLabel = state.aiProvider === 'gemini' ? 'Gemini' : state.aiProvider === 'openai' ? 'ChatGPT' : 'Oto (Gemini / ChatGPT)';
+        const statusMsg = state.aiProgressText || `${state.symbol} (${state.timeframe.toUpperCase()}) verileri ${provLabel} ile yorumlanıyor...`;
         out.innerHTML = `
             <div class="space-y-2 py-1 animate-pulse">
-                <div class="flex items-center gap-2 text-purple-200 font-semibold text-[11px]">
-                    <span class="w-3 h-3 border-2 border-purple-400/30 border-t-purple-300 rounded-full animate-spin inline-block"></span>
-                    <span>${escHtml(state.symbol)} (${escHtml(state.timeframe.toUpperCase())}) verileri ${escHtml(provLabel)} ile yorumlanıyor...</span>
+                <div class="flex items-center gap-2 text-cyan-200 font-semibold text-[11px]">
+                    <span class="w-3 h-3 border-2 border-cyan-400/30 border-t-cyan-300 rounded-full animate-spin inline-block"></span>
+                    <span>${escHtml(statusMsg)}</span>
                 </div>
                 <div class="h-2.5 bg-card rounded w-5/6"></div>
                 <div class="h-2.5 bg-card rounded w-full"></div>
@@ -1979,10 +2110,20 @@ function renderAiAnalystCard() {
         return;
     }
 
+    if (state.aiMode === 'committee' && cachedCommittee) {
+        out.innerHTML = renderCommitteeResultHtml(cachedCommittee);
+        return;
+    }
+    const cached = cachedFast || (cachedCommittee ? null : null);
+    if (!cached && cachedCommittee) {
+        out.innerHTML = renderCommitteeResultHtml(cachedCommittee);
+        return;
+    }
+
     if (!cached) {
         out.innerHTML = `
             <div class="text-[11px] text-slate-400 leading-relaxed">
-                Tek tıkla <b class="text-slate-200">${escHtml(state.symbol || 'bu grafik')}</b> için formasyonu, son mum izlerini, gizli birikim/tuzak sinyallerini ve haberleri okuyup <b class="text-purple-200">GİR / BEKLE / PAS GEÇ</b> kararıyla birlikte <b class="text-cyan-300">gözden kaçabilecek fırsatları ve kör noktaları</b> çıkarır.
+                <b class="text-cyan-300">🧠 4 Ajanlı Kurul</b> (Teknik + Haber/Makro + Şeytanın Avukatı → Baş Hakem) veya <b class="text-purple-200">⚡ Hızlı Analist</b> ile <b class="text-slate-200">${escHtml(state.symbol || 'bu grafik')}</b> için tek tıkla karar üretin; kararlar Öz-Denetim Meta-Denetmeni tarafından gerçek mumlarla ölçülür.
             </div>`;
         return;
     }
@@ -2059,7 +2200,7 @@ function renderAiAnalystCard() {
                     <span class="px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold ${decStyle.cls}">${decStyle.icon} ${escHtml(p.decision)}</span>
                     <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${confCls}">Güven: ${escHtml(p.confidence)}</span>
                 </div>
-                <span class="font-mono text-[10px] text-slate-400">${escHtml(provName)}${cached.model ? ` · ${escHtml(cached.model)}` : ''} · ${timeStr}</span>
+                <span class="font-mono text-[10px] text-slate-400">⚡ ${escHtml(provName)}${cached.model ? ` · ${escHtml(cached.model)}` : ''} · ${timeStr}</span>
             </div>
             <div class="space-y-1">
                 <div class="font-bold text-white text-xs leading-snug">${escHtml(p.headline)}</div>
@@ -2076,6 +2217,131 @@ function renderAiAnalystCard() {
         </div>`;
 }
 
+async function runCommitteeAnalysis() {
+    if (!state.analysis || !state.bars || state.bars.length < 20) {
+        showToast('Önce bir grafiğin yüklenmesini bekleyin.', 'err');
+        return;
+    }
+    const key = getAiCacheKey();
+    state.committeeCache.delete(key);
+
+    const seq = ++state.aiSeq;
+    state.aiMode = 'committee';
+    state.aiLoading = true;
+    state.aiLastError = null;
+    state.aiProgressText = 'Tur 1/2: Teknik, Haber/Makro ve Şeytanın Avukatı paralel inceliyor...';
+    renderAiAnalystCard();
+
+    try {
+        const a = state.analysis;
+        const analystContext = buildAnalystContext({
+            symbol: state.symbol,
+            symbolInfo: state.symbolInfo,
+            timeframe: state.timeframe,
+            source: state.activeSource,
+            scaleMode: state.scaleMode,
+            bars: state.bars,
+            analysis: a,
+            mtfData: state.mtfData,
+            benchData: state.benchData,
+            impactFeed: state.impactFeed
+        });
+
+        const auditReport = computeSelfAuditReport(state.auditRecords);
+        const reliabilityBrief = buildCommitteeReliabilityBrief(auditReport);
+        const coachHint = getCoachEdgeHintForSetup(state.journal, {
+            patName: a.pat ? a.pat.name : null,
+            dir: a.plan ? a.plan.dir : null,
+            symbol: state.symbol
+        });
+        const auditSummary = auditReport.closedCount >= 5 ? {
+            closedCount: auditReport.closedCount,
+            winRate: auditReport.winRate,
+            profitFactor: auditReport.profitFactor,
+            stopHuntRatePct: auditReport.stopHuntRatePct,
+            driftStatus: auditReport.drift ? auditReport.drift.status : 'insufficient'
+        } : null;
+
+        const committeeContext = buildCommitteeContext({
+            analystContext,
+            bars: state.bars,
+            coachHint,
+            auditSummary,
+            adaptiveRisk: a.adaptiveRisk || null,
+            impactFeed: state.impactFeed
+        });
+
+        const result = await runAgentCommittee({
+            workerUrl: state.workerUrl,
+            provider: state.aiProvider,
+            committeeContext,
+            reliabilityBrief,
+            onProgress: ({ text }) => {
+                if (seq !== state.aiSeq) return;
+                state.aiProgressText = text;
+                renderAiAnalystCard();
+            }
+        });
+        if (seq !== state.aiSeq) return;
+
+        state.committeeCache.set(key, result);
+        state.aiLoading = false;
+        state.aiProgressText = '';
+
+        // Öz-Denetim Meta-Denetmenine Kurul kararını ve 3 uzman duruşunu mühürle (CSV harici)
+        if (state.activeSource !== 'CSV' && a.pat && a.plan) {
+            const lastBar = state.bars[state.bars.length - 1];
+            const stampRes = attachCommitteeVerdictToAudit(state.auditRecords, {
+                symbol: state.symbol,
+                tf: state.timeframe,
+                dir: a.plan.dir,
+                patName: a.pat.name,
+                signalBarTime: lastBar ? lastBar.time : null,
+                committeeResult: result,
+                fallbackRecordArgs: {
+                    symbol: state.symbol,
+                    tf: state.timeframe,
+                    source: 'chart',
+                    signalBarTime: lastBar ? lastBar.time : null,
+                    price: lastBar ? lastBar.close : a.plan.entry,
+                    pat: a.pat,
+                    candle: a.candle,
+                    plan: a.plan,
+                    adxLast: a.adx && a.adx.last,
+                    totalScore: a.totalScore,
+                    qualMods: a.qualMods,
+                    forecast: a.forecast,
+                    scoreBreakdown: {
+                        form: a.patScore,
+                        candle: (Number(a.cdlScore) || 0) + (Number(a.cdlMod) || 0),
+                        rsi: a.rsiScore,
+                        mtf: a.mtfMod,
+                        bench: a.benchMod,
+                        impact: a.impactMod,
+                        qualTotal: a.qualMods ? a.qualMods.totalMod : 0
+                    }
+                }
+            });
+            if (stampRes.attached) {
+                state.auditRecords = stampRes.records;
+                saveAuditRecords();
+            }
+        }
+
+        renderAiAnalystCard();
+    } catch (err) {
+        if (seq !== state.aiSeq) return;
+        state.aiLoading = false;
+        state.aiProgressText = '';
+        state.aiLastError = {
+            key,
+            code: (err && err.code) || 'ERROR',
+            message: (err && err.message) || '4 Ajanlı Kurul çalıştırılamadı.'
+        };
+        renderAiAnalystCard();
+    }
+}
+
 async function runAiAnalyst(forceRefresh = false) {
     if (!state.analysis || !state.bars || state.bars.length < 20) {
         showToast('Önce bir grafiğin yüklenmesini bekleyin.', 'err');
@@ -2087,7 +2353,9 @@ async function runAiAnalyst(forceRefresh = false) {
     }
 
     const seq = ++state.aiSeq;
+    state.aiMode = 'fast';
     state.aiLoading = true;
+    state.aiProgressText = '';
     state.aiLastError = null;
     renderAiAnalystCard();
 
@@ -2130,29 +2398,51 @@ function copyAiPromptForChat() {
         showToast('Önce bir grafiğin yüklenmesini bekleyin.', 'err');
         return;
     }
-    const context = buildAnalystContext({
+    const a = state.analysis;
+    const analystContext = buildAnalystContext({
         symbol: state.symbol,
         symbolInfo: state.symbolInfo,
         timeframe: state.timeframe,
         source: state.activeSource,
         scaleMode: state.scaleMode,
         bars: state.bars,
-        analysis: state.analysis,
+        analysis: a,
         mtfData: state.mtfData,
         benchData: state.benchData,
         impactFeed: state.impactFeed
     });
-    const promptText = buildChatExportPrompt(context);
+
+    let promptText;
+    if (state.aiMode === 'fast') {
+        promptText = buildChatExportPrompt(analystContext);
+    } else {
+        const auditReport = computeSelfAuditReport(state.auditRecords);
+        const reliabilityBrief = buildCommitteeReliabilityBrief(auditReport);
+        const coachHint = getCoachEdgeHintForSetup(state.journal, {
+            patName: a.pat ? a.pat.name : null,
+            dir: a.plan ? a.plan.dir : null,
+            symbol: state.symbol
+        });
+        const committeeContext = buildCommitteeContext({
+            analystContext,
+            bars: state.bars,
+            coachHint,
+            adaptiveRisk: a.adaptiveRisk || null,
+            impactFeed: state.impactFeed
+        });
+        promptText = buildCommitteeChatExportPrompt(committeeContext, reliabilityBrief);
+    }
+
     copyText(
         promptText,
-        `📋 ${state.symbol} analiz paketi kopyalandı! Gemini, ChatGPT veya istediğiniz sohbete yapıştırabilirsiniz.`
+        `📋 ${state.symbol} ${state.aiMode === 'fast' ? 'analiz' : '4 Ajanlı Kurul'} paketi kopyalandı! Gemini, ChatGPT veya Claude sohbetine yapıştırabilirsiniz.`
     );
     const lbl = $('copyAiPromptBtnText');
     if (lbl) {
         lbl.textContent = 'Kopyalandı ✓';
         clearTimeout(copyAiPromptForChat._t);
         copyAiPromptForChat._t = setTimeout(() => {
-            lbl.textContent = 'Sohbete Kopyala';
+            lbl.textContent = 'Kopyala';
         }, 2000);
     }
 }
@@ -2621,7 +2911,7 @@ async function onBenchToggle() {
 // =====================================================================
 // FAVORİLER SİNYAL RADARI (ÇOKLU SEMBOL TARAYICI)
 // =====================================================================
-function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
+function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = null) {
     const n = bars.length;
     const atrArr = calcATR(bars, 14);
     const lastAtr = atrArr[n - 1] || (bars[n - 1].close * 0.02);
@@ -2710,16 +3000,20 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
 
     const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir, emaStretch);
 
-    // 1) Yerel üst zaman dilimi (MTF) hesabı — ek API isteği olmadan ana grafikle birebir MTF puanı ve duvarları
+    // 1) Üst zaman dilimi (MTF) hesabı — 2. adım doğrulamada gerçek üst vade verisi varsa onu kullanır
     let mtfData = null;
     let mtfMod = 0;
     const useMtf = Boolean($('chkMtf') && $('chkMtf').checked);
     const useMtfWalls = Boolean($('chkMtfWalls') && $('chkMtfWalls').checked);
     if ((useMtf || useMtfWalls) && pat) {
-        const upTf = getUpperTf(state.timeframe);
-        const upBars = resampleToUpperTf(bars, state.timeframe);
-        if (upBars.length >= 25) {
-            mtfData = analyzeMtf(upBars, bars[n - 1].close, upTf);
+        if (extraCtx && extraCtx.mtfDataOverride) {
+            mtfData = extraCtx.mtfDataOverride;
+        } else {
+            const upTf = getUpperTf(state.timeframe);
+            const upBars = resampleToUpperTf(bars, state.timeframe);
+            if (upBars.length >= 25) {
+                mtfData = analyzeMtf(upBars, bars[n - 1].close, upTf);
+            }
         }
     }
     if (useMtf && mtfData && dir) {
@@ -2793,10 +3087,12 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
     const patScore = pat ? pat.score : 0;
     const cdlAlign = evaluateCandleAlignment(candle, dir);
     const cdlScore = cdlAlign.effectiveScore;
+    const extraImpactMod = (extraCtx && Number.isFinite(Number(extraCtx.impactMod))) ? Number(extraCtx.impactMod) : 0;
+    const extraEarningsDays = (extraCtx && Number.isFinite(Number(extraCtx.earningsDaysAway))) ? Number(extraCtx.earningsDaysAway) : null;
 
     const computeScoreInfo = qm => {
         if (!pat) return { totalScore: 0, rawScore: 0, scoreCapped: false, capReasons: [] };
-        const raw = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod));
+        const raw = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod + extraImpactMod));
         const capped = applySignalSafetyCaps({
             rawScore: raw,
             pat,
@@ -2805,7 +3101,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
             cdlAlign,
             candle,
             conflict,
-            mtfMod
+            mtfMod,
+            earningsDaysAway: extraEarningsDays
         });
         return { ...capped, rawScore: raw };
     };
@@ -2933,13 +3230,15 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
             rsi: rsiScore,
             mtf: mtfMod,
             bench: benchMod,
-            impact: 0,
+            impact: extraImpactMod,
             qualTotal: qualMods ? qualMods.totalMod : 0
         },
         scoreCapped: Boolean(scoreInfo.scoreCapped),
         capReasons: scoreInfo.capReasons || [],
         mtfMod,
         benchMod,
+        radarVerified: Boolean(extraCtx && extraCtx.radarVerified),
+        earningsDaysAway: extraEarningsDays,
         isPreliminary,
         statusCode,
         statusText,
@@ -3574,6 +3873,15 @@ function renderRadarResults() {
         if (doubleConfirmed) {
             tags.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" title="${RADAR_READY_MIN_SCORE}+ onaylı kırılım ile Tahmin Motoru (A/B) aynı yönde eşleşti">🎯 Çifte Onay</span>`);
         }
+        if (item.radarVerified) {
+            tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" title="Gerçek üst vade (MTF) ve bilanço/haber takvimi ana grafikle birebir doğrulandı">✓ MTF+Bilanço</span>');
+        }
+        if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && item.earningsDaysAway <= 7) {
+            const eCls = item.earningsDaysAway <= 3
+                ? 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
+                : 'bg-amber-500/15 text-amber-200 border-amber-500/40';
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" title="Yaklaşan bilanço tarihi (0–3 gün içindeyse 65 puan güvenlik tavanı uygulanır)">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
+        }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
             tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${stInfo.cls}">${stInfo.text}</span>`);
@@ -4062,6 +4370,103 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
     await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
 
+    // 2. Aşama Hızlı Doğrulama: İlk 12 taze 70+ adayı gerçek üst vade (MTF) ve canlı Bilanço/Haber takvimiyle ana grafiğe eşitle
+    if (seq === state.radarSeq) {
+        const topReady = state.radarResults
+            .map((item, idx) => ({ item, idx }))
+            .filter(({ item }) => item && !item.error && item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE)
+            .sort((a, b) => (b.item.totalScore - a.item.totalScore))
+            .slice(0, 12);
+
+        if (topReady.length > 0) {
+            const upTf = getUpperTf(state.timeframe);
+            const useMtf = Boolean(($('chkMtf') && $('chkMtf').checked) || ($('chkMtfWalls') && $('chkMtfWalls').checked));
+            const useImpact = !$('chkImpact') || $('chkImpact').checked;
+            let vCursor = 0;
+            let vDone = 0;
+            if ($('radarProgressText')) {
+                $('radarProgressText').textContent = `Doğrulama: İlk ${topReady.length} güçlü aday için gerçek MTF & Bilanço kontrol ediliyor...`;
+            }
+
+            async function verifyWorker() {
+                while (vCursor < topReady.length) {
+                    if (seq !== state.radarSeq) return;
+                    const slot = topReady[vCursor++];
+                    const { item, idx } = slot;
+                    const sym = item.symbol;
+                    const src = resolveSource(sym, state.sourceMode);
+                    const cacheKey = `${src}|${sym}|${state.timeframe}`;
+                    const bars = (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV')
+                        ? state.bars
+                        : (state.radarBarsCache.get(cacheKey)?.bars || null);
+                    if (!bars || bars.length < 25) {
+                        vDone++;
+                        continue;
+                    }
+
+                    let mtfDataOverride = null;
+                    let newsData = null;
+                    try {
+                        const [mtfBarsRes, newsRes] = await Promise.allSettled([
+                            useMtf ? fetchMtfCached(src, sym, upTf, state.workerUrl) : Promise.resolve(null),
+                            (src !== 'binance' && state.workerUrl) ? fetchWorkerNewsCached(sym, state.workerUrl) : Promise.resolve(null)
+                        ]);
+                        if (seq !== state.radarSeq) return;
+                        if (mtfBarsRes.status === 'fulfilled' && Array.isArray(mtfBarsRes.value) && mtfBarsRes.value.length >= 25) {
+                            mtfDataOverride = analyzeMtf(mtfBarsRes.value, bars[bars.length - 1].close, upTf);
+                        }
+                        if (newsRes.status === 'fulfilled' && newsRes.value) {
+                            newsData = newsRes.value;
+                        }
+                    } catch (e) { /* ağ hatasında ilk ön-tarama korunur */ }
+
+                    if (seq !== state.radarSeq) return;
+
+                    const bSpec = getBenchmarkSpec(sym);
+                    const benchCtx = (bSpec && !bSpec.exempt && !bSpec.isSelf && bSpec.symbol)
+                        ? (benchMap.get(bSpec.symbol) || null)
+                        : null;
+                    let impactMod = 0;
+                    let earningsDaysAway = (newsData && Number.isFinite(newsData.earningsDaysAway)) ? newsData.earningsDaysAway : null;
+                    if (useImpact && newsData) {
+                        const rep = buildImpactReport({
+                            symbol: sym,
+                            source: src,
+                            dir: item.dir,
+                            hasPattern: Boolean(item.pat),
+                            bars,
+                            benchData: (benchCtx && benchCtx.benchData && !benchCtx.benchData.exempt) ? benchCtx.benchData : null,
+                            benchBars: (benchCtx && benchCtx.benchBars) ? benchCtx.benchBars : null,
+                            benchAlreadyScored: Boolean(item.benchMod !== 0),
+                            macroMap: state.impactFeed ? state.impactFeed.macroMap : {},
+                            fearGreed: state.impactFeed ? state.impactFeed.fearGreed : null,
+                            fundingRate: null,
+                            newsData,
+                            journal: state.journal,
+                            isCsv: false
+                        });
+                        if (rep && Number.isFinite(rep.scoreMod)) impactMod = rep.scoreMod;
+                        if (rep && Number.isFinite(rep.earningsDaysAway)) earningsDaysAway = rep.earningsDaysAway;
+                    }
+
+                    const reEval = evaluateRadarBars(sym, bars, item.source, benchCtx, {
+                        mtfDataOverride,
+                        earningsDaysAway,
+                        impactMod,
+                        radarVerified: Boolean(mtfDataOverride || newsData)
+                    });
+                    state.radarResults[idx] = reEval;
+                    vDone++;
+                    if (seq === state.radarSeq && $('radarProgressText')) {
+                        $('radarProgressText').textContent = `Doğrulama: ${vDone} / ${topReady.length} güçlü aday MTF & Bilanço ile eşitlendi`;
+                    }
+                }
+            }
+
+            await Promise.all(Array.from({ length: Math.min(4, topReady.length) }, () => verifyWorker()));
+        }
+    }
+
     if (seq === state.radarSeq) {
         state.radarScanning = false;
         $('runRadarScanBtn').disabled = false;
@@ -4070,7 +4475,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
         const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= RADAR_READY_MIN_SCORE && x.actionable).length;
-        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${freshCount} taze fırsat (${RADAR_READY_MIN_SCORE}+)`;
+        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${freshCount} doğrulanmış fırsat (${RADAR_READY_MIN_SCORE}+)`;
         renderRadarResults();
         checkRadarAudioAlerts(state.radarResults);
     }
@@ -5367,7 +5772,60 @@ function renderAuditModal() {
             Şu an <b>${report.openCount}</b> adet açık sinyal izleniyor. Zaman ilerledikçe <b>🔄 Mumlarla Doğrula</b> butonuna basarak gerçek mum sonuçlarını işleyebilir ve tüm A/B tablolarını doldurabilirsiniz.
         </div>`;
 
-    body.innerHTML = `<div class="space-y-3">${kpiHtml}${qualityStrip}${compTableHtml}${forecastExamHtml}${groupsHtml}</div>`;
+    const ca = report.committeeAudit;
+    let committeeExamHtml = '';
+    if (ca && ca.totalEvaluated > 0) {
+        const agentRows = [...ca.byAgent.technical, ...ca.byAgent.macro, ...ca.byAgent.devil].filter(x => x.count > 0);
+        const vetoEdgeCls = ca.vetoed.netVetoEdgeR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+        const briefStatus = ca.closedCount >= 15
+            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9.5px] font-bold">✓ Hakem Hafızası Aktif (${ca.closedCount})</span>`
+            : `<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[9.5px]">Hafıza için ${ca.closedCount}/15 kapalı kayıt</span>`;
+        committeeExamHtml = `
+            <div class="rounded-xl bg-appbg/85 border border-purple-500/35 overflow-hidden">
+                <div class="px-3 py-2 bg-purple-500/10 border-b border-purple-500/25 flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-bold text-purple-200 text-[11px]">🧠 4 Ajanlı Yatırım Kurulu &amp; Veto Sınavı (Meta-Denetmen)</span>
+                    ${briefStatus}
+                </div>
+                <div class="p-3 space-y-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[10.5px] tabular-nums">
+                        <div class="p-2 rounded-lg bg-emerald-500/8 border border-emerald-500/25">
+                            <div class="text-[10px] text-emerald-300 font-bold">✅ Kurul GİR Kararları (${ca.entered.count} kapalı)</div>
+                            <div class="mt-0.5 text-slate-200">İsabet: <b>%${ca.entered.winRate}</b> • PF: <b>${ca.entered.profitFactor}</b> • Net: <b class="${ca.entered.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${ca.entered.netR >= 0 ? '+' : ''}${ca.entered.netR}R</b></div>
+                        </div>
+                        <div class="p-2 rounded-lg bg-amber-500/8 border border-amber-500/25">
+                            <div class="text-[10px] text-amber-200 font-bold">🛑 Kurul Veto Sınavı (${ca.vetoed.count} BEKLE/PAS GEÇ)</div>
+                            <div class="mt-0.5 text-slate-200">Kurtarılan SL: <b class="text-emerald-300">${ca.vetoed.slSavedCount} (+${ca.vetoed.slSavedR}R)</b> • Kaçırılan: <b class="text-rose-300">${ca.vetoed.missedWinCount} (-${ca.vetoed.missedWinR}R)</b> → Net: <b class="${vetoEdgeCls}">${ca.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${ca.vetoed.netVetoEdgeR}R</b></div>
+                        </div>
+                    </div>
+                    ${agentRows.length ? `
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-[10.5px]">
+                            <thead class="bg-card/40 text-slate-400 font-mono text-[9.5px]">
+                                <tr>
+                                    <th class="py-1 px-2 text-left">Ajan / Duruş</th>
+                                    <th class="py-1 px-2 text-right">Kapalı</th>
+                                    <th class="py-1 px-2 text-right">İsabet</th>
+                                    <th class="py-1 px-2 text-right">SL %</th>
+                                    <th class="py-1 px-2 text-right">Net R</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${agentRows.map(x => `
+                                    <tr class="border-t border-borderc/60">
+                                        <td class="py-1 px-2 text-slate-200 font-semibold">${escHtml(x.label)}</td>
+                                        <td class="py-1 px-2 text-right font-mono text-slate-300">${x.count}</td>
+                                        <td class="py-1 px-2 text-right font-mono font-bold ${x.winRate >= 55 ? 'text-emerald-300' : x.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${x.winRate}</td>
+                                        <td class="py-1 px-2 text-right font-mono ${x.slRatePct >= 50 ? 'text-rose-300' : 'text-slate-300'}">%${x.slRatePct}</td>
+                                        <td class="py-1 px-2 text-right font-mono font-bold ${x.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${x.netR >= 0 ? '+' : ''}${x.netR}R</td>
+                                    </tr>`).join('')}
+                            </tbody>
+                        </table>
+                    </div>` : `<div class="text-[10.5px] text-slate-400">Şu an <b>${ca.openCount}</b> kurul kararı açık — mumlar ilerledikçe her ajanın isabet ve SL karnesi burada otomatik dolacaktır.</div>`}
+                </div>
+            </div>`;
+    }
+
+    body.innerHTML = `<div class="space-y-3">${kpiHtml}${qualityStrip}${committeeExamHtml}${compTableHtml}${forecastExamHtml}${groupsHtml}</div>`;
 }
 
 // =====================================================================
@@ -6439,7 +6897,12 @@ function bindEvents() {
         });
     }
 
-    // Yapay Zeka Analist Kartı Olayları
+    // Yapay Zeka Analist & 4 Ajanlı Kurul Olayları
+    if ($('runCommitteeBtn')) {
+        $('runCommitteeBtn').addEventListener('click', () => {
+            if (!state.aiLoading) runCommitteeAnalysis();
+        });
+    }
     if ($('runAiAnalysisBtn')) {
         $('runAiAnalysisBtn').addEventListener('click', () => {
             if (!state.aiLoading) runAiAnalyst(false);
@@ -6490,6 +6953,18 @@ function bindEvents() {
     }
     if ($('aiAnalystOutput')) {
         $('aiAnalystOutput').addEventListener('click', e => {
+            const applyRiskBtn = e.target.closest('[data-apply-committee-risk]');
+            if (applyRiskBtn) {
+                const v = Number(applyRiskBtn.dataset.applyCommitteeRisk);
+                if (Number.isFinite(v) && v > 0) {
+                    state.riskPct = Math.max(0.1, Math.min(25, v));
+                    if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
+                    saveRiskConfig();
+                    updateRiskSizingUI();
+                    showToast(`⚖️ Hakem risk önerisi (%${state.riskPct}) Pozisyon Boyutuna uygulandı.`, 'ok');
+                }
+                return;
+            }
             if (e.target.closest('[data-open-worker]')) {
                 updateWorkerUi();
                 $('workerTestStatus').classList.add('hidden');
