@@ -231,10 +231,9 @@ test('Critical Fix 1 (SHORT Rising Wedge): SL anchors to broken support line at 
 
     const brokenLine = lineValAt(l1, l2, boIdx, true);
     const atrAtBo = atrArr[boIdx];
-    const expectedAnchor = Math.max(bars[boIdx].high, brokenLine);
-    const expectedSl = Math.max(expectedAnchor + 0.5 * atrAtBo, bars[boIdx].close + 0.8 * atrAtBo);
-
-    assert.ok(Math.abs(plan.sl - expectedSl) < 1e-6, `SL (${plan.sl}) must match broken-line formula (${expectedSl})`);
+    assert.ok(plan.sl >= brokenLine + 0.65 * atrAtBo - 1e-6, `SL (${plan.sl}) must give >= 0.65*ATR anti-stop-hunt breathing room above broken line (${brokenLine})`);
+    assert.ok(plan.sl >= bars[boIdx].close + 1.0 * atrAtBo - 1e-6, `SL (${plan.sl}) must stay >= 1.0*ATR away from entry`);
+    assert.ok(plan.sl <= bars[boIdx].close + 3.0 * atrAtBo + 1e-6, `SL (${plan.sl}) must respect 3.0*ATR risk cap`);
     assert.ok(plan.sl < pat.curRes + 0.5 * atrArr[bars.length - 1], 'SL must NOT jump up to the diverging upper resistance line');
     assert.equal(plan.entry, bars[boIdx].close, 'Entry must be pinned to breakout candle close');
 });
@@ -262,10 +261,9 @@ test('Critical Fix 1 (LONG Falling Wedge): SL anchors to broken resistance line 
 
     const brokenLine = lineValAt(u1, u2, boIdx, true);
     const atrAtBo = atrArr[boIdx];
-    const expectedAnchor = Math.min(bars[boIdx].low, brokenLine);
-    const expectedSl = Math.min(expectedAnchor - 0.5 * atrAtBo, bars[boIdx].close - 0.8 * atrAtBo);
-
-    assert.ok(Math.abs(plan.sl - expectedSl) < 1e-6, `LONG SL (${plan.sl}) must match broken-line formula (${expectedSl})`);
+    assert.ok(plan.sl <= brokenLine - 0.65 * atrAtBo + 1e-6, `LONG SL (${plan.sl}) must give >= 0.65*ATR breathing room below broken line (${brokenLine})`);
+    assert.ok(plan.sl <= bars[boIdx].close - 1.0 * atrAtBo + 1e-6, `LONG SL (${plan.sl}) must stay >= 1.0*ATR below entry`);
+    assert.ok(plan.sl >= bars[boIdx].close - 3.0 * atrAtBo - 1e-6, `LONG SL (${plan.sl}) must respect 3.0*ATR risk cap`);
     assert.ok(plan.sl > pat.curSup, 'LONG SL must stay near broken upper resistance, not far below at curSup');
 });
 
@@ -1209,14 +1207,14 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(obvRes.hasVolume, true);
     assert.ok(obvRes.bullDiv, 'Bullish OBV divergence must be detected on lower price low + higher OBV low');
 
-    // 3) Adaptive Backtest Feedback (pattern-specific + symbol fallback)
+    // 3) Adaptive Backtest Feedback (pattern-specific >=20 + symbol fallback >=30)
     const strongBt = {
-        total: 6,
-        closed: 5,
+        total: 42,
+        closed: 40,
         winRate: 80,
-        netR: 4.5,
+        netR: 18.5,
         byPattern: {
-            falling_wedge: { name: 'Alçalan Takoz', total: 4, closed: 4, wins: 3, sl: 1, winRate: 75, netR: 3.1 }
+            falling_wedge: { name: 'Alçalan Takoz', total: 40, closed: 40, wins: 30, sl: 10, winRate: 75, netR: 14.2 }
         }
     };
     const fbStrong = calcBacktestFeedback(strongBt, 'falling_wedge');
@@ -1225,18 +1223,18 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(fbStrong.scope, 'pattern');
 
     const weakBt = {
-        total: 5,
-        closed: 5,
+        total: 42,
+        closed: 40,
         winRate: 20,
-        netR: -2.8,
+        netR: -12.8,
         byPattern: {
-            rising_wedge: { name: 'Yükselen Takoz', total: 1, closed: 1, wins: 0, sl: 1, winRate: 0, netR: -1.0 }
+            rising_wedge: { name: 'Yükselen Takoz', total: 5, closed: 5, wins: 1, sl: 4, winRate: 20, netR: -3.0 }
         }
     };
     const fbWeak = calcBacktestFeedback(weakBt, 'rising_wedge');
     assert.equal(fbWeak.mod, -6);
     assert.equal(fbWeak.status, 'weak');
-    assert.equal(fbWeak.scope, 'symbol', 'Must fall back to symbol stats when pattern closed < 3');
+    assert.equal(fbWeak.scope, 'symbol', 'Must fall back to symbol stats when pattern closed < 20 and symbol closed >= 30');
 
     // Combined quality modifier includes OBV (+5) + Adaptive Backtest (+5)
     const dummyPat = { conceptKey: 'falling_wedge', breakoutIdx: null, chartShape: null };
@@ -1272,25 +1270,25 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(sz.breakevenSl, 100);
     assert.equal(sz.splitTotalProfit, 300);
 
-    // 5) Signal Journal evaluation & summary
+    // 5) Signal Journal evaluation & summary (varsayılan %0.15 komisyon = 0.03R dahil)
     const j1Base = { id: 'j1', symbol: 'BTCUSDT', dir: 'bull', entry: 100, sl: 95, tp1: 110, tp2: 120, status: 'OPEN', hitTp1: false };
     const j1Tp1 = evaluateJournalEntry(j1Base, 111, 111.5, 101);
     assert.equal(j1Tp1.status, 'TP1');
     assert.equal(j1Tp1.hitTp1, true);
     const j1Tp2 = evaluateJournalEntry(j1Tp1, 121, 121.5, 110);
     assert.equal(j1Tp2.status, 'TP2');
-    assert.equal(j1Tp2.realizedR, 3.0);
+    assert.equal(j1Tp2.realizedR, 2.97);
 
     const j2Base = { id: 'j2', symbol: 'NVDA', dir: 'bull', entry: 100, sl: 95, tp1: 110, tp2: 120, status: 'OPEN', hitTp1: false };
     const j2Sl = evaluateJournalEntry(j2Base, 94, 99, 94);
     assert.equal(j2Sl.status, 'SL');
-    assert.equal(j2Sl.realizedR, -1.0);
+    assert.equal(j2Sl.realizedR, -1.03);
 
     const summary = calcJournalSummary([j1Tp2, j2Sl]);
     assert.equal(summary.total, 2);
     assert.equal(summary.closed, 2);
     assert.equal(summary.winRate, 50);
-    assert.equal(summary.netR, 2.0);
+    assert.equal(summary.netR, 1.94);
 
     // 6) All 5 new glossary concepts exist
     assert.ok(

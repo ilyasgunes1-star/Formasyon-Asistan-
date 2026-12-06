@@ -212,12 +212,12 @@ test('Pro Engine F: Professional Backtest Metrics (Profit Factor, Expectancy, Ma
 
     // Feedback recognizes high Profit Factor even when winRate is moderate (e.g., 50% WR with 2.1 PF)
     const pfStrong = calcBacktestFeedback({
-        total: 6,
-        closed: 6,
+        total: 40,
+        closed: 40,
         winRate: 50,
-        netR: 3.6,
+        netR: 12.6,
         profitFactor: 2.2,
-        expectancyR: 0.6,
+        expectancyR: 0.32,
         byPattern: {}
     }, 'sym_triangle');
     assert.equal(pfStrong.status, 'strong');
