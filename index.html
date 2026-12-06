@@ -532,12 +532,13 @@
                 <div id="forecastCalibSummary" class="text-[10px] text-slate-400 leading-snug border-t border-borderc/70 pt-1.5"></div>
             </div>
 
-            <!-- YAPAY ZEKA ANALİST YORUMU -->
+            <!-- YAPAY ZEKA ANALİST & 4 AJANLI YATIRIM KURULU -->
             <div id="aiAnalystCard" class="bg-panel border border-purple-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div class="flex items-center gap-1.5">
                         <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center">✦</span>
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">Yapay Zeka Analist</h2>
+                        <button type="button" data-concept="agent_committee" class="help-dot" title="4 Ajanlı Yatırım Kurulu nedir?" aria-label="4 Ajanlı Yatırım Kurulu açıklaması">?</button>
                     </div>
                     <div id="aiProviderSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
                         <button type="button" data-ai-provider="auto" class="ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition">Oto</button>
@@ -545,21 +546,25 @@
                         <button type="button" data-ai-provider="openai" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">ChatGPT</button>
                     </div>
                 </div>
-                <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
-                    <button id="runAiAnalysisBtn" type="button" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-sky-500 hover:from-purple-400 hover:to-sky-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
-                        <span>✨</span>
-                        <span id="runAiAnalysisBtnText">Yapay Zeka ile Yorumla</span>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button id="runCommitteeBtn" type="button" title="Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel inceler; Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:from-cyan-300 hover:to-purple-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
+                        <span>🧠</span>
+                        <span id="runCommitteeBtnText">4 Ajanlı Kurul</span>
                     </button>
-                    <button id="copyAiPromptBtn" type="button" title="Bu grafiğin tüm teknik, sezgisel ve haber verisini Gemini, ChatGPT veya Claude sohbetine yapıştırılacak hazır metin olarak kopyalar" class="px-2.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-purple-500/40 text-purple-200 hover:text-white text-[11px] font-bold transition shrink-0 flex items-center gap-1">
+                    <button id="runAiAnalysisBtn" type="button" title="Tek çağrılık hızlı yapay zeka yorumu" class="px-2.5 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/45 text-purple-100 font-bold text-[11px] transition flex items-center justify-center gap-1 shrink-0">
+                        <span>⚡</span>
+                        <span id="runAiAnalysisBtnText">Hızlı</span>
+                    </button>
+                    <button id="copyAiPromptBtn" type="button" title="Bu grafiğin 4 Ajanlı Kurul veya tekil analiz paketini Gemini, ChatGPT veya Claude sohbetine yapıştırılacak hazır metin olarak kopyalar" class="px-2.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-purple-500/40 text-purple-200 hover:text-white text-[11px] font-bold transition shrink-0 flex items-center gap-1">
                         <span>📋</span>
-                        <span id="copyAiPromptBtnText">Sohbete Kopyala</span>
+                        <span id="copyAiPromptBtnText">Kopyala</span>
                     </button>
-                    <button id="openAiSetupBtn" type="button" title="Cloudflare Worker yapay zeka kurulumunu aç" class="px-2.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[11px] font-semibold transition shrink-0">
+                    <button id="openAiSetupBtn" type="button" title="Cloudflare Worker yapay zeka kurulumunu aç" class="px-2 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[11px] font-semibold transition shrink-0">
                         ⚙
                     </button>
                 </div>
                 <div id="aiAnalystOutput" class="text-xs text-slate-400 bg-appbg/70 border border-borderc/80 rounded-xl p-3 leading-relaxed">
-                    Tek tıkla bu grafiğin formasyonunu, son mum izlerini, gizli birikim/tuzak sinyallerini ve haberlerini okuyup <b class="text-slate-200">GİR / BEKLE / PAS GEÇ</b> kararıyla birlikte <b class="text-cyan-300">gözden kaçabilecek fırsatları ve kör noktaları</b> çıkarır.
+                    <b class="text-cyan-300">🧠 4 Ajanlı Kurul</b> (Teknik + Makro + Şeytanın Avukatı → Baş Hakem) veya <b class="text-purple-200">⚡ Hızlı Analist</b> ile bu grafiği tek tıkla değerlendirin; kararlar Öz-Denetim Meta-Denetmeni tarafından gerçek mumlarla takip edilir.
                 </div>
             </div>
 
@@ -1335,6 +1340,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261206h1"></script>
+    <script type="module" src="./js/app.js?v=20261206i1"></script>
 </body>
 </html>
