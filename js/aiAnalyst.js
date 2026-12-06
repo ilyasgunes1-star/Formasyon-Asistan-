@@ -321,6 +321,7 @@ export function buildAnalystContext({
             rr2: Number.isFinite(plan.rr2) ? Number(plan.rr2.toFixed(2)) : null,
             lowRR: Boolean(plan.lowRR),
             mtfCapped: Boolean(plan.mtfCapped),
+            mtfWallBlocked: Boolean(plan.mtfWallBlocked),
             slAnchor: plan.slMeta ? `${plan.slMeta.anchorLabel} (${plan.slMeta.atrMultiple}×ATR)` : null,
             priceStatusCode: plan.priceStatus ? plan.priceStatus.code : null,
             priceStatusText: plan.priceStatus ? plan.priceStatus.text : null,

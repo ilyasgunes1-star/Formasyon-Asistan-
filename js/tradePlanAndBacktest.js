@@ -4,13 +4,13 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend } from './indicators.js?v=20261206c1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206c1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261206d1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206d1';
 
-// Uyarlanabilir geri bildirim (calcBacktestFeedback) için minimum istatistiksel örneklem eşikleri
-export const MIN_FEEDBACK_PATTERN_CLOSED = 20;
-export const MIN_FEEDBACK_SYMBOL_CLOSED = 30;
-export const FEEDBACK_FULL_WEIGHT_CLOSED = 40;
+// Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
+export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
+export const MIN_FEEDBACK_SYMBOL_CLOSED = 12;
+export const FEEDBACK_FULL_WEIGHT_CLOSED = 20;
 
 export function analyzeMtf(mtfBars, refPrice, upperTf) {
     if (!mtfBars || mtfBars.length < 25) return null;
@@ -404,10 +404,14 @@ export function buildTradePlan({
     });
     tp1 = rawTargets.tp1;
     tp2 = rawTargets.tp2;
+    let mtfWallBlocked = false;
 
     if (dir === 'bull') {
         if (useMtfWalls && mtfData && mtfData.nearestRes) {
             const wall = mtfData.nearestRes * 0.996;
+            if (wall > entry * 1.005 && wall < rawTargets.tp1) {
+                mtfWallBlocked = true;
+            }
             if (wall > entry * 1.005 && wall < tp2) {
                 tp2 = wall;
                 mtfCapped = true;
@@ -420,6 +424,9 @@ export function buildTradePlan({
     } else {
         if (useMtfWalls && mtfData && mtfData.nearestSup) {
             const wall = mtfData.nearestSup * 1.004;
+            if (wall < entry * 0.995 && wall > rawTargets.tp1) {
+                mtfWallBlocked = true;
+            }
             if (wall < entry * 0.995 && wall > tp2) {
                 tp2 = wall;
                 mtfCapped = true;
@@ -591,6 +598,7 @@ export function buildTradePlan({
         rr1,
         rr2,
         mtfCapped,
+        mtfWallBlocked,
         lowRr1: rr1 < 1.05,
         lowRR: rr2 < 1.50 || rr1 < 1.05,
         slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
@@ -729,9 +737,9 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const entryIdx = t + 1;
         if (entryIdx - lastTradeEntryIdx < 8 || entryIdx >= n - 2) continue;
 
-        // Kalite filtresi: fitilli zayıf tuzak, cılız kırılım, tek mum tükeniş, düşük hacim, yatay testere ve sert ters ana trendi ele
+        // Kalite filtresi (Yalın-5 canlı motoruyla hizalı): tuzak mum, hacim < 1.05x, ADX < 20, EMA50 tersi ve testere kalkanı
         if (best.isWeakCloseTrap || best.isWeakBreakout || best.isExhaustionBreakout) continue;
-        if (best.rvol > 0 && best.rvol < 0.85) continue;
+        if (best.rvol > 0 && best.rvol < 1.05) continue;
         const isRevOrRange = Boolean(
             (best.chartShape && best.chartShape.kind === 'reversal') ||
             best.conceptKey === 'horiz_channel' ||
@@ -739,7 +747,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             best.conceptKey === 'desc_channel'
         );
         const adxAtBo = adxData && adxData.adx ? adxData.adx[t] : null;
-        if (!isRevOrRange && Number.isFinite(adxAtBo) && adxAtBo < 17) continue;
+        if (!isRevOrRange && Number.isFinite(adxAtBo) && adxAtBo < 20) continue;
 
         const entry = Number(bars[entryIdx] && bars[entryIdx].open);
         if (!Number.isFinite(entry) || entry <= 0) continue;
@@ -748,13 +756,17 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             : (entry * 0.02);
         const dir = best.breakoutDir;
 
-        // Devam formasyonlarında güçlü düşüş trendinde AL veya güçlü yükseliş trendinde SAT ("düşen bıçak") elemesi
+        // Devam formasyonlarında EMA50 ana trend zemini ve testere kalkanı (Yalın-5 uyumu)
         if (!isRevOrRange) {
             const e50 = ema50Arr[t];
-            const e200 = ema200Arr[t];
-            if (Number.isFinite(e50) && Number.isFinite(e200)) {
-                if (dir === 'bull' && entry < e50 && e50 < e200) continue;
-                if (dir === 'bear' && entry > e50 && e50 > e200) continue;
+            if (Number.isFinite(e50)) {
+                if (dir === 'bull' ? entry < e50 : entry > e50) continue;
+            }
+            if (!best.isStrongBreakoutClose) {
+                const chop = calcMarketChopProfile(subBars);
+                if (chop && (chop.isMeanReverting || (Number.isFinite(chop.er) && chop.er < 0.16 && Number.isFinite(adxAtBo) && adxAtBo < 22))) {
+                    continue;
+                }
             }
         }
 
@@ -779,7 +791,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const risk = Math.max(Math.abs(entry - sl), 1e-9);
         const rr1 = Math.abs(tp1 - entry) / risk;
         const rr2 = Math.abs(tp2 - entry) / risk;
-        if (rr2 < 1.35 || rr1 < 0.80) continue;
+        if (rr2 < 1.50 || rr1 < 1.05) continue;
 
         let outcome = 'OPEN';
         let rVal = 0;
@@ -1325,7 +1337,7 @@ export function calcBacktestFeedback(bt, conceptKey) {
 
     if ((stat.winRate >= 62 && stat.netR > 0) || strongByPf) {
         const pfTxt = pf !== null && pf > 0 ? ` • KF ${pf.toFixed(2)}` : '';
-        const scaledMod = Math.max(1, Math.round(5 * sampleScale));
+        const scaledMod = Math.max(1, Math.min(4, Math.round(4 * sampleScale)));
         return {
             mod: scaledMod,
             status: 'strong',
@@ -1340,7 +1352,7 @@ export function calcBacktestFeedback(bt, conceptKey) {
     }
     if (stat.winRate <= 38 || stat.netR <= -1.5 || weakByPf) {
         const pfTxt = pf !== null && pf > 0 ? ` • KF ${pf.toFixed(2)}` : '';
-        const scaledMod = Math.min(-1, Math.round(-6 * sampleScale));
+        const scaledMod = Math.min(-1, Math.max(-4, Math.round(-4 * sampleScale)));
         return {
             mod: scaledMod,
             status: 'weak',

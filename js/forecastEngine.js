@@ -8,8 +8,8 @@
 // - TP1 vs Stop Temas Olasılığı + Tahmini Süre + Tahmin İptal Eşiği
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js?v=20261206c1';
-import { resampleToUpperTf } from './radarUniverses.js?v=20261206c1';
+import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js?v=20261206d1';
+import { resampleToUpperTf } from './radarUniverses.js?v=20261206d1';
 
 export { calcMarketMemory };
 
@@ -902,10 +902,15 @@ export function buildForecastReport({
     let bestHorizon = 10;
     let bestHorizonScore = -Infinity;
 
-    // Barlar arası zaman adımı (grafiğe ileri projeksiyon çizimi için)
-    const barStepSec = n >= 2
-        ? Math.max(300, Math.min(86400 * 7, bars[n - 1].time - bars[n - 2].time))
-        : 86400;
+    // Barlar arası zaman adımı (grafiğe ileri projeksiyon çizimi için — hafta sonu boşluğundan etkilenmeyen medyan adım)
+    const stepDiffs = [];
+    for (let i = Math.max(1, n - 6); i < n; i++) {
+        const d = Number(bars[i].time) - Number(bars[i - 1].time);
+        if (Number.isFinite(d) && d > 0) stepDiffs.push(d);
+    }
+    stepDiffs.sort((a, b) => a - b);
+    const medianStep = stepDiffs.length ? stepDiffs[Math.floor(stepDiffs.length / 2)] : 86400;
+    const barStepSec = Math.max(300, Math.min(86400 * 7, medianStep));
     const lastTime = bars[n - 1].time;
 
     for (const h of HORIZONS) {

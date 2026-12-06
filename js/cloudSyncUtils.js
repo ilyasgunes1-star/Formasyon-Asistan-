@@ -509,6 +509,23 @@ const AUDIT_STATUS_RANK = {
     TP2: 4
 };
 
+const MAX_CLOUD_SHADOW_AUDIT_ITEMS = 150;
+
+function trimAuditByPrimaryQuota(records, maxItems = MAX_CLOUD_AUDIT_ITEMS) {
+    const primary = [];
+    const shadow = [];
+    for (const r of records) {
+        if (!r) continue;
+        if (r.isShadow) shadow.push(r);
+        else primary.push(r);
+    }
+    const keptPrimary = primary.slice(0, maxItems);
+    const remainingCap = Math.max(0, maxItems - keptPrimary.length);
+    const keptShadow = shadow.slice(0, Math.min(MAX_CLOUD_SHADOW_AUDIT_ITEMS, remainingCap));
+    return [...keptPrimary, ...keptShadow]
+        .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
+}
+
 export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems = MAX_CLOUD_AUDIT_ITEMS) {
     const byId = new Map();
     const pickBetter = (a, b) => {
@@ -536,17 +553,17 @@ export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems =
         byId.set(k, pickBetter(byId.get(k), r));
     }
 
-    return Array.from(byId.values())
-        .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0))
-        .slice(0, maxItems);
+    const sortedAll = Array.from(byId.values())
+        .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
+    return trimAuditByPrimaryQuota(sortedAll, maxItems);
 }
 
 export function sanitizeAuditCloudPayload(records = [], uid) {
     const ownerId = String(uid || '').trim().slice(0, 128);
     if (!ownerId || !ID_REGEX.test(ownerId)) return null;
-    let slice = (Array.isArray(records) ? records : [])
-        .filter(r => r && r.id && r.symbol && Number.isFinite(Number(r.entry)))
-        .slice(0, MAX_CLOUD_AUDIT_ITEMS);
+    const valid = (Array.isArray(records) ? records : [])
+        .filter(r => r && r.id && r.symbol && Number.isFinite(Number(r.entry)));
+    let slice = trimAuditByPrimaryQuota(valid, MAX_CLOUD_AUDIT_ITEMS);
 
     let payloadJson = JSON.stringify(slice);
     // Boyut sınırını aşarsa önce gölge (55–69) kayıtları düşür, gerçek 70+ kayıtları koru

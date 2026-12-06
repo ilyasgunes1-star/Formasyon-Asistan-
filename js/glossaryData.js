@@ -428,9 +428,9 @@ export const CONCEPTS = {
     adaptive_backtest: {
         title: 'Sembole Özel Uyarlanabilir Geçmiş Puanı',
         category: 'Karar & Skorlama',
-        nedir: '1000 barlık Mini Backtest sonuçlarını (önce aktif formasyon bazında, yeterli örnek yoksa sembol genelinde) Birleşik Güven Skoruna geri besler.',
-        neSoyler: 'Aynı kurulumun bu spesifik varlıkta geçmişte gerçekten para kazandırıp kazandırmadığını objektif biçimde skora yansıtır.',
-        nasil: '• Geçmiş isabeti ≥ %62 ve net R pozitifse +5 puan bonus, isabet ≤ %38 veya net R ≤ -1.5R ise -6 puan kesinti uygulanır.'
+        nedir: '1000 barlık Mini Backtest sonuçlarını (önce aktif formasyon bazında en az 8, yeterli örnek yoksa sembol genelinde en az 12 kapanmış işlemle) Birleşik Güven Skoruna geri besler.',
+        neSoyler: 'Aynı kurulumun bu spesifik varlıkta geçmişte gerçekten para kazandırıp kazandırmadığını örneklem büyüklüğüne göre ölçekleyerek skora yansıtır.',
+        nasil: '• Geçmiş isabeti ≥ %62 ve net R pozitifse örneklem ağırlığına göre en fazla +4 puan bonus, isabet ≤ %38 veya net R ≤ -1.5R ise en fazla -4 puan kesinti uygulanır.'
     },
     position_sizing: {
         title: 'R-Bazlı Pozisyon Boyutu & Breakeven Planı',

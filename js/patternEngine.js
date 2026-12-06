@@ -3,7 +3,7 @@
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261206c1';
+import { findPivots } from './indicators.js?v=20261206d1';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -217,9 +217,7 @@ export function calcSignalQualityModifiers({
         qualityMod += 6;
     }
     if (pat.breakoutIdx !== null) {
-        if (pat.isStrongBreakoutClose) {
-            qualityMod += 6;
-        } else if (pat.isWeakCloseTrap) {
+        if (pat.isWeakCloseTrap) {
             qualityMod -= 8;
         } else if (pat.rvol > 0 && pat.rvol < 1.05) {
             qualityMod -= pat.rvol < 0.75 ? 7 : pat.rvol < 0.90 ? 5 : 3;
@@ -333,6 +331,8 @@ export function calcSignalQualityModifiers({
         }
     }
 
+    const rawTotalMod = regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod;
+
     return {
         regimeMod,
         qualityMod,
@@ -343,7 +343,7 @@ export function calcSignalQualityModifiers({
         structureMod,
         rsMod,
         emaMod,
-        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod,
+        totalMod: Math.max(-22, Math.min(14, rawTotalMod)),
         isChoppyMarket,
         isMeanRevertingChop,
         isLowEfficiencyChop,
@@ -2242,15 +2242,20 @@ export function detectCandleConfirm(bars, pat) {
     }
     let score = found ? Math.max(4, Math.min(maxScoreCap, baseScore + volBonus)) : 0;
 
-    // Kırılım sonrası son mumda ters güçlü dönüş mumu (alarm) veya retest mumunda uyumlu teyit kontrolü
+    // Kırılım sonrası son 3 mumda ters güçlü dönüş mumu (alarm) veya retest mumunda uyumlu teyit kontrolü
     let postBreakoutWarning = null;
     let retestCandleConfirmed = false;
     if (pat && pat.breakoutIdx !== null && pat.breakoutDir && pat.breakoutIdx < n - 1) {
-        const latestSig = detectSingleBarPattern(bars, n - 1, null, false);
-        if (latestSig.found && latestSig.dir && latestSig.dir !== pat.breakoutDir && latestSig.baseScore >= 19) {
-            postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: n - 1 };
-            desc = `${desc} ⚠ Son mumda ters dönüş uyarısı: ${latestSig.name}.`;
-        } else if (pat.retestConfirmed && pat.retestIdx !== null && pat.retestIdx > pat.breakoutIdx && pat.retestIdx < n) {
+        const scanFloor = Math.max(pat.breakoutIdx + 1, n - 3);
+        for (let k = n - 1; k >= scanFloor; k--) {
+            const latestSig = detectSingleBarPattern(bars, k, null, false);
+            if (latestSig.found && latestSig.dir && latestSig.dir !== pat.breakoutDir && latestSig.baseScore >= 19) {
+                postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: k };
+                desc = `${desc} ⚠ Kırılım sonrası ters dönüş uyarısı: ${latestSig.name}.`;
+                break;
+            }
+        }
+        if (!postBreakoutWarning && pat.retestConfirmed && pat.retestIdx !== null && pat.retestIdx > pat.breakoutIdx && pat.retestIdx < n) {
             const retSig = detectSingleBarPattern(bars, pat.retestIdx, null, false);
             if (retSig.found && retSig.dir === pat.breakoutDir && retSig.baseScore >= 18) {
                 retestCandleConfirmed = true;
@@ -2323,24 +2328,31 @@ export function calcEmaStretch({ lastClose, e50, e200, lastAtr, dir }) {
 /**
  * Tazelik ağırlıklı RSI Puanlama (%30), Momentum Kırılımı (Failure Swing / 50-Cross) ve Çelişki Tespiti
  */
-export function calcRsiScoreAndConflict(rsi, dir) {
+export function calcRsiScoreAndConflict(rsi, dir, emaStretch = null) {
     let rsiScore = 15;
     let conflict = false;
     if (!rsi || !dir || !Number.isFinite(rsi.lastRSI)) {
         return { rsiScore, conflict };
     }
 
+    const isFreshNotExtended = Boolean(
+        emaStretch &&
+        !emaStretch.overextended &&
+        Number.isFinite(emaStretch.distAtr50) &&
+        emaStretch.distAtr50 <= 2.2
+    );
+
     const r = rsi.lastRSI;
     if (dir === 'bull') {
         if (r >= 50 && r <= 68) rsiScore = 22;
         else if (r > 68 && r <= 74) rsiScore = 16;
-        else if (r > 74) rsiScore = 8;
+        else if (r > 74) rsiScore = isFreshNotExtended ? 16 : 8;
         else if (r >= 40) rsiScore = 14;
         else rsiScore = 10;
     } else {
         if (r <= 50 && r >= 32) rsiScore = 22;
         else if (r < 32 && r >= 26) rsiScore = 16;
-        else if (r < 26) rsiScore = 8;
+        else if (r < 26) rsiScore = isFreshNotExtended ? 16 : 8;
         else if (r <= 60) rsiScore = 14;
         else rsiScore = 10;
     }
@@ -2438,6 +2450,11 @@ export function applySignalSafetyCaps({
     // 5) Yaklaşan Bilanço Gap Kalkanı (0–3 gün içinde bilanço açıklanacaksa sürpriz boşluk riski)
     if (Number.isFinite(earningsDaysAway) && earningsDaysAway >= 0 && earningsDaysAway <= 3) {
         applyCap(65, 'Yaklaşan Bilanço Gap Riski');
+    }
+
+    // 6) Üst Vade Direnç/Destek Duvarı Kalkanı
+    if (plan && plan.mtfWallBlocked) {
+        applyCap(66, 'Üst Vade Direnç/Destek Duvarı');
     }
 
     return {

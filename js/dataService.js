@@ -2,7 +2,7 @@
 // VERİ SERVİSİ (BINANCE ÇOKLU UÇ NOKTA + CLOUDFLARE WORKER / YAHOO + CSV + ÖNBELLEK)
 // =====================================================================
 
-import { summarizeMacroBars } from './impactEngine.js?v=20261206c1';
+import { summarizeMacroBars } from './impactEngine.js?v=20261206d1';
 
 export const STORAGE_WORKER_KEY = 'fta_worker_url';
 export const DEFAULT_WORKER_URL = 'https://yahoo-proxy.ilyasgunes1.workers.dev';
@@ -18,18 +18,30 @@ export const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1
 
 export const WORKER_CODE = `export default {
   async fetch(request, env) {
-    const ALLOWED_ORIGINS = [
-      "https://ilyasgunes1-star.github.io",
-      "http://localhost",
-      "http://127.0.0.1"
-    ];
-    if (env && env.ALLOWED_ORIGIN) ALLOWED_ORIGINS.push(String(env.ALLOWED_ORIGIN).trim());
-    const reqOrigin = request.headers.get("Origin") || "";
-    const isOriginAllowed = Boolean(reqOrigin && ALLOWED_ORIGINS.some(prefix => reqOrigin.startsWith(prefix)));
+    const reqOrigin = (request.headers.get("Origin") || "").trim();
+    const extraOrigin = env && env.ALLOWED_ORIGIN ? String(env.ALLOWED_ORIGIN).trim() : "";
+    let isOriginAllowed = false;
+    let allowedOriginVal = "https://ilyasgunes1-star.github.io";
+    if (reqOrigin) {
+      try {
+        const urlObj = new URL(reqOrigin);
+        if (
+          urlObj.origin === "https://ilyasgunes1-star.github.io" ||
+          (extraOrigin && urlObj.origin === extraOrigin) ||
+          ((urlObj.protocol === "http:" || urlObj.protocol === "https:") &&
+            (urlObj.hostname === "localhost" || urlObj.hostname === "127.0.0.1"))
+        ) {
+          isOriginAllowed = true;
+          allowedOriginVal = urlObj.origin;
+        }
+      } catch (e) {
+        isOriginAllowed = false;
+      }
+    }
     const url = new URL(request.url);
     const isAiEndpoint = url.pathname === "/ai-analyze" || url.pathname === "/ai-status";
     const cors = {
-      "Access-Control-Allow-Origin": isAiEndpoint ? (isOriginAllowed ? reqOrigin : ALLOWED_ORIGINS[0]) : "*",
+      "Access-Control-Allow-Origin": isAiEndpoint ? (isOriginAllowed ? allowedOriginVal : "https://ilyasgunes1-star.github.io") : "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
       ...(isAiEndpoint ? { "Vary": "Origin" } : {})

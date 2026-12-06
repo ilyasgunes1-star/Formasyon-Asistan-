@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206c1';
+} from './dataService.js?v=20261206d1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206c1';
+} from './impactEngine.js?v=20261206d1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206c1';
+} from './autocompleteService.js?v=20261206d1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206c1';
+} from './indicators.js?v=20261206d1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206c1';
+} from './patternEngine.js?v=20261206d1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206c1';
+import { analyzeRSI } from './rsiEngine.js?v=20261206d1';
 
 import {
     analyzeMtf,
@@ -83,17 +83,17 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206c1';
+} from './tradePlanAndBacktest.js?v=20261206d1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206c1';
+} from './chartManager.js?v=20261206d1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206c1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206d1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206c1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206c1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206d1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206d1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,14 +107,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206c1';
+} from './cloudSync.js?v=20261206d1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206c1';
+} from './journalCardRenderer.js?v=20261206d1';
 
 import {
     RADAR_CATEGORIES,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206c1';
+} from './radarUniverses.js?v=20261206d1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206c1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206d1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206c1';
+} from './tradeCoachAgent.js?v=20261206d1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,16 +148,16 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206c1';
+} from './selfAuditAgent.js?v=20261206d1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206c1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206d1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206c1';
+} from './aiAnalyst.js?v=20261206d1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -530,7 +530,7 @@ function getChartOptions() {
         showMtfWalls: $('chkMtfWalls').checked,
         showEma: $('chkEma').checked,
         showSupertrend: $('chkSupertrend') ? $('chkSupertrend').checked : true,
-        showPocVwap: false,
+        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : false,
         showForecast: $('chkForecastCone') ? $('chkForecastCone').checked : true,
         forecastHorizon: state.forecastHorizon || 10
     };
@@ -592,8 +592,16 @@ function runAnalysis() {
         else if (candle.dir) dir = candle.dir;
     }
 
+    const emaStretch = calcEmaStretch({
+        lastClose: bars[n - 1].close,
+        e50: ema50[n - 1],
+        e200: ema200[n - 1],
+        lastAtr,
+        dir
+    });
+
     // RSI Puanlama (%30), Tazelik, Momentum Kırılımı & Çelişki Tespiti
-    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir);
+    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir, emaStretch);
 
     // MTF Katsayısı (-18 / +12)
     let mtfMod = 0;
@@ -646,13 +654,6 @@ function runAnalysis() {
 
     const trendVcp = analyzeTrendTemplateAndVCP(bars);
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
-    const emaStretch = calcEmaStretch({
-        lastClose: bars[n - 1].close,
-        e50: ema50[n - 1],
-        e200: ema200[n - 1],
-        lastAtr,
-        dir
-    });
     const skipBenchRs = Boolean(state.benchData && (state.benchData.isSelf || state.benchData.exempt));
     const relStrength = (!skipBenchRs && $('chkBench') && $('chkBench').checked && state.benchBars)
         ? calcRelativeStrength(bars, state.benchBars, 50)
@@ -2675,7 +2676,17 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         else if (candle.dir) dir = candle.dir;
     }
 
-    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir);
+    const ema50 = calcEMA(bars, 50);
+    const ema200 = calcEMA(bars, 200);
+    const emaStretch = calcEmaStretch({
+        lastClose: bars[n - 1].close,
+        e50: ema50[n - 1],
+        e200: ema200[n - 1],
+        lastAtr,
+        dir
+    });
+
+    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir, emaStretch);
 
     // 1) Yerel üst zaman dilimi (MTF) hesabı — ek API isteği olmadan ana grafikle birebir MTF puanı ve duvarları
     let mtfData = null;
@@ -2740,15 +2751,6 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null) {
         : null;
     const trendVcp = analyzeTrendTemplateAndVCP(bars);
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
-    const ema50 = calcEMA(bars, 50);
-    const ema200 = calcEMA(bars, 200);
-    const emaStretch = calcEmaStretch({
-        lastClose: bars[n - 1].close,
-        e50: ema50[n - 1],
-        e200: ema200[n - 1],
-        lastAtr,
-        dir
-    });
 
     const chopProfile = pat ? calcMarketChopProfile(bars) : null;
 
@@ -4384,8 +4386,12 @@ function bindExpandedModalEvents(modal) {
 function evaluateJournalWithBars(item, bars) {
     if (!item || !Array.isArray(bars) || !bars.length) return item;
     if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+    const tfSec = TF_SECONDS[item.tf || '1d'] || 86400;
+    const createdSec = Math.floor(Number(item.createdAt || 0) / 1000);
     const refSec = Math.floor(Number(item.updatedAt || item.createdAt || 0) / 1000);
-    const newerBars = refSec > 0 ? bars.filter(b => b && Number(b.time) > refSec) : [];
+    const newerBars = createdSec > 0
+        ? bars.filter(b => b && Number(b.time) > createdSec && (Number(b.time) + tfSec) > refSec)
+        : (refSec > 0 ? bars.filter(b => b && (Number(b.time) + tfSec) > refSec) : []);
     const seq = newerBars.length ? newerBars : [bars[bars.length - 1]];
     let acc = item;
     for (const b of seq) {
@@ -5631,7 +5637,7 @@ function updateCloudUi() {
             }
             if (favCountEl) favCountEl.textContent = String(state.favorites.length);
             if (jCountEl) jCountEl.textContent = String(state.journal.length);
-            if (audCountEl) audCountEl.textContent = String(state.auditRecords.length);
+            if (audCountEl) audCountEl.textContent = String(state.auditRecords.filter(r => r && !r.isShadow).length);
             if (drawCountEl) drawCountEl.textContent = String(Object.keys(collectLocalDrawingsMap()).length);
             if (rulesNotice) rulesNotice.classList.toggle('hidden', !cloudUiState.needsRulesUpgrade);
             if (detailNote && cloudUiState.detail) {
