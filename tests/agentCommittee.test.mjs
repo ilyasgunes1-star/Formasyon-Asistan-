@@ -23,6 +23,7 @@ import {
     buildSelfAuditAdvisorPrompts
 } from '../js/selfAuditAgent.js';
 import { mergeAuditLists, sanitizeAuditCloudPayload } from '../js/cloudSyncUtils.js';
+import { buildAnalystContext } from '../js/aiAnalyst.js';
 
 function makeZigZagBars(count = 80) {
     const bars = [];
@@ -254,3 +255,98 @@ test('Meta-Auditor (4): attachCommitteeVerdictToAudit, Veto Edge, Agent Reliabil
     const advisorPrompts = buildSelfAuditAdvisorPrompts(fullReport);
     assert.ok(advisorPrompts.userPrompt.includes('4 AJANLI KURUL SINAVI'));
 });
+
+test('buildCommitteeContext maps real buildAnalystContext output end-to-end (symbol, scores, pattern, plan, MTF, tapeIntuition)', () => {
+    const bars = makeZigZagBars(80);
+    const lastClose = bars[bars.length - 1].close;
+    const realAnalystCtx = buildAnalystContext({
+        symbol: 'AAPL',
+        timeframe: '1d',
+        source: 'Yahoo',
+        bars,
+        mtfData: { upperTf: '1W', trend: 'BOĞA', nearestRes: lastClose * 1.15, nearestSup: lastClose * 0.92 },
+        benchData: { symbol: '^GSPC', trend: 'BOĞA', chg20: 3.4 },
+        impactFeed: { newsData: { earningsDaysAway: 22, headlines: [{ title: 'Apple guidance raised', publisher: 'Reuters', ageHours: 4 }] } },
+        analysis: {
+            totalScore: 84,
+            rawScore: 84,
+            scoreCapped: false,
+            capReasons: [],
+            mtfMod: 12,
+            benchMod: 5,
+            pat: {
+                name: 'Yükselen Üçgen',
+                breakoutDir: 'bull',
+                isPreliminaryBreakout: false,
+                score: 30,
+                quality: 86,
+                retestConfirmed: true
+            },
+            plan: {
+                dir: 'bull',
+                entry: lastClose,
+                sl: lastClose * 0.95,
+                tp1: lastClose * 1.07,
+                tp2: lastClose * 1.15,
+                rr1: 1.4,
+                rr2: 3.0,
+                priceStatus: { code: 'entry_retest', text: 'Giriş Bölgesinde' }
+            },
+            impactReport: { netScore: 4, summaryTr: 'Pozitif haber rüzgarı', headlines: [] },
+            forecast: {
+                ready: true,
+                confidenceGrade: 'A',
+                confidenceLabel: 'Yüksek',
+                bestHorizon: 10,
+                agreeCount: 4,
+                totalModels: 4,
+                consensusPct: 80,
+                horizons: {
+                    10: {
+                        horizon: 10,
+                        directionLabel: 'Yükseliş',
+                        upPct: 68,
+                        downPct: 32,
+                        bearPrice: lastClose * 0.97,
+                        medianPrice: lastClose * 1.04,
+                        bullPrice: lastClose * 1.09,
+                        asymmetryRatio: 2.1,
+                        planOutcome: { tp1Pct: 65, slPct: 30 }
+                    }
+                }
+            }
+        }
+    });
+
+    const cCtx = buildCommitteeContext({
+        analystContext: realAnalystCtx,
+        bars,
+        adaptiveRisk: { multiplier: 1.25 },
+        impactFeed: { newsData: { earningsDaysAway: 22, headlines: [{ title: 'Apple guidance raised', publisher: 'Reuters', ageHours: 4 }] } }
+    });
+
+    assert.equal(cCtx.meta.symbol, 'AAPL');
+    assert.equal(cCtx.signalSummary.totalScore, 84);
+    assert.equal(cCtx.pattern.found, true);
+    assert.equal(cCtx.pattern.hasBreakout, true);
+    assert.ok(Number.isFinite(cCtx.tradePlan.sl));
+    assert.equal(cCtx.tradePlan.priceStatus.code, 'entry_retest');
+    assert.equal(cCtx.mtfAndBenchmark.mtfMod, 12);
+    assert.ok(cCtx.mtfAndBenchmark.benchmarkLabel.includes('^GSPC'));
+    assert.ok(cCtx.tapeIntuition && Array.isArray(cCtx.tapeIntuition.recentTape));
+    assert.equal(cCtx.forecast.planOutcome.tp1Pct, 65);
+    assert.equal(cCtx.externalImpact.score, 4);
+
+    const det = buildDeterministicCommitteeReport(cCtx);
+    assert.equal(det.technical.stance, 'GÜÇLÜ');
+    assert.equal(det.macro.stance, 'DESTEKLİYOR');
+    assert.equal(det.devil.riskLevel, 'DÜŞÜK');
+    assert.equal(det.judge.verdict, 'GİR');
+    assert.equal(det.judge.riskMultiplier, 1.25);
+
+    const prompts = buildSpecialistPrompts(cCtx);
+    assert.ok(prompts.technical.userPrompt.includes('AAPL'));
+    assert.ok(prompts.technical.userPrompt.includes('Yükselen Üçgen'));
+    assert.ok(prompts.macro.userPrompt.includes('Apple guidance raised'));
+});
+
