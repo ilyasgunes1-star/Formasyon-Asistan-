@@ -230,3 +230,52 @@ test('aiAnalyst context/export prompt, glossary entry, and Firestore DEFAULT_OPT
     assert.match(prompt, /TP1 Sonrası Kalan %50 Takip \(Supertrend \(10, 3\)\)/);
     assert.match(prompt, /Supertrend \(10, 3\) Kâr Takibi Karşılaştırması: Net \+4\.15R/);
 });
+
+test('calcSupertrend segments split multi-flip trends cleanly without overlap or cross-gap bridges', () => {
+    const base = makeTrendThenReversalBars();
+    // 3. faz: tekrar güçlü yükseliş (bull -> bear -> bull)
+    let price = base[base.length - 1].close;
+    const lastTime = base[base.length - 1].time;
+    const bars = base.slice();
+    for (let i = 1; i <= 35; i++) {
+        const open = price;
+        const close = price * 1.022;
+        const high = close * 1.006;
+        const low = open * 0.995;
+        bars.push({ time: lastTime + i * 86400, open, high, low, close, volume: 1600 });
+        price = close;
+    }
+
+    const st = calcSupertrend(bars, 10, 3.0);
+    assert.equal(st.ready, true);
+    assert.ok(Array.isArray(st.segments) && st.segments.length >= 3, 'Expected at least 3 alternating bull/bear/bull segments');
+
+    let totalPoints = 0;
+    let prevMaxTime = -Infinity;
+    for (let s = 0; s < st.segments.length; s++) {
+        const seg = st.segments[s];
+        assert.ok(seg.dir === 'bull' || seg.dir === 'bear');
+        assert.ok(seg.points.length >= 1);
+        if (s > 0) {
+            assert.notEqual(seg.dir, st.segments[s - 1].dir, 'Adjacent segments must alternate direction');
+        }
+        for (let k = 0; k < seg.points.length; k++) {
+            const pt = seg.points[k];
+            assert.ok(pt.time > prevMaxTime, 'Segment timestamps must be strictly increasing with zero overlap');
+            assert.ok(Number.isFinite(pt.value));
+            if (k > 0) {
+                if (seg.dir === 'bull') {
+                    assert.ok(pt.value >= seg.points[k - 1].value - 1e-9, 'Bull segment must ratchet upward / flat only');
+                } else {
+                    assert.ok(pt.value <= seg.points[k - 1].value + 1e-9, 'Bear segment must ratchet downward / flat only');
+                }
+            }
+            prevMaxTime = pt.time;
+            totalPoints++;
+        }
+    }
+
+    const validBarCount = st.line.filter(Number.isFinite).length;
+    assert.equal(totalPoints, validBarCount, 'Segments must cover every valid Supertrend bar exactly once');
+});
+
