@@ -252,10 +252,6 @@
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkSupertrend" type="checkbox" checked class="accent-emerald-400"><span>Supertrend</span></label>
                             <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend kâr takip açıklaması">?</button>
                         </span>
-                        <span class="inline-flex items-center gap-1" data-tip-title="Hacim Profili (POC) &amp; VWAP" data-tip="Son 120 barın en yoğun hacim seviyesi olan POC çizgisini ve kurumsal maliyet ortalaması VWAP'ı grafikte gösterir.">
-                            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkPocVwap" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>POC/VWAP</span></label>
-                            <button type="button" data-concept="poc_vwap" class="help-dot help-dot-xs" aria-label="POC VWAP açıklaması">?</button>
-                        </span>
                         <span class="inline-flex items-center gap-1" data-tip-title="Lider Endeks Rüzgarı" data-tip="Ana piyasa liderinin (BTCUSDT, XU100.IS veya SPY) trendini kontrol ederek akıntıya ters tuzaklarda skoru dengeler.">
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkBench" type="checkbox" checked class="accent-sky-400"><span>Endeks Rüzgarı</span></label>
                             <button type="button" data-concept="market_tailwind" class="help-dot help-dot-xs" aria-label="Endeks Rüzgarı açıklaması">?</button>
@@ -311,10 +307,6 @@
                         <span id="hudScaleBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">LOG</span>
                         <span id="hudAtrBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums" title="ATR(14) Volatilite">ATR: -</span>
                         <button id="hudAdxBadge" type="button" data-concept="adx_regime" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition" title="ADX(14) Trend Gücü ve Piyasa Rejimi">ADX: -</button>
-                        <button id="hudPocVwapBadge" type="button" data-concept="poc_vwap" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-amber-400/60 transition" title="Hacim Profili POC & Kurumsal VWAP">POC: -</button>
-                        <button id="hudObvBadge" type="button" data-concept="obv_divergence" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition" title="OBV Hacim Akışı & Gizli Uyumsuzluk">OBV: -</button>
-                        <button id="hudTrendVcpBadge" type="button" data-concept="trend_vcp" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-emerald-400/60 transition" title="Trend Şablonu & Daralan Oynaklık (VCP)">Şablon: -</button>
-                        <button id="hudStructureBadge" type="button" data-concept="market_structure" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-purple-400/60 transition" title="Gerçek Piyasa Yapısı (BOS / CHoCH) & Fiyat Boşluğu">Yapı: -</button>
                         <div id="hudOhlcv" class="flex items-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums ml-1">
                             <span>A: <b class="text-slate-200">-</b></span>
                             <span>Y: <b class="text-slate-200">-</b></span>
@@ -1342,6 +1334,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261206st1"></script>
+    <script type="module" src="./js/app.js?v=20261206v6"></script>
 </body>
 </html>
