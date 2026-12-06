@@ -19,14 +19,14 @@ import {
 import { getBenchmarkSpec } from '../js/dataService.js';
 import { aggregateBatchBacktest } from '../js/tradePlanAndBacktest.js';
 
-test('Radar Universes: all 13 global standard markets across 5 categories exist with clean, unique tickers', () => {
+test('Radar Universes: all 14 global standard markets across 5 categories exist with clean, unique tickers', () => {
     const catIds = RADAR_CATEGORIES.map(c => c.id);
     assert.deepEqual(catIds, ['favorites', 'us', 'bist', 'crypto', 'global']);
 
     const ids = RADAR_UNIVERSES.map(u => u.id);
     assert.deepEqual(ids, [
         'favorites',
-        'nasdaq100', 'nasdaq200', 'sp500_top', 'sp500', 'us_mid_small',
+        'nasdaq100', 'nasdaq200', 'sp500_top', 'sp500', 'us_mid_small', 'us_thematic',
         'bist30', 'bist100', 'bist200',
         'crypto50', 'crypto150',
         'europe50', 'global_macro'
@@ -58,9 +58,14 @@ test('Radar Universes: all 13 global standard markets across 5 categories exist 
     assert.ok(sp500.includes('BRK-B') && sp500.includes('BF-B') && sp500.includes('NVDA'));
 
     const midSmall = getRadarUniverseSymbols('us_mid_small');
-    assert.equal(midSmall.length, 100);
-    assert.equal(new Set(midSmall).size, 100);
-    assert.ok(midSmall.includes('CAVA') && midSmall.includes('HIMS') && midSmall.includes('XYZ'));
+    assert.equal(midSmall.length, 250, `Expected 250 Mid/Small symbols, got ${midSmall.length}`);
+    assert.equal(new Set(midSmall).size, 250, 'Mid/Small 250 must have zero duplicates');
+    assert.ok(midSmall.includes('CAVA') && midSmall.includes('HIMS') && midSmall.includes('XYZ') && midSmall.includes('NBIS') && midSmall.includes('SNDK'));
+
+    const thematic = getRadarUniverseSymbols('us_thematic');
+    assert.equal(thematic.length, 120, `Expected 120 US Thematic symbols, got ${thematic.length}`);
+    assert.equal(new Set(thematic).size, 120, 'US Thematic 120 must have zero duplicates');
+    assert.ok(thematic.includes('NVDA') && thematic.includes('RKLB') && thematic.includes('OKLO') && thematic.includes('IREN') && thematic.includes('SNDK') && thematic.includes('BABA'));
 
     const bist30 = getRadarUniverseSymbols('bist30');
     assert.equal(bist30.length, 30);
