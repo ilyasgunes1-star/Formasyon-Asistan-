@@ -89,8 +89,8 @@ test('Signal Precision v4 (1): calcMarketChopProfile & Chop Shield cap weak-volu
     assert.equal(qmStrongExtreme.chopShieldTriggered, true, 'Extreme whipsaw (VR<=0.72, ADX<22) must still trigger Chop Shield');
 });
 
-test('Signal Precision v4 (2): applyForecastSafetyCap caps conflicting 70+ breakouts at 66 while leaving aligned/neutral intact', () => {
-    // 2A) Conflicting Forecast (bear forecast vs bull pattern) -> caps at 66
+test('Signal Precision v6 (Yalın-5): applyForecastSafetyCap reports forecastConflict as info without capping, while Monte Carlo Stop-Risk strictly caps at 66', () => {
+    // 2A) Conflicting Forecast direction -> reported as telemetry only (does NOT hard-cap strong breakouts in Yalın-5)
     const conflictRes = applyForecastSafetyCap({
         totalScore: 84,
         rawScore: 84,
@@ -104,9 +104,8 @@ test('Signal Precision v4 (2): applyForecastSafetyCap caps conflicting 70+ break
         }
     });
     assert.equal(conflictRes.forecastConflict, true);
-    assert.equal(conflictRes.totalScore, 66);
-    assert.equal(conflictRes.scoreCapped, true);
-    assert.ok(conflictRes.capReasons.includes('Tahmin Motoru ile Çatışma'));
+    assert.equal(conflictRes.totalScore, 84);
+    assert.equal(conflictRes.scoreCapped, false);
 
     // 2B) Aligned Forecast -> untouched
     const alignedRes = applyForecastSafetyCap({
@@ -133,14 +132,14 @@ test('Signal Precision v4 (2): applyForecastSafetyCap caps conflicting 70+ break
     assert.equal(neutralRes.forecastConflict, false);
     assert.equal(neutralRes.totalScore, 79);
 
-    // 2D) Direct forecastConflict parameter in applySignalSafetyCaps
-    const directCap = applySignalSafetyCaps({
+    // 2D) Direct forecastConflict parameter in applySignalSafetyCaps does NOT hard-cap in Yalın-5
+    const directRes = applySignalSafetyCaps({
         rawScore: 85,
         pat: { breakoutIdx: 20, breakoutDir: 'bull' },
         forecastConflict: true
     });
-    assert.equal(directCap.totalScore, 66);
-    assert.ok(directCap.capReasons.includes('Tahmin Motoru ile Çatışma'));
+    assert.equal(directRes.totalScore, 85);
+    assert.equal(directRes.scoreCapped, false);
 });
 
 test('Signal Precision v4 (3): Stop-Loss v2.1 protects compact Triangle opposite rail pinned strictly at boIdx (never drifts)', () => {
@@ -221,7 +220,7 @@ test('Signal Precision v4 (4): Calibrated Forecast Engine never awards Grade A i
     assert.notEqual(fc.confidenceGrade, 'A', 'Mean-reverting choppy market must NEVER receive Forecast Grade A');
 });
 
-test('Signal Precision v5: EMA50 trend floor, >=1.05x volume participation, BOS/CHoCH structural confirmation, and Monte Carlo Stop-Risk shield', () => {
+test('Signal Precision v6 (Yalın-5 Core): 5 Golden Shields enforce EMA50 floor, >=1.05x volume, Chop, Traps & Monte Carlo Stop-Risk while removing over-blocking caps', () => {
     // 5A) EMA50 trend floor caps non-reversal LONG below EMA50 at 66, exempts reversal neckline breakouts
     const contPat = { conceptKey: 'asc_triangle', breakoutIdx: 50, breakoutDir: 'bull', isStrongBreakoutClose: false, rvol: 1.25 };
     const revPat = { ...contPat, conceptKey: 'double_bottom', chartShape: { kind: 'reversal' } };
@@ -261,28 +260,19 @@ test('Signal Precision v5: EMA50 trend floor, >=1.05x volume participation, BOS/
     assert.equal(qmOkVol.isLowVolBreakout, false, 'rvol 1.15 (>=1.05) must pass volume check');
     assert.equal(applySignalSafetyCaps({ rawScore: 84, pat: okVolPat, qualMods: qmOkVol }).totalScore, 84);
 
-    // 5C) Structural BOS/CHoCH confirmation: diagonal breakout without BOS/CHoCH & without strongVol caps at 67; strongVol escapes
+    // 5C) Yalın-5: removed over-blocking caps (overext, needsStructureConfirm, pocWall+struct) do NOT block clean breakouts
     const noStructMs = { event: null, eventDir: null, label: 'Yatay / Yapısal Kırılım Yok' };
-    const qmNoStruct = calcSignalQualityModifiers({
+    const qmNoStructOverext = calcSignalQualityModifiers({
         pat: okVolPat,
         dir: 'bull',
         adxLast: { adx: 24, dir: 'bull' },
+        emaStretch: { distAtr50: 4.1, aligned50: true, against50: false, aligned200: true, againstBoth: false, overextended: true },
+        pocVwapAlign: { pocWallBlocked: true, vwapAligned: false, vwapAgainst: false, mod: -6 },
         marketStructure: noStructMs
     });
-    assert.equal(qmNoStruct.needsStructureConfirm, true);
-    const capNoStruct = applySignalSafetyCaps({ rawScore: 84, pat: okVolPat, qualMods: qmNoStruct });
-    assert.equal(capNoStruct.totalScore, 67);
-    assert.ok(capNoStruct.capReasons.includes('Yapısal Kırılım (BOS/CHoCH) Bekleniyor'));
-
-    const strongVolPat = { ...okVolPat, isStrongBreakoutClose: true, rvol: 1.8 };
-    const qmStrongNoStruct = calcSignalQualityModifiers({
-        pat: strongVolPat,
-        dir: 'bull',
-        adxLast: { adx: 24, dir: 'bull' },
-        marketStructure: noStructMs
-    });
-    assert.equal(qmStrongNoStruct.needsStructureConfirm, false, 'Strong institutional breakout volume should satisfy structural check');
-    assert.equal(applySignalSafetyCaps({ rawScore: 84, pat: strongVolPat, qualMods: qmStrongNoStruct }).totalScore, 84);
+    const uncappedClean = applySignalSafetyCaps({ rawScore: 84, pat: okVolPat, qualMods: qmNoStructOverext });
+    assert.equal(uncappedClean.totalScore, 84, 'Yalın-5 must not hard-cap clean breakouts on overext/BOS/POC');
+    assert.equal(uncappedClean.scoreCapped, false);
 
     // 5D) Monte Carlo Stop-Risk shield: slPct - tp1Pct >= 15 caps at 66 even if direction is neutral
     const mcHighRisk = applyForecastSafetyCap({
