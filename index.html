@@ -248,7 +248,7 @@
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkEma" type="checkbox" checked class="chart-opt-chk accent-sky-400"><span>EMA 50/200</span></label>
                             <button type="button" data-concept="ema_50_200" class="help-dot help-dot-xs" aria-label="EMA 50 200 açıklaması">?</button>
                         </span>
-                        <span class="inline-flex items-center gap-1" data-tip-title="Supertrend (10, 3) Kâr Takip Çizgisi" data-tip="TP1'de %35 kâr alındıktan sonra kalan %65 pozisyonu trend boyunca taşımak için dinamik Supertrend (10, 3) takip çizgisini grafikte açıp kapatır. Giriş puanını değiştirmez.">
+                        <span class="inline-flex items-center gap-1" data-tip-title="Supertrend (10, 3) Kâr Takip Çizgisi" data-tip="TP1'de %20 kâr alındıktan sonra kalan %80 pozisyonu trend boyunca taşımak için dinamik Supertrend (10, 3) takip çizgisini grafikte açıp kapatır. Giriş puanını değiştirmez.">
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkSupertrend" type="checkbox" checked class="accent-emerald-400"><span>Supertrend</span></label>
                             <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend kâr takip açıklaması">?</button>
                         </span>
@@ -911,7 +911,7 @@
                         </div>
                     </div>
                     <div id="riskBreakevenLine" class="text-[10px] text-slate-300 bg-panel/70 px-2 py-1.5 rounded-lg border border-borderc/60 leading-snug">
-                        Aktif işlem planı oluştuğunda adet ve TP1 %50 Breakeven planı otomatik hesaplanır.
+                        Aktif işlem planı oluştuğunda adet, TP1 %20 / %80 Runner planı ve Akıllı Risk önerisi otomatik hesaplanır.
                     </div>
                 </div>
             </div>
@@ -1335,6 +1335,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261206f1"></script>
+    <script type="module" src="./js/app.js?v=20261206h1"></script>
 </body>
 </html>
