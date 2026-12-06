@@ -15,13 +15,13 @@ import {
     fetchCryptoFearGreedCached,
     fetchBinanceFundingCached,
     fetchMacroSnapshotCached
-} from './dataService.js?v=20261205rad3';
-import { classifyAsset } from './impactEngine.js?v=20261205imp1';
+} from './dataService.js?v=20261206a1';
+import { classifyAsset } from './impactEngine.js?v=20261206a1';
 import {
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
-} from './radarUniverses.js?v=20261206rad6';
+} from './radarUniverses.js?v=20261206a1';
 
 const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },
@@ -147,7 +147,7 @@ export function scanHeadlineRisks(headlines = [], earningsDaysAway = null) {
 /**
  * Seçili adaylar arasında piyasa/sektör yoğunlaşmasını ve kasa risk bütçesini analiz eder.
  */
-export function analyzePortfolioConcentration(candidates = [], { riskEquity = 10000, riskPct = 1 } = {}) {
+export function analyzeRadarConcentration(candidates = [], { riskEquity = 10000, riskPct = 1 } = {}) {
     const list = Array.isArray(candidates) ? candidates : [];
     const equity = Number.isFinite(riskEquity) && riskEquity > 0 ? riskEquity : 10000;
     const pct = Number.isFinite(riskPct) && riskPct > 0 ? riskPct : 1;
@@ -708,7 +708,7 @@ export async function runRadarPortfolioAgent({
 
     // ADIM 3: Korelasyon & Kasa Risk Bütçesi Analizi
     pushStep('risk', 'running', 'Sektör yoğunlaşması ve kasa risk bütçesi denetleniyor...');
-    const concentration = analyzePortfolioConcentration(candidates, { riskEquity, riskPct });
+    const concentration = analyzeRadarConcentration(candidates, { riskEquity, riskPct });
     pushStep('risk', 'done', concentration.warnings.length
         ? `Korelasyon/risk uyarısı tespit edildi • Önerilen en fazla ${concentration.recommendedMaxConcurrent} eşzamanlı işlem`
         : `Portföy dağılımı dengeli • İşlem başı 1R: ${concentration.oneR} (%${concentration.riskPct})`);

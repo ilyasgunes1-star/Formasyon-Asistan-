@@ -2,7 +2,7 @@
 // TAKİBE ALINAN SİNYAL KARTLARI & MİNİ SVG GRAFİK OLUŞTURUCU
 // =====================================================================
 
-import { lineValAt } from './patternEngine.js';
+import { lineValAt } from './patternEngine.js?v=20261206a1';
 
 export const STORAGE_JOURNAL_SNAPS_KEY = 'fta_journal_snaps_v1';
 
@@ -36,9 +36,15 @@ export function buildSignalSnapshot({ bars, analysis, scaleMode = 'log' }) {
             if (pt && Number.isFinite(pt.idx)) candidateStarts.push(pt.idx);
         });
     }
-    if (pat.chartShape && Array.isArray(pat.chartShape.pole)) {
-        pat.chartShape.pole.forEach(pt => {
-            if (pt && Number.isFinite(pt.idx)) candidateStarts.push(pt.idx);
+    const rawPole = (pat.chartShape && (Array.isArray(pat.chartShape.polePoints) ? pat.chartShape.polePoints : pat.chartShape.pole)) || null;
+    if (Array.isArray(rawPole)) {
+        rawPole.forEach(pt => {
+            if (!pt) return;
+            let idx = Number.isFinite(pt.idx) ? pt.idx : -1;
+            if (idx < 0 && Number.isFinite(pt.time)) {
+                idx = bars.findIndex(b => b.time === pt.time);
+            }
+            if (idx >= 0) candidateStarts.push(idx);
         });
     }
     if (candidateStarts.length) {
@@ -114,16 +120,18 @@ export function buildSignalSnapshot({ bars, analysis, scaleMode = 'log' }) {
                 lines.push({ type: 'lower', pts: [[x1, p1], [lastLocal, p2]] });
             }
         }
-        if (pat.chartShape && Array.isArray(pat.chartShape.pole) && pat.chartShape.pole.length >= 2) {
+        if (Array.isArray(rawPole) && rawPole.length >= 2) {
             const pPts = [];
-            pat.chartShape.pole.forEach(pt => {
-                if (!pt || !Number.isFinite(pt.price)) return;
+            rawPole.forEach(pt => {
+                if (!pt) return;
+                const pVal = Number.isFinite(pt.price) ? Number(pt.price) : Number(pt.value);
+                if (!Number.isFinite(pVal)) return;
                 let idx = Number.isFinite(pt.idx) ? pt.idx : -1;
                 if (idx < 0 && Number.isFinite(pt.time)) {
                     idx = bars.findIndex(b => b.time === pt.time);
                 }
                 if (idx >= startIdx && idx < n) {
-                    pPts.push([idx - startIdx, Number(pt.price)]);
+                    pPts.push([idx - startIdx, pVal]);
                 }
             });
             if (pPts.length >= 2) {
@@ -138,6 +146,8 @@ export function buildSignalSnapshot({ bars, analysis, scaleMode = 'log' }) {
 
     const rr1 = Number.isFinite(plan.rr1) ? Number(plan.rr1.toFixed(2)) : null;
     const rr2 = Number.isFinite(plan.rr2) ? Number(plan.rr2.toFixed(2)) : null;
+    const rawUTouch = pat.upperTouch ?? pat.uTouches;
+    const rawLTouch = pat.lowerTouch ?? pat.lTouches;
 
     return {
         isLog,
@@ -146,8 +156,8 @@ export function buildSignalSnapshot({ bars, analysis, scaleMode = 'log' }) {
         breakoutIdx: breakoutLocalIdx,
         meta: {
             patQuality: Number.isFinite(pat.quality) ? Math.round(pat.quality) : null,
-            uTouches: Number.isFinite(pat.uTouches) ? pat.uTouches : null,
-            lTouches: Number.isFinite(pat.lTouches) ? pat.lTouches : null,
+            uTouches: Number.isFinite(rawUTouch) ? rawUTouch : null,
+            lTouches: Number.isFinite(rawLTouch) ? rawLTouch : null,
             isBreakout: Boolean(pat.breakoutDir),
             candleVolRatio: candle && Number.isFinite(candle.volRatio) ? Number(candle.volRatio.toFixed(1)) : null,
             rr1,

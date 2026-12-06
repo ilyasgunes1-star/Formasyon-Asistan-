@@ -8,8 +8,8 @@
 // - TP1 vs Stop Temas Olasılığı + Tahmini Süre + Tahmin İptal Eşiği
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js';
-import { resampleToUpperTf } from './radarUniverses.js';
+import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js?v=20261206a1';
+import { resampleToUpperTf } from './radarUniverses.js?v=20261206a1';
 
 export { calcMarketMemory };
 

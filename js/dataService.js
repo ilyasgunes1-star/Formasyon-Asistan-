@@ -2,7 +2,7 @@
 // VERİ SERVİSİ (BINANCE ÇOKLU UÇ NOKTA + CLOUDFLARE WORKER / YAHOO + CSV + ÖNBELLEK)
 // =====================================================================
 
-import { summarizeMacroBars } from './impactEngine.js';
+import { summarizeMacroBars } from './impactEngine.js?v=20261206a1';
 
 export const STORAGE_WORKER_KEY = 'fta_worker_url';
 export const DEFAULT_WORKER_URL = 'https://yahoo-proxy.ilyasgunes1.workers.dev';
@@ -606,21 +606,56 @@ export async function fetchWithTimeout(url, ms = 8000) {
     }
 }
 
-export function resampleBars(bars, groupN) {
-    const out = [];
-    for (let i = 0; i < bars.length; i += groupN) {
-        const g = bars.slice(i, i + groupN);
-        if (!g.length) continue;
-        out.push({
-            time: g[0].time,
-            open: g[0].open,
-            high: Math.max(...g.map(x => x.high)),
-            low: Math.min(...g.map(x => x.low)),
-            close: g[g.length - 1].close,
-            volume: g.reduce((a, x) => a + x.volume, 0)
-        });
+/**
+ * Saatlik mumları zaman damgasına göre groupN saatlik (varsayılan 4s = 14400 sn) bloklara birleştirir.
+ * İndeks bazlı bölme yerine `Math.floor(time / bucketSec) * bucketSec` kullanıldığı için
+ * aradaki tek bir eksik saatlik mum sonraki tüm 4 saatlik mumları kaydırmaz.
+ * Not: BIST (07:00 UTC) veya NYSE (13:30/14:30 UTC) gibi UTC 4s katlarından farklı saatte açılan
+ * borsalarda ilk/son seans bloğu kısmi mum üretebilir; borsaya özel seans açılışına hizalama
+ * gerekiyorsa `bucket = Math.floor((time - sessionOffsetSec) / bucketSec) * bucketSec + sessionOffsetSec`
+ * modeliyle genişletilebilir. Şimdilik tüm piyasalarda ortak UTC 4s sınırı korunur ve son tamamlanmamış
+ * grup `isPartial: true` ile işaretlenir.
+ */
+export function resampleBars(bars, groupN = 4) {
+    if (!Array.isArray(bars) || !bars.length) return [];
+    const nGroup = Math.max(1, Math.round(Number(groupN) || 1));
+    if (nGroup === 1) return bars.map(b => ({ ...b }));
+
+    const bucketSec = nGroup * 3600;
+    const byBucket = new Map();
+
+    for (let i = 0; i < bars.length; i++) {
+        const b = bars[i];
+        if (!b || !Number.isFinite(b.time)) continue;
+        const bucket = Math.floor(b.time / bucketSec) * bucketSec;
+        const existing = byBucket.get(bucket);
+        if (!existing) {
+            byBucket.set(bucket, {
+                time: bucket,
+                open: b.open,
+                high: b.high,
+                low: b.low,
+                close: b.close,
+                volume: Number(b.volume) || 0,
+                _count: 1
+            });
+        } else {
+            if (b.high > existing.high) existing.high = b.high;
+            if (b.low < existing.low) existing.low = b.low;
+            existing.close = b.close;
+            existing.volume += Number(b.volume) || 0;
+            existing._count++;
+        }
     }
-    return out;
+
+    const sorted = Array.from(byBucket.values()).sort((a, b) => a.time - b.time);
+    return sorted.map((item, idx) => {
+        const { _count, ...bar } = item;
+        if (idx === sorted.length - 1 && _count < nGroup) {
+            bar.isPartial = true;
+        }
+        return bar;
+    });
 }
 
 export const MAX_HISTORY_BARS = 1000;

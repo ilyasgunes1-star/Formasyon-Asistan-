@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261205rad3';
+} from './dataService.js?v=20261206a1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261205imp1';
+} from './impactEngine.js?v=20261206a1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js';
+} from './autocompleteService.js?v=20261206a1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206st1';
+} from './indicators.js?v=20261206a1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206v6';
+} from './patternEngine.js?v=20261206a1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261205sig3';
+import { analyzeRSI } from './rsiEngine.js?v=20261206a1';
 
 import {
     analyzeMtf,
@@ -83,17 +83,17 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206rad6';
+} from './tradePlanAndBacktest.js?v=20261206a1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206st1';
+} from './chartManager.js?v=20261206a1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206sig4';
+import { buildForecastReport } from './forecastEngine.js?v=20261206a1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206st1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261205sync2';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206a1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206a1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,14 +107,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261205sync2';
+} from './cloudSync.js?v=20261206a1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js';
+} from './journalCardRenderer.js?v=20261206a1';
 
 import {
     RADAR_CATEGORIES,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206rad6';
+} from './radarUniverses.js?v=20261206a1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206rad6';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206a1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206rad6';
+} from './tradeCoachAgent.js?v=20261206a1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,16 +148,16 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206rad6';
+} from './selfAuditAgent.js?v=20261206a1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261205d2';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206a1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206st1';
+} from './aiAnalyst.js?v=20261206a1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -369,12 +369,12 @@ function loadFavorites() {
                 return;
             }
         }
-    } catch (e) {}
+    } catch (e) { console.warn('[FavoriOkuma]', e); }
     state.favorites = [...DEFAULT_FAVORITES];
 }
 
 function saveFavorites() {
-    try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) { /* localStorage dolu veya gizli modda kapalı olabilir */ }
     renderFavoritesBar();
     updateCurFavButtons();
     renderFavModalList();
@@ -404,9 +404,10 @@ function renderFavoritesBar() {
     if (!box) return;
     box.innerHTML = state.favorites.map(s => {
         const active = s === state.symbol;
-        return `<button type="button" data-fav-sym="${s}" class="px-2 py-1 rounded-lg font-mono text-[11px] font-semibold border transition ${
+        const safeSym = escHtml(s);
+        return `<button type="button" data-fav-sym="${safeSym}" class="px-2 py-1 rounded-lg font-mono text-[11px] font-semibold border transition ${
             active ? 'bg-sky-400/20 text-sky-200 border-sky-400/60' : 'bg-card hover:bg-hoverc text-slate-200 border-borderc'
-        }">${s}</button>`;
+        }">${safeSym}</button>`;
     }).join('');
 }
 
@@ -427,16 +428,18 @@ function renderFavModalList() {
         box.innerHTML = '<div class="text-slate-400 text-center py-4">Henüz favori eklenmedi.</div>';
         return;
     }
-    box.innerHTML = state.favorites.map((s, i) => `
+    box.innerHTML = state.favorites.map((s, i) => {
+        const safeSym = escHtml(s);
+        return `
         <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-appbg border border-borderc">
-            <button type="button" data-fav-open="${s}" class="font-mono font-bold text-white hover:text-sky-300 text-left flex-1">${s}</button>
+            <button type="button" data-fav-open="${safeSym}" class="font-mono font-bold text-white hover:text-sky-300 text-left flex-1">${safeSym}</button>
             <div class="flex items-center gap-1">
-                <button type="button" data-fav-up="${i}" aria-label="${s} yukarı taşı" class="px-2 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 ${i === 0 ? 'opacity-40' : ''}">↑</button>
-                <button type="button" data-fav-down="${i}" aria-label="${s} aşağı taşı" class="px-2 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 ${i === state.favorites.length - 1 ? 'opacity-40' : ''}">↓</button>
-                <button type="button" data-fav-del="${s}" aria-label="${s} favoriden çıkar" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300">✕</button>
+                <button type="button" data-fav-up="${i}" aria-label="${safeSym} yukarı taşı" class="px-2 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 ${i === 0 ? 'opacity-40' : ''}">↑</button>
+                <button type="button" data-fav-down="${i}" aria-label="${safeSym} aşağı taşı" class="px-2 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 ${i === state.favorites.length - 1 ? 'opacity-40' : ''}">↓</button>
+                <button type="button" data-fav-del="${safeSym}" aria-label="${safeSym} favoriden çıkar" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300">✕</button>
             </div>
-        </div>
-    `).join('');
+        </div>`;
+    }).join('');
 }
 
 // =====================================================================
@@ -454,16 +457,19 @@ function renderAc(items, footerText) {
     }
     list.innerHTML = items.length ? items.map((it, idx) => {
         const fav = isFav(it.symbol);
+        const safeSym = escHtml(it.symbol);
+        const safeExch = escHtml(it.exch || it.cat || '');
+        const safeName = escHtml(it.name || '');
         return `
         <div data-ac-idx="${idx}" class="px-3 py-2 hover:bg-hoverc cursor-pointer flex items-center justify-between gap-2 transition">
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
-                    <span class="font-mono font-bold text-xs text-white">${it.symbol}</span>
-                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${it.exch || it.cat || ''}</span>
+                    <span class="font-mono font-bold text-xs text-white">${safeSym}</span>
+                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${safeExch}</span>
                 </div>
-                <div class="text-[11px] text-slate-400 truncate">${it.name || ''}</div>
+                <div class="text-[11px] text-slate-400 truncate">${safeName}</div>
             </div>
-            <button type="button" data-ac-fav="${it.symbol}" title="Favoriye Ekle / Çıkar" aria-label="${it.symbol} favori"
+            <button type="button" data-ac-fav="${safeSym}" title="Favoriye Ekle / Çıkar" aria-label="${safeSym} favori"
                 class="px-2 py-1 rounded-lg hover:bg-panel text-sm ${fav ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}">${fav ? '★' : '☆'}</button>
         </div>`;
     }).join('') : '<div class="px-3 py-3 text-xs text-slate-400 text-center">Eşleşen sembol bulunamadı.</div>';
@@ -506,7 +512,7 @@ function triggerAutocomplete(val) {
             if (seq === state.acSeq) {
                 renderAc(rankSuggestions(q, state.binanceCatalog, remote), '');
             }
-        } catch (e) {} finally {
+        } catch (e) { console.warn('[OtomatikTamamlama]', e); } finally {
             if (seq === state.acSeq) $('acLoadingBar').classList.add('hidden');
         }
     }, 260);
@@ -1431,8 +1437,8 @@ function updateUI() {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ADX Trend (${a.adx.last.adx.toFixed(0)})</span>`);
     }
     if (a.squeeze && a.squeeze.isSqueeze) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">⚡ Squeeze (%${a.squeeze.pct})</span>`);
-    if (a.benchStatus === 'tailwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ${bd.symbol} Uyumlu</span>`);
-    if (a.benchStatus === 'headwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${bd.symbol} Ters Rüzgar</span>`);
+    if (a.benchStatus === 'tailwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ${escHtml(bd.symbol)} Uyumlu</span>`);
+    if (a.benchStatus === 'headwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${escHtml(bd.symbol)} Ters Rüzgar</span>`);
     if (a.qualMods && a.qualMods.chopShieldTriggered) {
         const ch = a.chopProfile || {};
         const chInfo = ch.isMeanReverting
@@ -1443,10 +1449,10 @@ function updateUI() {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Yatay Testere (ADX ${a.adx.last.adx.toFixed(0)})</span>`);
     }
     if (a.qualMods && a.qualMods.btStatus === 'strong' && a.qualMods.btLabel) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/40">${a.qualMods.btLabel}</span>`);
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/40">${escHtml(a.qualMods.btLabel)}</span>`);
     }
     if (a.qualMods && a.qualMods.btStatus === 'weak' && a.qualMods.btLabel) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">${a.qualMods.btLabel}</span>`);
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">${escHtml(a.qualMods.btLabel)}</span>`);
     }
     if (a.impactReport && Array.isArray(a.impactReport.shields)) {
         a.impactReport.shields.forEach(sh => {
@@ -1598,8 +1604,8 @@ function updateUI() {
                     ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
                     : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
             }">
-                <div class="font-bold">${s.title}</div>
-                <div class="opacity-85 mt-0.5">${s.desc}</div>
+                <div class="font-bold">${escHtml(s.title)}</div>
+                <div class="opacity-85 mt-0.5">${escHtml(s.desc)}</div>
             </div>`).join('')
         : '<div class="text-[11px] text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Görüş hattı temiz aktif RSI uyumsuzluğu yok.</div>';
 
@@ -1653,7 +1659,7 @@ function updateUI() {
                 : `Canlı: ${fmtPrice(pl.lastClose)}`;
             statusBox.innerHTML = `
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <span class="font-semibold">${ps.text}</span>
+                    <span class="font-semibold">${escHtml(ps.text)}</span>
                     <span class="font-mono text-[10px] opacity-90 tabular-nums">${liveDiffStr}</span>
                 </div>`;
             statusBox.className = `mt-2 p-2 rounded-xl border text-[11px] leading-snug ${getPriceStatusBadgeClasses(ps.tone)}`;
@@ -1752,6 +1758,7 @@ function updateUI() {
     updateRiskSizingUI();
 
     // 5. Mini Backtest Karnesi
+    const bt = a.backtest;
     const btAdapt = $('btAdaptiveNotice');
     if (btAdapt) {
         const bf = a.btFeedback;
@@ -1763,11 +1770,14 @@ function updateUI() {
                     : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
             }`;
             btAdapt.classList.remove('hidden');
+        } else if (bt && bt.total > 0 && bt.sampleWarning) {
+            btAdapt.textContent = `⚠ Az örneklem (${bt.closed} kapalı işlem < 20) — istatistik güvenilir değil; daha sağlam ölçüm için Toplu Geçmiş Testi'ni kullanın.`;
+            btAdapt.className = 'mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug bg-amber-500/10 border-amber-500/35 text-amber-200';
+            btAdapt.classList.remove('hidden');
         } else {
             btAdapt.classList.add('hidden');
         }
     }
-    const bt = a.backtest;
     if (bt && bt.total > 0) {
         $('btWinRateBadge').textContent = bt.closed > 0 ? `İsabet: %${bt.winRate}` : 'Açık İşlem';
         $('btWinRateBadge').className = `font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border ${
@@ -1776,7 +1786,9 @@ function updateUI() {
             'bg-rose-500/15 text-rose-300 border-rose-500/35'
         }`;
         $('btTotalVal').textContent = `${bt.total} (${bt.closed} kapalı)`;
-        $('btSplitVal').textContent = `${bt.tp2} / ${bt.tp1} / ${bt.sl}`;
+        $('btSplitVal').textContent = bt.timeout > 0
+            ? `${bt.tp2} / ${bt.tp1} / ${bt.sl} / ${bt.timeout}ZA`
+            : `${bt.tp2} / ${bt.tp1} / ${bt.sl}`;
         $('btNetRVal').textContent = `${bt.netR >= 0 ? '+' : ''}${bt.netR.toFixed(2)}R`;
         $('btNetRVal').className = `font-bold text-xs block mt-0.5 ${
             bt.netR > 0 ? 'text-emerald-400' : bt.netR < 0 ? 'text-rose-400' : 'text-slate-300'
@@ -1840,14 +1852,15 @@ function updateUI() {
             const outCls = tr.outcome === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
                 tr.outcome === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
                 tr.outcome === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
+                tr.outcome === 'TIMEOUT' ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' :
                 'bg-card text-slate-300 border-borderc';
-            const outTxt = tr.outcome === 'TP2' ? 'TP2 ✓' : tr.outcome === 'TP1' ? 'TP1 ✓' : tr.outcome === 'SL' ? 'SL ✕' : 'AÇIK';
+            const outTxt = tr.outcome === 'TP2' ? 'TP2 ✓' : tr.outcome === 'TP1' ? 'TP1 ✓' : tr.outcome === 'SL' ? 'SL ✕' : tr.outcome === 'TIMEOUT' ? 'SÜRE ⏱' : 'AÇIK';
             return `
             <div class="px-2.5 py-1.5 rounded-xl bg-appbg/80 border border-borderc/70 flex items-center justify-between gap-2 font-mono">
                 <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
                         <span class="text-[10px] font-bold ${tr.dir === 'bull' ? 'text-emerald-400' : 'text-rose-400'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
-                        <span class="text-slate-200 font-sans font-semibold truncate">${tr.name}</span>
+                        <span class="text-slate-200 font-sans font-semibold truncate">${escHtml(tr.name)}</span>
                     </div>
                     <span class="text-[10px] text-slate-500">${fmtDate(tr.time, intraday)}</span>
                 </div>
@@ -2176,7 +2189,7 @@ async function silentRefresh() {
         if (prevRange && state.charts) {
             state.charts.setVisibleRange(prevRange);
         }
-    } catch (e) {} finally {
+    } catch (e) { console.warn('[SessizYenileme]', e); } finally {
         state.isSilentRefreshing = false;
         if (seq === state.loadSeq) scheduleAutoRefresh();
     }
@@ -2421,14 +2434,14 @@ async function testWorkerConnection() {
                 const sj = await sr.json();
                 searchOk = Array.isArray(sj.quotes) && sj.quotes.length > 0;
             }
-        } catch (e) {}
+        } catch (e) { console.warn('[WorkerAramaTesti]', e); }
         try {
             const nr = await fetchWithTimeout(`${url}/news?symbol=AAPL`, 6000);
             if (nr.ok) {
                 const nj = await nr.json();
                 newsOk = Boolean(nj && nj.ok === true);
             }
-        } catch (e) {}
+        } catch (e) { console.warn('[WorkerHaberTesti]', e); }
         const aiSt = await fetchAiWorkerStatus(url);
         let aiSummary = 'Eski Worker kodu (Kodu Kopyala ile güncelleyin)';
         if (aiSt.supported) {
@@ -2478,12 +2491,12 @@ function renderGlossaryList() {
         ? items.map(([, c]) => `
             <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-1.5 text-xs">
                 <div class="flex items-center justify-between gap-2">
-                    <h4 class="font-bold text-white">${c.title}</h4>
-                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-appbg border border-borderc text-sky-300">${c.category}</span>
+                    <h4 class="font-bold text-white">${escHtml(c.title)}</h4>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-appbg border border-borderc text-sky-300">${escHtml(c.category)}</span>
                 </div>
-                <p class="text-slate-300"><b class="text-sky-400">Nedir:</b> ${c.nedir}</p>
-                <p class="text-slate-300"><b class="text-emerald-400">Ne Söyler:</b> ${c.neSoyler}</p>
-                <p class="text-slate-300 whitespace-pre-line"><b class="text-amber-400">Kullanım:</b> ${c.nasil}</p>
+                <p class="text-slate-300"><b class="text-sky-400">Nedir:</b> ${escHtml(c.nedir)}</p>
+                <p class="text-slate-300"><b class="text-emerald-400">Ne Söyler:</b> ${escHtml(c.neSoyler)}</p>
+                <p class="text-slate-300 whitespace-pre-line"><b class="text-amber-400">Kullanım:</b> ${escHtml(c.nasil)}</p>
             </div>`).join('')
         : '<div class="text-center text-slate-400 py-8 text-xs">Aramanızla eşleşen kavram bulunamadı.</div>';
 }
@@ -2507,7 +2520,7 @@ function updateManualBanner() {
 
 function setScaleMode(mode, skipAnalysis) {
     state.scaleMode = mode;
-    try { localStorage.setItem(STORAGE_SCALE_KEY, mode); } catch (e) {}
+    try { localStorage.setItem(STORAGE_SCALE_KEY, mode); } catch (e) { /* localStorage erişilemeyebilir */ }
     $('scaleLogBtn').className = `px-2.5 py-1.5 text-xs font-mono rounded-lg transition ${
         mode === 'log' ? 'font-bold bg-sky-400 text-slate-950' : 'font-semibold text-slate-400 hover:text-white'
     }`;
@@ -2542,7 +2555,7 @@ async function onMtfToggle() {
             const up = getUpperTf(state.timeframe);
             const mb = await fetchMtfCached(resolveSource(state.symbol, state.sourceMode), state.symbol, up, state.workerUrl);
             state.mtfData = analyzeMtf(mb, state.bars[state.bars.length - 1].close, up);
-        } catch (e) {}
+    } catch (e) { console.warn('[MTFVerisi]', e); }
     }
     runAnalysis();
 }
@@ -2573,7 +2586,7 @@ async function onBenchToggle() {
                     state.benchData = analyzeBenchmark(bb, spec, false);
                     state.benchBars = bb;
                 }
-            } catch (e) {}
+    } catch (e) { console.warn('[LiderEndeks]', e); }
         }
     }
     runAnalysis();
@@ -3054,8 +3067,8 @@ function renderBatchBacktestReport() {
     const headerHtml = `
         <div class="px-3.5 py-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold text-white text-xs">📊 ${u.label} — Toplu Geçmiş Başarı Karnesi</span>
-                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${state.timeframe.toUpperCase()}</span>
+                <span class="font-bold text-white text-xs">📊 ${escHtml(u.label)} — Toplu Geçmiş Başarı Karnesi</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(state.timeframe.toUpperCase())}</span>
                 ${statusBadge}
                 <span class="text-[11px] text-slate-400 font-mono">${agg.symbolsTested}/${totalSyms} sembol${errEntries.length ? ` • ${errEntries.length} hata` : ''}</span>
             </div>
@@ -3067,11 +3080,11 @@ function renderBatchBacktestReport() {
     if (agg.closed === 0) {
         let bodyMsg = '';
         if (state.radarScanning) {
-            bodyMsg = `<div class="text-center py-8 text-purple-200">${u.label} geçmişi taranıyor... İlk kapanmış işlemler hesaplandığında karne burada canlı olarak güncellenecek.</div>`;
+            bodyMsg = `<div class="text-center py-8 text-purple-200">${escHtml(u.label)} geçmişi taranıyor... İlk kapanmış işlemler hesaplandığında karne burada canlı olarak güncellenecek.</div>`;
         } else if (errEntries.length > 0 && agg.symbolsTested === 0) {
-            bodyMsg = `<div class="text-center py-8 text-rose-300">Veri alınamadığı için geçmiş testi yapılamadı.<br><span class="text-[11px] text-slate-400">${errEntries[0].error}</span></div>`;
+            bodyMsg = `<div class="text-center py-8 text-rose-300">Veri alınamadığı için geçmiş testi yapılamadı.<br><span class="text-[11px] text-slate-400">${escHtml(errEntries[0].error)}</span></div>`;
         } else {
-            bodyMsg = `<div class="text-center py-8 text-slate-400">${u.label} (${state.timeframe.toUpperCase()}) içinde test edilen sembollerde kapanmış geçmiş formasyon işlemi bulunamadı.</div>`;
+            bodyMsg = `<div class="text-center py-8 text-slate-400">${escHtml(u.label)} (${escHtml(state.timeframe.toUpperCase())}) içinde test edilen sembollerde kapanmış geçmiş formasyon işlemi bulunamadı.</div>`;
         }
         box.innerHTML = headerHtml + bodyMsg;
         return;
@@ -3094,7 +3107,7 @@ function renderBatchBacktestReport() {
             <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
                 <div class="text-[10px] text-slate-400">Genel İsabet</div>
                 <div class="text-base font-mono font-extrabold ${wrCls} mt-0.5 tabular-nums">%${agg.winRate}</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 font-mono">TP2:${agg.tp2} • TP1:${agg.tp1} • SL:${agg.sl}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5 font-mono">TP2:${agg.tp2} • TP1:${agg.tp1} • SL:${agg.sl}${agg.timeout ? ` • ZA:${agg.timeout}` : ''}</div>${agg.sampleWarning ? '<div class="text-[10px] text-amber-300 mt-0.5">⚠ Az örneklem (&lt;20)</div>' : ''}
             </div>
             <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
                 <div class="text-[10px] text-slate-400">Kâr Faktörü (PF)</div>
@@ -3167,7 +3180,7 @@ function renderBatchBacktestReport() {
         const pNetCls = p.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
         return `
             <tr class="border-t border-borderc/60 hover:bg-card/60">
-                <td class="py-1.5 px-2.5 font-semibold text-slate-200">${p.name}</td>
+                <td class="py-1.5 px-2.5 font-semibold text-slate-200">${escHtml(p.name)}</td>
                 <td class="py-1.5 px-2 text-right font-mono tabular-nums text-slate-300">${p.closed}</td>
                 <td class="py-1.5 px-2 text-right font-mono tabular-nums font-bold ${pWrCls}">%${p.winRate}</td>
                 <td class="py-1.5 px-2 text-right font-mono tabular-nums font-bold ${pPfCls}">${pPfTxt}</td>
@@ -3200,9 +3213,9 @@ function renderBatchBacktestReport() {
         </div>`;
 
     const symChip = (s, positive) => `
-        <button type="button" data-radar-open="${s.symbol}" title="Grafiği aç"
+        <button type="button" data-radar-open="${escHtml(s.symbol)}" title="Grafiği aç"
             class="px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center gap-2 transition ${positive ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-200' : 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 text-rose-200'}">
-            <span class="font-mono font-bold text-white">${s.symbol}</span>
+            <span class="font-mono font-bold text-white">${escHtml(s.symbol)}</span>
             <span class="font-mono text-[10px] text-slate-300">%${s.winRate} (${s.closed})</span>
             <span class="font-mono font-bold tabular-nums">${fmtSignedR(s.netR)}</span>
         </button>`;
@@ -3457,9 +3470,9 @@ function renderRadarResults() {
 
     if (!list.length) {
         if (state.radarScanning) {
-            box.innerHTML = `<div class="text-center py-8 text-sky-300">${u.label} taranıyor... Seçili sekmedeki fırsatlar bulunduğunda burada anında listelenecek.</div>`;
+            box.innerHTML = `<div class="text-center py-8 text-sky-300">${escHtml(u.label)} taranıyor... Seçili sekmedeki fırsatlar bulunduğunda burada anında listelenecek.</div>`;
         } else if (state.radarResults.length === 0) {
-            box.innerHTML = `<div class="text-center py-8 text-slate-400">${u.label} taramasını başlatmak için "Taramayı Başlat" butonuna tıklayın.</div>`;
+            box.innerHTML = `<div class="text-center py-8 text-slate-400">${escHtml(u.label)} taramasını başlatmak için "Taramayı Başlat" butonuna tıklayın.</div>`;
         } else {
             let extraHint = '<br><span class="text-[11px] text-slate-500">Üstteki sekmeleri veya yön filtresini değiştirerek diğer fırsatları görebilirsiniz.</span>';
             if (preset === 'double' && pulse.readyCount > 0) {
@@ -3474,7 +3487,7 @@ function renderRadarResults() {
                     extraHint = `<br><span class="text-[11px] text-amber-300/90">(${total70} adet 70+ kurulum TP1/Geç Giriş/Stop nedeniyle elendi — görmek için "Sadece Taze" kutusunu kaldırabilirsiniz.)</span>`;
                 }
             }
-            box.innerHTML = `<div class="text-center py-8 text-slate-400">${u.label} içinde seçili filtrelere uyan fırsat bulunamadı.${extraHint}</div>`;
+            box.innerHTML = `<div class="text-center py-8 text-slate-400">${escHtml(u.label)} içinde seçili filtrelere uyan fırsat bulunamadı.${extraHint}</div>`;
         }
         return;
     }
@@ -3933,7 +3946,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                         benchData: analyzeBenchmark(bBars, spec, false)
                     });
                 }
-            } catch (e) {}
+            } catch (e) { console.warn('[RadarLiderEndeks]', spec.symbol, e); }
         }));
         if (seq !== state.radarSeq) return;
     }
@@ -4054,8 +4067,8 @@ function playRadarChime() {
             osc.start(now + idx * 0.11);
             osc.stop(now + idx * 0.11 + 0.3);
         });
-        setTimeout(() => { try { ctx.close(); } catch (e) {} }, 800);
-    } catch (e) {}
+        setTimeout(() => { try { ctx.close(); } catch (e) { /* AudioContext zaten kapalı olabilir */ } }, 800);
+    } catch (e) { /* Tarayıcı ses oynatma politikası engelleyebilir */ }
 }
 
 function checkRadarAudioAlerts(results) {
@@ -4106,7 +4119,7 @@ function loadRiskConfig() {
             if (Number.isFinite(parsed.equity) && parsed.equity > 0) state.riskEquity = parsed.equity;
             if (Number.isFinite(parsed.riskPct) && parsed.riskPct > 0) state.riskPct = parsed.riskPct;
         }
-    } catch (e) {}
+    } catch (e) { console.warn('[RiskAyariOkuma]', e); }
     if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
     if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
 }
@@ -4117,7 +4130,7 @@ function saveRiskConfig() {
             equity: state.riskEquity,
             riskPct: state.riskPct
         }));
-    } catch (e) {}
+    } catch (e) { /* localStorage dolu veya erişilemez olabilir */ }
     if (!applyingRemoteState) triggerSettingsCloudSync();
 }
 
@@ -4188,7 +4201,7 @@ function loadJournalSnapshots() {
                 return;
             }
         }
-    } catch (e) {}
+    } catch (e) { console.warn('[GunlukKartOkuma]', e); }
     state.journalSnapshots = {};
 }
 
@@ -4201,7 +4214,7 @@ function saveJournalSnapshots() {
         }
         state.journalSnapshots = pruned;
         localStorage.setItem(STORAGE_JOURNAL_SNAPS_KEY, JSON.stringify(pruned));
-    } catch (e) {}
+    } catch (e) { console.warn('[GunlukKartKaydi]', e); }
 }
 
 function loadJournal() {
@@ -4220,7 +4233,7 @@ function loadJournal() {
 }
 
 function saveJournal() {
-    try { localStorage.setItem(STORAGE_JOURNAL_KEY, JSON.stringify(state.journal)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_JOURNAL_KEY, JSON.stringify(state.journal)); } catch (e) { console.warn('[GunlukKaydi]', e); }
     saveJournalSnapshots();
     updateJournalBadge();
     renderTrackedSignalCards();
@@ -4363,7 +4376,7 @@ function syncJournalForActiveSymbol(sym, lastBar) {
     state.journal = state.journal.map(item => {
         if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
             changed = true;
-            const next = evaluateJournalEntry(item, lastBar.close, lastBar.high, lastBar.low);
+            const next = evaluateJournalEntry(item, lastBar.close, lastBar.high, lastBar.low, lastBar.open);
             updatedItems.push(next);
             return next;
         }
@@ -4489,16 +4502,16 @@ function renderJournalModal() {
         <div class="px-3.5 py-2.5 rounded-xl bg-appbg/80 border border-borderc flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
             <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono font-bold text-sm text-white">${tr.symbol}</span>
-                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${String(tr.tf || '1d').toUpperCase()}</span>
+                    <span class="font-mono font-bold text-sm text-white">${escHtml(tr.symbol)}</span>
+                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(String(tr.tf || '1d').toUpperCase())}</span>
                     <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${tr.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-rose-500/15 text-rose-300 border-rose-500/35'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
                     <span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${stCls} font-bold">${stTxt}</span>
                     <span class="text-[10px] font-mono text-slate-500">${dateStr} • Skor ${tr.score}/100</span>
                 </div>
                 <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
-                    <span class="font-semibold text-white">${tr.patName}</span>
+                    <span class="font-semibold text-white">${escHtml(tr.patName)}</span>
                     <span class="text-slate-500">•</span>
-                    <span class="text-slate-400">${tr.candleName}</span>
+                    <span class="text-slate-400">${escHtml(tr.candleName)}</span>
                 </div>
                 <div class="font-mono text-[10px] text-slate-400 flex items-center gap-3 flex-wrap tabular-nums">
                     <span>Giriş: <b class="text-sky-300">${fmtPrice(tr.entry)}</b></span>
@@ -4510,8 +4523,8 @@ function renderJournalModal() {
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 <span class="font-mono font-bold text-xs tabular-nums ${rCls}">${dispR >= 0 ? '+' : ''}${Number(dispR).toFixed(2)}R</span>
-                <button type="button" data-journal-open="${tr.symbol}" data-journal-tf="${tr.tf || '1d'}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold">Aç</button>
-                <button type="button" data-journal-del="${tr.id}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px]">Sil</button>
+                <button type="button" data-journal-open="${escHtml(tr.symbol)}" data-journal-tf="${escHtml(tr.tf || '1d')}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold">Aç</button>
+                <button type="button" data-journal-del="${escHtml(tr.id)}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px]">Sil</button>
             </div>
         </div>`;
     }).join('');
@@ -4748,6 +4761,7 @@ async function refreshJournalPrices() {
 
     const uniquePairs = [...new Set(openEntries.map(x => `${x.symbol}|${x.tf || '1d'}`))];
     const latestMap = new Map();
+    let failedPairs = 0;
 
     await Promise.all(uniquePairs.map(async pair => {
         const [sym, tf] = pair.split('|');
@@ -4755,7 +4769,7 @@ async function refreshJournalPrices() {
             const src = resolveSource(sym, state.sourceMode);
             const bars = await fetchBars(src, sym, tf, state.workerUrl);
             if (bars && bars.length) latestMap.set(pair, bars[bars.length - 1]);
-        } catch (e) {}
+        } catch (e) { console.warn('[GunlukFiyatCekme]', sym, e); failedPairs++; }
     }));
 
     let updated = 0;
@@ -4765,7 +4779,7 @@ async function refreshJournalPrices() {
         const bar = latestMap.get(`${item.symbol}|${item.tf || '1d'}`);
         if (!bar) return item;
         updated++;
-        const next = evaluateJournalEntry(item, bar.close, bar.high, bar.low);
+        const next = evaluateJournalEntry(item, bar.close, bar.high, bar.low, bar.open);
         updatedItems.push(next);
         return next;
     });
@@ -4780,8 +4794,10 @@ async function refreshJournalPrices() {
         cardBtn.disabled = false;
         cardBtn.textContent = '🔄 Güncelle';
     }
-    if (st) st.textContent = `${updated} açık işlem canlı fiyatla güncellendi`;
-    showToast(`${updated} açık sinyalin canlı fiyatı güncellendi.`);
+    if (st) st.textContent = `${updated} açık işlem canlı fiyatla güncellendi${failedPairs ? ` (${failedPairs} sembol alınamadı)` : ''}`;
+    showToast(failedPairs
+        ? `${updated} açık sinyal güncellendi; ${failedPairs} sembol verisi çekilemedi.`
+        : `${updated} açık sinyalin canlı fiyatı güncellendi.`);
 }
 
 // =====================================================================
@@ -4806,7 +4822,7 @@ function loadAuditRecords() {
 function saveAuditRecords() {
     try {
         localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(state.auditRecords));
-    } catch (e) {}
+    } catch (e) { console.warn('[OzDenetimKaydi]', e); }
     updateAuditCountBadge();
     if (!applyingRemoteState) {
         scheduleAuditSync(state.auditRecords);
@@ -4920,6 +4936,7 @@ async function verifyAllOpenAuditRecords() {
 
     let done = 0;
     let verifiedCount = 0;
+    let failedCount = 0;
     const totalPairs = pairs.size;
 
     for (const { symbol, tf } of pairs.values()) {
@@ -4940,7 +4957,7 @@ async function verifyAllOpenAuditRecords() {
             if (bars && bars.length >= 2) {
                 if (verifyAuditRecordsForSymbol(symbol, tf, bars)) verifiedCount++;
             }
-        } catch (e) {}
+        } catch (e) { console.warn('[OzDenetimVeriCekme]', symbol, e); failedCount++; }
         done++;
     }
 
@@ -4949,9 +4966,11 @@ async function verifyAllOpenAuditRecords() {
         btn.disabled = false;
         btn.textContent = '🔄 Mumlarla Doğrula';
     }
-    if (st) st.textContent = `${done} sembol grubunun gerçek mum doğrulaması tamamlandı`;
+    if (st) st.textContent = `${done} sembol grubunun gerçek mum doğrulaması tamamlandı${failedCount ? ` (${failedCount} hata)` : ''}`;
     renderAuditModal();
-    showToast(`🛡️ ${done} sembol grubunun gerçek mumları kronolojik olarak doğrulandı.`);
+    showToast(failedCount
+        ? `🛡️ ${done - failedCount}/${done} sembol doğrulandı; ${failedCount} sembol verisi alınamadı.`
+        : `🛡️ ${done} sembol grubunun gerçek mumları kronolojik olarak doğrulandı.`);
 }
 
 async function launchAuditAdvisor() {
@@ -5297,7 +5316,7 @@ function saveLocalOpts() {
             rsiPeriod: state.rsiPeriod,
             opts: readToolbarOptsFromDom()
         }));
-    } catch (e) {}
+    } catch (e) { /* localStorage erişilemez veya dolu olabilir */ }
 }
 
 function saveLocalSupertrendOpt() {
@@ -5305,7 +5324,7 @@ function saveLocalSupertrendOpt() {
         if ($('chkSupertrend')) {
             localStorage.setItem(STORAGE_SUPERTREND_OPT_KEY, $('chkSupertrend').checked ? '1' : '0');
         }
-    } catch (e) {}
+    } catch (e) { /* localStorage erişilemez olabilir */ }
 }
 
 function loadLocalSupertrendOpt() {
@@ -5313,7 +5332,7 @@ function loadLocalSupertrendOpt() {
         if (!$('chkSupertrend')) return;
         const saved = localStorage.getItem(STORAGE_SUPERTREND_OPT_KEY);
         $('chkSupertrend').checked = saved === null ? true : saved !== '0';
-    } catch (e) {}
+    } catch (e) { /* localStorage erişilemez olabilir */ }
 }
 
 function loadLocalOpts() {
@@ -5334,7 +5353,7 @@ function loadLocalOpts() {
             }
             if (parsed.opts) applyToolbarOptsToDom(parsed.opts);
         }
-    } catch (e) {}
+    } catch (e) { console.warn('[AyarOkuma]', e); }
 }
 
 function collectCurrentSettings() {
@@ -5365,7 +5384,7 @@ function collectLocalDrawingsMap() {
                 out[sym] = arr;
             }
         }
-    } catch (e) {}
+    } catch (e) { console.warn('[CizimOkuma]', e); }
     return out;
 }
 
@@ -5376,7 +5395,7 @@ function applyCloudAuditToApp(mergedRecords) {
         state.auditRecords = mergedRecords;
         try {
             localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(state.auditRecords));
-        } catch (e) {}
+    } catch (e) { console.warn('[BulutOzDenetimKaydi]', e); }
         updateAuditCountBadge();
         if ($('auditModal') && !$('auditModal').classList.contains('hidden')) {
             renderAuditModal();
@@ -5400,7 +5419,7 @@ function applyCloudDrawingsToApp(drawingsMap) {
             try {
                 if (arr.length) localStorage.setItem(storageKey, JSON.stringify(arr));
                 else localStorage.removeItem(storageKey);
-            } catch (e) {}
+        } catch (e) { console.warn('[BulutCizimKaydi]', sym, e); }
         }
         // Bulutta temizlenmiş sembollerin eski yerel çizimlerini senkronize et
         const toRemove = [];
@@ -5412,7 +5431,7 @@ function applyCloudDrawingsToApp(drawingsMap) {
                 }
             }
             for (const k of toRemove) localStorage.removeItem(k);
-        } catch (e) {}
+    } catch (e) { console.warn('[BulutCizimTemizleme]', e); }
         if (state.drawings && state.symbol) {
             state.drawings.setSymbol(state.symbol);
         }
@@ -5434,7 +5453,7 @@ function applyCloudSettingsToApp(cloudData) {
     try {
         if (Array.isArray(cloudData.favorites) && cloudData.favorites.length) {
             state.favorites = [...cloudData.favorites];
-            try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) {}
+        try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) { /* localStorage erişilemez olabilir */ }
             renderFavoritesBar();
             updateCurFavButtons();
             renderFavModalList();
@@ -5445,7 +5464,7 @@ function applyCloudSettingsToApp(cloudData) {
             try {
                 if (remoteW) localStorage.setItem(STORAGE_WORKER_KEY, remoteW);
                 else localStorage.removeItem(STORAGE_WORKER_KEY);
-            } catch (e) {}
+    } catch (e) { /* localStorage erişilemez olabilir */ }
             updateWorkerUi();
         }
         if (Number.isFinite(Number(cloudData.riskEquity)) && Number(cloudData.riskEquity) > 0) {
@@ -5458,7 +5477,7 @@ function applyCloudSettingsToApp(cloudData) {
         }
         try {
             localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({ equity: state.riskEquity, riskPct: state.riskPct }));
-        } catch (e) {}
+        } catch (e) { /* localStorage erişilemez olabilir */ }
         updateRiskSizingUI();
 
         if (Number.isFinite(Number(cloudData.pivotN))) {
@@ -5475,7 +5494,7 @@ function applyCloudSettingsToApp(cloudData) {
         }
         if (typeof cloudData.aiProvider === 'string' && ['auto', 'gemini', 'openai'].includes(cloudData.aiProvider)) {
             state.aiProvider = cloudData.aiProvider;
-            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) {}
+        try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) { /* localStorage erişilemez olabilir */ }
             renderAiAnalystCard();
         }
         saveLocalOpts();
@@ -6345,7 +6364,7 @@ function bindEvents() {
             const next = btn.dataset.aiProvider;
             if (!['auto', 'gemini', 'openai'].includes(next)) return;
             state.aiProvider = next;
-            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, next); } catch (err) {}
+            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, next); } catch (err) { /* localStorage erişilemez olabilir */ }
             renderAiAnalystCard();
             triggerSettingsCloudSync();
         });
@@ -6374,7 +6393,7 @@ function bindEvents() {
         try {
             if (v) localStorage.setItem(STORAGE_WORKER_KEY, v);
             else localStorage.removeItem(STORAGE_WORKER_KEY);
-        } catch (e) {}
+            } catch (e) { /* localStorage erişilemez olabilir */ }
         updateWorkerUi();
         triggerSettingsCloudSync();
         $('workerModal').classList.add('hidden');
@@ -6382,7 +6401,7 @@ function bindEvents() {
     });
     $('clearWorkerBtn').addEventListener('click', () => {
         state.workerUrl = DEFAULT_WORKER_URL;
-        try { localStorage.removeItem(STORAGE_WORKER_KEY); } catch (e) {}
+        try { localStorage.removeItem(STORAGE_WORKER_KEY); } catch (e) { /* localStorage erişilemez olabilir */ }
         updateWorkerUi();
         triggerSettingsCloudSync();
         showToast('Varsayılan Worker adresine sıfırlandı.');
@@ -6549,7 +6568,7 @@ function initCollapsibleAsideCards() {
             btn.setAttribute('aria-label', nowCollapsed ? 'Kartı genişlet' : 'Kartı küçült');
             btn.setAttribute('aria-expanded', nowCollapsed ? 'false' : 'true');
             saved[cardKey] = nowCollapsed;
-            try { localStorage.setItem(STORAGE_ASIDE_COLLAPSE_KEY, JSON.stringify(saved)); } catch (e) {}
+                try { localStorage.setItem(STORAGE_ASIDE_COLLAPSE_KEY, JSON.stringify(saved)); } catch (e) { /* localStorage erişilemez olabilir */ }
         };
 
         btn.addEventListener('click', e => {
@@ -6574,7 +6593,7 @@ async function bootApp() {
         const urlW = (params.get('worker') || '').trim().replace(/\/+$/, '');
         if (urlW && urlW.startsWith('http')) {
             state.workerUrl = urlW;
-            try { localStorage.setItem(STORAGE_WORKER_KEY, urlW); } catch (e) {}
+        try { localStorage.setItem(STORAGE_WORKER_KEY, urlW); } catch (e) { /* localStorage erişilemez olabilir */ }
         }
         loadFavorites();
         const urlFav = (params.get('fav') || '').trim();
@@ -6582,7 +6601,7 @@ async function bootApp() {
             const arr = urlFav.split(',').map(x => x.toUpperCase().trim()).filter(Boolean);
             if (arr.length) {
                 state.favorites = [...new Set(arr)];
-                try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) {}
+            try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) { /* localStorage erişilemez olabilir */ }
             }
         }
 
