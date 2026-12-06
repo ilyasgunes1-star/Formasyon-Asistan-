@@ -47,7 +47,7 @@ import {
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261206b1';
+} from './cloudSyncUtils.js?v=20261206c1';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
@@ -278,7 +278,7 @@ async function bootstrapAndAttachListeners(user) {
     }
 
     const localJournal = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
-    const { merged, localOnlyToUpload } = mergeJournalLists(localJournal, cloudJournalItems, MAX_JOURNAL_ITEMS);
+    const { merged, localOnlyToUpload, localAheadToUpdate } = mergeJournalLists(localJournal, cloudJournalItems, MAX_JOURNAL_ITEMS);
 
     if (localOnlyToUpload.length) {
         for (const item of localOnlyToUpload) {
@@ -289,6 +289,26 @@ async function bootstrapAndAttachListeners(user) {
                 await writeJournalDocWithFallback(uid, clean);
             } catch (err) {
                 handleFirestoreError(err, OperationType.CREATE, sigPath);
+            }
+        }
+    }
+
+    if (Array.isArray(localAheadToUpdate) && localAheadToUpdate.length) {
+        for (const pair of localAheadToUpdate) {
+            if (!pair || !pair.prev || !pair.next || !pair.next.id) continue;
+            const patch = buildJournalUpdatePatch(pair.prev, pair.next);
+            if (!patch) continue;
+            const cleanId = sanitizeSignalId(pair.next.id);
+            if (!cleanId) continue;
+            const sigPath = `${journalPath}/${cleanId}`;
+            try {
+                await updateDoc(doc(db, 'users', uid, 'journal', cleanId), {
+                    ...patch,
+                    updatedAt: serverTimestamp()
+                });
+                cloudJournalCache.set(cleanId, { ...pair.prev, ...patch });
+            } catch (err) {
+                handleFirestoreError(err, OperationType.UPDATE, sigPath);
             }
         }
     }

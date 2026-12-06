@@ -2,7 +2,7 @@
 // GRAFİK MOTORU (LIGHTWEIGHT CHARTS v4.1.3 PİKSEL HİZALI FİYAT + RSI)
 // =====================================================================
 
-import { lineValAt } from './patternEngine.js?v=20261206b1';
+import { lineValAt } from './patternEngine.js?v=20261206c1';
 
 export function loadLightweightChartsLib() {
     if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
@@ -542,6 +542,7 @@ export function createChartManager({
                 });
             });
         }
+        rsiMarkers.sort((x, y) => x.time - y.time);
         rsiSeries.setMarkers(rsiMarkers);
 
         // MTF Duvarları

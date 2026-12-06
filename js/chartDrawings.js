@@ -239,6 +239,21 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         return Math.max(40, totalW - axisW);
     }
 
+    function estimateStepSec(bars) {
+        if (!Array.isArray(bars) || bars.length < 2) return 86400;
+        const diffs = [];
+        const start = Math.max(1, bars.length - 6);
+        for (let i = start; i < bars.length; i++) {
+            const d = Number(bars[i].time) - Number(bars[i - 1].time);
+            if (Number.isFinite(d) && d > 0) diffs.push(d);
+        }
+        if (!diffs.length) return 86400;
+        diffs.sort((a, b) => a - b);
+        const mid = Math.floor(diffs.length / 2);
+        const med = diffs.length % 2 === 1 ? diffs[mid] : (diffs[mid - 1] + diffs[mid]) / 2;
+        return Math.max(60, med);
+    }
+
     function timeToX(time) {
         const api = getChartApi();
         if (!api || !api.priceChart) return null;
@@ -250,7 +265,7 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
         if (!bars.length) return null;
         if (bars.length === 1) return ts.logicalToCoordinate(0);
 
-        const stepSec = Math.max(60, bars[bars.length - 1].time - bars[bars.length - 2].time);
+        const stepSec = estimateStepSec(bars);
         if (time < bars[0].time) {
             const diffBars = (bars[0].time - time) / stepSec;
             return ts.logicalToCoordinate(-diffBars);
@@ -294,7 +309,7 @@ export function createDrawingOverlay({ container, getChartApi, getBars, fmtPrice
                 bar = bars[rounded];
                 time = bar.time;
             } else if (bars.length >= 2) {
-                const stepSec = Math.max(60, bars[bars.length - 1].time - bars[bars.length - 2].time);
+                const stepSec = estimateStepSec(bars);
                 if (rounded < 0) {
                     time = bars[0].time + rounded * stepSec;
                 } else {

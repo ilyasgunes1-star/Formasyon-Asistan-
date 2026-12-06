@@ -3,7 +3,7 @@
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261206b1';
+import { findPivots } from './indicators.js?v=20261206c1';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;

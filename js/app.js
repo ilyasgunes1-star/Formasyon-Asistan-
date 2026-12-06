@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206b1';
+} from './dataService.js?v=20261206c1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206b1';
+} from './impactEngine.js?v=20261206c1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206b1';
+} from './autocompleteService.js?v=20261206c1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206b1';
+} from './indicators.js?v=20261206c1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206b1';
+} from './patternEngine.js?v=20261206c1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206b1';
+import { analyzeRSI } from './rsiEngine.js?v=20261206c1';
 
 import {
     analyzeMtf,
@@ -83,17 +83,17 @@ import {
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206b1';
+} from './tradePlanAndBacktest.js?v=20261206c1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206b1';
+} from './chartManager.js?v=20261206c1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206b1';
+import { buildForecastReport } from './forecastEngine.js?v=20261206c1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206b1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206b1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206c1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206c1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,14 +107,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206b1';
+} from './cloudSync.js?v=20261206c1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206b1';
+} from './journalCardRenderer.js?v=20261206c1';
 
 import {
     RADAR_CATEGORIES,
@@ -129,14 +129,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206b1';
+} from './radarUniverses.js?v=20261206c1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206b1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206c1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206b1';
+} from './tradeCoachAgent.js?v=20261206c1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -148,16 +148,16 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206b1';
+} from './selfAuditAgent.js?v=20261206c1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206b1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206c1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206b1';
+} from './aiAnalyst.js?v=20261206c1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -798,11 +798,13 @@ function runAnalysis() {
         rsiByTime: rsi.rsiByTime
     };
 
-    // Aktif sembolün açık günlük kayıtlarını son mum fiyatıyla sessizce güncelle
-    syncJournalForActiveSymbol(state.symbol, bars[n - 1]);
+    // Aktif sembolün açık günlük kayıtlarını aradaki tüm mumlarla kronolojik güncelle
+    syncJournalForActiveSymbol(state.symbol, bars);
     if (state.activeSource !== 'CSV') {
         verifyAuditRecordsForSymbol(state.symbol, state.timeframe, bars);
-        autoRecordChartSignalToAudit(state.analysis, bars);
+        if (!state.impactFeed || !state.impactFeed.loading) {
+            autoRecordChartSignalToAudit(state.analysis, bars);
+        }
     }
 
     if (state.charts) {
@@ -4379,14 +4381,31 @@ function bindExpandedModalEvents(modal) {
     });
 }
 
-function syncJournalForActiveSymbol(sym, lastBar) {
-    if (!sym || !lastBar || !state.journal.length) return;
+function evaluateJournalWithBars(item, bars) {
+    if (!item || !Array.isArray(bars) || !bars.length) return item;
+    if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+    const refSec = Math.floor(Number(item.updatedAt || item.createdAt || 0) / 1000);
+    const newerBars = refSec > 0 ? bars.filter(b => b && Number(b.time) > refSec) : [];
+    const seq = newerBars.length ? newerBars : [bars[bars.length - 1]];
+    let acc = item;
+    for (const b of seq) {
+        if (!b) continue;
+        acc = evaluateJournalEntry(acc, b.close, b.high, b.low, b.open);
+        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED') break;
+    }
+    return acc;
+}
+
+function syncJournalForActiveSymbol(sym, barsOrLastBar) {
+    if (!sym || !barsOrLastBar || !state.journal.length) return;
+    const barsArr = Array.isArray(barsOrLastBar) ? barsOrLastBar : [barsOrLastBar];
+    if (!barsArr.length) return;
     let changed = false;
     const updatedItems = [];
     state.journal = state.journal.map(item => {
         if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
             changed = true;
-            const next = evaluateJournalEntry(item, lastBar.close, lastBar.high, lastBar.low, lastBar.open);
+            const next = evaluateJournalWithBars(item, barsArr);
             updatedItems.push(next);
             return next;
         }
@@ -4770,7 +4789,7 @@ async function refreshJournalPrices() {
     if (st) st.textContent = 'Canlı fiyatlar çekiliyor...';
 
     const uniquePairs = [...new Set(openEntries.map(x => `${x.symbol}|${x.tf || '1d'}`))];
-    const latestMap = new Map();
+    const barsMap = new Map();
     let failedPairs = 0;
 
     await Promise.all(uniquePairs.map(async pair => {
@@ -4778,7 +4797,7 @@ async function refreshJournalPrices() {
         try {
             const src = resolveSource(sym, state.sourceMode);
             const bars = await fetchBars(src, sym, tf, state.workerUrl);
-            if (bars && bars.length) latestMap.set(pair, bars[bars.length - 1]);
+            if (bars && bars.length) barsMap.set(pair, bars);
         } catch (e) { console.warn('[GunlukFiyatCekme]', sym, e); failedPairs++; }
     }));
 
@@ -4786,10 +4805,10 @@ async function refreshJournalPrices() {
     const updatedItems = [];
     state.journal = state.journal.map(item => {
         if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
-        const bar = latestMap.get(`${item.symbol}|${item.tf || '1d'}`);
-        if (!bar) return item;
+        const bars = barsMap.get(`${item.symbol}|${item.tf || '1d'}`);
+        if (!bars || !bars.length) return item;
         updated++;
-        const next = evaluateJournalEntry(item, bar.close, bar.high, bar.low, bar.open);
+        const next = evaluateJournalWithBars(item, bars);
         updatedItems.push(next);
         return next;
     });
@@ -4815,7 +4834,7 @@ async function refreshJournalPrices() {
 // =====================================================================
 function updateAuditCountBadge() {
     const el = $('auditCountBadge');
-    if (el) el.textContent = String(state.auditRecords.length);
+    if (el) el.textContent = String(state.auditRecords.filter(r => r && !r.isShadow).length);
 }
 
 function loadAuditRecords() {
@@ -5128,7 +5147,8 @@ function renderAuditModal() {
             EXPIRED: { txt: 'SÜRE AŞIMI', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/35' },
             OPEN: { txt: 'AÇIK', cls: 'bg-amber-500/15 text-amber-200 border-amber-500/35' }
         };
-        body.innerHTML = `<div class="space-y-2">${state.auditRecords.map(rec => {
+        const ledgerList = state.auditRecords.filter(r => r && !r.isShadow);
+        body.innerHTML = `<div class="space-y-2">${ledgerList.map(rec => {
             const st = stBadgeMap[rec.status] || stBadgeMap.OPEN;
             const rVal = rec.realizedR !== null && rec.realizedR !== undefined ? rec.realizedR : (rec.liveR || 0);
             const rCls = rVal > 0 ? 'text-emerald-400' : rVal < 0 ? 'text-rose-400' : 'text-slate-300';

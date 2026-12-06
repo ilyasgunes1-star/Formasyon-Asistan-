@@ -373,15 +373,15 @@ export const CONCEPTS = {
         title: 'Kapanış Gücü (CLV) & Göreceli Hacim (RVOL)',
         category: 'Mum & Hacim',
         nedir: 'CLV (Close Location Value) kırılım mumunun gün içi aralığının neresinde kapandığını (0–100%), RVOL ise kırılım hacminin son 20 bar ortalamasına oranını ölçer.',
-        neSoyler: 'LONG kırılımda mumun en üst %25\'inde (SHORT\'ta en alt %25\'inde) ve ≥ 1.5x hacimle kapanış gerçek katılımı kanıtlar; tersi fitilli zayıf kapanış tuzak kırılım uyarısıdır.',
-        nasil: '• Güçlü Kapanış + Yüksek RVOL (+6 puan) skoru artırır.\n• Uzun reddedilme fitilli zayıf kırılım kapanışı (-8 puan) tuzak riski olarak işaretlenir.'
+        neSoyler: 'LONG kırılımda mumun en üst %28\'inde (CLV ≥ 0.72, SHORT\'ta en alt %28\'inde) ve ≥ 1.4x hacimle kapanış gerçek katılımı kanıtlar; tersi fitilli zayıf kapanış tuzak kırılım uyarısıdır.',
+        nasil: '• Güçlü Kapanış + Yüksek RVOL (≥ 1.4x) formasyon ve mum kalitesini destekler.\n• Uzun reddedilme fitilli zayıf kırılım kapanışı (-8 puan) tuzak riski olarak işaretlenir.'
     },
     atr_stop: {
         title: 'Kırılan Çizgi + ATR(14) Stop-Loss & Minimum R:R',
         category: 'Karar & Skorlama',
-        nedir: 'Kırılım sonrası Stop-Loss\'u karşıdaki uzaklaşan çizgiye değil, doğrudan kırılan trend çizgisinin kırılım mumundaki değerine ve kırılım anındaki ATR(14) tamponuna (0.5x ATR, min. 0.8x ATR mesafe) bağlar.',
-        neSoyler: 'Özellikle Yükselen/Alçalan Takoz kırılımlarında stopun boşluğa doğru açılmasını engelleyip gerçekçi R:R sunar.',
-        nasil: '• Risk/Ödül oranı 1:1.5 altındaysa sistem uyarı verir ve yüksek güven skorunu kilitler.'
+        nedir: 'Kırılım sonrası Stop-Loss\'u karşıdaki uzaklaşan çizgiye değil, doğrudan kırılan trend çizgisinin kırılım mumundaki değerine, kırılım fitiline ve ATR(14) tamponuna (0.75x ATR, min. 1.20x ATR mesafe + yuvarlak sayı koruması) bağlar.',
+        neSoyler: 'Özellikle Yükselen/Alçalan Takoz kırılımlarında stopun boşluğa doğru açılmasını engelleyip fitil avına karşı koruma ve gerçekçi R:R sunar.',
+        nasil: '• İlk hedef R:R 1:1.05 veya ana hedef R:R 1:1.50 altındaysa sistem uyarı verir ve yüksek güven skorunu kilitler.'
     },
     tp1_tp2: {
         title: 'Kırılıma Sabitlenen Hedefler: TP1 (%61.8) & TP2 (Ana Hedef)',

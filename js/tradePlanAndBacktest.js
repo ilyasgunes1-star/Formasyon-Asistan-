@@ -4,8 +4,8 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend } from './indicators.js?v=20261206b1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206b1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend } from './indicators.js?v=20261206c1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261206c1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için minimum istatistiksel örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 20;
@@ -791,30 +791,49 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         for (let f = entryIdx; f <= maxFwd; f++) {
             const fb = bars[f];
             if (dir === 'bull') {
-                if (!hitTp1 && fb.low <= sl) {
-                    const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
-                    outcome = 'SL';
-                    rVal = -gapLoss;
-                    break;
+                if (!hitTp1) {
+                    if (fb.low <= sl) {
+                        const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
+                        outcome = 'SL';
+                        rVal = -gapLoss;
+                        break;
+                    }
+                    if (fb.high >= tp2) {
+                        hitTp1 = true;
+                        outcome = 'TP2';
+                        rVal = 0.5 * rr1 + 0.5 * rr2;
+                        break;
+                    }
+                    if (fb.high >= tp1) {
+                        // TP1 ilk kez bu mumda görüldü; giriş fitili yüzünden aynı mumda BE tetikleme
+                        hitTp1 = true;
+                    }
+                } else {
+                    // TP1 sonrası muhafazakâr kural: aynı mumda hem BE hem TP2 değerse TP1 (BE) yazılır
+                    if (fb.low <= entry) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
+                    if (fb.high >= tp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
                 }
-                if (!hitTp1 && fb.high >= tp1) hitTp1 = true;
-                const hitBe = hitTp1 && fb.low <= entry;
-                const hitTp2 = fb.high >= tp2;
-                // Muhafazakâr kural: Aynı mumda hem başabaş (entry) hem TP2 değerse TP1 (BE) kapanışı yazılır
-                if (hitBe) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
-                if (hitTp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
             } else {
-                if (!hitTp1 && fb.high >= sl) {
-                    const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
-                    outcome = 'SL';
-                    rVal = -gapLoss;
-                    break;
+                if (!hitTp1) {
+                    if (fb.high >= sl) {
+                        const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
+                        outcome = 'SL';
+                        rVal = -gapLoss;
+                        break;
+                    }
+                    if (fb.low <= tp2) {
+                        hitTp1 = true;
+                        outcome = 'TP2';
+                        rVal = 0.5 * rr1 + 0.5 * rr2;
+                        break;
+                    }
+                    if (fb.low <= tp1) {
+                        hitTp1 = true;
+                    }
+                } else {
+                    if (fb.high >= entry) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
+                    if (fb.low <= tp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
                 }
-                if (!hitTp1 && fb.low <= tp1) hitTp1 = true;
-                const hitBe = hitTp1 && fb.high >= entry;
-                const hitTp2 = fb.low <= tp2;
-                if (hitBe) { outcome = 'TP1'; rVal = 0.5 * rr1; break; }
-                if (hitTp2) { outcome = 'TP2'; rVal = 0.5 * rr1 + 0.5 * rr2; break; }
             }
         }
         if (outcome === 'OPEN' && hitTp1) {
@@ -887,39 +906,43 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                 const fb = bars[f];
                 const curSl = epArmed ? earlySl : sl;
                 if (dir === 'bull') {
-                    if (!epHitTp1 && fb.low <= curSl) {
-                        if (epArmed) {
-                            epVal = -0.25;
-                        } else {
-                            const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
-                            epVal = -gapLoss;
+                    if (!epHitTp1) {
+                        if (fb.low <= curSl) {
+                            if (epArmed) {
+                                epVal = -0.25;
+                            } else {
+                                const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
+                                epVal = -gapLoss;
+                            }
+                            epDone = true;
+                            break;
                         }
-                        epDone = true;
-                        break;
+                        if (fb.high >= tp2) { epHitTp1 = true; epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
+                        if (fb.high >= tp1) { epHitTp1 = true; }
+                        else if (fb.high >= tp75) { epArmed = true; }
+                    } else {
+                        if (fb.low <= entry) { epVal = 0.5 * rr1; epDone = true; break; }
+                        if (fb.high >= tp2) { epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
                     }
-                    if (!epHitTp1 && fb.high >= tp75) epArmed = true;
-                    if (!epHitTp1 && fb.high >= tp1) epHitTp1 = true;
-                    const hitBe = epHitTp1 && fb.low <= entry;
-                    const hitTp2 = fb.high >= tp2;
-                    if (hitBe) { epVal = 0.5 * rr1; epDone = true; break; }
-                    if (hitTp2) { epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
                 } else {
-                    if (!epHitTp1 && fb.high >= curSl) {
-                        if (epArmed) {
-                            epVal = -0.25;
-                        } else {
-                            const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
-                            epVal = -gapLoss;
+                    if (!epHitTp1) {
+                        if (fb.high >= curSl) {
+                            if (epArmed) {
+                                epVal = -0.25;
+                            } else {
+                                const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
+                                epVal = -gapLoss;
+                            }
+                            epDone = true;
+                            break;
                         }
-                        epDone = true;
-                        break;
+                        if (fb.low <= tp2) { epHitTp1 = true; epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
+                        if (fb.low <= tp1) { epHitTp1 = true; }
+                        else if (fb.low <= tp75) { epArmed = true; }
+                    } else {
+                        if (fb.high >= entry) { epVal = 0.5 * rr1; epDone = true; break; }
+                        if (fb.low <= tp2) { epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
                     }
-                    if (!epHitTp1 && fb.low <= tp75) epArmed = true;
-                    if (!epHitTp1 && fb.low <= tp1) epHitTp1 = true;
-                    const hitBe = epHitTp1 && fb.high >= entry;
-                    const hitTp2 = fb.low <= tp2;
-                    if (hitBe) { epVal = 0.5 * rr1; epDone = true; break; }
-                    if (hitTp2) { epVal = 0.5 * rr1 + 0.5 * rr2; epDone = true; break; }
                 }
             }
             if (!epDone) {
@@ -1083,6 +1106,7 @@ export function aggregateBatchBacktest(entries = []) {
     let runnerGrossWinR = 0;
     let runnerGrossLossR = 0;
     let runnerTotalR = 0;
+    let earlyProtectTotalR = 0;
 
     for (const entry of list) {
         if (!entry || entry.error || !entry.backtest) continue;
@@ -1103,7 +1127,8 @@ export function aggregateBatchBacktest(entries = []) {
             }
             const rVal = Number(tr.rVal) || 0;
             const runnerR = Number.isFinite(Number(tr.runnerR)) ? Number(tr.runnerR) : rVal;
-            allClosed.push({ ...tr, symbol: entry.symbol, rVal, runnerR });
+            const earlyProtectR = Number.isFinite(Number(tr.earlyProtectR)) ? Number(tr.earlyProtectR) : rVal;
+            allClosed.push({ ...tr, symbol: entry.symbol, rVal, runnerR, earlyProtectR });
 
             const isWin = tr.outcome === 'TP2' || tr.outcome === 'TP1' || (tr.outcome === 'TIMEOUT' && rVal > 0);
             if (tr.outcome === 'TP2') tp2++;
@@ -1122,6 +1147,7 @@ export function aggregateBatchBacktest(entries = []) {
             else if (rVal < 0) grossLossR += Math.abs(rVal);
 
             runnerTotalR += runnerR;
+            earlyProtectTotalR += earlyProtectR;
             if (runnerR > 0) runnerGrossWinR += runnerR;
             else if (runnerR < 0) runnerGrossLossR += Math.abs(runnerR);
 
@@ -1202,6 +1228,7 @@ export function aggregateBatchBacktest(entries = []) {
         ? Number((runnerGrossWinR / runnerGrossLossR).toFixed(2))
         : (runnerGrossWinR > 0 ? 9.99 : 0);
     const runnerExpectancyR = closed > 0 ? Number((runnerNetR / closed).toFixed(2)) : 0;
+    const earlyProtectNetR = Number(earlyProtectTotalR.toFixed(2));
 
     byDir.bull.winRate = byDir.bull.closed > 0 ? Math.round((byDir.bull.wins / byDir.bull.closed) * 100) : 0;
     byDir.bear.winRate = byDir.bear.closed > 0 ? Math.round((byDir.bear.wins / byDir.bear.closed) * 100) : 0;
@@ -1238,6 +1265,7 @@ export function aggregateBatchBacktest(entries = []) {
         runnerNetR,
         runnerProfitFactor,
         runnerExpectancyR,
+        earlyProtectNetR,
         maxConsecLoss,
         maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
         byDir,
@@ -1414,46 +1442,55 @@ export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPri
     let realizedR = Number.isFinite(item.realizedR) ? item.realizedR : null;
 
     if (item.dir === 'bull') {
-        if (!hitTp1 && lo <= sl) {
-            const gapLoss = (op !== null && op < sl)
-                ? Math.min(2.5, Math.abs(entry - op) / risk)
-                : 1.0;
-            status = 'SL';
-            realizedR = Number((-gapLoss - feeR).toFixed(2));
-        } else {
-            if (!hitTp1 && hi >= tp1) hitTp1 = true;
-            const hitBe = hitTp1 && lo <= entry;
-            const hitTp2 = hi >= tp2;
-            // Muhafazakâr kural: Aynı mumda hem başabaş hem TP2 değerse başabaş (CLOSED) yazılır
-            if (hitBe) {
-                status = 'CLOSED';
-                realizedR = Number((0.5 * rr1 - feeR).toFixed(2));
-            } else if (hitTp2) {
+        if (!hitTp1) {
+            if (lo <= sl) {
+                const gapLoss = (op !== null && op < sl)
+                    ? Math.min(2.5, Math.abs(entry - op) / risk)
+                    : 1.0;
+                status = 'SL';
+                realizedR = Number((-gapLoss - feeR).toFixed(2));
+            } else if (hi >= tp2) {
+                hitTp1 = true;
                 status = 'TP2';
                 realizedR = Number((0.5 * rr1 + 0.5 * rr2 - feeR).toFixed(2));
-            } else if (hitTp1) {
+            } else if (hi >= tp1) {
+                // TP1 bu mumda yeni görüldü; aynı mumun alt fitili yüzünden BE tetikleme
+                hitTp1 = true;
                 status = 'TP1';
+            }
+        } else {
+            // TP1 sonrası muhafazakâr kural: Aynı mumda hem başabaş hem TP2 değerse başabaş (CLOSED) yazılır
+            if (lo <= entry) {
+                status = 'CLOSED';
+                realizedR = Number((0.5 * rr1 - feeR).toFixed(2));
+            } else if (hi >= tp2) {
+                status = 'TP2';
+                realizedR = Number((0.5 * rr1 + 0.5 * rr2 - feeR).toFixed(2));
             }
         }
     } else {
-        if (!hitTp1 && hi >= sl) {
-            const gapLoss = (op !== null && op > sl)
-                ? Math.min(2.5, Math.abs(op - entry) / risk)
-                : 1.0;
-            status = 'SL';
-            realizedR = Number((-gapLoss - feeR).toFixed(2));
-        } else {
-            if (!hitTp1 && lo <= tp1) hitTp1 = true;
-            const hitBe = hitTp1 && hi >= entry;
-            const hitTp2 = lo <= tp2;
-            if (hitBe) {
-                status = 'CLOSED';
-                realizedR = Number((0.5 * rr1 - feeR).toFixed(2));
-            } else if (hitTp2) {
+        if (!hitTp1) {
+            if (hi >= sl) {
+                const gapLoss = (op !== null && op > sl)
+                    ? Math.min(2.5, Math.abs(op - entry) / risk)
+                    : 1.0;
+                status = 'SL';
+                realizedR = Number((-gapLoss - feeR).toFixed(2));
+            } else if (lo <= tp2) {
+                hitTp1 = true;
                 status = 'TP2';
                 realizedR = Number((0.5 * rr1 + 0.5 * rr2 - feeR).toFixed(2));
-            } else if (hitTp1) {
+            } else if (lo <= tp1) {
+                hitTp1 = true;
                 status = 'TP1';
+            }
+        } else {
+            if (hi >= entry) {
+                status = 'CLOSED';
+                realizedR = Number((0.5 * rr1 - feeR).toFixed(2));
+            } else if (lo <= tp2) {
+                status = 'TP2';
+                realizedR = Number((0.5 * rr1 + 0.5 * rr2 - feeR).toFixed(2));
             }
         }
     }

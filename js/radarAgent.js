@@ -15,13 +15,13 @@ import {
     fetchCryptoFearGreedCached,
     fetchBinanceFundingCached,
     fetchMacroSnapshotCached
-} from './dataService.js?v=20261206b1';
-import { classifyAsset } from './impactEngine.js?v=20261206b1';
+} from './dataService.js?v=20261206c1';
+import { classifyAsset } from './impactEngine.js?v=20261206c1';
 import {
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
-} from './radarUniverses.js?v=20261206b1';
+} from './radarUniverses.js?v=20261206c1';
 
 const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },
@@ -268,8 +268,9 @@ export function buildRadarAgentPrompts({
     const macroParts = [];
     for (const k of ['vix', 'dxy', 'spy', 'gold']) {
         const m = macroSnapshot && macroSnapshot[k];
-        if (m && Number.isFinite(m.last)) {
-            macroParts.push(`${m.label}: ${fmtPriceCompact(m.last)} (5g %${Number(m.chg5 || 0).toFixed(1)})`);
+        const mPrice = m && Number.isFinite(m.lastClose) ? m.lastClose : (m && Number.isFinite(m.last) ? m.last : null);
+        if (m && mPrice !== null) {
+            macroParts.push(`${m.label}: ${fmtPriceCompact(mPrice)} (5g %${Number(m.chg5 || 0).toFixed(1)})`);
         }
     }
     if (fearGreed && Number.isFinite(fearGreed.value)) {
@@ -318,8 +319,11 @@ export function buildRadarAgentPrompts({
         if (Array.isArray(it.capReasons) && it.capReasons.length) riskTags.push(`Güvenlik Tavanı: ${it.capReasons.join(', ')}`);
         if (riskTags.length) lines.push(`   Teknik Sinyaller: ${riskTags.join(' • ')}`);
 
-        if (intel.fundingRate != null) {
-            lines.push(`   Vadeli Fonlama Oranı: %${(intel.fundingRate * 100).toFixed(4)}`);
+        const fundPct = Number.isFinite(intel.fundingRatePct)
+            ? intel.fundingRatePct
+            : (Number.isFinite(intel.fundingRate) ? intel.fundingRate * 100 : null);
+        if (fundPct !== null) {
+            lines.push(`   Vadeli Fonlama Oranı: ${fundPct >= 0 ? '+' : ''}${fundPct.toFixed(4)}%`);
         }
         if (intel.riskScan && intel.riskScan.flags.length) {
             lines.push(`   Olay/Haber Risk Tarama: ${intel.riskScan.flags.map(f => f.label).join(' | ')}`);
@@ -688,7 +692,7 @@ export async function runRadarPortfolioAgent({
                 symbol: c.symbol,
                 headlines,
                 earningsDaysAway,
-                fundingRate: fundingData && Number.isFinite(fundingData.fundingRate) ? fundingData.fundingRate : null,
+                fundingRatePct: fundingData && Number.isFinite(fundingData.ratePct) ? fundingData.ratePct : null,
                 riskScan
             };
         })

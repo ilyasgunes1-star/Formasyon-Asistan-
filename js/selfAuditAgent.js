@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
-import { calcSupertrend } from './indicators.js?v=20261206b1';
-import { classifyAsset } from './impactEngine.js?v=20261206b1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206b1';
+import { calcSupertrend } from './indicators.js?v=20261206c1';
+import { classifyAsset } from './impactEngine.js?v=20261206c1';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261206c1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -210,8 +210,13 @@ export function buildAuditRecord({
     };
 }
 
+const MAX_PRIMARY_AUDIT_RECORDS = 350;
+const MAX_SHADOW_AUDIT_RECORDS = 150;
+
 /**
  * Aynı sinyali tekrar kaydetmeden (dedup) listeye ekler.
+ * Gerçek 70+ kayıtlar (en fazla 350) ve gölge 55–69 kayıtlar (en fazla 150) ayrı kotalarda tutulur;
+ * gölge kayıtlar asla gerçek 70+ kayıtları listeden itmez.
  * Dönen değer: { added: boolean, records: Array }
  */
 export function appendAuditRecordIfNew(records = [], candidate) {
@@ -229,9 +234,27 @@ export function appendAuditRecordIfNew(records = [], candidate) {
 
     if (exists) return { added: false, records: list };
     list.unshift(candidate);
+
+    const out = [];
+    let primaryCnt = 0;
+    let shadowCnt = 0;
+    for (const r of list) {
+        if (!r) continue;
+        if (r.isShadow) {
+            if (shadowCnt >= MAX_SHADOW_AUDIT_RECORDS) continue;
+            shadowCnt++;
+            out.push(r);
+        } else {
+            if (primaryCnt >= MAX_PRIMARY_AUDIT_RECORDS) continue;
+            primaryCnt++;
+            out.push(r);
+        }
+        if (out.length >= MAX_AUDIT_RECORDS) break;
+    }
+
     return {
         added: true,
-        records: list.length > MAX_AUDIT_RECORDS ? list.slice(0, MAX_AUDIT_RECORDS) : list
+        records: out
     };
 }
 
@@ -839,6 +862,12 @@ export function buildDeterministicAuditAdvice(report) {
         findings.push(r.drift.label);
         calibrations.push('Son dönem performans kayması düzelene kadar pozisyon boyutunu %50 azaltın ve en iyi formasyonlarla sınırlı kalın.');
     }
+    if (Number.isFinite(r.runnerNetR) && Number.isFinite(r.runnerProfitFactor)) {
+        const diffR = round2(r.runnerNetR - r.netR);
+        if (Math.abs(diffR) >= 0.5) {
+            findings.push(`🚀 TP1 sonrası Supertrend (10, 3) takibi ${r.runnerNetR >= 0 ? '+' : ''}${r.runnerNetR}R (PF ${r.runnerProfitFactor}) üretti — Sabit TP2'ye (${r.netR >= 0 ? '+' : ''}${r.netR}R, PF ${r.profitFactor}) kıyasla ${diffR >= 0 ? '+' : ''}${diffR}R fark.`);
+        }
+    }
 
     if (!findings.length) {
         findings.push(`Sistem ${r.closedCount} kapanan sinyalde %${r.winRate} isabet, ${r.profitFactor} Kâr Faktörü ve ${r.netR >= 0 ? '+' : ''}${r.netR}R net sonuç üretti.`);
@@ -871,9 +900,14 @@ export function buildSelfAuditAdvisorPrompts(report) {
         '}'
     ].join('\n');
 
+    const runnerLine = Number.isFinite(report.runnerNetR)
+        ? `TP1 SONRASI SUPERTREND (10, 3) KIYASLAMASI: ST Runner Net ${report.runnerNetR >= 0 ? '+' : ''}${report.runnerNetR}R (PF ${report.runnerProfitFactor}) vs Sabit TP2 Net ${report.netR >= 0 ? '+' : ''}${report.netR}R (PF ${report.profitFactor}) | Fark: ${round2(report.runnerNetR - report.netR) >= 0 ? '+' : ''}${round2(report.runnerNetR - report.netR)}R`
+        : null;
+
     const lines = [
         `GENEL KARNE: Toplam ${report.total} sinyal (${report.closedCount} kapalı, ${report.openCount} açık)`,
         `SONUÇLAR: TP2:${report.tp2} | TP1+BE:${report.tp1Be} | SL:${report.sl} | Süre Aşımı:${report.expired} | İsabet:%${report.winRate} | PF:${report.profitFactor} | Net:${report.netR >= 0 ? '+' : ''}${report.netR}R | Maks. Düşüş:-${report.maxDrawdownR}R`,
+        ...(runnerLine ? [runnerLine] : []),
         `STOP & HIZ KALİTESİ: Ort. TP1 Hızı: ${report.avgBarsToTp1 || '-'} mum | Ort. MAE: ${report.avgMaeR}R | Ort. MFE: ${report.avgMfeR}R | Kıl Payı Stop (Stop Avı): %${report.stopHuntRatePct} (${report.stopHuntCnt}/${report.sl}) | TP1'e %70+ Yaklaşıp Dönen: %${report.nearMissRatePct}`,
         `DRİFT DURUMU: ${report.drift.label}`,
         `TAHMİN MOTORU CANLI SINAVI: ${report.forecastAudit.evaluatedCount} ölçüm | Yön İsabeti %${report.forecastAudit.dirHitRate} | Koridor %${report.forecastAudit.corridorHitRate} | Dereceler: ${report.forecastAudit.byGrade.map(g => `${g.grade}:%${g.dirHitRate}(${g.count})`).join(' ')}`

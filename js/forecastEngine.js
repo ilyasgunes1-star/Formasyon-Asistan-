@@ -8,8 +8,8 @@
 // - TP1 vs Stop Temas Olasılığı + Tahmini Süre + Tahmin İptal Eşiği
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js?v=20261206b1';
-import { resampleToUpperTf } from './radarUniverses.js?v=20261206b1';
+import { calcEMA, calcWilderRSI, calcMarketMemory } from './indicators.js?v=20261206c1';
+import { resampleToUpperTf } from './radarUniverses.js?v=20261206c1';
 
 export { calcMarketMemory };
 
@@ -258,6 +258,9 @@ function findHistoricalAnalogs({ bars, logRets, rsiArr, ema200, endIdx, maxHoriz
  * 15) Üst Zaman Dilimi (Büyük Resim) Hafif Yön Tahmini
  */
 function calcUpperTfForecast(bars, timeframe) {
+    if (timeframe === '1w') {
+        return { ready: false, dir: 'neutral', score: 0, label: 'Üst Vade Yok (1W)' };
+    }
     const upBars = resampleToUpperTf(bars, timeframe);
     if (!upBars || upBars.length < 25) {
         return { ready: false, dir: 'neutral', score: 0, label: 'Veri Yetersiz' };
@@ -930,9 +933,10 @@ export function buildForecastReport({
         const medianPct = Number((((medianPrice - lastClose) / lastClose) * 100).toFixed(2));
         const bearPct = Number((((bearPrice - lastClose) / lastClose) * 100).toFixed(2));
 
-        // Asimetrik Yukarı/Aşağı Potansiyel Oranı (#16)
-        const upMag = Math.max(0.1, bullPrice - lastClose);
-        const dnMag = Math.max(0.1, lastClose - bearPrice);
+        // Asimetrik Yukarı/Aşağı Potansiyel Oranı (#16) — düşük fiyatlı coinler için oransal taban
+        const minMag = Math.max(lastClose * 1e-4, 1e-9);
+        const upMag = Math.max(minMag, bullPrice - lastClose);
+        const dnMag = Math.max(minMag, lastClose - bearPrice);
         const asymmetryRatio = Number((upMag / dnMag).toFixed(2));
 
         // Yön kararı (%45-%55 arası dürüstçe Kararsız / Pas Geç bölgesi — #13)
@@ -952,7 +956,8 @@ export function buildForecastReport({
             upperTfStatus = upperTf.dir === direction ? 'aligned' : 'conflict';
         }
 
-        // Grafik ileri projeksiyon serisi (t = 0..h)
+        // Grafik ileri projeksiyon serisi (t = 0..h) — cent altı varlıklar için dinamik ondalık hassasiyeti
+        const dec = lastClose >= 100 ? 2 : lastClose >= 1 ? 4 : lastClose >= 0.01 ? 6 : 8;
         const futureSeries = {
             upper: [],
             median: [],
@@ -961,9 +966,9 @@ export function buildForecastReport({
         };
         for (let t = 0; t <= h; t++) {
             const ts = lastTime + t * barStepSec;
-            futureSeries.upper.push({ time: ts, value: Number(((sim.curve.p75[t] + sim.curve.p85[t]) / 2).toFixed(4)) });
-            futureSeries.median.push({ time: ts, value: Number(sim.curve.p50[t].toFixed(4)) });
-            futureSeries.lower.push({ time: ts, value: Number(((sim.curve.p15[t] + sim.curve.p25[t]) / 2).toFixed(4)) });
+            futureSeries.upper.push({ time: ts, value: Number(((sim.curve.p75[t] + sim.curve.p85[t]) / 2).toFixed(dec)) });
+            futureSeries.median.push({ time: ts, value: Number(sim.curve.p50[t].toFixed(dec)) });
+            futureSeries.lower.push({ time: ts, value: Number(((sim.curve.p15[t] + sim.curve.p25[t]) / 2).toFixed(dec)) });
             if (t > 0) futureSeries.whitespace.push({ time: ts });
         }
 

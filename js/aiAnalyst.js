@@ -11,7 +11,8 @@ function fmtNum(v, maxDec = 4) {
     if (a >= 1000) return Number(v.toFixed(2));
     if (a >= 1) return Number(v.toFixed(2));
     if (a >= 0.01) return Number(v.toFixed(Math.min(4, maxDec)));
-    return Number(v.toFixed(6));
+    if (a >= 0.0001) return Number(v.toFixed(6));
+    return Number(v.toFixed(8));
 }
 
 function readSeriesLast(arr) {
@@ -25,15 +26,21 @@ function readSeriesLast(arr) {
 function getNearestPsychologicalLevel(price) {
     if (!Number.isFinite(price) || price <= 0) return null;
     let step = 1;
-    if (price >= 10000) step = 1000;
-    else if (price >= 1000) step = 100;
-    else if (price >= 100) step = 10;
-    else if (price >= 20) step = 5;
-    else if (price >= 5) step = 1;
-    else if (price >= 1) step = 0.5;
-    else if (price >= 0.1) step = 0.05;
-    else step = 0.01;
-    return Number((Math.round(price / step) * step).toFixed(4));
+    let dec = 4;
+    if (price >= 10000) { step = 1000; dec = 0; }
+    else if (price >= 1000) { step = 100; dec = 0; }
+    else if (price >= 100) { step = 10; dec = 0; }
+    else if (price >= 20) { step = 5; dec = 2; }
+    else if (price >= 5) { step = 1; dec = 2; }
+    else if (price >= 1) { step = 0.5; dec = 2; }
+    else if (price >= 0.1) { step = 0.05; dec = 4; }
+    else if (price >= 0.01) { step = 0.01; dec = 4; }
+    else {
+        const mag = Math.pow(10, Math.floor(Math.log10(price)));
+        step = mag * 0.5;
+        dec = 8;
+    }
+    return Number((Math.round(price / step) * step).toFixed(dec));
 }
 
 /**
@@ -313,6 +320,8 @@ export function buildAnalystContext({
             rr1: Number.isFinite(plan.rr1) ? Number(plan.rr1.toFixed(2)) : null,
             rr2: Number.isFinite(plan.rr2) ? Number(plan.rr2.toFixed(2)) : null,
             lowRR: Boolean(plan.lowRR),
+            mtfCapped: Boolean(plan.mtfCapped),
+            slAnchor: plan.slMeta ? `${plan.slMeta.anchorLabel} (${plan.slMeta.atrMultiple}×ATR)` : null,
             priceStatusCode: plan.priceStatus ? plan.priceStatus.code : null,
             priceStatusText: plan.priceStatus ? plan.priceStatus.text : null,
             trailingRunner: plan.trailingRunner && plan.trailingRunner.ready ? {
@@ -365,7 +374,7 @@ export function buildAnalystContext({
         : (rsi && Array.isArray(rsi.divergences) ? rsi.divergences : []);
     const rsiDivs = rawRsiDivs
         .slice(0, 2)
-        .map(d => d.label || d.name || d.type || '')
+        .map(d => d.title || d.label || d.name || d.type || '')
         .filter(Boolean);
 
     const marketTapeIntuition = extractMarketTapeIntuition(bars, a);
@@ -429,6 +438,7 @@ export function buildAnalystContext({
             total: a.totalScore ?? 0,
             rawBeforeCaps: a.rawScore ?? a.totalScore ?? 0,
             capped: Boolean(a.scoreCapped),
+            capReasons: Array.isArray(a.capReasons) ? a.capReasons : [],
             pattern: a.patScore ?? 0,
             candle: a.cdlScore ?? 0,
             candleMod: a.cdlMod ?? 0,
@@ -452,7 +462,7 @@ export function buildAnalystContext({
             rsiDivergences: rsiDivs,
             adxValue: adxLast && Number.isFinite(adxLast.adx) ? Number(adxLast.adx.toFixed(1)) : null,
             adxRegime: adxLast ? adxLast.regime : null,
-            squeezeOn: Boolean(a.squeeze && a.squeeze.isSqueezed),
+            squeezeOn: Boolean(a.squeeze && (a.squeeze.isSqueeze ?? a.squeeze.isSqueezed)),
             pocWallBlocked: Boolean(qm.pocWallBlocked),
             vwapAligned: Boolean(qm.vwapAligned),
             obvAligned: Boolean(qm.obvAligned),
@@ -464,7 +474,7 @@ export function buildAnalystContext({
         forecast: forecastSummary,
         marketTapeIntuition,
         upperTimeframe: mtfData ? {
-            tf: mtfData.tf || null,
+            tf: mtfData.upperTf || mtfData.tf || null,
             trend: mtfData.trend || null,
             nearestRes: fmtNum(mtfData.nearestRes),
             nearestSup: fmtNum(mtfData.nearestSup)
@@ -558,7 +568,8 @@ export function buildChatExportPrompt(context) {
 
     if (c.scores) {
         const sc = c.scores;
-        const capTxt = sc.capped ? ` (Ham puan ${sc.rawBeforeCaps}, kural tavanı uygulandı)` : '';
+        const reasonStr = Array.isArray(sc.capReasons) && sc.capReasons.length ? `: ${sc.capReasons.join(', ')}` : '';
+        const capTxt = sc.capped ? ` (Ham puan ${sc.rawBeforeCaps}, kural tavanı uygulandı${reasonStr})` : '';
         lines.push(`• Birleşik Güven Skoru: ${sc.total} / 100${capTxt}`);
         lines.push(`  - Kırılım: Formasyon ${sc.pattern}/35 | Mum & Hacim ${sc.candle}/35 (Etki: ${sc.candleMod}) | RSI ${sc.rsi}/30 | Üst Z.D. ${sc.mtfMod} | Endeks ${sc.benchMod} | Kalite ${sc.qualityMod} | Dış Etki ${sc.impactMod}`);
     }
@@ -582,7 +593,8 @@ export function buildChatExportPrompt(context) {
     lines.push('--- İŞLEM PLANI ---');
     if (c.tradePlan) {
         const pl = c.tradePlan;
-        lines.push(`• Yön: ${pl.direction} | Giriş: ${valOrDash(pl.entry)} | Stop-Loss: ${valOrDash(pl.stopLoss)} (Mesafe: %${valOrDash(pl.stopDistancePct)})`);
+        const anchorTxt = pl.slAnchor ? ` | Çapa: ${pl.slAnchor}` : '';
+        lines.push(`• Yön: ${pl.direction} | Giriş: ${valOrDash(pl.entry)} | Stop-Loss: ${valOrDash(pl.stopLoss)} (Mesafe: %${valOrDash(pl.stopDistancePct)}${anchorTxt})`);
         lines.push(`• Hedef 1 (TP1): ${valOrDash(pl.tp1)} (R:R 1:${valOrDash(pl.rr1)}) | Hedef 2 (TP2): ${valOrDash(pl.tp2)} (R:R 1:${valOrDash(pl.rr2)})${pl.lowRR ? ' | ⚠ Düşük R:R (<1:1.5)' : ''}`);
         if (pl.priceStatusText) lines.push(`• Güncel Fiyat Konumu: ${pl.priceStatusText}`);
         if (pl.trailingRunner) {

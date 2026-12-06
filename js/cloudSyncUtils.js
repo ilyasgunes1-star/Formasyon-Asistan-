@@ -431,6 +431,7 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
     }
 
     const localOnlyToUpload = [];
+    const localAheadToUpdate = [];
     for (const item of (Array.isArray(localList) ? localList : [])) {
         if (!item || !item.id) continue;
         const cleanId = sanitizeSignalId(item.id);
@@ -445,6 +446,7 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
             const cldRank = STATUS_RANK[existing.status] ?? 0;
             if (locRank > cldRank) {
                 byId.set(cleanId, normalized);
+                localAheadToUpdate.push({ prev: existing, next: normalized });
             }
         }
     }
@@ -456,7 +458,8 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
     const keptIds = new Set(merged.map(x => x.id));
     return {
         merged,
-        localOnlyToUpload: localOnlyToUpload.filter(x => keptIds.has(x.id))
+        localOnlyToUpload: localOnlyToUpload.filter(x => keptIds.has(x.id)),
+        localAheadToUpdate: localAheadToUpdate.filter(x => keptIds.has(x.next.id))
     };
 }
 
@@ -546,6 +549,11 @@ export function sanitizeAuditCloudPayload(records = [], uid) {
         .slice(0, MAX_CLOUD_AUDIT_ITEMS);
 
     let payloadJson = JSON.stringify(slice);
+    // Boyut sınırını aşarsa önce gölge (55–69) kayıtları düşür, gerçek 70+ kayıtları koru
+    if (payloadJson.length > MAX_APPDATA_JSON_LEN && slice.some(r => r.isShadow)) {
+        slice = slice.filter(r => !r.isShadow);
+        payloadJson = JSON.stringify(slice);
+    }
     while (payloadJson.length > MAX_APPDATA_JSON_LEN && slice.length > 10) {
         slice = slice.slice(0, Math.floor(slice.length * 0.8));
         payloadJson = JSON.stringify(slice);
@@ -571,7 +579,7 @@ export function parseAuditCloudPayload(docData) {
 
 export function auditFingerprint(records = []) {
     if (!Array.isArray(records) || !records.length) return '0';
-    return `${records.length}:${records.slice(0, 60).map(r => `${r.id}|${r.status}|${r.barsElapsed || 0}|${r.forecastEvaluated ? 1 : 0}`).join(',')}`;
+    return `${records.length}:${records.map(r => `${r.id}|${r.status}|${r.barsElapsed || 0}|${r.forecastEvaluated ? 1 : 0}`).join(',')}`;
 }
 
 export function mergeDrawingsMaps(localMap = {}, cloudMap = {}) {

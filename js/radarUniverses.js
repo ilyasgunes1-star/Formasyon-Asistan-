@@ -191,7 +191,7 @@ const RAW_GLOBAL_MACRO_50 = [
     // Değerli Metaller & Emtialar
     'GC=F', 'SI=F', 'PL=F', 'HG=F', 'CL=F', 'BZ=F', 'NG=F',
     // Majör Döviz & TL Pariteleri
-    'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'USDCHF=X', 'AUDUSD=X', 'USDTRY=X', 'EURTRY=X', 'DX-Y.NYB',
+    'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'USDCHF=X', 'AUDUSD=X', 'TRY=X', 'EURTRY=X', 'DX-Y.NYB',
     // Küresel Ana Endeksler
     '^GSPC', '^NDX', '^DJI', '^RUT', '^GDAXI', '^STOXX50E', 'XU100.IS', '^VIX',
     // 11 Resmî ABD S&P Sektör ETF'i (Sektör Rotasyonu)

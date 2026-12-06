@@ -2,7 +2,7 @@
 // VERİ SERVİSİ (BINANCE ÇOKLU UÇ NOKTA + CLOUDFLARE WORKER / YAHOO + CSV + ÖNBELLEK)
 // =====================================================================
 
-import { summarizeMacroBars } from './impactEngine.js?v=20261206b1';
+import { summarizeMacroBars } from './impactEngine.js?v=20261206c1';
 
 export const STORAGE_WORKER_KEY = 'fta_worker_url';
 export const DEFAULT_WORKER_URL = 'https://yahoo-proxy.ilyasgunes1.workers.dev';
@@ -18,13 +18,29 @@ export const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1
 
 export const WORKER_CODE = `export default {
   async fetch(request, env) {
+    const ALLOWED_ORIGINS = [
+      "https://ilyasgunes1-star.github.io",
+      "http://localhost",
+      "http://127.0.0.1"
+    ];
+    if (env && env.ALLOWED_ORIGIN) ALLOWED_ORIGINS.push(String(env.ALLOWED_ORIGIN).trim());
+    const reqOrigin = request.headers.get("Origin") || "";
+    const isOriginAllowed = Boolean(reqOrigin && ALLOWED_ORIGINS.some(prefix => reqOrigin.startsWith(prefix)));
+    const url = new URL(request.url);
+    const isAiEndpoint = url.pathname === "/ai-analyze" || url.pathname === "/ai-status";
     const cors = {
-      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Origin": isAiEndpoint ? (isOriginAllowed ? reqOrigin : ALLOWED_ORIGINS[0]) : "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type"
+      "Access-Control-Allow-Headers": "Content-Type",
+      ...(isAiEndpoint ? { "Vary": "Origin" } : {})
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-    const url = new URL(request.url);
+    if (isAiEndpoint && !isOriginAllowed) {
+      return new Response(JSON.stringify({ ok: false, error: "Yetkisiz kaynak (Origin engellendi)." }), {
+        status: 403,
+        headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+      });
+    }
     const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
 
     if (url.pathname === "/ai-status") {
