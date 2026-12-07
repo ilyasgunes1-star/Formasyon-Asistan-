@@ -418,7 +418,10 @@ export function buildJournalUpdatePatch(prevEntry, nextEntry) {
     };
 }
 
-export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_ITEMS) {
+export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_ITEMS, opts = {}) {
+    const authoritativeCloud = Boolean(opts && opts.authoritativeCloud);
+    const lastCloudSyncAt = Number(opts && opts.lastCloudSyncAt) || 0;
+
     const byId = new Map();
     const cloudIds = new Set();
 
@@ -438,8 +441,19 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
         if (!cleanId) continue;
         const normalized = { ...item, id: cleanId };
         if (!cloudIds.has(cleanId)) {
-            byId.set(cleanId, normalized);
-            localOnlyToUpload.push(normalized);
+            if (authoritativeCloud) {
+                // Bu cihaz daha önce bulutla eşitlendiyse bulutta olmayan eski kayıtlar
+                // başka bir cihazda SİLİNMİŞTİR — asla diriltme! Yalnızca son eşitlemeden
+                // SONRA çevrimdışı eklenmiş gerçek yeni kayıtları yükle.
+                const createdMs = Number(normalized.createdAt || normalized.createdAtMs || 0);
+                if (lastCloudSyncAt > 0 && createdMs > lastCloudSyncAt) {
+                    byId.set(cleanId, normalized);
+                    localOnlyToUpload.push(normalized);
+                }
+            } else {
+                byId.set(cleanId, normalized);
+                localOnlyToUpload.push(normalized);
+            }
         } else {
             const existing = byId.get(cleanId);
             const locRank = STATUS_RANK[normalized.status] ?? 0;
@@ -472,7 +486,7 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings) {
         };
     }
     const resolved = {
-        favorites: Array.isArray(cloudSettings.favorites) && cloudSettings.favorites.length
+        favorites: Array.isArray(cloudSettings.favorites)
             ? sanitizeFavorites(cloudSettings.favorites)
             : sanitizeFavorites(localSettings.favorites),
         workerUrl: sanitizeWorkerUrl(cloudSettings.workerUrl) || sanitizeWorkerUrl(localSettings.workerUrl),

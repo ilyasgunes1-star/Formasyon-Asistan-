@@ -47,7 +47,7 @@ import {
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261207i1';
+} from './cloudSyncUtils.js?v=20261207k1';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
@@ -58,6 +58,8 @@ export const OperationType = Object.freeze({
     WRITE: 'write'
 });
 
+const STORAGE_CLOUD_SYNC_META_KEY = 'fta_cloud_sync_meta_v1';
+
 let app = null;
 let db = null;
 let auth = null;
@@ -67,6 +69,7 @@ let workspaceReady = false;
 let initialized = false;
 let configAvailable = false;
 let needsRulesUpgrade = false;
+let lifecycleFlushBound = false;
 
 let unsubSettings = null;
 let unsubJournal = null;
@@ -75,11 +78,50 @@ let unsubDrawings = null;
 let settingsDebounceTimer = null;
 let auditDebounceTimer = null;
 let drawingsDebounceTimer = null;
+let pendingSettingsPayload = null;
+let pendingAuditRecords = null;
+let pendingDrawingsMap = null;
+const pendingOps = new Set();
 let lastSyncedSettingsFp = '';
 let lastSyncedAuditFp = '';
 let lastSyncedDrawingsFp = '';
 let cloudJournalCache = new Map();
 let callbacks = null;
+
+function trackPendingOp(promise) {
+    pendingOps.add(promise);
+    promise.finally(() => pendingOps.delete(promise));
+    return promise;
+}
+
+function getDeviceSyncMeta(uid) {
+    try {
+        const raw = localStorage.getItem(STORAGE_CLOUD_SYNC_META_KEY);
+        if (!raw) return { linked: false, lastSyncedAt: 0 };
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.uid === uid) {
+            return {
+                linked: true,
+                lastSyncedAt: Number(parsed.lastSyncedAt) || 0
+            };
+        }
+    } catch (e) {}
+    return { linked: false, lastSyncedAt: 0 };
+}
+
+function markDeviceSynced(uid) {
+    if (!uid) return;
+    try {
+        localStorage.setItem(STORAGE_CLOUD_SYNC_META_KEY, JSON.stringify({
+            uid,
+            lastSyncedAt: Date.now()
+        }));
+    } catch (e) {}
+}
+
+function clearDeviceSyncMeta() {
+    try { localStorage.removeItem(STORAGE_CLOUD_SYNC_META_KEY); } catch (e) {}
+}
 
 function isPermDenied(err) {
     const msg = err && err.message ? err.message : String(err || '');
@@ -131,6 +173,9 @@ function cleanupListeners() {
         clearTimeout(drawingsDebounceTimer);
         drawingsDebounceTimer = null;
     }
+    pendingSettingsPayload = null;
+    pendingAuditRecords = null;
+    pendingDrawingsMap = null;
     workspaceReady = false;
     needsRulesUpgrade = false;
     cloudJournalCache = new Map();
@@ -192,11 +237,13 @@ async function writeSettingsUpdateWithFallback(userRef, clean) {
     }
 }
 
-async function bootstrapAndAttachListeners(user) {
+async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) {
     const uid = user.uid;
     const userPath = `users/${uid}`;
     const journalPath = `users/${uid}/journal`;
     const userRef = doc(db, 'users', uid);
+    const syncMeta = getDeviceSyncMeta(uid);
+    const authoritativeCloud = Boolean(isManualPull || syncMeta.linked);
 
     emitStatus('syncing', 'Bulut verileri eşitleniyor...');
 
@@ -254,7 +301,9 @@ async function bootstrapAndAttachListeners(user) {
 
     workspaceReady = true;
 
-    // 2. İlk girişte mevcut yerel Sinyal Günlüğü kayıtlarını bulutla birleştir
+    // 2. Sinyal Günlüğü eşitleme:
+    // İlk kez bağlanan cihazda yerel kayıtlar buluta taşınır; önceden bağlanmış cihazda
+    // bulut tek gerçek kaynaktır (başka cihazda silinen kayıtlar asla diriltilmez).
     const journalQuery = query(
         collection(db, 'users', uid, 'journal'),
         where('ownerId', '==', uid),
@@ -278,7 +327,12 @@ async function bootstrapAndAttachListeners(user) {
     }
 
     const localJournal = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
-    const { merged, localOnlyToUpload, localAheadToUpdate } = mergeJournalLists(localJournal, cloudJournalItems, MAX_JOURNAL_ITEMS);
+    const { merged, localOnlyToUpload, localAheadToUpdate } = mergeJournalLists(
+        localJournal,
+        cloudJournalItems,
+        MAX_JOURNAL_ITEMS,
+        { authoritativeCloud, lastCloudSyncAt: syncMeta.lastSyncedAt }
+    );
 
     if (localOnlyToUpload.length) {
         for (const item of localOnlyToUpload) {
@@ -317,7 +371,7 @@ async function bootstrapAndAttachListeners(user) {
         callbacks.applyCloudJournal(merged);
     }
 
-    // 3. Öz-Denetim Defteri & Grafik Çizimleri (/users/{uid}/appdata/{docKey}) — kurallar güncelse tam çift yönlü eşitleme
+    // 3. Öz-Denetim Defteri & Grafik Çizimleri (/users/{uid}/appdata/{docKey})
     const auditRef = doc(db, 'users', uid, 'appdata', 'self_audit');
     const drawingsRef = doc(db, 'users', uid, 'appdata', 'drawings');
     let appDataSupported = true;
@@ -326,13 +380,15 @@ async function bootstrapAndAttachListeners(user) {
         const [aSnap, dSnap] = await Promise.all([getDoc(auditRef), getDoc(drawingsRef)]);
         const cloudAudit = aSnap.exists() ? parseAuditCloudPayload(aSnap.data()) : [];
         const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
-        const mergedAudit = mergeAuditLists(localAudit, cloudAudit);
-        lastSyncedAuditFp = auditFingerprint(mergedAudit);
+        const resolvedAudit = (authoritativeCloud && aSnap.exists())
+            ? cloudAudit
+            : mergeAuditLists(localAudit, cloudAudit);
+        lastSyncedAuditFp = auditFingerprint(resolvedAudit);
         if (callbacks && callbacks.applyCloudAudit) {
-            callbacks.applyCloudAudit(mergedAudit);
+            callbacks.applyCloudAudit(resolvedAudit);
         }
-        if (mergedAudit.length && auditFingerprint(mergedAudit) !== auditFingerprint(cloudAudit)) {
-            const cleanAud = sanitizeAuditCloudPayload(mergedAudit, uid);
+        if (!authoritativeCloud && resolvedAudit.length && auditFingerprint(resolvedAudit) !== auditFingerprint(cloudAudit)) {
+            const cleanAud = sanitizeAuditCloudPayload(resolvedAudit, uid);
             if (cleanAud) {
                 await setDoc(auditRef, { ...cleanAud, updatedAt: serverTimestamp() });
             }
@@ -340,13 +396,15 @@ async function bootstrapAndAttachListeners(user) {
 
         const cloudDraw = dSnap.exists() ? parseDrawingsCloudPayload(dSnap.data()) : {};
         const localDraw = callbacks && callbacks.getLocalDrawings ? callbacks.getLocalDrawings() : {};
-        const mergedDraw = mergeDrawingsMaps(localDraw, cloudDraw);
-        lastSyncedDrawingsFp = drawingsFingerprint(mergedDraw);
+        const resolvedDraw = (authoritativeCloud && dSnap.exists())
+            ? cloudDraw
+            : mergeDrawingsMaps(localDraw, cloudDraw);
+        lastSyncedDrawingsFp = drawingsFingerprint(resolvedDraw);
         if (callbacks && callbacks.applyCloudDrawings) {
-            callbacks.applyCloudDrawings(mergedDraw);
+            callbacks.applyCloudDrawings(resolvedDraw);
         }
-        if (Object.keys(mergedDraw).length && drawingsFingerprint(mergedDraw) !== drawingsFingerprint(cloudDraw)) {
-            const cleanDraw = sanitizeDrawingsCloudPayload(mergedDraw, uid);
+        if (!authoritativeCloud && Object.keys(resolvedDraw).length && drawingsFingerprint(resolvedDraw) !== drawingsFingerprint(cloudDraw)) {
+            const cleanDraw = sanitizeDrawingsCloudPayload(resolvedDraw, uid);
             if (cleanDraw) {
                 await setDoc(drawingsRef, { ...cleanDraw, updatedAt: serverTimestamp() });
             }
@@ -358,6 +416,8 @@ async function bootstrapAndAttachListeners(user) {
         }
     }
 
+    markDeviceSynced(uid);
+
     // 4. Gerçek zamanlı dinleyiciler (yalnızca auth + parent doc hazır olduktan sonra)
     unsubSettings = onSnapshot(userRef, snap => {
         if (!snap.exists() || snap.metadata.hasPendingWrites) return;
@@ -365,6 +425,7 @@ async function bootstrapAndAttachListeners(user) {
         const fp = settingsFingerprint(data);
         if (fp === lastSyncedSettingsFp) return;
         lastSyncedSettingsFp = fp;
+        markDeviceSynced(uid);
         if (callbacks && callbacks.applyCloudSettings) {
             callbacks.applyCloudSettings(data);
         }
@@ -389,6 +450,7 @@ async function bootstrapAndAttachListeners(user) {
         });
         nextList.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
         cloudJournalCache = nextMap;
+        markDeviceSynced(uid);
         if (callbacks && callbacks.applyCloudJournal) {
             callbacks.applyCloudJournal(nextList.slice(0, MAX_JOURNAL_ITEMS));
         }
@@ -404,13 +466,12 @@ async function bootstrapAndAttachListeners(user) {
         unsubAudit = onSnapshot(auditRef, snap => {
             if (!snap.exists() || snap.metadata.hasPendingWrites) return;
             const cloudAudit = parseAuditCloudPayload(snap.data());
-            const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
-            const mergedAudit = mergeAuditLists(localAudit, cloudAudit);
-            const fp = auditFingerprint(mergedAudit);
+            const fp = auditFingerprint(cloudAudit);
             if (fp === lastSyncedAuditFp) return;
             lastSyncedAuditFp = fp;
+            markDeviceSynced(uid);
             if (callbacks && callbacks.applyCloudAudit) {
-                callbacks.applyCloudAudit(mergedAudit);
+                callbacks.applyCloudAudit(cloudAudit);
             }
         }, () => {});
 
@@ -420,6 +481,7 @@ async function bootstrapAndAttachListeners(user) {
             const fp = drawingsFingerprint(cloudDraw);
             if (fp === lastSyncedDrawingsFp) return;
             lastSyncedDrawingsFp = fp;
+            markDeviceSynced(uid);
             if (callbacks && callbacks.applyCloudDrawings) {
                 callbacks.applyCloudDrawings(cloudDraw);
             }
@@ -498,6 +560,20 @@ export async function initCloudSync(cb) {
         }
     });
 
+    if (!lifecycleFlushBound && typeof window !== 'undefined' && typeof document !== 'undefined') {
+        lifecycleFlushBound = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && isCloudSynced()) {
+                flushPendingCloudSync().catch(() => {});
+            }
+        });
+        window.addEventListener('pagehide', () => {
+            if (isCloudSynced()) {
+                flushPendingCloudSync().catch(() => {});
+            }
+        });
+    }
+
     return true;
 }
 
@@ -544,7 +620,9 @@ export async function signInWithGoogle() {
 }
 
 export async function signOutCloud() {
+    try { await flushPendingCloudSync(); } catch (e) {}
     cleanupListeners();
+    clearDeviceSyncMeta();
     if (!auth) {
         emitStatus('signed_out', 'Yerel mod');
         return;
@@ -570,34 +648,68 @@ export function getCloudUser() {
     };
 }
 
+async function commitSettingsSync(localSettings) {
+    if (!isCloudSynced() || !localSettings) return;
+    const uid = currentUser.uid;
+    const userPath = `users/${uid}`;
+    let clean;
+    try {
+        clean = sanitizeSettingsPayload(localSettings, uid);
+    } catch (e) {
+        return;
+    }
+    const nextFp = settingsFingerprint(clean);
+    if (nextFp === lastSyncedSettingsFp) return;
+
+    try {
+        await writeSettingsUpdateWithFallback(doc(db, 'users', uid), clean);
+        lastSyncedSettingsFp = nextFp;
+        markDeviceSynced(uid);
+    } catch (err) {
+        if (callbacks && callbacks.onNotice) {
+            callbacks.onNotice('Bulut ayar kaydı başarısız oldu; internet bağlantınızı kontrol edip tekrar deneyin.', 'warn');
+        }
+        try {
+            handleFirestoreError(err, OperationType.UPDATE, userPath);
+        } catch (e) {}
+    }
+}
+
 export function scheduleSettingsSync(localSettings) {
     if (!isCloudSynced()) return;
     const fp = settingsFingerprint(localSettings);
     if (!fp || fp === lastSyncedSettingsFp) return;
 
+    pendingSettingsPayload = localSettings;
     if (settingsDebounceTimer) clearTimeout(settingsDebounceTimer);
-    settingsDebounceTimer = setTimeout(async () => {
-        if (!isCloudSynced()) return;
-        const uid = currentUser.uid;
-        const userPath = `users/${uid}`;
-        let clean;
-        try {
-            clean = sanitizeSettingsPayload(localSettings, uid);
-        } catch (e) {
-            return;
-        }
-        const nextFp = settingsFingerprint(clean);
-        if (nextFp === lastSyncedSettingsFp) return;
+    settingsDebounceTimer = setTimeout(() => {
+        settingsDebounceTimer = null;
+        const payload = pendingSettingsPayload;
+        pendingSettingsPayload = null;
+        if (payload) trackPendingOp(commitSettingsSync(payload));
+    }, 300);
+}
 
-        try {
-            await writeSettingsUpdateWithFallback(doc(db, 'users', uid), clean);
-            lastSyncedSettingsFp = nextFp;
-        } catch (err) {
-            try {
-                handleFirestoreError(err, OperationType.UPDATE, userPath);
-            } catch (e) {}
+async function commitAuditSync(records) {
+    if (!isCloudSynced() || needsRulesUpgrade || !Array.isArray(records)) return;
+    const uid = currentUser.uid;
+    const clean = sanitizeAuditCloudPayload(records, uid);
+    if (!clean) return;
+    const nextFp = auditFingerprint(records);
+    if (nextFp === lastSyncedAuditFp) return;
+    try {
+        await setDoc(doc(db, 'users', uid, 'appdata', 'self_audit'), {
+            ...clean,
+            updatedAt: serverTimestamp()
+        });
+        lastSyncedAuditFp = nextFp;
+        markDeviceSynced(uid);
+    } catch (err) {
+        if (isPermDenied(err)) {
+            needsRulesUpgrade = true;
+            emitStatus('synced', 'Eşitlendi (Öz-Denetim için kural güncellemesi bekleniyor)');
         }
-    }, 1200);
+    }
 }
 
 export function scheduleAuditSync(records) {
@@ -605,27 +717,36 @@ export function scheduleAuditSync(records) {
     const fp = auditFingerprint(records);
     if (fp === lastSyncedAuditFp) return;
 
+    pendingAuditRecords = records;
     if (auditDebounceTimer) clearTimeout(auditDebounceTimer);
-    auditDebounceTimer = setTimeout(async () => {
-        if (!isCloudSynced() || needsRulesUpgrade) return;
-        const uid = currentUser.uid;
-        const clean = sanitizeAuditCloudPayload(records, uid);
-        if (!clean) return;
-        const nextFp = auditFingerprint(records);
-        if (nextFp === lastSyncedAuditFp) return;
-        try {
-            await setDoc(doc(db, 'users', uid, 'appdata', 'self_audit'), {
-                ...clean,
-                updatedAt: serverTimestamp()
-            });
-            lastSyncedAuditFp = nextFp;
-        } catch (err) {
-            if (isPermDenied(err)) {
-                needsRulesUpgrade = true;
-                emitStatus('synced', 'Eşitlendi (Öz-Denetim için kural güncellemesi bekleniyor)');
-            }
+    auditDebounceTimer = setTimeout(() => {
+        auditDebounceTimer = null;
+        const payload = pendingAuditRecords;
+        pendingAuditRecords = null;
+        if (payload) trackPendingOp(commitAuditSync(payload));
+    }, 800);
+}
+
+async function commitDrawingsSync(drawingsMap) {
+    if (!isCloudSynced() || needsRulesUpgrade || !drawingsMap) return;
+    const uid = currentUser.uid;
+    const clean = sanitizeDrawingsCloudPayload(drawingsMap, uid);
+    if (!clean) return;
+    const nextFp = drawingsFingerprint(drawingsMap);
+    if (nextFp === lastSyncedDrawingsFp) return;
+    try {
+        await setDoc(doc(db, 'users', uid, 'appdata', 'drawings'), {
+            ...clean,
+            updatedAt: serverTimestamp()
+        });
+        lastSyncedDrawingsFp = nextFp;
+        markDeviceSynced(uid);
+    } catch (err) {
+        if (isPermDenied(err)) {
+            needsRulesUpgrade = true;
+            emitStatus('synced', 'Eşitlendi (Çizimler için kural güncellemesi bekleniyor)');
         }
-    }, 1600);
+    }
 }
 
 export function scheduleDrawingsSync(drawingsMap) {
@@ -633,27 +754,50 @@ export function scheduleDrawingsSync(drawingsMap) {
     const fp = drawingsFingerprint(drawingsMap);
     if (fp === lastSyncedDrawingsFp) return;
 
+    pendingDrawingsMap = drawingsMap;
     if (drawingsDebounceTimer) clearTimeout(drawingsDebounceTimer);
-    drawingsDebounceTimer = setTimeout(async () => {
-        if (!isCloudSynced() || needsRulesUpgrade) return;
-        const uid = currentUser.uid;
-        const clean = sanitizeDrawingsCloudPayload(drawingsMap, uid);
-        if (!clean) return;
-        const nextFp = drawingsFingerprint(drawingsMap);
-        if (nextFp === lastSyncedDrawingsFp) return;
-        try {
-            await setDoc(doc(db, 'users', uid, 'appdata', 'drawings'), {
-                ...clean,
-                updatedAt: serverTimestamp()
-            });
-            lastSyncedDrawingsFp = nextFp;
-        } catch (err) {
-            if (isPermDenied(err)) {
-                needsRulesUpgrade = true;
-                emitStatus('synced', 'Eşitlendi (Çizimler için kural güncellemesi bekleniyor)');
-            }
-        }
-    }, 1400);
+    drawingsDebounceTimer = setTimeout(() => {
+        drawingsDebounceTimer = null;
+        const payload = pendingDrawingsMap;
+        pendingDrawingsMap = null;
+        if (payload) trackPendingOp(commitDrawingsSync(payload));
+    }, 600);
+}
+
+export async function flushPendingCloudSync() {
+    if (!isCloudSynced()) return;
+    const tasks = [];
+    if (settingsDebounceTimer) {
+        clearTimeout(settingsDebounceTimer);
+        settingsDebounceTimer = null;
+    }
+    if (pendingSettingsPayload) {
+        const payload = pendingSettingsPayload;
+        pendingSettingsPayload = null;
+        tasks.push(trackPendingOp(commitSettingsSync(payload)));
+    }
+    if (auditDebounceTimer) {
+        clearTimeout(auditDebounceTimer);
+        auditDebounceTimer = null;
+    }
+    if (pendingAuditRecords) {
+        const payload = pendingAuditRecords;
+        pendingAuditRecords = null;
+        tasks.push(trackPendingOp(commitAuditSync(payload)));
+    }
+    if (drawingsDebounceTimer) {
+        clearTimeout(drawingsDebounceTimer);
+        drawingsDebounceTimer = null;
+    }
+    if (pendingDrawingsMap) {
+        const payload = pendingDrawingsMap;
+        pendingDrawingsMap = null;
+        tasks.push(trackPendingOp(commitDrawingsSync(payload)));
+    }
+    const allOps = [...tasks, ...pendingOps];
+    if (allOps.length) {
+        await Promise.allSettled(allOps);
+    }
 }
 
 async function writeJournalDocWithFallback(uid, clean) {
@@ -702,13 +846,19 @@ export async function syncJournalCreate(entry) {
     const clean = sanitizeJournalPayload(entry, uid);
     if (!clean) return;
     const sigPath = `users/${uid}/journal/${clean.id}`;
-    try {
-        await writeJournalDocWithFallback(uid, clean);
-    } catch (err) {
+    return trackPendingOp((async () => {
         try {
-            handleFirestoreError(err, OperationType.CREATE, sigPath);
-        } catch (e) {}
-    }
+            await writeJournalDocWithFallback(uid, clean);
+            markDeviceSynced(uid);
+        } catch (err) {
+            if (callbacks && callbacks.onNotice) {
+                callbacks.onNotice('Sinyal buluta kaydedilemedi; bağlantınızı kontrol edin.', 'warn');
+            }
+            try {
+                handleFirestoreError(err, OperationType.CREATE, sigPath);
+            } catch (e) {}
+        }
+    })());
 }
 
 export async function syncJournalUpdate(nextEntry) {
@@ -723,17 +873,20 @@ export async function syncJournalUpdate(nextEntry) {
     if (!patch) return;
 
     const sigPath = `users/${uid}/journal/${cleanId}`;
-    try {
-        await updateDoc(doc(db, 'users', uid, 'journal', cleanId), {
-            ...patch,
-            updatedAt: serverTimestamp()
-        });
-        cloudJournalCache.set(cleanId, { ...prev, ...patch });
-    } catch (err) {
+    return trackPendingOp((async () => {
         try {
-            handleFirestoreError(err, OperationType.UPDATE, sigPath);
-        } catch (e) {}
-    }
+            await updateDoc(doc(db, 'users', uid, 'journal', cleanId), {
+                ...patch,
+                updatedAt: serverTimestamp()
+            });
+            cloudJournalCache.set(cleanId, { ...prev, ...patch });
+            markDeviceSynced(uid);
+        } catch (err) {
+            try {
+                handleFirestoreError(err, OperationType.UPDATE, sigPath);
+            } catch (e) {}
+        }
+    })());
 }
 
 export async function syncJournalDelete(signalId) {
@@ -742,14 +895,20 @@ export async function syncJournalDelete(signalId) {
     const cleanId = sanitizeSignalId(signalId);
     if (!cleanId) return;
     const sigPath = `users/${uid}/journal/${cleanId}`;
-    try {
-        await deleteDoc(doc(db, 'users', uid, 'journal', cleanId));
-        cloudJournalCache.delete(cleanId);
-    } catch (err) {
+    return trackPendingOp((async () => {
         try {
-            handleFirestoreError(err, OperationType.DELETE, sigPath);
-        } catch (e) {}
-    }
+            await deleteDoc(doc(db, 'users', uid, 'journal', cleanId));
+            cloudJournalCache.delete(cleanId);
+            markDeviceSynced(uid);
+        } catch (err) {
+            if (callbacks && callbacks.onNotice) {
+                callbacks.onNotice('Sinyal buluttan silinemedi; bağlantınızı kontrol edip tekrar deneyin.', 'warn');
+            }
+            try {
+                handleFirestoreError(err, OperationType.DELETE, sigPath);
+            } catch (e) {}
+        }
+    })());
 }
 
 export async function syncJournalDeleteMany(signalIds) {
@@ -759,9 +918,13 @@ export async function syncJournalDeleteMany(signalIds) {
 
 export async function forcePullSync() {
     if (!currentUser || !db) return false;
+    // Önce bu cihazda az önce yapılan bekleyen silme/değişiklikleri buluta gönder!
+    try {
+        await flushPendingCloudSync();
+    } catch (e) {}
     cleanupListeners();
     try {
-        await bootstrapAndAttachListeners(currentUser);
+        await bootstrapAndAttachListeners(currentUser, { isManualPull: true });
         return true;
     } catch (err) {
         emitStatus('error', 'Yenileme başarısız');

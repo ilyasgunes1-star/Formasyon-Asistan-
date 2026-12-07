@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207i1';
+} from './dataService.js?v=20261207k1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207i1';
+} from './impactEngine.js?v=20261207k1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207i1';
+} from './autocompleteService.js?v=20261207k1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207i1';
+} from './indicators.js?v=20261207k1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207i1';
+} from './patternEngine.js?v=20261207k1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207i1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207k1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207i1';
+} from './tradePlanAndBacktest.js?v=20261207k1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207i1';
+} from './chartManager.js?v=20261207k1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207i1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207k1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207i1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207i1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207k1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207k1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207i1';
+} from './cloudSync.js?v=20261207k1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207i1';
+} from './journalCardRenderer.js?v=20261207k1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,9 +131,9 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207i1';
+} from './radarUniverses.js?v=20261207k1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207i1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207k1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
@@ -143,18 +143,18 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207i1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207i1';
+} from './portfolioBacktest.js?v=20261207k1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207k1';
 import {
     US_SECTOR_ETFS,
     rankUsSectors,
     getStockSectorBadgeInfo
-} from './sectorRotation.js?v=20261207i1';
+} from './sectorRotation.js?v=20261207k1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207i1';
+} from './tradeCoachAgent.js?v=20261207k1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -168,21 +168,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207i1';
+} from './selfAuditAgent.js?v=20261207k1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207i1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207k1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207i1';
+} from './aiAnalyst.js?v=20261207k1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207i1';
+} from './agentCommittee.js?v=20261207k1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -397,9 +397,9 @@ function fallbackCopy(text, successMsg = 'Panoya kopyalandı.') {
 function loadFavorites() {
     try {
         const raw = localStorage.getItem(STORAGE_FAV_KEY);
-        if (raw) {
+        if (raw !== null) {
             const arr = JSON.parse(raw);
-            if (Array.isArray(arr) && arr.length) {
+            if (Array.isArray(arr)) {
                 state.favorites = [...new Set(arr.map(x => String(x).toUpperCase().trim()).filter(Boolean))];
                 return;
             }
@@ -6809,9 +6809,9 @@ function applyCloudSettingsToApp(cloudData) {
     if (!cloudData || typeof cloudData !== 'object') return;
     applyingRemoteState = true;
     try {
-        if (Array.isArray(cloudData.favorites) && cloudData.favorites.length) {
+        if (Array.isArray(cloudData.favorites)) {
             state.favorites = [...cloudData.favorites];
-        try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) { /* localStorage erişilemez olabilir */ }
+            try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) { /* localStorage erişilemez olabilir */ }
             renderFavoritesBar();
             updateCurFavButtons();
             renderFavModalList();
@@ -6873,7 +6873,9 @@ function applyCloudJournalToApp(mergedJournal) {
     if (!Array.isArray(mergedJournal)) return;
     applyingRemoteState = true;
     try {
+        const activeIds = new Set();
         state.journal = mergedJournal.map(item => {
+            if (item && item.id) activeIds.add(String(item.id));
             if (item && item.snapshot) {
                 state.journalSnapshots[item.id] = item.snapshot;
                 const copy = { ...item };
@@ -6882,6 +6884,9 @@ function applyCloudJournalToApp(mergedJournal) {
             }
             return item;
         });
+        for (const k of Object.keys(state.journalSnapshots || {})) {
+            if (!activeIds.has(String(k))) delete state.journalSnapshots[k];
+        }
         saveJournal();
         if ($('journalModal') && !$('journalModal').classList.contains('hidden')) {
             renderJournalModal();
@@ -8143,19 +8148,18 @@ function bindEvents() {
 const STORAGE_ASIDE_COLLAPSE_KEY = 'fta_aside_collapsed_v1';
 
 function initCollapsibleAsideCards() {
-    const aside = document.querySelector('aside.lg\\:col-span-4');
-    if (!aside) return;
+    const cards = [...document.querySelectorAll('[data-card-key]')];
+    if (!cards.length) return;
     let saved = {};
     try {
         const raw = localStorage.getItem(STORAGE_ASIDE_COLLAPSE_KEY);
         if (raw) saved = JSON.parse(raw) || {};
     } catch (e) { saved = {}; }
 
-    const cards = [...aside.children].filter(el => el.classList.contains('bg-panel'));
     cards.forEach((card, idx) => {
         const header = card.firstElementChild;
         if (!header) return;
-        const cardKey = `card_${idx}`;
+        const cardKey = card.dataset.cardKey || `card_${idx}`;
         const isCollapsed = Boolean(saved[cardKey]);
         if (isCollapsed) card.classList.add('aside-card-collapsed');
 
@@ -8168,10 +8172,16 @@ function initCollapsibleAsideCards() {
         btn.className = 'w-6 h-6 rounded-lg bg-card hover:bg-hoverc border border-borderc text-slate-400 hover:text-white text-[11px] font-bold flex items-center justify-center shrink-0 transition ml-1';
         btn.textContent = isCollapsed ? '▸' : '▾';
 
-        // Başlığın sağındaki gruba veya doğrudan başlık sonuna ekle
+        // Başlığın sağındaki gruba veya tekil rozeti bir flex grubunda sararak sağa yasla
         const rightGroup = header.lastElementChild;
         if (rightGroup && rightGroup.classList.contains('flex') && rightGroup !== header.firstElementChild) {
             rightGroup.appendChild(btn);
+        } else if (rightGroup && rightGroup !== header.firstElementChild) {
+            const wrap = document.createElement('div');
+            wrap.className = 'flex items-center gap-1.5 shrink-0';
+            header.insertBefore(wrap, rightGroup);
+            wrap.appendChild(rightGroup);
+            wrap.appendChild(btn);
         } else {
             header.appendChild(btn);
         }
