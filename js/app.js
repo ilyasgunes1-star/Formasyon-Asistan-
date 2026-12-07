@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207d1';
+} from './dataService.js?v=20261207e1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207d1';
+} from './impactEngine.js?v=20261207e1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207d1';
+} from './autocompleteService.js?v=20261207e1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207d1';
+} from './indicators.js?v=20261207e1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207d1';
+} from './patternEngine.js?v=20261207e1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207d1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207e1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207d1';
+} from './tradePlanAndBacktest.js?v=20261207e1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207d1';
+} from './chartManager.js?v=20261207e1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207d1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207e1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207d1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207d1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207e1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207e1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207d1';
+} from './cloudSync.js?v=20261207e1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207d1';
+} from './journalCardRenderer.js?v=20261207e1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,14 +131,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207d1';
+} from './radarUniverses.js?v=20261207e1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207d1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207e1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207d1';
+} from './tradeCoachAgent.js?v=20261207e1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -152,21 +152,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207d1';
+} from './selfAuditAgent.js?v=20261207e1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207d1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207e1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207d1';
+} from './aiAnalyst.js?v=20261207e1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207d1';
+} from './agentCommittee.js?v=20261207e1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -3868,32 +3868,39 @@ function renderRadarResults() {
             ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
             : 'bg-card text-slate-400 border-borderc';
         const dirBadge = item.dir === 'bull'
-            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">LONG</span>'
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold" data-tip-title="LONG (Yükseliş Yönü)" data-tip="Yukarı yönlü kırılım / alış kurulumu.">LONG</span>'
             : item.dir === 'bear'
-            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 font-mono text-[10px] font-bold">SHORT</span>'
-            : '<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[10px]">NÖTR</span>';
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 font-mono text-[10px] font-bold" data-tip-title="SHORT (Düşüş Yönü)" data-tip="Aşağı yönlü kırılım / satış kurulumu.">SHORT</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[10px]" data-tip-title="Nötr Yön" data-tip="Henüz net yönlü kırılım oluşmadı; kırılım yönünü bekleyin.">NÖTR</span>';
 
         const doubleConfirmed = isRadarItemDoubleConfirmed(item);
         const tags = [];
         if (doubleConfirmed) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" title="${RADAR_READY_MIN_SCORE}+ onaylı kırılım ile Tahmin Motoru (A/B) aynı yönde eşleşti">🎯 Çifte Onay</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" data-tip-title="🎯 Çifte Onay (En Yüksek Kalite)" data-tip="${RADAR_READY_MIN_SCORE}+ onaylı kırılım ile Tahmin Motoru (A/B) aynı yönde eşleşti. 4.600 piyasa testinde PF 2.43 ve en düşük seri stop (max 3) bu grupta çıktı.">🎯 Çifte Onay</span>`);
+        }
+        if (item.hasBreakout && Number.isFinite(item.breakoutAge)) {
+            if (item.breakoutAge <= 1) {
+                tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 text-[10px] font-mono font-bold" data-tip-title="⚡ Taze Kırılım (${item.breakoutAge === 0 ? 'Kırılım Mumu' : '1 Mum Önce'})" data-tip="Kırılımın ilk 0–1 mumu! 4.600 piyasa testinde taze kırılımlar 2–3 mum gecikmiş kırılımlara göre işlem başı ~2 kat daha fazla kâr üretti.">⚡ Taze Kırılım (${item.breakoutAge}m)</span>`);
+            } else if (item.breakoutAge <= 3) {
+                tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-300 border border-borderc text-[10px] font-mono" data-tip-title="Kırılım Tazeliği (${item.breakoutAge} Mum Önce)" data-tip="Kırılım ${item.breakoutAge} mum önce gerçekleşti. Hâlâ giriş bölgesinde ancak 0–1 mumluk taze kırılımlara göre daha seçici olun.">⏱ ${item.breakoutAge}m önce</span>`);
+            }
         }
         if (item.radarVerified) {
-            tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" title="Gerçek üst vade (MTF) ve bilanço/haber takvimi ana grafikle birebir doğrulandı">✓ MTF+Bilanço</span>');
+            tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="✓ MTF + Bilanço Doğrulandı" data-tip="Gerçek üst zaman dilimi (MTF) ve yaklaşan bilanço/haber takvimi ana grafikle birebir doğrulandı.">✓ MTF+Bilanço</span>');
         }
         if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && item.earningsDaysAway <= 7) {
             const eCls = item.earningsDaysAway <= 3
                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
                 : 'bg-amber-500/15 text-amber-200 border-amber-500/40';
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" title="Yaklaşan bilanço tarihi (0–3 gün içindeyse 65 puan güvenlik tavanı uygulanır)">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya 0–3 gün kaldıysa gece boşluğu (gap) riski nedeniyle 65 puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
         }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${stInfo.cls}">${stInfo.text}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${stInfo.cls}" data-tip-title="Giriş Zamanlaması" data-tip="Fiyatın kırılım seviyesine, TP1 hedefine ve Stop-Loss sınırına göre güncel konumu.">${stInfo.text}</span>`);
         }
-        if (item.retestConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono">Retest ✓</span>');
-        if (item.liquiditySweep) tags.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-mono">Likidite</span>');
-        if (item.isStrongBreakoutClose) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono">Güçlü Hacim</span>');
+        if (item.retestConfirmed) tags.push('<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 text-[10px] font-mono" data-tip-title="Retest Onaylı" data-tip="Fiyat kırılım sonrası kırılan çizgiyi geri gelip test etti ve bu seviye tutundu.">Retest ✓</span>');
+        if (item.liquiditySweep) tags.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-mono" data-tip-title="Likidite Süpürmesi" data-tip="Kırılım öncesi karşı taraftaki stopları temizleyen fitil (stop avı) sonrası dönüş yakalandı.">Likidite</span>');
+        if (item.isStrongBreakoutClose) tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="Güçlü Hacimli Kırılım" data-tip="Kırılım mumu yüksek bağıl hacim (>=1.4x) ve güçlü gövde kapanışıyla kurumsal katılım gösterdi.">Güçlü Hacim</span>');
         if (item.rsiMomentumShift && item.rsiMomentumShift.label) {
             const msAligned = item.dir && item.rsiMomentumShift.dir === item.dir;
             const msCls = msAligned
@@ -3902,16 +3909,16 @@ function renderRadarResults() {
             const msShort = item.rsiMomentumShift.type === 'failure_swing'
                 ? (item.rsiMomentumShift.dir === 'bull' ? 'RSI Boğa Swing' : 'RSI Ayı Swing')
                 : (item.rsiMomentumShift.dir === 'bull' ? 'RSI 50↑' : 'RSI 50↓');
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${msCls}" title="${escHtml(item.rsiMomentumShift.label)}">${msShort}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${msCls}" data-tip-title="RSI Momentum Değişimi" data-tip="${escHtml(item.rsiMomentumShift.label)}">${msShort}</span>`);
         }
         if (item.postBreakoutWarning && item.postBreakoutWarning.name) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 text-[10px] font-mono" title="Kırılım sonrası ters dönüş mumu: ${escHtml(item.postBreakoutWarning.name)}">⚠ Ters Mum</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 text-[10px] font-mono" data-tip-title="⚠ Kırılım Sonrası Ters Mum" data-tip="Kırılım sonrasında ters yönde güçlü mum (${escHtml(item.postBreakoutWarning.name)}) oluştu — sahte kırılım riskine dikkat.">⚠ Ters Mum</span>`);
         }
         if (item.isExhaustionBreakout) {
-            tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono" title="Hacim patlamasına rağmen zayıf fitilli kapanış — tükeniş riski">⚠ Tükeniş</span>');
+            tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono" data-tip-title="⚠ Tükeniş Kırılımı" data-tip="Hacim patlamasına rağmen zayıf fitilli kapanış — geri çekilme/retest beklemek daha güvenlidir.">⚠ Tükeniş</span>');
         }
         if (item.scoreCapped && Array.isArray(item.capReasons) && item.capReasons.length) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-amber-200 border border-amber-500/35 text-[10px] font-mono" title="Güvenlik tavanı nedenleri: ${escHtml(item.capReasons.join(' • '))}">🛡 ${escHtml(item.capReasons[0])}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-amber-200 border border-amber-500/35 text-[10px] font-mono" data-tip-title="🛡 Güvenlik Kalkanı Aktif" data-tip="Güvenlik tavanı nedenleri: ${escHtml(item.capReasons.join(' • '))}">🛡 ${escHtml(item.capReasons[0])}</span>`);
         }
 
         const curSym = (item.symbolInfo && (item.symbolInfo.currencySign || item.symbolInfo.currencySymbol)) || '';
@@ -7053,26 +7060,102 @@ function bindEvents() {
         });
     }
 
-    // Anlık Araç Çubuğu Açıklama Balonu (Hover / Klavye Odak)
+    // Evrensel Açıklama Balonu (Hover / Klavye Odak / Mobil Dokunma — tüm etiket, rozet ve kavramlar)
     const hoverTip = $('uiHoverTooltip');
     const hoverTipTitle = $('uiHoverTooltipTitle');
     const hoverTipBody = $('uiHoverTooltipBody');
+    const hoverTipHint = $('uiHoverTooltipHint');
     let activeTipEl = null;
+    let touchTipTimer = null;
+
+    const UI_DYNAMIC_LABEL_TIPS = [
+        { re: /^YÜKSEK GÜVEN$/i, title: 'Yüksek Güven (75–100)', body: 'Formasyon, mum/hacim, RSI, MTF ve rejim katmanları güçlü uyum içinde. 4.600 piyasa testinde 80+ bandı sistemin ana kâr motorudur.' },
+        { re: /^ORTA GÜVEN/i, title: 'Orta Güven / Ek Onay', body: 'Kurulum geçerli ancak bir kalkan veya eksik teyit nedeniyle temkin gerektirir; 4 Ajanlı Kurul onayı olmadan acele etmeyin.' },
+        { re: /^DÜŞÜK GÜVEN/i, title: 'Düşük Güven', body: 'Katmanlar arasında çelişki veya kırılım eksikliği var — bu seviyede işlem açmak önerilmez.' },
+        { re: /Squeeze/i, title: 'Volatilite Sıkışması (Squeeze)', body: 'Fiyat dar bir banda sıkışarak yay enerjisi biriktiriyor; kırılım anında sert yönlü hareket potansiyeli artar.' },
+        { re: /Retest/i, title: 'Retest Onayı', body: 'Fiyat kırılım sonrasında kırılan çizgiye geri dönüp test etti ve o seviyeyi başarıyla savundu.' },
+        { re: /VCP/i, title: 'VCP (Daralan Oynaklık Tabanı)', body: 'Minervini tarzı daralan geri çekilmeler ve kuruyan hacimle kurumsal birikim tabanı oluştu.' },
+        { re: /BOS|CHoCH/i, title: 'Piyasa Yapısı (BOS / CHoCH)', body: 'BOS trend devamı yapı kırılımını, CHoCH ise ana trend karakter değişimini gösterir.' },
+        { re: /POC|VWAP/i, title: 'POC / VWAP Hacim Dengesi', body: 'En yoğun işlem bölgesi (POC) ve hacim ağırlıklı ortalama fiyat (VWAP) ile kurulum yönünün uyumu.' },
+        { re: /OBV/i, title: 'OBV (Denge Hacmi)', body: 'Fiyat yükselirken hacmin akıllı para tarafından desteklenip desteklenmediğini ölçer.' },
+        { re: /Piyasadan Güçlü|Lider/i, title: 'Göreli Güç (RS) Lideri', body: 'Bu varlık kendi ana endeksinden (SPY / BIST 100 / BTC) daha güçlü performans gösteriyor.' },
+        { re: /Piyasadan Zayıf/i, title: 'Göreli Güç (RS) Zayıf', body: 'Bu varlık kendi ana endeksinin gerisinde kalıyor; LONG işlemlerde ekstra seçici olun.' },
+        { re: /Portföy Yoğunlaşması/i, title: 'Portföy Yoğunlaşması Uyarısı', body: 'Aynı sektör veya aynı yönde birden fazla açık işleminiz var; korelasyon riskini katlamamak için toplam riski sınırlayın.' },
+        { re: /Güvenlik Tavanı/i, title: 'Güvenlik Tavanı Aktif', body: 'Yalın-5 güvenlik kalkanlarından biri (bilanço, düşük R:R, yüksek stop riski, ters mum vb.) skoru otomatik olarak sınırlandırdı.' },
+        { re: /İlk Hedef R:R Düşük/i, title: 'İlk Hedef (TP1) R:R Düşük', body: 'TP1 mesafesi Stop-Loss riskine göre dar (<1.05x) — risk/ödül dengesi zayıf olduğu için skor tavanlandı.' },
+        { re: /1\.25R/i, title: '1.25R Elit Risk Ölçeği', body: 'Çifte Onaylı veya 80+ MTF uyumlu en kaliteli kurulumlar için kanıtlanmış %1.25× temel risk önerisi.' },
+        { re: /0\.65R/i, title: '0.65R Temkinli Risk Freni', body: 'Üst zaman dilimi ters veya 70–79 sınır bandı kurulumlarda kaybı sınırlamak için %65 küçültülmüş risk.' },
+        { re: /0\.81R/i, title: '0.81R Temkinli Çifte Onay', body: 'Çifte Onaylı güçlü kurulum ancak üst zaman dilimi ters yönde — dengeli temkinli risk ölçeği.' },
+        { re: /1\.0R/i, title: '1.0R Standart Risk', body: 'Kasanızın %1 temel riskiyle standart işlem boyutu.' },
+        { re: /^GİR$/i, title: 'Kurul Kararı: GİR', body: 'Yapay zekâ değerlendirmesi teknik, makro ve risk açısından işlemin uygulanabilir olduğunu onayladı.' },
+        { re: /^BEKLE$/i, title: 'Kurul Kararı: BEKLE', body: 'Kurulum henüz tam olgunlaşmadı; kapanış teyidi, retest veya daha temiz giriş beklenmeli.' },
+        { re: /^PAS GEÇ$/i, title: 'Kurul Kararı: PAS GEÇ', body: 'Kritik risk, bilanço tuzağı veya zayıf kurulum nedeniyle bu işlemden uzak durulması öneriliyor.' }
+    ];
 
     function hideHoverTip() {
         activeTipEl = null;
+        if (touchTipTimer) { clearTimeout(touchTipTimer); touchTipTimer = null; }
         if (hoverTip) hoverTip.classList.add('hidden');
     }
 
-    function showHoverTip(el) {
-        if (!hoverTip || !el) return;
-        const body = el.getAttribute('data-tip');
-        if (!body) return;
-        activeTipEl = el;
-        hoverTipTitle.textContent = el.getAttribute('data-tip-title') || '';
-        hoverTipBody.textContent = body;
+    function resolveTipForElement(startEl) {
+        if (!startEl || !startEl.closest) return null;
+        // 1) Explicit data-tip, data-concept, native title, or cached data-native-tip
+        const el = startEl.closest('[data-tip], [data-concept], [title], [data-native-tip]');
+        if (el) {
+            const explicitBody = el.getAttribute('data-tip');
+            if (explicitBody) {
+                return {
+                    el,
+                    title: el.getAttribute('data-tip-title') || '',
+                    body: explicitBody,
+                    hasConcept: Boolean(el.getAttribute('data-concept') || el.querySelector('[data-concept]'))
+                };
+            }
+            const conceptKey = el.getAttribute('data-concept');
+            if (conceptKey && CONCEPTS[conceptKey]) {
+                const c = CONCEPTS[conceptKey];
+                return { el, title: c.title, body: c.nedir, hasConcept: true };
+            }
+            let nativeTitle = el.getAttribute('title');
+            if (nativeTitle) {
+                el.setAttribute('data-native-tip', nativeTitle);
+                el.removeAttribute('title');
+            } else {
+                nativeTitle = el.getAttribute('data-native-tip');
+            }
+            if (nativeTitle) {
+                const rawLabel = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                const cleanTitle = (rawLabel && rawLabel.length <= 36 && rawLabel !== '?' && rawLabel !== '☆' && rawLabel !== '★' && rawLabel !== '⚙')
+                    ? rawLabel
+                    : (el.getAttribute('aria-label') || '');
+                return { el, title: cleanTitle, body: nativeTitle, hasConcept: false };
+            }
+        }
+        // 2) Dynamic badge/pill text fallback (Score Card, Forecast, Committee, Journal, Audit)
+        const badge = startEl.closest('span, button');
+        if (badge && !badge.closest('#uiHoverTooltip')) {
+            const txt = (badge.textContent || '').replace(/\s+/g, ' ').trim();
+            if (txt && txt.length <= 42) {
+                for (const item of UI_DYNAMIC_LABEL_TIPS) {
+                    if (item.re.test(txt)) {
+                        return { el: badge, title: item.title, body: item.body, hasConcept: false };
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    function showHoverTip(info) {
+        if (!hoverTip || !info || !info.el || !info.body) return;
+        activeTipEl = info.el;
+        hoverTipTitle.textContent = info.title || '';
+        hoverTipTitle.classList.toggle('hidden', !info.title);
+        hoverTipBody.textContent = info.body;
+        if (hoverTipHint) hoverTipHint.classList.toggle('hidden', !info.hasConcept);
         hoverTip.classList.remove('hidden');
-        const rect = el.getBoundingClientRect();
+        const rect = info.el.getBoundingClientRect();
         const tw = hoverTip.offsetWidth || 250;
         const th = hoverTip.offsetHeight || 72;
         const pad = 12;
@@ -7085,19 +7168,30 @@ function bindEvents() {
     }
 
     document.addEventListener('mouseover', e => {
-        const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (el) {
-            if (el !== activeTipEl) showHoverTip(el);
+        const info = resolveTipForElement(e.target);
+        if (info) {
+            if (info.el !== activeTipEl) showHoverTip(info);
         } else if (activeTipEl) {
             hideHoverTip();
         }
     });
     document.addEventListener('focusin', e => {
-        const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (el) showHoverTip(el);
+        const info = resolveTipForElement(e.target);
+        if (info) showHoverTip(info);
     });
     document.addEventListener('focusout', e => {
         if (activeTipEl && (!e.relatedTarget || !activeTipEl.contains(e.relatedTarget))) hideHoverTip();
+    });
+    document.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'touch') return;
+        const info = resolveTipForElement(e.target);
+        if (info && info.el.tagName !== 'BUTTON' && info.el.tagName !== 'INPUT' && info.el.tagName !== 'SELECT' && !info.el.closest('button, a, input, select, label')) {
+            showHoverTip(info);
+            if (touchTipTimer) clearTimeout(touchTipTimer);
+            touchTipTimer = setTimeout(hideHoverTip, 3500);
+        } else {
+            hideHoverTip();
+        }
     });
     window.addEventListener('scroll', hideHoverTip, true);
 

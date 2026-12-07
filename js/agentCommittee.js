@@ -4,7 +4,7 @@
 // Tur 2 (Hakem): Baş Portföy Hakemi + Öz-Denetim Meta-Denetmen Hafızası
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261207d1';
+import { findPivots } from './indicators.js?v=20261207e1';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;
