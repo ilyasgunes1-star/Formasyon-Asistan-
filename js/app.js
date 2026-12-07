@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261206k1';
+} from './dataService.js?v=20261207a1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261206k1';
+} from './impactEngine.js?v=20261207a1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261206k1';
+} from './autocompleteService.js?v=20261207a1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261206k1';
+} from './indicators.js?v=20261207a1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261206k1';
+} from './patternEngine.js?v=20261207a1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261206k1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207a1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261206k1';
+} from './tradePlanAndBacktest.js?v=20261207a1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261206k1';
+} from './chartManager.js?v=20261207a1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261206k1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207a1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261206k1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261206k1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207a1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207a1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261206k1';
+} from './cloudSync.js?v=20261207a1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261206k1';
+} from './journalCardRenderer.js?v=20261207a1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,14 +131,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261206k1';
+} from './radarUniverses.js?v=20261207a1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261206k1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207a1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261206k1';
+} from './tradeCoachAgent.js?v=20261207a1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -152,21 +152,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261206k1';
+} from './selfAuditAgent.js?v=20261207a1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261206k1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207a1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261206k1';
+} from './aiAnalyst.js?v=20261207a1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261206k1';
+} from './agentCommittee.js?v=20261207a1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -766,12 +766,16 @@ function runAnalysis() {
     const forecastConflict = fcCap.forecastConflict;
     const mcStopRiskHigh = fcCap.mcStopRiskHigh;
 
+    const fcH = (forecast && forecast.ready && forecast.horizons)
+        ? (forecast.horizons[forecast.bestHorizon] || forecast.horizons[10] || null)
+        : null;
+    const fcDir = fcH ? fcH.direction : null;
+    const fcGrade = forecast && forecast.ready ? forecast.confidenceGrade : null;
     const doubleConfirmed = Boolean(
         totalScore >= RADAR_READY_MIN_SCORE
         && dir
-        && forecast
-        && forecast.dir === dir
-        && (forecast.grade === 'A' || forecast.grade === 'B')
+        && fcDir === dir
+        && (fcGrade === 'A' || fcGrade === 'B')
         && !forecastConflict
         && !mcStopRiskHigh
     );
