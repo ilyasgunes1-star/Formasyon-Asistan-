@@ -163,92 +163,14 @@ const RAW_US_THEMATIC_120 = [
     'XPEV', 'LI'
 ];
 
-// 6) BIST 30 (Resmî BIST 30 / VİOP ana hisseleri — 30 hisse)
-const RAW_BIST_30 = [
-    'AKBNK.IS', 'ALARK.IS', 'ASELS.IS', 'ASTOR.IS', 'BIMAS.IS', 'BRSAN.IS', 'DOAS.IS', 'EKGYO.IS', 'ENKAI.IS', 'EREGL.IS',
-    'FROTO.IS', 'GARAN.IS', 'GUBRF.IS', 'HEKTS.IS', 'ISCTR.IS', 'KCHOL.IS', 'KONTR.IS', 'KOZAL.IS', 'KRDMD.IS', 'MGROS.IS',
-    'OYAKC.IS', 'PETKM.IS', 'PGSUS.IS', 'SAHOL.IS', 'SASA.IS', 'SISE.IS', 'TCELL.IS', 'THYAO.IS', 'TOASO.IS', 'TUPRS.IS'
-];
-
-// 7) BIST 100 (Resmî BIST 100 endeksi — 100 hisse)
-const RAW_BIST_100 = [
-    'THYAO.IS', 'GARAN.IS', 'AKBNK.IS', 'YKBNK.IS', 'ISCTR.IS', 'KCHOL.IS', 'SAHOL.IS', 'TUPRS.IS', 'ASELS.IS', 'BIMAS.IS',
-    'EREGL.IS', 'SISE.IS', 'FROTO.IS', 'TOASO.IS', 'TCELL.IS', 'TTKOM.IS', 'PGSUS.IS', 'MGROS.IS', 'AEFES.IS', 'CCOLA.IS',
-    'ENKAI.IS', 'SASA.IS', 'HEKTS.IS', 'PETKM.IS', 'KRDMD.IS', 'KOZAL.IS', 'KOZAA.IS', 'IPEKE.IS', 'GUBRF.IS', 'VESTL.IS',
-    'ARCLK.IS', 'TAVHL.IS', 'DOAS.IS', 'TTRAK.IS', 'OTKAR.IS', 'ULKER.IS', 'SOKM.IS', 'ASTOR.IS', 'KONTR.IS', 'ALFAS.IS',
-    'GESAN.IS', 'SMRTG.IS', 'CWENE.IS', 'EUPWR.IS', 'MIATK.IS', 'ENJSA.IS', 'AKSEN.IS', 'ODAS.IS', 'ZOREN.IS', 'AYDEM.IS',
-    'EKGYO.IS', 'ISGYO.IS', 'TRGYO.IS', 'ALARK.IS', 'DOHOL.IS', 'TKFEN.IS', 'AGHOL.IS', 'BERA.IS', 'BRYAT.IS', 'BRSAN.IS',
-    'CIMSA.IS', 'AKCNS.IS', 'OYAKC.IS', 'BUCIM.IS', 'KONYA.IS', 'EGEEN.IS', 'KCAER.IS', 'ISDMR.IS', 'VESBE.IS', 'KORDS.IS',
-    'MAVI.IS', 'VAKBN.IS', 'HALKB.IS', 'TSKB.IS', 'SKBNK.IS', 'ISMEN.IS', 'ANHYT.IS', 'AKGRT.IS', 'TURSG.IS', 'AGESA.IS',
-    'MPARK.IS', 'LKMNH.IS', 'DEVA.IS', 'ECILC.IS', 'SELEC.IS', 'LOGO.IS', 'ARDYZ.IS', 'REEDR.IS', 'TABGD.IS', 'KLSER.IS',
-    'KMPUR.IS', 'CANTE.IS', 'BSOKE.IS', 'BTCIM.IS', 'YEOTK.IS', 'SDTTR.IS', 'CLEBI.IS', 'RGYAS.IS', 'GWIND.IS', 'BIOEN.IS'
-];
-
-// 8) BIST GENİŞ EK 100 (BIST 100 dışındaki en likit 100 Borsa İstanbul hissesi -> Toplam BIST Geniş 200)
-const RAW_BIST_NEXT_100 = [
-    'AFYON.IS', 'AHGAZ.IS', 'AKENR.IS', 'AKFGY.IS', 'AKFYE.IS', 'ALBRK.IS', 'ALCAR.IS', 'ALGYO.IS', 'ALKIM.IS', 'ALTNY.IS',
-    'ASGYO.IS', 'ATATP.IS', 'AVPGY.IS', 'AYGAZ.IS', 'BAGFS.IS', 'BANVT.IS', 'BASGZ.IS', 'BIENY.IS', 'BIZIM.IS', 'BJKAS.IS',
-    'BOBET.IS', 'BOSSA.IS', 'BRISA.IS', 'CEMTS.IS', 'CVKMD.IS', 'DAPGM.IS', 'DARDL.IS', 'DESA.IS', 'DGATE.IS', 'DGNMO.IS',
-    'EBEBK.IS', 'ECZYT.IS', 'EGGUB.IS', 'EGPRO.IS', 'EKOS.IS', 'ENERY.IS', 'ERBOS.IS', 'ESEN.IS', 'EUREN.IS', 'FENER.IS',
-    'FORTE.IS', 'GEDIK.IS', 'GENIL.IS', 'GEREL.IS', 'GLYHO.IS', 'GOKNR.IS', 'GOLTS.IS', 'GOODY.IS', 'GOZDE.IS', 'GRSEL.IS',
-    'GSDHO.IS', 'GSRAY.IS', 'HATSN.IS', 'HLGYO.IS', 'HTTBT.IS', 'HUNER.IS', 'INDES.IS', 'INFO.IS', 'INVEO.IS', 'INVES.IS',
-    'ISFIN.IS', 'IZENR.IS', 'IZMDC.IS', 'JANTS.IS', 'KAREL.IS', 'KARSN.IS', 'KARTN.IS', 'KAYSE.IS', 'KBORU.IS', 'KFEIN.IS',
-    'KLGYO.IS', 'KLKIM.IS', 'KLMSN.IS', 'KLRHO.IS', 'KRVGD.IS', 'KTLEV.IS', 'KUTPO.IS', 'KUYAS.IS', 'LILAK.IS', 'LINK.IS',
-    'LMKDC.IS', 'MAGEN.IS', 'MEGMT.IS', 'MOGAN.IS', 'NETAS.IS', 'NTGAZ.IS', 'NTHOL.IS', 'NUHCM.IS', 'OBAMS.IS', 'ODINE.IS',
-    'ORGE.IS', 'OZKGY.IS', 'PAPIL.IS', 'PARSN.IS', 'PASEU.IS', 'PATEK.IS', 'PENTA.IS', 'PNLSN.IS', 'POLHO.IS', 'QUAGR.IS'
-];
-
-// 9) KRİPTO TOP 50 (Binance en yüksek likidite)
-const RAW_CRYPTO_50 = [
-    'BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'TRXUSDT', 'AVAXUSDT', 'LINKUSDT',
-    'SHIBUSDT', 'TONUSDT', 'XLMUSDT', 'SUIUSDT', 'DOTUSDT', 'HBARUSDT', 'BCHUSDT', 'LTCUSDT', 'UNIUSDT', 'NEARUSDT',
-    'APTUSDT', 'ICPUSDT', 'AAVEUSDT', 'RENDERUSDT', 'FETUSDT', 'TAOUSDT', 'ARBUSDT', 'OPUSDT', 'FILUSDT', 'ATOMUSDT',
-    'ETCUSDT', 'INJUSDT', 'VETUSDT', 'ALGOUSDT', 'IMXUSDT', 'STXUSDT', 'GRTUSDT', 'SEIUSDT', 'TIAUSDT', 'WLDUSDT',
-    'JUPUSDT', 'PYTHUSDT', 'LDOUSDT', 'RUNEUSDT', 'PENDLEUSDT', 'ONDOUSDT', 'ENAUSDT', 'PEPEUSDT', 'WIFUSDT', 'BONKUSDT'
-];
-
-// 10) KRİPTO EK 100 (Binance aktif USDT pariteleri -> Toplam Kripto Top 150)
-const RAW_CRYPTO_NEXT_100 = [
-    'FLOKIUSDT', 'POLUSDT', 'SUSDT', 'MKRUSDT', 'CRVUSDT', 'SNXUSDT', 'COMPUSDT', 'SUSHIUSDT', '1INCHUSDT', 'DYDXUSDT',
-    'GMXUSDT', 'CAKEUSDT', 'ENSUSDT', 'QNTUSDT', 'EGLDUSDT', 'FLOWUSDT', 'MINAUSDT', 'ROSEUSDT', 'KAVAUSDT', 'ZECUSDT',
-    'DASHUSDT', 'THETAUSDT', 'TFUELUSDT', 'CHZUSDT', 'SANDUSDT', 'MANAUSDT', 'AXSUSDT', 'GALAUSDT', 'APEUSDT', 'GMTUSDT',
-    'BLURUSDT', 'MAGICUSDT', 'ILVUSDT', 'YGGUSDT', 'BEAMXUSDT', 'PIXELUSDT', 'PORTALUSDT', 'XAIUSDT', 'RONINUSDT', 'SUPERUSDT',
-    'GUSDT', 'CFXUSDT', 'CKBUSDT', 'STRKUSDT', 'ZKUSDT', 'MANTAUSDT', 'ALTUSDT', 'DYMUSDT', 'SAGAUSDT', 'OMNIUSDT',
-    'EIGENUSDT', 'ETHFIUSDT', 'REZUSDT', 'BBUSDT', 'NOTUSDT', 'IOUSDT', 'LISTAUSDT', 'ZROUSDT', 'BANANAUSDT', 'DOGSUSDT',
-    'NEIROUSDT', 'TURBOUSDT', 'BOMEUSDT', 'MEMEUSDT', 'ORDIUSDT', '1000SATSUSDT', 'JASMYUSDT', 'IOTXUSDT', 'ANKRUSDT', 'ONEUSDT',
-    'ZILUSDT', 'IOTAUSDT', 'ICXUSDT', 'ONTUSDT', 'QTUMUSDT', 'NEOUSDT', 'GASUSDT', 'KSMUSDT', 'CELOUSDT', 'SKLUSDT',
-    'MASKUSDT', 'API3USDT', 'BANDUSDT', 'UMAUSDT', 'TRBUSDT', 'RSRUSDT', 'COTIUSDT', 'CHRUSDT', 'HOTUSDT', 'STORJUSDT',
-    'ARUSDT', 'AKTUSDT', 'LPTUSDT', 'GLMUSDT', 'NMRUSDT', 'WOOUSDT', 'JTOUSDT', 'TNSRUSDT', 'WUSDT', 'TRUMPUSDT'
-];
-
-// 11) AVRUPA DEVLERİ (Euro Stoxx 50 + DAX 40 + İsviçre/İngiltere/İskandinav liderleri — 50 dev hisse)
-const RAW_EUROPE_50 = [
-    // Almanya (XETRA .DE)
-    'SAP.DE', 'SIE.DE', 'ALV.DE', 'DTE.DE', 'MUV2.DE', 'AIR.DE', 'MBG.DE', 'BMW.DE', 'VOW3.DE', 'IFX.DE',
-    'ADS.DE', 'BAS.DE', 'BAYN.DE', 'DB1.DE', 'DBK.DE', 'DHL.DE', 'RHM.DE', 'ENR.DE', 'HEN3.DE', 'BEI.DE',
-    // Fransa (Euronext Paris .PA)
-    'MC.PA', 'OR.PA', 'RMS.PA', 'SU.PA', 'TTE.PA', 'SAN.PA', 'SAF.PA', 'AI.PA', 'BNP.PA', 'CS.PA',
-    'DG.PA', 'EL.PA', 'BN.PA', 'SGO.PA', 'KER.PA',
-    // Hollanda, İspanya, İtalya, Finlandiya, Belçika
-    'ASML.AS', 'INGA.AS', 'ADYEN.AS', 'PHIA.AS', 'ITX.MC', 'SAN.MC', 'IBE.MC', 'BBVA.MC', 'UCG.MI', 'ISP.MI',
-    'ENEL.MI', 'RACE.MI', 'NOKIA.HE', 'ABI.BR',
-    // Danimarka & İsviçre
-    'NOVO-B.CO'
-];
-
-// 12) KÜRESEL EMTİA, DÖVİZ, ENDEKS & ABD SEKTÖR ETF'LERİ (50 makro gösterge)
-const RAW_GLOBAL_MACRO_50 = [
-    // Değerli Metaller & Emtialar
-    'GC=F', 'SI=F', 'PL=F', 'HG=F', 'CL=F', 'BZ=F', 'NG=F',
-    // Majör Döviz & TL Pariteleri
-    'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'USDCHF=X', 'AUDUSD=X', 'TRY=X', 'EURTRY=X', 'DX-Y.NYB',
-    // Küresel Ana Endeksler
-    '^GSPC', '^NDX', '^DJI', '^RUT', '^GDAXI', '^STOXX50E', 'XU100.IS', '^VIX',
-    // 11 Resmî ABD S&P Sektör ETF'i (Sektör Rotasyonu)
+// 6) ABD SEKTÖR, ENDEKS & MAKRO ETF'LERİ (28 likit ABD borsası ETF'i — sektör rotasyonu & opsiyon için)
+const RAW_US_SECTORS_ETF = [
+    // Ana Endeks ETF'leri (4)
+    'SPY', 'QQQ', 'IWM', 'DIA',
+    // 11 Resmî S&P 500 Sektör ETF'i
     'XLK', 'XLF', 'XLE', 'XLV', 'XLI', 'XLY', 'XLP', 'XLU', 'XLB', 'XLRE', 'XLC',
-    // Majör Endeks, Tematik, Tahvil & Emtia ETF'leri
-    'SPY', 'QQQ', 'IWM', 'DIA', 'SMH', 'IGV', 'XBI', 'KRE', 'ITA', 'ARKK',
-    'GLD', 'SLV', 'GDX', 'USO', 'TLT', 'TUR'
+    // Lider Tematik, Emtia & Tahvil ETF'leri (13)
+    'SMH', 'IGV', 'XBI', 'KRE', 'ITA', 'ARKK', 'XOP', 'XHB', 'GLD', 'SLV', 'GDX', 'TLT', 'IBIT'
 ];
 
 function dedupeSymbols(list) {
@@ -265,10 +187,9 @@ function dedupeSymbols(list) {
 
 export const RADAR_CATEGORIES = [
     { id: 'favorites', label: '⭐ Favoriler' },
-    { id: 'us', label: '🇺🇸 ABD' },
-    { id: 'bist', label: '🇹🇷 BIST' },
-    { id: 'crypto', label: '🪙 Kripto' },
-    { id: 'global', label: '🌍 Avrupa & Makro' }
+    { id: 'us_core', label: '🇺🇸 Ana Endeksler' },
+    { id: 'us_growth', label: '🚀 Büyüme & Tematik' },
+    { id: 'us_etf', label: '📊 Sektör & ETF' }
 ];
 
 export const RADAR_UNIVERSES = [
@@ -277,22 +198,22 @@ export const RADAR_UNIVERSES = [
         category: 'favorites',
         label: '⭐ Favorilerim',
         shortLabel: 'Favoriler',
-        description: 'Kendi favori listenizdeki tüm semboller',
-        sourceHint: 'auto',
+        description: 'Kendi ABD izleme listenizdeki tüm hisse ve ETF’ler',
+        sourceHint: 'yahoo',
         symbols: null
     },
     {
         id: 'nasdaq100',
-        category: 'us',
+        category: 'us_core',
         label: '🇺🇸 Nasdaq 100',
         shortLabel: 'Nasdaq 100',
-        description: 'Resmî Nasdaq-100 endeksindeki 100 büyük teknoloji ve büyüme hissesi',
+        description: 'Resmî Nasdaq-100 endeksindeki 100 büyük teknoloji ve büyüme hissesi (en likit opsiyon zinciri)',
         sourceHint: 'yahoo',
         symbols: dedupeSymbols(RAW_NASDAQ_100)
     },
     {
         id: 'nasdaq200',
-        category: 'us',
+        category: 'us_core',
         label: '🇺🇸 Nasdaq 200 (NDX + Next Gen)',
         shortLabel: 'Nasdaq 200',
         description: 'Resmî Nasdaq-100 + Nasdaq Next Generation 100 (ilk 200 Nasdaq büyüme lideri)',
@@ -301,25 +222,25 @@ export const RADAR_UNIVERSES = [
     },
     {
         id: 'sp500_top',
-        category: 'us',
+        category: 'us_core',
         label: '🏛️ S&P 100 (OEX Devler)',
         shortLabel: 'S&P 100',
-        description: 'Resmî S&P 100 (OEX) endeksindeki en büyük 100 ABD şirketi (hızlı tarama)',
+        description: 'Resmî S&P 100 (OEX) endeksindeki en büyük 100 ABD şirketi (en sıkı opsiyon spread’leri)',
         sourceHint: 'yahoo',
         symbols: dedupeSymbols(RAW_SP100_OEX)
     },
     {
         id: 'sp500',
-        category: 'us',
+        category: 'us_core',
         label: '🏛️ S&P 500 Tamamı',
         shortLabel: 'S&P 500',
-        description: 'Resmî S&P 500 endeksinin tamamı (geniş kapsamlı ABD kurumsal piyasa taraması)',
+        description: 'Resmî S&P 500 endeksinin tamamı (~500 kurumsal ABD hissesi)',
         sourceHint: 'yahoo',
         symbols: dedupeSymbols(RAW_SP500_FULL)
     },
     {
         id: 'us_mid_small',
-        category: 'us',
+        category: 'us_growth',
         label: '🚀 ABD Orta/Küçük (Mid/Small 250)',
         shortLabel: 'Mid/Small 250',
         description: 'Russell 2000 & S&P MidCap 400 içindeki en yüksek hacimli 250 büyüme/momentum hissesi',
@@ -328,7 +249,7 @@ export const RADAR_UNIVERSES = [
     },
     {
         id: 'us_thematic',
-        category: 'us',
+        category: 'us_growth',
         label: '⚡ ABD Tematik & Momentum (120)',
         shortLabel: 'Tematik 120',
         description: 'AI, veri merkezi, yarı iletken, uzay/savunma, nükleer, fintech ve küresel ABD ADR liderleri (120 hisse)',
@@ -336,67 +257,13 @@ export const RADAR_UNIVERSES = [
         symbols: dedupeSymbols(RAW_US_THEMATIC_120)
     },
     {
-        id: 'bist30',
-        category: 'bist',
-        label: '🇹🇷 BIST 30',
-        shortLabel: 'BIST 30',
-        description: 'Borsa İstanbul 30 (VİOP & en likit ana hisseler — saniyeler içinde tarar)',
+        id: 'us_sectors',
+        category: 'us_etf',
+        label: '📊 ABD Sektör & Makro ETF (28)',
+        shortLabel: 'Sektör ETF',
+        description: 'SPY, QQQ, IWM, 11 S&P 500 sektör ETF’i, SMH, ITA, GLD, TLT ve IBIT — sektör rotasyonu ve likit ETF opsiyonları',
         sourceHint: 'yahoo',
-        symbols: dedupeSymbols(RAW_BIST_30)
-    },
-    {
-        id: 'bist100',
-        category: 'bist',
-        label: '🇹🇷 BIST 100',
-        shortLabel: 'BIST 100',
-        description: 'Borsa İstanbul 100 endeksindeki 100 hisse',
-        sourceHint: 'yahoo',
-        symbols: dedupeSymbols(RAW_BIST_100)
-    },
-    {
-        id: 'bist200',
-        category: 'bist',
-        label: '🇹🇷 BIST Geniş 200',
-        shortLabel: 'BIST 200',
-        description: 'BIST 100 + en aktif 100 yan tahta (toplam 200 Borsa İstanbul hissesi)',
-        sourceHint: 'yahoo',
-        symbols: dedupeSymbols([...RAW_BIST_100, ...RAW_BIST_NEXT_100])
-    },
-    {
-        id: 'crypto50',
-        category: 'crypto',
-        label: '🪙 Kripto Top 50',
-        shortLabel: 'Kripto 50',
-        description: 'Binance üzerinde en yüksek likiditeye sahip 50 kripto para',
-        sourceHint: 'binance',
-        symbols: dedupeSymbols(RAW_CRYPTO_50)
-    },
-    {
-        id: 'crypto150',
-        category: 'crypto',
-        label: '🪙 Kripto Top 150',
-        shortLabel: 'Kripto 150',
-        description: 'Binance üzerinde en aktif 150 USDT spot paritesi (yüksek hızda tarama)',
-        sourceHint: 'binance',
-        symbols: dedupeSymbols([...RAW_CRYPTO_50, ...RAW_CRYPTO_NEXT_100])
-    },
-    {
-        id: 'europe50',
-        category: 'global',
-        label: '🇪🇺 Avrupa Devleri (Euro Stoxx / DAX)',
-        shortLabel: 'Avrupa 50',
-        description: 'Euro Stoxx 50, DAX 40 ve Avrupa liderlerinden 50 küresel dev hisse',
-        sourceHint: 'yahoo',
-        symbols: dedupeSymbols(RAW_EUROPE_50)
-    },
-    {
-        id: 'global_macro',
-        category: 'global',
-        label: '🌍 Emtia, Döviz & Sektör ETF',
-        shortLabel: 'Makro 50',
-        description: 'Altın, Gümüş, Petrol, Döviz (USD/TRY), küresel endeksler ve 11 ABD sektör ETF’i',
-        sourceHint: 'yahoo',
-        symbols: dedupeSymbols(RAW_GLOBAL_MACRO_50)
+        symbols: dedupeSymbols(RAW_US_SECTORS_ETF)
     }
 ];
 

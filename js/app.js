@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207g1';
+} from './dataService.js?v=20261207h1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207g1';
+} from './impactEngine.js?v=20261207h1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207g1';
+} from './autocompleteService.js?v=20261207h1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207g1';
+} from './indicators.js?v=20261207h1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207g1';
+} from './patternEngine.js?v=20261207h1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207g1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207h1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207g1';
+} from './tradePlanAndBacktest.js?v=20261207h1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207g1';
+} from './chartManager.js?v=20261207h1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207g1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207h1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207g1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207g1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207h1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207h1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207g1';
+} from './cloudSync.js?v=20261207h1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207g1';
+} from './journalCardRenderer.js?v=20261207h1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,22 +131,25 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207g1';
+} from './radarUniverses.js?v=20261207h1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207g1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207h1';
 import {
     getUniverseRegimeBenchmark,
+    buildVixTimeline,
     buildBenchmarkRegimeTimeline,
     evaluateCurrentBenchmarkRegime,
+    evaluateUsTripleRegime,
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207g1';
+} from './portfolioBacktest.js?v=20261207h1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207h1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207g1';
+} from './tradeCoachAgent.js?v=20261207h1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -160,21 +163,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207g1';
+} from './selfAuditAgent.js?v=20261207h1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207g1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207h1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207g1';
+} from './aiAnalyst.js?v=20261207h1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207g1';
+} from './agentCommittee.js?v=20261207h1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -186,15 +189,15 @@ let cloudUiState = { status: 'signed_out', detail: 'Yerel mod', user: null, conf
 // UYGULAMA DURUMU
 // =====================================================================
 const state = {
-    symbol: 'BTCUSDT',
+    symbol: 'NVDA',
     symbolInfo: null,
     timeframe: '1d',
     forecastHorizon: 10,
     radarPreset: 'ready',
     radarDirFilter: 'all',
     radarSortBy: 'smart',
-    sourceMode: 'auto',
-    activeSource: 'Binance',
+    sourceMode: 'yahoo',
+    activeSource: 'Worker / Yahoo',
     scaleMode: localStorage.getItem(STORAGE_SCALE_KEY) || 'log',
     mode: 'auto',
     pivotN: 5,
@@ -207,6 +210,7 @@ const state = {
     mtfData: null,
     benchData: null,
     benchBars: null,
+    usTripleRegime: null,
     impactFeed: {
         loading: false,
         macroMap: {},
@@ -231,8 +235,8 @@ const state = {
     glossaryCat: 'Tümü',
     charts: null,
     drawings: null,
-    radarUniverse: 'favorites',
-    radarLastByCat: { favorites: 'favorites', us: 'nasdaq200', bist: 'bist100', crypto: 'crypto150', global: 'global_macro' },
+    radarUniverse: 'nasdaq200',
+    radarLastByCat: { favorites: 'favorites', us_core: 'nasdaq200', us_growth: 'us_thematic', us_etf: 'us_sectors' },
     radarResults: [],
     radarScanning: false,
     radarSeq: 0,
@@ -246,8 +250,9 @@ const state = {
     radarAgentResult: null,
     batchBtEntries: [],
     batchBtBenchTimelines: {},
+    batchBtVixTimeline: [],
     radarRegimeInfo: null,
-    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', dirFilter: 'all', minQuality: 0 },
+    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', vixMax: 0, dirFilter: 'all', minQuality: 0 },
     riskEquity: 10000,
     riskPct: 1,
     journal: [],
@@ -1935,7 +1940,199 @@ function updateUI() {
         $('btWinBar').style.width = '0%';
         $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
     }
+    renderOptionsPlannerCard();
     renderAiAnalystCard();
+}
+
+// =====================================================================
+// ÜÇLÜ ABD PİYASA REJİMİ KALKANI (SPY • QQQ • ^VIX) & OPSİYON KONTRAT REHBERİ
+// =====================================================================
+function renderUsTripleRegimeBar() {
+    const r = state.usTripleRegime;
+    const verdictEl = $('usRegimeVerdictPill');
+    const spyEl = $('usRegimeSpyPill');
+    const qqqEl = $('usRegimeQqqPill');
+    const vixEl = $('usRegimeVixPill');
+    const noteEl = $('usRegimeOptionsNote');
+    if (!verdictEl) return;
+
+    if (!r) {
+        verdictEl.textContent = 'Worker bekleniyor';
+        verdictEl.className = 'px-2 py-0.5 rounded-md border border-borderc bg-card text-slate-400 font-mono text-[10px] font-bold';
+        return;
+    }
+
+    const vCls = r.tone === 'emerald'
+        ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/45'
+        : r.tone === 'rose'
+            ? 'bg-rose-500/20 text-rose-200 border-rose-500/45'
+            : 'bg-amber-500/15 text-amber-200 border-amber-500/45';
+    verdictEl.textContent = r.badge;
+    verdictEl.className = `px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${vCls}`;
+    verdictEl.dataset.tipTitle = '🛡️ Üçlü ABD Rejim Kararı';
+    verdictEl.dataset.tip = r.guidance;
+
+    const fmtIdxPill = (el, idx) => {
+        if (!el) return;
+        if (!idx) { el.textContent = `${el.id.includes('Spy') ? 'SPY' : 'QQQ'}: —`; return; }
+        const ok = idx.above50 === true;
+        const sgn = idx.dist50Pct >= 0 ? '+' : '';
+        el.textContent = `${idx.symbol} ${ok ? '▲' : '▼'} ${sgn}${idx.dist50Pct}% EMA50`;
+        el.className = `px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold ${ok ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/35' : 'bg-rose-500/12 text-rose-300 border-rose-500/35'}`;
+    };
+    fmtIdxPill(spyEl, r.spy);
+    fmtIdxPill(qqqEl, r.qqq);
+
+    if (vixEl) {
+        if (r.vix) {
+            const vixToneCls = r.vix.band === 'low'
+                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/35'
+                : r.vix.band === 'high'
+                    ? 'bg-rose-500/15 text-rose-200 border-rose-500/45 font-bold'
+                    : 'bg-sky-500/10 text-sky-300 border-sky-500/35';
+            vixEl.textContent = r.vix.label;
+            vixEl.className = `px-2 py-0.5 rounded-md border font-mono text-[10px] ${vixToneCls}`;
+            vixEl.dataset.tipTitle = '^VIX Korku & Opsiyon Primi';
+            vixEl.dataset.tip = r.vix.optionsNote;
+        } else {
+            vixEl.textContent = 'VIX: —';
+        }
+    }
+    if (noteEl) noteEl.textContent = r.optionsNote || r.guidance || '';
+}
+
+async function loadUsTripleRegime(forceRefresh = false) {
+    if (!state.workerUrl) return;
+    const btn = $('refreshUsRegimeBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const fetchOne = async (sym) => {
+            if (forceRefresh) {
+                return await fetchYahooBars(sym, '1d', state.workerUrl);
+            }
+            return await fetchBenchmarkCached({ symbol: sym, src: 'yahoo', exempt: false }, '1d', state.workerUrl);
+        };
+        const [spyBars, qqqBars, vixBars] = await Promise.all([
+            fetchOne('SPY').catch(() => []),
+            fetchOne('QQQ').catch(() => []),
+            fetchOne('^VIX').catch(() => [])
+        ]);
+        const res = evaluateUsTripleRegime({ spyBars, qqqBars, vixBars });
+        if (res) {
+            state.usTripleRegime = res;
+            renderUsTripleRegimeBar();
+            renderOptionsPlannerCard();
+        }
+    } catch (e) {
+        console.warn('[UsTripleRegime]', e);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function renderOptionsPlannerCard() {
+    const badgeEl = $('optStatusBadge');
+    const bodyEl = $('optBodyContainer');
+    if (!badgeEl || !bodyEl) return;
+
+    const a = state.analysis;
+    if (!a || !state.bars || state.bars.length < 22) {
+        badgeEl.textContent = 'BEKLENİYOR';
+        badgeEl.className = 'font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        bodyEl.innerHTML = 'ABD hissesi analiz edildiğinde HV20/HV60 prim ucuzluğu, bilanço IV Crush kalkanı, önerilen vade (DTE), Delta ve Theta zaman stopu burada otomatik hesaplanır.';
+        return;
+    }
+
+    const pat = a.pat;
+    const plan = a.plan;
+    const breakoutAge = (pat && pat.breakoutIdx !== null && Number.isFinite(pat.breakoutIdx))
+        ? Math.max(0, (state.bars.length - 1) - pat.breakoutIdx)
+        : null;
+    const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
+    const actionable = Boolean(pat && plan && !plan.lowRR && !['tp1_hit', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
+    const earningsDaysAway = a.impactReport && Number.isFinite(a.impactReport.earningsDaysAway)
+        ? a.impactReport.earningsDaysAway
+        : null;
+
+    const opt = buildOptionsContractPlan({
+        symbol: state.symbol,
+        bars: state.bars,
+        tf: state.timeframe,
+        dir: a.dir,
+        totalScore: a.totalScore,
+        actionable,
+        doubleConfirmed: Boolean(a.doubleConfirmed),
+        breakoutAge,
+        squeeze: a.squeeze,
+        plan,
+        forecast: a.forecast,
+        earningsDaysAway,
+        tripleRegime: state.usTripleRegime
+    });
+
+    const toneMap = {
+        cyan: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
+        emerald: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
+        amber: 'bg-amber-500/15 text-amber-200 border-amber-500/45',
+        rose: 'bg-rose-500/20 text-rose-200 border-rose-500/45',
+        slate: 'bg-card text-slate-300 border-borderc'
+    };
+    badgeEl.textContent = opt.badge;
+    badgeEl.className = `font-mono text-[10px] font-bold px-2 py-0.5 rounded-md border ${toneMap[opt.tone] || toneMap.slate}`;
+
+    const hvLine = (opt.hv20 !== null && opt.hv60 !== null)
+        ? `HV20: <b>%${opt.hv20}</b> • HV60: <b>%${opt.hv60}</b> (${opt.hvRatio}x)`
+        : 'HV hesaplanıyor';
+    const pricingCls = opt.pricingCode === 'cheap'
+        ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+        : opt.pricingCode === 'expensive'
+            ? 'bg-amber-500/12 border-amber-500/40 text-amber-200'
+            : 'bg-sky-500/10 border-sky-500/30 text-sky-200';
+    const curSign = (state.symbolInfo && state.symbolInfo.currencySign) || '$';
+    const stopTxt = Number.isFinite(opt.stockStop) ? `${curSign}${fmtPrice(opt.stockStop)}` : '—';
+    const tp1Txt = Number.isFinite(opt.stockTp1) ? `${curSign}${fmtPrice(opt.stockTp1)}` : '—';
+    const maxPremUsd = opt.maxRiskR > 0
+        ? `${curSign}${Math.round((state.riskEquity * (state.riskPct / 100)) * opt.maxRiskR).toLocaleString('en-US')} (${opt.maxRiskR}R)`
+        : '0 (İşlem Yok)';
+
+    const gridHtml = (opt.status === 'blocked' || opt.status === 'wait')
+        ? ''
+        : `
+        <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px] tabular-nums">
+            <div class="p-2 rounded-lg bg-card/85 border border-borderc/80" data-tip-title="Önerilen Opsiyon Stratejisi" data-tip="Volatilite ucuz/normal ise tek bacaklı Long Call/Put; HV veya VIX şişmiş ise IV düşüşüne karşı korumalı Debit Spread önerilir.">
+                <span class="font-sans text-[9px] text-slate-400 block">STRATEJİ</span>
+                <b class="${opt.direction === 'CALL' ? 'text-emerald-300' : 'text-rose-300'} text-[11px]">${escHtml(opt.strategy)}</b>
+            </div>
+            <div class="p-2 rounded-lg bg-card/85 border border-borderc/80" data-tip-title="Önerilen Vade (DTE)" data-tip="Tahmin Motoru hedef süresine göre son 21 günlük sert Theta çöküş bölgesinden uzak tutan vade penceresi.">
+                <span class="font-sans text-[9px] text-slate-400 block">ÖNERİLEN VADE</span>
+                <b class="text-sky-200 text-[11px]">${escHtml(opt.dteLabel)}</b>
+            </div>
+            <div class="p-2 rounded-lg bg-card/85 border border-borderc/80" data-tip-title="Önerilen Delta / Strike" data-tip="0.55–0.65 Delta (ATM/Hafif ITM) yüksek yön hassasiyeti ve düşük zaman erimesi (Theta) dengesi sunar.">
+                <span class="font-sans text-[9px] text-slate-400 block">HEDEF DELTA</span>
+                <b class="text-white text-[10px]">${escHtml(opt.deltaLabel)}</b>
+            </div>
+            <div class="p-2 rounded-lg bg-card/85 border border-borderc/80" data-tip-title="Maksimum Kontrat Bütçesi (Prim)" data-tip="Opsiyonda yatırılan prim tam risk olabilir — tek işlemde toplam prim tutarı kasanızın ${opt.maxRiskR}R risk sınırını aşmamalıdır.">
+                <span class="font-sans text-[9px] text-slate-400 block">MAKS. PRİM BÜTÇESİ</span>
+                <b class="text-amber-300 text-[11px]">${escHtml(maxPremUsd)}</b>
+            </div>
+        </div>
+        <div class="px-2 py-1.5 rounded-lg bg-panel/80 border border-borderc/70 flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px] text-slate-300" data-tip-title="Hisse Bazlı Çıkış + Theta Zaman Stopu" data-tip="Opsiyon fiyatına değil hissenin grafik Stop ve TP1 seviyesine göre çıkış yapın; ayrıca belirtilen sürede kırılım yönüne gitmezse Theta yemeden kapatın.">
+            <span>Hisse Stop: <b class="text-rose-300">${escHtml(stopTxt)}</b></span>
+            <span>•</span>
+            <span>TP1 (%50 Al): <b class="text-emerald-300">${escHtml(tp1Txt)}</b></span>
+            <span>•</span>
+            <span class="text-cyan-300">⏱ Zaman Stopu: <b>${escHtml(opt.timeStopLabel)}</b></span>
+        </div>`;
+
+    bodyEl.innerHTML = `
+        <div class="space-y-2">
+            <div class="px-2 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-1.5 text-[10px] ${pricingCls}" data-tip-title="Opsiyon Primi &amp; Volatilite Durumu" data-tip="${escHtml(opt.pricingDetail)}">
+                <span class="font-bold">${escHtml(opt.pricingLabel)}</span>
+                <span class="font-mono text-[9.5px] opacity-90">${hvLine}</span>
+            </div>
+            ${gridHtml}
+            <p class="text-[11px] text-slate-300 leading-snug">${escHtml(opt.summary)}</p>
+        </div>`;
 }
 
 // =====================================================================
@@ -2530,7 +2727,7 @@ async function silentRefresh() {
 // ANA YÜKLEME AKIŞI
 // =====================================================================
 async function loadSymbol(sym, tf) {
-    const clean = (sym || state.symbol || 'BTCUSDT').toUpperCase().trim();
+    const clean = (sym || state.symbol || 'NVDA').toUpperCase().trim();
     const t = tf || state.timeframe;
     state.symbol = clean;
     if (state.drawings) state.drawings.setSymbol(clean);
@@ -3286,9 +3483,25 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         forecastMemoryLabel,
         forecastAligned: Boolean(forecastDir && dir && forecastDir === dir && (forecastGrade === 'A' || forecastGrade === 'B')),
         forecastConflict: Boolean(forecastDir && forecastDir !== 'neutral' && dir && forecastDir !== dir),
-        mcStopRiskHigh
+        mcStopRiskHigh,
+        squeeze
     };
     result.actionable = isRadarItemActionable(result);
+    result.optionsPlan = buildOptionsContractPlan({
+        symbol: sym,
+        bars,
+        tf: state.timeframe,
+        dir,
+        totalScore,
+        actionable: result.actionable,
+        doubleConfirmed: isRadarItemDoubleConfirmed(result),
+        breakoutAge: result.breakoutAge,
+        squeeze,
+        plan,
+        forecast: forecastEta ? { etaBars: forecastEta } : null,
+        earningsDaysAway: extraEarningsDays,
+        tripleRegime: state.usTripleRegime
+    });
     return result;
 }
 
@@ -3498,22 +3711,25 @@ function renderBatchBacktestReport() {
         </div>`;
     }
 
-    // 💼 Gerçek Veri Portföy, Piyasa Rejimi Kalkanı & Walk-Forward (İlk %50 vs Son %50) Simülasyonu
+    // 💼 Gerçek Veri Portföy, Üçlü ABD Rejim/VIX Kalkanı & Walk-Forward (İlk %50 vs Son %50) Simülasyonu
     const pCfg = {
         exitMode: 'runner',
         maxConcurrent: 5,
         riskPct: 1.0,
         initialCapital: 10000,
         regimeGate: 'ema50',
+        vixMax: 0,
         dirFilter: 'all',
         minQuality: 0,
         ...(state.portfolioBtCfg || {})
     };
     const benchTimelines = state.batchBtBenchTimelines || {};
+    const vixTimeline = state.batchBtVixTimeline || [];
     const hasBenchTimelines = Object.keys(benchTimelines).length > 0;
-    const pSim = simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, benchmarkTimelines: benchTimelines });
-    const baseSim = (pCfg.regimeGate !== 'off' && hasBenchTimelines)
-        ? simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, regimeGate: 'off', benchmarkTimelines: benchTimelines })
+    const pSim = simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, benchmarkTimelines: benchTimelines, vixTimeline });
+    const shieldActive = (pCfg.regimeGate !== 'off' && hasBenchTimelines) || (pCfg.vixMax > 0 && vixTimeline.length > 0);
+    const baseSim = shieldActive
+        ? simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, regimeGate: 'off', vixMax: 0, benchmarkTimelines: benchTimelines, vixTimeline })
         : null;
 
     let portfolioWfHtml = '';
@@ -3534,11 +3750,16 @@ function renderBatchBacktestReport() {
         const controlsHtml = `
             <div class="space-y-1.5 text-[10px]">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1 flex-wrap" title="Ana endeksin (QQQ/SPY/XU100/BTCUSDT) EMA50/EMA200 rejimine göre ters kırılımları filtreler (sıfır lookahead)">
-                        <span class="text-slate-400 mr-0.5">🛡️ Rejim Kalkanı${benchTag ? ` (${escHtml(benchTag)})` : ''}:</span>
+                    <div class="flex items-center gap-1 flex-wrap" title="Ana ABD endeksinin (QQQ/SPY) EMA50/EMA200 rejimine göre ters kırılımları filtreler (sıfır lookahead)">
+                        <span class="text-slate-400 mr-0.5">🛡️ Rejim${benchTag ? ` (${escHtml(benchTag)})` : ''}:</span>
                         <button type="button" data-pbt-regime="off" class="${pillCls(pCfg.regimeGate === 'off')}">Kapalı</button>
-                        <button type="button" data-pbt-regime="ema50" class="${shieldPillCls(pCfg.regimeGate === 'ema50')}">🛡️ EMA50 Uyumu</button>
-                        <button type="button" data-pbt-regime="strict" class="${shieldPillCls(pCfg.regimeGate === 'strict')}">🛡️ Sıkı (50+200)</button>
+                        <button type="button" data-pbt-regime="ema50" class="${shieldPillCls(pCfg.regimeGate === 'ema50')}">🛡️ EMA50</button>
+                        <button type="button" data-pbt-regime="strict" class="${shieldPillCls(pCfg.regimeGate === 'strict')}">🛡️ 50+200</button>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="^VIX korku endeksi 25 ve üzerindeyken (panik & pahalı opsiyon primi) Long kırılımları durdurur (sıfır lookahead)">
+                        <span class="text-slate-400 mr-0.5">⚡ VIX:</span>
+                        <button type="button" data-pbt-vix="0" class="${pillCls(Number(pCfg.vixMax) === 0)}">Kapalı</button>
+                        <button type="button" data-pbt-vix="25" class="${shieldPillCls(Number(pCfg.vixMax) === 25)}">🛡️ VIX &lt; 25</button>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap" title="Yalnız Long, yalnız Short veya her iki yönü birlikte test edin">
                         <span class="text-slate-400 mr-0.5">Yön:</span>
@@ -3546,7 +3767,7 @@ function renderBatchBacktestReport() {
                         <button type="button" data-pbt-dir="bull" class="${pillCls(pCfg.dirFilter === 'bull')}">Long</button>
                         <button type="button" data-pbt-dir="bear" class="${pillCls(pCfg.dirFilter === 'bear')}">Short</button>
                     </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Minimum formasyon kalite puanı filtresi (yüksek kaliteli kırılımları izole eder)">
+                    <div class="flex items-center gap-1 flex-wrap" title="Minimum formasyon kalite puanı filtresi">
                         <span class="text-slate-400 mr-0.5">Kalite:</span>
                         ${[0, 70, 80].map(q => `<button type="button" data-pbt-qual="${q}" class="${pillCls(Number(pCfg.minQuality) === q)}">${q === 0 ? 'Tümü' : `${q}+`}</button>`).join('')}
                     </div>
@@ -3580,14 +3801,15 @@ function renderBatchBacktestReport() {
             const oosSeg = pSim.walkForward.outOfSample;
 
             let abDiffHtml = '';
-            if (baseSim && baseSim.takenTrades > 0 && pCfg.regimeGate !== 'off') {
+            if (baseSim && baseSim.takenTrades > 0 && shieldActive) {
                 const pfDiff = Number((pSim.profitFactor - baseSim.profitFactor).toFixed(2));
                 const rDiff = Number((pSim.netR - baseSim.netR).toFixed(1));
                 const ddSaved = Number((baseSim.maxDrawdownPct - pSim.maxDrawdownPct).toFixed(1));
                 const improved = pfDiff > 0 || ddSaved >= 2;
+                const blockedTotal = (pSim.skippedByRegime || 0) + (pSim.skippedByVix || 0);
                 abDiffHtml = `
                 <div class="px-2.5 py-1.5 rounded-lg ${improved ? 'bg-emerald-500/10 border-emerald-500/35' : 'bg-amber-500/10 border-amber-500/35'} border flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
-                    <span class="font-sans font-bold text-slate-200">🛡️ Rejim Kalkanı A/B Farkı <span class="text-slate-400 font-normal">(${pSim.skippedByRegime} ters kırılım engellendi)</span></span>
+                    <span class="font-sans font-bold text-slate-200">🛡️ Rejim/VIX Kalkanı A/B Farkı <span class="text-slate-400 font-normal">(${blockedTotal} riskli kırılım engellendi)</span></span>
                     <div class="flex flex-wrap items-center gap-2.5 tabular-nums">
                         <span class="text-slate-400">PF: ${pfFmt(baseSim.profitFactor)} → <b class="${pfDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pfFmt(pSim.profitFactor)} (${pfDiff >= 0 ? '+' : ''}${pfDiff.toFixed(2)})</b></span>
                         <span class="text-slate-400">Net R: ${fmtSignedR(baseSim.netR)} → <b class="${rDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(pSim.netR)} (${rDiff >= 0 ? '+' : ''}${rDiff.toFixed(1)}R)</b></span>
@@ -3595,7 +3817,7 @@ function renderBatchBacktestReport() {
                     </div>
                 </div>`;
             } else if (!hasBenchTimelines && pCfg.regimeGate !== 'off') {
-                abDiffHtml = `<div class="px-2.5 py-1 rounded-lg bg-slate-800/70 border border-borderc text-[10px] text-slate-400">ℹ️ Bu evren için endeks referans verisi yüklenemedi veya muaf (Emtia/Döviz). Rejim kalkanı uygulanmadı.</div>`;
+                abDiffHtml = `<div class="px-2.5 py-1 rounded-lg bg-slate-800/70 border border-borderc text-[10px] text-slate-400">ℹ️ Endeks referans verisi yüklenemedi. Rejim kalkanı uygulanmadı.</div>`;
             }
 
             const annualRows = (pSim.annual || []).map(yr => `
@@ -3855,6 +4077,7 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
     state.radarScanning = true;
     state.batchBtEntries = [];
     state.batchBtBenchTimelines = {};
+    state.batchBtVixTimeline = [];
     $('radarTfBadge').textContent = state.timeframe.toUpperCase();
     if ($('runRadarScanBtn')) $('runRadarScanBtn').disabled = true;
     if ($('runBatchBacktestBtn')) {
@@ -3863,10 +4086,10 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
     }
     if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
     if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
-    $('radarProgressText').textContent = 'Endeks rejim verisi hazırlanıyor...';
+    $('radarProgressText').textContent = 'Endeks rejim & ^VIX verisi hazırlanıyor...';
     renderBatchBacktestReport();
 
-    // Piyasa Rejimi Kalkanı için ana endeks(lerin) günlük (1D) mumlarını tarama başında 1 kez önbellekli çek
+    // Piyasa Rejimi Kalkanı için ana endeks(lerin) + ^VIX günlük (1D) mumlarını tarama başında 1 kez önbellekli çek
     const symBenchMap = new Map();
     const uniqueBenchSpecs = new Map();
     for (const sym of syms) {
@@ -3879,14 +4102,25 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
         }
     }
     const benchTf = state.timeframe === '1w' ? '1w' : '1d';
-    await Promise.all(Array.from(uniqueBenchSpecs.values()).map(async spec => {
-        try {
-            const bBars = await fetchBenchmarkCached(spec, benchTf, state.workerUrl);
-            if (bBars && bBars.length >= 52) {
-                state.batchBtBenchTimelines[spec.symbol] = buildBenchmarkRegimeTimeline(bBars);
+    const vixPromise = fetchBenchmarkCached({ symbol: '^VIX', src: 'yahoo', exempt: false }, benchTf, state.workerUrl)
+        .then(vBars => {
+            if (vBars && vBars.length >= 10 && seq === state.radarSeq) {
+                state.batchBtVixTimeline = buildVixTimeline(vBars);
             }
-        } catch (e) { console.warn('[PortfoyRejimEndeksi]', spec.symbol, e); }
-    }));
+        })
+        .catch(e => { console.warn('[PortfoyVix]', e); });
+
+    await Promise.all([
+        vixPromise,
+        ...Array.from(uniqueBenchSpecs.values()).map(async spec => {
+            try {
+                const bBars = await fetchBenchmarkCached(spec, benchTf, state.workerUrl);
+                if (bBars && bBars.length >= 52) {
+                    state.batchBtBenchTimelines[spec.symbol] = buildBenchmarkRegimeTimeline(bBars);
+                }
+            } catch (e) { console.warn('[PortfoyRejimEndeksi]', spec.symbol, e); }
+        })
+    ]);
     if (seq !== state.radarSeq) return;
 
     $('radarProgressText').textContent = `0 / ${syms.length} test edildi...`;
@@ -4218,6 +4452,18 @@ function renderRadarResults() {
             } else if (item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE) {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="🛡️ Endeks Rejimi Uyumlu (${escHtml(ri.symbol)})" data-tip="Sinyal yönü ana endeksin (${escHtml(ri.symbol)} EMA50) mevcut trendiyle aynı yönde — gerçek piyasa rejim kalkanından geçti.">🛡️ Rejim ✓</span>`);
             }
+        }
+        const optInfo = item.optionsPlan;
+        if (optInfo && optInfo.shortBadge) {
+            const optClsMap = {
+                cyan: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 font-bold',
+                emerald: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40 font-bold',
+                amber: 'bg-amber-500/15 text-amber-200 border-amber-500/40 font-semibold',
+                rose: 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
+            };
+            const oCls = optClsMap[optInfo.tone] || 'bg-card text-slate-300 border-borderc';
+            const optTip = `${optInfo.strategy} • ${optInfo.dteLabel} • ${optInfo.deltaLabel} • ${optInfo.pricingLabel}. ${optInfo.summary}`;
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${oCls}" data-tip-title="🎯 Opsiyon Rehberi: ${escHtml(optInfo.badge)}" data-tip="${escHtml(optTip)}">${escHtml(optInfo.shortBadge)}</span>`);
         }
         if (item.scoreCapped && Array.isArray(item.capReasons) && item.capReasons.length) {
             tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-amber-200 border border-amber-500/35 text-[10px] font-mono" data-tip-title="🛡 Güvenlik Kalkanı Aktif" data-tip="Güvenlik tavanı nedenleri: ${escHtml(item.capReasons.join(' • '))}">🛡 ${escHtml(item.capReasons[0])}</span>`);
@@ -6790,6 +7036,12 @@ function bindEvents() {
             renderBatchBacktestReport();
             return;
         }
+        const pbtVixBtn = e.target.closest('[data-pbt-vix]');
+        if (pbtVixBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), vixMax: Number(pbtVixBtn.dataset.pbtVix) || 0 };
+            renderBatchBacktestReport();
+            return;
+        }
         const pbtDirBtn = e.target.closest('[data-pbt-dir]');
         if (pbtDirBtn) {
             const d = pbtDirBtn.dataset.pbtDir;
@@ -6824,13 +7076,18 @@ function bindEvents() {
         const pbtCopyBtn = e.target.closest('[data-pbt-copy]');
         if (pbtCopyBtn) {
             const u = getRadarUniverse(state.radarUniverse);
-            const cfg = { ...(state.portfolioBtCfg || {}), benchmarkTimelines: state.batchBtBenchTimelines || {} };
+            const cfg = {
+                ...(state.portfolioBtCfg || {}),
+                benchmarkTimelines: state.batchBtBenchTimelines || {},
+                vixTimeline: state.batchBtVixTimeline || []
+            };
             const sim = simulatePortfolioWalkForward(state.batchBtEntries, cfg);
-            const baselineSim = (cfg.regimeGate && cfg.regimeGate !== 'off' && Object.keys(cfg.benchmarkTimelines).length > 0)
-                ? simulatePortfolioWalkForward(state.batchBtEntries, { ...cfg, regimeGate: 'off' })
+            const hasShield = (cfg.regimeGate && cfg.regimeGate !== 'off' && Object.keys(cfg.benchmarkTimelines).length > 0) || (cfg.vixMax > 0 && cfg.vixTimeline.length > 0);
+            const baselineSim = hasShield
+                ? simulatePortfolioWalkForward(state.batchBtEntries, { ...cfg, regimeGate: 'off', vixMax: 0 })
                 : null;
             const md = formatPortfolioReportMarkdown(sim, { universeLabel: u.label, timeframe: state.timeframe, baselineSim });
-            copyText(md, 'Gerçek veri Portföy, Rejim Kalkanı & Walk-Forward raporu panoya kopyalandı!');
+            copyText(md, 'Gerçek veri Portföy, Rejim/VIX Kalkanı & Walk-Forward raporu panoya kopyalandı!');
             return;
         }
         const copyAgentBtn = e.target.closest('[data-radar-agent-copy]');
@@ -6874,6 +7131,11 @@ function bindEvents() {
     });
 
     // R-Bazlı Pozisyon Boyutu Girdileri & Akıllı Risk Önerisi Tek Tıkla Uygulama
+    if ($('refreshUsRegimeBtn')) {
+        $('refreshUsRegimeBtn').addEventListener('click', () => {
+            loadUsTripleRegime(true);
+        });
+    }
     if ($('riskEquityInput')) {
         $('riskEquityInput').addEventListener('input', e => {
             const v = Number(e.target.value);
@@ -6881,6 +7143,7 @@ function bindEvents() {
                 state.riskEquity = v;
                 saveRiskConfig();
                 updateRiskSizingUI();
+                renderOptionsPlannerCard();
             }
         });
     }
@@ -6901,6 +7164,7 @@ function bindEvents() {
                 }
                 saveRiskConfig();
                 updateRiskSizingUI();
+                renderOptionsPlannerCard();
             }
         });
     }
@@ -7831,11 +8095,8 @@ async function bootApp() {
         });
         state.drawings.mount();
 
-        preloadBinanceCatalog().then(list => {
-            if (Array.isArray(list) && list.length) state.binanceCatalog = list;
-        });
-
-        await loadSymbol('BTCUSDT', '1d');
+        loadUsTripleRegime(false);
+        await loadSymbol('NVDA', '1d');
     } catch (err) {
         $('chartLoaderOverlay').classList.add('hidden');
         $('chartErrorTitle').textContent = 'Başlatma Hatası';

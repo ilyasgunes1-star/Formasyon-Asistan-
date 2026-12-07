@@ -49,7 +49,7 @@ export function getUniverseRegimeBenchmark(universeId, sym = '', fallbackSpec = 
     if (u === 'nasdaq100' || u === 'nasdaq200' || u === 'us_thematic') {
         return { symbol: 'QQQ', src: 'yahoo', market: 'Nasdaq-100 (QQQ)', exempt: false };
     }
-    if (u === 'sp500_top' || u === 'sp500' || u === 'us_mid_small') {
+    if (u === 'sp500_top' || u === 'sp500' || u === 'us_mid_small' || u === 'us_sectors') {
         return { symbol: 'SPY', src: 'yahoo', market: 'S&P 500 (SPY)', exempt: false };
     }
     if (u === 'bist30' || u === 'bist100' || u === 'bist200') {
@@ -69,6 +69,55 @@ export function getUniverseRegimeBenchmark(universeId, sym = '', fallbackSpec = 
     if (s.endsWith('USDT')) return { symbol: 'BTCUSDT', src: 'binance', market: 'Bitcoin (BTCUSDT)', exempt: false };
     if (s.endsWith('.IS')) return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST 100 (XU100)', exempt: false };
     return { symbol: 'SPY', src: 'yahoo', market: 'S&P 500 (SPY)', exempt: false };
+}
+
+/**
+ * ^VIX mumlarından sıfır lookahead kapanış zaman çizelgesi üretir.
+ */
+export function buildVixTimeline(vixBars = []) {
+    if (!Array.isArray(vixBars) || vixBars.length < 5) return [];
+    const sorted = vixBars
+        .map(b => ({ time: toEpochSec(b && b.time), close: Number(b && b.close) }))
+        .filter(b => b.time > 0 && Number.isFinite(b.close) && b.close > 0)
+        .sort((a, b) => a.time - b.time);
+    if (sorted.length < 5) return [];
+
+    const diffs = [];
+    for (let i = 1; i < Math.min(sorted.length, 40); i++) {
+        const d = sorted[i].time - sorted[i - 1].time;
+        if (d >= 60 && d <= 7 * 86400) diffs.push(d);
+    }
+    diffs.sort((a, b) => a - b);
+    const medDiff = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 86400;
+    const closeOffsetSec = Math.max(60, Math.round(medDiff * 0.95));
+
+    return sorted.map(b => ({
+        time: b.time,
+        closeTime: b.time + closeOffsetSec,
+        close: Number(b.close.toFixed(2))
+    }));
+}
+
+/**
+ * Sıfır lookahead ^VIX araması: entryTime'dan önce kapanmış en son VIX değerini döndürür.
+ */
+export function lookupVixAtTime(vixTimeline, entryTime) {
+    if (!Array.isArray(vixTimeline) || !vixTimeline.length || !entryTime) return null;
+    const t = toEpochSec(entryTime);
+    let lo = 0;
+    let hi = vixTimeline.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const ct = Number.isFinite(vixTimeline[mid].closeTime) ? vixTimeline[mid].closeTime : (vixTimeline[mid].time + 1);
+        if (ct <= t) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return ans >= 0 ? vixTimeline[ans] : null;
 }
 
 /**
@@ -187,6 +236,75 @@ export function evaluateCurrentBenchmarkRegime(benchBars = [], symbolLabel = '')
     };
 }
 
+/**
+ * Üçlü ABD Piyasa Rejimi Kalkanı: SPY (S&P 500) + QQQ (Nasdaq-100) + ^VIX (Korku / Opsiyon Primi).
+ */
+export function evaluateUsTripleRegime({ spyBars = [], qqqBars = [], vixBars = [] } = {}) {
+    const spy = evaluateCurrentBenchmarkRegime(spyBars, 'SPY');
+    const qqq = evaluateCurrentBenchmarkRegime(qqqBars, 'QQQ');
+    const vixTl = buildVixTimeline(vixBars);
+    const vixLast = vixTl.length ? vixTl[vixTl.length - 1] : null;
+    if (!spy && !qqq && !vixLast) return null;
+
+    const vixVal = vixLast ? vixLast.close : null;
+    let vixBand = 'normal';
+    let vixLabel = vixVal !== null ? `VIX ${vixVal.toFixed(1)}` : 'VIX —';
+    let vixOptionsNote = 'Normal opsiyon primi';
+    if (vixVal !== null) {
+        if (vixVal < 18) {
+            vixBand = 'low';
+            vixLabel = `VIX ${vixVal.toFixed(1)} (Ucuz Prim)`;
+            vixOptionsNote = 'Opsiyon primleri ucuz — taze kırılımda tek bacaklı Call/Put avantajlı.';
+        } else if (vixVal >= 25) {
+            vixBand = 'high';
+            vixLabel = `VIX ${vixVal.toFixed(1)} (Yüksek Korku)`;
+            vixOptionsNote = 'Korku yüksek & opsiyon primleri pahalı — tek bacaklı Call yerine Debit Spread veya hisse tercih edin.';
+        } else {
+            vixBand = 'normal';
+            vixLabel = `VIX ${vixVal.toFixed(1)} (Normal)`;
+            vixOptionsNote = 'Dengeli volatilite — 80+ taze kırılımlarda 30–45 DTE Call/Put uygun.';
+        }
+    }
+
+    const spyBull = spy ? spy.above50 === true : null;
+    const qqqBull = qqq ? qqq.above50 === true : null;
+    const bothBull = (spyBull === true && qqqBull !== false) || (qqqBull === true && spyBull !== false);
+    const bothBear = (spyBull === false && qqqBull !== true) || (qqqBull === false && spyBull !== true);
+
+    let regime = 'caution';
+    let tone = 'amber';
+    let badge = '⚠️ ABD SEÇİCİ / KARMA';
+    let guidance = 'SPY ve QQQ ayrışıyor veya volatilite yüksek — yalnızca 80+ / taze kırılımlarda yarım riskle işlem alın.';
+
+    if (bothBear) {
+        regime = 'bear';
+        tone = 'rose';
+        badge = '🛑 ABD AYI KALKANI';
+        guidance = 'SPY ve QQQ EMA50 altında — Long kırılımlar ve Call opsiyonlarında yüksek tuzak riski; nakitte kalın veya seçici Put/Spread değerlendirin.';
+    } else if (bothBull && vixBand !== 'high') {
+        regime = 'bull';
+        tone = 'emerald';
+        badge = '🟢 ABD BOĞA REJİMİ';
+        guidance = 'SPY & QQQ EMA50 üzerinde ve VIX sakin — ABD Long hisse kırılımları ve taze Call opsiyonları için en verimli zemin.';
+    } else if (bothBull && vixBand === 'high') {
+        regime = 'caution';
+        tone = 'amber';
+        badge = '⚠️ BOĞA AMA YÜKSEK VIX';
+        guidance = 'Endeksler EMA50 üstünde ancak VIX ≥ 25 — Long hissede boyut küçültün, opsiyonda çıplak Call yerine Bull Call Spread kullanın.';
+    }
+
+    return {
+        spy,
+        qqq,
+        vix: vixLast ? { close: vixVal, band: vixBand, label: vixLabel, optionsNote: vixOptionsNote } : null,
+        regime,
+        tone,
+        badge,
+        guidance,
+        optionsNote: vixOptionsNote
+    };
+}
+
 export function isTradeAllowedByRegime(dir, regimePoint, regimeGate = 'off') {
     if (!regimeGate || regimeGate === 'off' || !regimePoint || regimePoint.above50 === null) return true;
     const isBull = dir === 'bull';
@@ -294,11 +412,14 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
     const dirFilter = (options.dirFilter === 'bull' || options.dirFilter === 'bear') ? options.dirFilter : 'all';
     const regimeGate = (options.regimeGate === 'ema50' || options.regimeGate === 'strict') ? options.regimeGate : 'off';
     const minQuality = Math.max(0, Math.min(98, Number(options.minQuality) || 0));
+    const vixMax = Math.max(0, Number(options.vixMax) || 0);
     const benchmarkTimelines = options.benchmarkTimelines || {};
+    const vixTimeline = Array.isArray(options.vixTimeline) ? options.vixTimeline : [];
 
     // 1) Tüm sembollerdeki kapanmış gerçek işlemleri kronolojik havuzda topla
     const pool = [];
     let skippedByRegime = 0;
+    let skippedByVix = 0;
     let skippedByQuality = 0;
     const usedBenchSymbols = new Set();
 
@@ -325,6 +446,15 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
                 const regPt = lookupRegimeAtTime(timeline, entryTime);
                 if (regPt && !isTradeAllowedByRegime(tr.dir || 'bull', regPt, regimeGate)) {
                     skippedByRegime++;
+                    continue;
+                }
+            }
+
+            // ^VIX Korku Kalkanı: VIX >= vixMax iken Long kırılımları durdur (yüksek volatilite tuzakları)
+            if (vixMax > 0 && (tr.dir || 'bull') === 'bull' && vixTimeline.length) {
+                const vixPt = lookupVixAtTime(vixTimeline, entryTime);
+                if (vixPt && vixPt.close >= vixMax) {
+                    skippedByVix++;
                     continue;
                 }
             }
@@ -472,11 +602,12 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         }));
 
     return {
-        config: { initialCapital, riskPct, maxConcurrent, exitMode, dirFilter, regimeGate, minQuality },
+        config: { initialCapital, riskPct, maxConcurrent, exitMode, dirFilter, regimeGate, minQuality, vixMax },
         benchmarkSymbols: Array.from(usedBenchSymbols),
         totalPoolTrades: pool.length,
         takenTrades: taken.length,
         skippedByRegime,
+        skippedByVix,
         skippedByQuality,
         skippedByCapacity,
         skippedBySameSymbol,
@@ -562,6 +693,7 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
         : sim.config.regimeGate === 'ema50'
             ? `🛡️ EMA50 Uyumu (${(sim.benchmarkSymbols || []).join(', ') || 'Endeks'})`
             : 'Kapalı';
+    const vixLbl = sim.config.vixMax > 0 ? `VIX < ${sim.config.vixMax}` : 'Kapalı';
     const dirLbl = sim.config.dirFilter === 'bull' ? 'Sadece Long' : sim.config.dirFilter === 'bear' ? 'Sadece Short' : 'Long + Short';
     const qualLbl = sim.config.minQuality > 0 ? `${sim.config.minQuality}+` : 'Tümü';
     const pfTxt = v => (v >= 9.99 ? '9.99+' : Number(v || 0).toFixed(2));
@@ -569,6 +701,7 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
 
     const skipParts = [];
     if (sim.skippedByRegime > 0) skipParts.push(`${sim.skippedByRegime} rejim kalkanı`);
+    if (sim.skippedByVix > 0) skipParts.push(`${sim.skippedByVix} VIX kalkanı`);
     if (sim.skippedByQuality > 0) skipParts.push(`${sim.skippedByQuality} kalite altı`);
     skipParts.push(`${sim.skippedByCapacity} kapasite dolu`);
     skipParts.push(`${sim.skippedBySameSymbol} aynı sembol`);
@@ -577,18 +710,18 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
         `## 📊 Gerçek Veri Portföy & Walk-Forward Raporu`,
         `- **Evren / Periyot:** ${uLabel} (${tf}) | **Tarih:** ${sim.startDate} → ${sim.endDate}`,
         `- **Ayarlar:** ${exitLbl} | Risk: %${sim.config.riskPct}/işlem | Kapasite: ${capLbl}`,
-        `- **Filtreler:** Rejim Kalkanı: **${regLbl}** | Yön: ${dirLbl} | Formasyon Kalitesi: ${qualLbl}`,
+        `- **Filtreler:** Rejim Kalkanı: **${regLbl}** | VIX Kalkanı: **${vixLbl}** | Yön: ${dirLbl} | Kalite: ${qualLbl}`,
         `- **Portföy Özeti:** ${sim.takenTrades} işlem alındı (${skipParts.join(', ')} atlandı)`,
         `- **Sonuç:** Başlangıç ${sim.config.initialCapital.toLocaleString('en-US')} → **${sim.finalEquity.toLocaleString('en-US')} (${sgn(sim.totalReturnPct)}%)** | **PF ${pfTxt(sim.profitFactor)}** | İsabet **%${sim.winRate}** | Net **${sgn(sim.netR)}R** | Maks. DD **-%${sim.maxDrawdownPct}** (-${sim.maxDrawdownR}R) | Calmar **${sim.calmar}** | Maks. Seri **${sim.maxConsecLoss}**`
     ];
 
     const base = meta.baselineSim;
-    if (base && base.takenTrades > 0 && sim.config.regimeGate !== 'off') {
+    if (base && base.takenTrades > 0 && (sim.config.regimeGate !== 'off' || sim.config.vixMax > 0)) {
         const pfDelta = Number((sim.profitFactor - base.profitFactor).toFixed(2));
         const rDelta = Number((sim.netR - base.netR).toFixed(1));
         const ddDelta = Number((base.maxDrawdownPct - sim.maxDrawdownPct).toFixed(1));
         lines.push(
-            `- **🛡️ Rejim Kalkanı A/B Farkı (Kalkansız → Kalkanlı):** PF ${pfTxt(base.profitFactor)} → **${pfTxt(sim.profitFactor)}** (${pfDelta >= 0 ? '+' : ''}${pfDelta.toFixed(2)}) | Net R ${sgn(base.netR)}R → **${sgn(sim.netR)}R** (${sgn(rDelta)}R) | Maks DD -%${base.maxDrawdownPct} → **-%${sim.maxDrawdownPct}** (${ddDelta >= 0 ? `DD %${ddDelta} azaldı` : `DD %${Math.abs(ddDelta)} arttı`})`
+            `- **🛡️ Rejim/VIX Kalkanı A/B Farkı (Kalkansız → Kalkanlı):** PF ${pfTxt(base.profitFactor)} → **${pfTxt(sim.profitFactor)}** (${pfDelta >= 0 ? '+' : ''}${pfDelta.toFixed(2)}) | Net R ${sgn(base.netR)}R → **${sgn(sim.netR)}R** (${sgn(rDelta)}R) | Maks DD -%${base.maxDrawdownPct} → **-%${sim.maxDrawdownPct}** (${ddDelta >= 0 ? `DD %${ddDelta} azaldı` : `DD %${Math.abs(ddDelta)} arttı`})`
         );
     }
 

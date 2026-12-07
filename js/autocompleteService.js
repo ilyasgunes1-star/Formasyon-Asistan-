@@ -3,7 +3,7 @@
 // 1. Yerel Popüler Sözlük + 2. Binance USDT Kataloğu + 3. Canlı Worker /search
 // =====================================================================
 
-import { fetchWithTimeout } from './dataService.js?v=20261207g1';
+import { fetchWithTimeout } from './dataService.js?v=20261207h1';
 
 export const STORAGE_BINANCE_CAT_KEY = 'fta_binance_usdt_cat_v1';
 export const BINANCE_CAT_TTL = 24 * 60 * 60 * 1000;
@@ -16,89 +16,54 @@ export function normTr(s) {
 }
 
 export const LOCAL_SYMBOLS = [
-    { symbol: 'THYAO.IS', name: 'Türk Hava Yolları', exch: 'BIST', cat: 'BIST', kw: 'thy turk hava yollari havacilik' },
-    { symbol: 'ASELS.IS', name: 'Aselsan Elektronik', exch: 'BIST', cat: 'BIST', kw: 'aselsan savunma' },
-    { symbol: 'TUPRS.IS', name: 'Tüpraş Petrol Rafinerileri', exch: 'BIST', cat: 'BIST', kw: 'tupras rafineri enerji' },
-    { symbol: 'GARAN.IS', name: 'Garanti BBVA', exch: 'BIST', cat: 'BIST', kw: 'garanti banka' },
-    { symbol: 'AKBNK.IS', name: 'Akbank', exch: 'BIST', cat: 'BIST', kw: 'akbank banka' },
-    { symbol: 'ISCTR.IS', name: 'İş Bankası (C)', exch: 'BIST', cat: 'BIST', kw: 'is bankasi isctr banka' },
-    { symbol: 'YKBNK.IS', name: 'Yapı Kredi Bankası', exch: 'BIST', cat: 'BIST', kw: 'yapi kredi banka' },
-    { symbol: 'KCHOL.IS', name: 'Koç Holding', exch: 'BIST', cat: 'BIST', kw: 'koc holding' },
-    { symbol: 'SAHOL.IS', name: 'Sabancı Holding', exch: 'BIST', cat: 'BIST', kw: 'sabanci holding' },
-    { symbol: 'SISE.IS', name: 'Şişecam', exch: 'BIST', cat: 'BIST', kw: 'sisecam cam' },
-    { symbol: 'EREGL.IS', name: 'Erdemir Ereğli Demir Çelik', exch: 'BIST', cat: 'BIST', kw: 'erdemir eregli demir celik' },
-    { symbol: 'BIMAS.IS', name: 'BİM Birleşik Mağazalar', exch: 'BIST', cat: 'BIST', kw: 'bim market perakende' },
-    { symbol: 'FROTO.IS', name: 'Ford Otosan', exch: 'BIST', cat: 'BIST', kw: 'ford otosan otomotiv' },
-    { symbol: 'TOASO.IS', name: 'Tofaş Oto Fabrikaları', exch: 'BIST', cat: 'BIST', kw: 'tofas otomotiv' },
-    { symbol: 'TCELL.IS', name: 'Turkcell İletişim', exch: 'BIST', cat: 'BIST', kw: 'turkcell telekom' },
-    { symbol: 'TTKOM.IS', name: 'Türk Telekom', exch: 'BIST', cat: 'BIST', kw: 'turk telekom' },
-    { symbol: 'PGSUS.IS', name: 'Pegasus Hava Taşımacılığı', exch: 'BIST', cat: 'BIST', kw: 'pegasus havacilik' },
-    { symbol: 'MGROS.IS', name: 'Migros Ticaret', exch: 'BIST', cat: 'BIST', kw: 'migros market' },
-    { symbol: 'SASA.IS', name: 'SASA Polyester', exch: 'BIST', cat: 'BIST', kw: 'sasa polyester' },
-    { symbol: 'HEKTS.IS', name: 'Hektaş Ticaret', exch: 'BIST', cat: 'BIST', kw: 'hektas tarim' },
-    { symbol: 'ASTOR.IS', name: 'Astor Enerji', exch: 'BIST', cat: 'BIST', kw: 'astor enerji' },
-    { symbol: 'KONTR.IS', name: 'Kontrolmatik Teknoloji', exch: 'BIST', cat: 'BIST', kw: 'kontrolmatik enerji' },
-    { symbol: 'MIATK.IS', name: 'MİA Teknoloji', exch: 'BIST', cat: 'BIST', kw: 'mia teknoloji yazilim' },
-    { symbol: 'XU100.IS', name: 'BIST 100 Endeksi', exch: 'BIST', cat: 'Endeks', kw: 'bist100 borsa istanbul endeks' },
     { symbol: 'NVDA', name: 'NVIDIA Corporation', exch: 'NASDAQ', cat: 'ABD', kw: 'nvidia ekran karti yapay zeka ai gpu' },
     { symbol: 'AAPL', name: 'Apple Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'apple iphone mac' },
     { symbol: 'MSFT', name: 'Microsoft Corporation', exch: 'NASDAQ', cat: 'ABD', kw: 'microsoft windows azure' },
-    { symbol: 'TSLA', name: 'Tesla, Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'tesla elon musk elektrikli arac' },
-    { symbol: 'AMZN', name: 'Amazon.com, Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'amazon aws' },
-    { symbol: 'GOOGL', name: 'Alphabet Inc. (Google)', exch: 'NASDAQ', cat: 'ABD', kw: 'google alphabet youtube' },
+    { symbol: 'AMZN', name: 'Amazon.com, Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'amazon aws e-ticaret' },
     { symbol: 'META', name: 'Meta Platforms, Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'meta facebook instagram' },
+    { symbol: 'GOOGL', name: 'Alphabet Inc. (Google)', exch: 'NASDAQ', cat: 'ABD', kw: 'google alphabet youtube' },
+    { symbol: 'TSLA', name: 'Tesla, Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'tesla elon musk elektrikli arac' },
+    { symbol: 'AVGO', name: 'Broadcom Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'broadcom cip yari iletken ai' },
     { symbol: 'AMD', name: 'Advanced Micro Devices', exch: 'NASDAQ', cat: 'ABD', kw: 'amd islemci cip' },
-    { symbol: 'PLTR', name: 'Palantir Technologies', exch: 'NYSE', cat: 'ABD', kw: 'palantir ai veri' },
-    { symbol: 'IREN', name: 'IREN Limited', exch: 'NASDAQ', cat: 'ABD', kw: 'iren iris energy bitcoin madencilik ai datacenter' },
+    { symbol: 'PLTR', name: 'Palantir Technologies', exch: 'NASDAQ', cat: 'ABD', kw: 'palantir ai veri savunma' },
     { symbol: 'NFLX', name: 'Netflix, Inc.', exch: 'NASDAQ', cat: 'ABD', kw: 'netflix dizi film' },
+    { symbol: 'TSM', name: 'Taiwan Semiconductor (ADR)', exch: 'NYSE', cat: 'ABD', kw: 'tsmc yari iletken cip' },
     { symbol: 'ASML', name: 'ASML Holding N.V.', exch: 'NASDAQ', cat: 'ABD', kw: 'asml yari iletken cip' },
+    { symbol: 'MU', name: 'Micron Technology', exch: 'NASDAQ', cat: 'ABD', kw: 'micron bellek dram hbm' },
+    { symbol: 'ARM', name: 'Arm Holdings plc', exch: 'NASDAQ', cat: 'ABD', kw: 'arm islemci cip' },
+    { symbol: 'CRWD', name: 'CrowdStrike Holdings', exch: 'NASDAQ', cat: 'ABD', kw: 'crowdstrike siber guvenlik' },
+    { symbol: 'PANW', name: 'Palo Alto Networks', exch: 'NASDAQ', cat: 'ABD', kw: 'palo alto siber guvenlik' },
+    { symbol: 'APP', name: 'AppLovin Corporation', exch: 'NASDAQ', cat: 'ABD', kw: 'applovin mobil reklam ai' },
+    { symbol: 'HOOD', name: 'Robinhood Markets', exch: 'NASDAQ', cat: 'ABD', kw: 'robinhood fintech broker' },
+    { symbol: 'COIN', name: 'Coinbase Global', exch: 'NASDAQ', cat: 'ABD', kw: 'coinbase fintech' },
+    { symbol: 'MSTR', name: 'Strategy (MicroStrategy)', exch: 'NASDAQ', cat: 'ABD', kw: 'microstrategy strategy' },
+    { symbol: 'RKLB', name: 'Rocket Lab USA', exch: 'NASDAQ', cat: 'ABD', kw: 'rocket lab uzay roket savunma' },
+    { symbol: 'IREN', name: 'IREN Limited', exch: 'NASDAQ', cat: 'ABD', kw: 'iren ai datacenter veri merkezi' },
+    { symbol: 'OKLO', name: 'Oklo Inc.', exch: 'NYSE', cat: 'ABD', kw: 'oklo nukleer enerji' },
+    { symbol: 'VRT', name: 'Vertiv Holdings', exch: 'NYSE', cat: 'ABD', kw: 'vertiv veri merkezi sogutma' },
+    { symbol: 'SOFI', name: 'SoFi Technologies', exch: 'NASDAQ', cat: 'ABD', kw: 'sofi fintech banka' },
+    { symbol: 'HIMS', name: 'Hims & Hers Health', exch: 'NYSE', cat: 'ABD', kw: 'hims saglik telemed' },
+    { symbol: 'LLY', name: 'Eli Lilly and Company', exch: 'NYSE', cat: 'ABD', kw: 'eli lilly ilac saglik' },
+    { symbol: 'JPM', name: 'JPMorgan Chase & Co.', exch: 'NYSE', cat: 'ABD', kw: 'jpmorgan banka finans' },
     { symbol: 'SPY', name: 'SPDR S&P 500 ETF', exch: 'NYSE', cat: 'ETF', kw: 'sp500 s&p 500 abd endeks' },
     { symbol: 'QQQ', name: 'Invesco QQQ (Nasdaq 100)', exch: 'NASDAQ', cat: 'ETF', kw: 'nasdaq 100 teknoloji etf' },
-    { symbol: 'GLD', name: 'SPDR Gold Shares (Altın ETF)', exch: 'NYSE', cat: 'Emtia', kw: 'altin gold ons xau' },
-    { symbol: 'GC=F', name: 'Altın Vadeli (Gold Futures)', exch: 'COMEX', cat: 'Emtia', kw: 'altin gold ons xauusd' },
-    { symbol: 'SI=F', name: 'Gümüş Vadeli (Silver Futures)', exch: 'COMEX', cat: 'Emtia', kw: 'gumus silver xagusd' },
-    { symbol: 'CL=F', name: 'Ham Petrol (WTI Crude)', exch: 'NYMEX', cat: 'Emtia', kw: 'petrol oil brent wti' },
-    { symbol: 'TRY=X', name: 'Dolar / Türk Lirası (USD/TRY)', exch: 'FOREX', cat: 'Döviz', kw: 'dolar usd try kur' },
-    { symbol: 'EURTRY=X', name: 'Euro / Türk Lirası (EUR/TRY)', exch: 'FOREX', cat: 'Döviz', kw: 'euro eur try kur' },
-    { symbol: 'BTCUSDT', name: 'Bitcoin / USDT', exch: 'Binance', cat: 'Kripto', kw: 'bitcoin btc kripto' },
-    { symbol: 'ETHUSDT', name: 'Ethereum / USDT', exch: 'Binance', cat: 'Kripto', kw: 'ethereum eth kripto' },
-    { symbol: 'SOLUSDT', name: 'Solana / USDT', exch: 'Binance', cat: 'Kripto', kw: 'solana sol kripto' },
-    { symbol: 'XRPUSDT', name: 'Ripple / USDT', exch: 'Binance', cat: 'Kripto', kw: 'ripple xrp' },
-    { symbol: 'AVAXUSDT', name: 'Avalanche / USDT', exch: 'Binance', cat: 'Kripto', kw: 'avalanche avax' },
-    { symbol: 'THEUSDT', name: 'Thena / USDT', exch: 'Binance', cat: 'Kripto', kw: 'thena the' },
+    { symbol: 'IWM', name: 'iShares Russell 2000 ETF', exch: 'NYSE', cat: 'ETF', kw: 'russell 2000 kucuk olcek etf' },
+    { symbol: 'SMH', name: 'VanEck Semiconductor ETF', exch: 'NASDAQ', cat: 'ETF', kw: 'yari iletken cip etf' },
+    { symbol: 'XLK', name: 'Technology Select Sector SPDR', exch: 'NYSE', cat: 'ETF', kw: 'teknoloji sektor etf' },
+    { symbol: 'XLF', name: 'Financial Select Sector SPDR', exch: 'NYSE', cat: 'ETF', kw: 'finans banka sektor etf' },
+    { symbol: 'XLE', name: 'Energy Select Sector SPDR', exch: 'NYSE', cat: 'ETF', kw: 'enerji petrol sektor etf' },
+    { symbol: 'XLI', name: 'Industrial Select Sector SPDR', exch: 'NYSE', cat: 'ETF', kw: 'sanayi savunma sektor etf' },
+    { symbol: 'XLV', name: 'Health Care Select Sector SPDR', exch: 'NYSE', cat: 'ETF', kw: 'saglik ilac sektor etf' },
+    { symbol: 'ITA', name: 'iShares U.S. Aerospace & Defense ETF', exch: 'NYSE', cat: 'ETF', kw: 'havacilik savunma etf' },
+    { symbol: 'GLD', name: 'SPDR Gold Shares (Altın ETF)', exch: 'NYSE', cat: 'ETF', kw: 'altin gold etf' },
+    { symbol: 'SLV', name: 'iShares Silver Trust (Gümüş ETF)', exch: 'NYSE', cat: 'ETF', kw: 'gumus silver etf' },
+    { symbol: 'TLT', name: 'iShares 20+ Year Treasury Bond ETF', exch: 'NASDAQ', cat: 'ETF', kw: 'tahvil hazine faiz etf' },
+    { symbol: 'IBIT', name: 'iShares Bitcoin Trust ETF', exch: 'NASDAQ', cat: 'ETF', kw: 'bitcoin etf blackrock' }
 ];
 
+// ABD odaklı sürümde Binance kataloğu yüklenmez (geriye uyumlu boş dönüş)
 export async function preloadBinanceCatalog() {
-    try {
-        const cached = localStorage.getItem(STORAGE_BINANCE_CAT_KEY);
-        if (cached) {
-            const parsed = JSON.parse(cached);
-            if (parsed && Date.now() - parsed.ts < BINANCE_CAT_TTL && Array.isArray(parsed.list)) {
-                return parsed.list;
-            }
-        }
-    } catch (e) {}
-
-    try {
-        const r = await fetchWithTimeout('https://data-api.binance.vision/api/v3/exchangeInfo', 8000);
-        if (!r.ok) return [];
-        const data = await r.json();
-        const list = (data.symbols || [])
-            .filter(s => s.status === 'TRADING' && s.quoteAsset === 'USDT')
-            .map(s => ({
-                symbol: s.symbol,
-                name: `${s.baseAsset} / USDT`,
-                exch: 'Binance',
-                cat: 'Kripto',
-                kw: `${s.baseAsset.toLowerCase()} ${s.symbol.toLowerCase()} kripto`
-            }));
-        try {
-            localStorage.setItem(STORAGE_BINANCE_CAT_KEY, JSON.stringify({ ts: Date.now(), list }));
-        } catch (e) {}
-        return list;
-    } catch (e) {
-        return [];
-    }
+    return [];
 }
 
 export function rankSuggestions(q, binanceCatalog = [], remoteList = []) {

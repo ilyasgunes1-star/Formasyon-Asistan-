@@ -2,7 +2,7 @@
 // VERİ SERVİSİ (BINANCE ÇOKLU UÇ NOKTA + CLOUDFLARE WORKER / YAHOO + CSV + ÖNBELLEK)
 // =====================================================================
 
-import { summarizeMacroBars } from './impactEngine.js?v=20261207g1';
+import { summarizeMacroBars } from './impactEngine.js?v=20261207h1';
 
 export const STORAGE_WORKER_KEY = 'fta_worker_url';
 export const DEFAULT_WORKER_URL = 'https://yahoo-proxy.ilyasgunes1.workers.dev';
@@ -10,7 +10,7 @@ export const STORAGE_SCALE_KEY = 'fta_scale_mode';
 export const STORAGE_FAV_KEY = 'fta_favorites_v1';
 export const STORAGE_RISK_KEY = 'fta_risk_cfg_v1';
 export const STORAGE_JOURNAL_KEY = 'fta_journal_v1';
-export const DEFAULT_FAVORITES = ['BTCUSDT', 'THYAO.IS', 'NVDA', 'AAPL', 'GLD', 'XU100.IS'];
+export const DEFAULT_FAVORITES = ['NVDA', 'AAPL', 'MSFT', 'META', 'TSLA', 'AMD', 'PLTR', 'QQQ', 'SPY', 'SMH'];
 export const MTF_CACHE_TTL = 15 * 60 * 1000;
 export const REFRESH_MS_CRYPTO = 10000;
 export const REFRESH_MS_YAHOO = 30000;

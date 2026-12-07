@@ -47,7 +47,7 @@ import {
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261207g1';
+} from './cloudSyncUtils.js?v=20261207h1';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
