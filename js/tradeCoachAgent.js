@@ -7,8 +7,8 @@
 // 3) Kişisel "5 Altın Kural" ve risk boyutu önerisi üretir
 // 4) Yeni grafik açıldığında geçmiş hafızanıza göre canlı koç uyarısı verir
 
-import { classifyAsset } from './impactEngine.js?v=20261207n1';
-import { calcJournalSummary, aggregateBatchBacktest } from './tradePlanAndBacktest.js?v=20261207n1';
+import { classifyAsset } from './impactEngine.js?v=20261207o1';
+import { calcJournalSummary, aggregateBatchBacktest } from './tradePlanAndBacktest.js?v=20261207o1';
 
 function round2(v) {
     return Number((Number(v) || 0).toFixed(2));

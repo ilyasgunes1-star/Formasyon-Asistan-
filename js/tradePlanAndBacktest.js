@@ -4,8 +4,8 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261207n1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261207n1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261207o1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261207o1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
@@ -1400,22 +1400,40 @@ export function calcBacktestFeedback(bt, conceptKey) {
 }
 
 /**
- * R-Bazlı Pozisyon Boyutu & TP1 Yarı Kâr / Breakeven Planı Hesaplayıcı
+ * Pozisyon Boyutu & TP1 (%20) / Runner (%80) / Breakeven Planı Hesaplayıcı
+ * - mode: 'budget' -> Girilen tutar doğrudan bu pozisyon için ayrılan bütçedir (Adet = Bütçe / Giriş, Stop Riski = Adet * |Giriş - SL|)
+ * - mode: 'equity' -> Girilen tutar toplam kasadır (Risk = Kasa * R%, Adet = Risk / |Giriş - SL|)
  */
-export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir }) {
+export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir, mode = 'equity' }) {
     const eq = Number(equity);
     const rp = Number(riskPct);
-    if (!Number.isFinite(eq) || eq <= 0 || !Number.isFinite(rp) || rp <= 0) return null;
+    const isBudgetMode = mode === 'budget';
+    if (!Number.isFinite(eq) || eq <= 0) return null;
+    if (!isBudgetMode && (!Number.isFinite(rp) || rp <= 0)) return null;
     if (!Number.isFinite(entry) || !Number.isFinite(sl) || entry <= 0) return null;
 
     const stopDist = Math.abs(entry - sl);
     if (stopDist <= 1e-9) return null;
 
-    const clampedRiskPct = Math.max(0.1, Math.min(25, rp));
-    const riskAmount = eq * (clampedRiskPct / 100);
-    const qty = riskAmount / stopDist;
-    const positionValue = qty * entry;
-    const capitalUsagePct = (positionValue / eq) * 100;
+    let clampedRiskPct;
+    let riskAmount;
+    let qty;
+    let positionValue;
+    let capitalUsagePct;
+
+    if (isBudgetMode) {
+        qty = eq / entry;
+        positionValue = eq;
+        riskAmount = qty * stopDist;
+        clampedRiskPct = Number(((stopDist / entry) * 100).toFixed(2));
+        capitalUsagePct = 100;
+    } else {
+        clampedRiskPct = Math.max(0.1, Math.min(25, rp));
+        riskAmount = eq * (clampedRiskPct / 100);
+        qty = riskAmount / stopDist;
+        positionValue = qty * entry;
+        capitalUsagePct = (positionValue / eq) * 100;
+    }
 
     const tp1Dist = Number.isFinite(tp1) ? Math.abs(tp1 - entry) : 0;
     const tp2Dist = Number.isFinite(tp2) ? Math.abs(tp2 - entry) : 0;
@@ -1435,6 +1453,7 @@ export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir }
     const runnerSplitTotalProfit = tp1SplitProfit + runnerTp2Profit;
 
     return {
+        mode: isBudgetMode ? 'budget' : 'equity',
         dir: dir || 'bull',
         equity: eq,
         riskPct: clampedRiskPct,
