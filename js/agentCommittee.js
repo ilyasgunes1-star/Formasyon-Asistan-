@@ -100,7 +100,8 @@ export function buildCommitteeContext({
     coachHint = null,
     auditSummary = null,
     adaptiveRisk = null,
-    impactFeed = null
+    impactFeed = null,
+    patternReportCard = null
 } = {}) {
     const ctx = analystContext || {};
     const swingPivots = extractRecentSwingPivots(bars, 16);
@@ -233,7 +234,8 @@ export function buildCommitteeContext({
         rawHeadlines,
         adaptiveRisk: adaptiveRisk || null,
         coachHint: coachHint || null,
-        auditSummary: auditSummary || null
+        auditSummary: auditSummary || null,
+        patternReportCard: patternReportCard || null
     };
 }
 
@@ -254,6 +256,7 @@ export function buildSpecialistPrompts(committeeContext) {
         indicators: c.indicators,
         mtfAndBenchmark: c.mtfAndBenchmark,
         backtest: c.backtest,
+        patternReportCard: c.patternReportCard,
         forecast: c.forecast,
         tapeIntuition: c.tapeIntuition,
         swingPivots: c.swingPivots
@@ -264,6 +267,7 @@ export function buildSpecialistPrompts(committeeContext) {
             'Görevin: Deterministik formasyon/işlem planı/gösterge verilerini doğrulamak VE bağımsız 2. göz olarak ham mum şeridi (tapeIntuition) ile son 16 ham swing pivotunu (swingPivots) inceleyip motorun göremediği teknik detayları (fitil baskısı, gap mıknatısı, tepe/dip direnci veya formasyon yokken erken sıkışma) yakalamaktır.',
             'KURALLAR:',
             '- Asla yeni SL/TP fiyatı uydurma; varsa mevcut işlem planının kalitesini ölç.',
+            '- patternReportCard (Tarihsel Karne) varsa formasyonun piyasa genelindeki A/B/C/D kalitesini ve bu hissenin kırılımlara geçmiş tepkisini yorumuna yansıt; tek hissede örneklem azsa (<5) bunu abartma.',
             '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
             '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
             '{',
@@ -316,7 +320,8 @@ export function buildSpecialistPrompts(committeeContext) {
         tapeIntuition: c.tapeIntuition,
         externalImpact: c.externalImpact,
         coachHint: c.coachHint,
-        auditSummary: c.auditSummary
+        auditSummary: c.auditSummary,
+        patternReportCard: c.patternReportCard
     };
     const devil = {
         systemPrompt: [
@@ -324,6 +329,7 @@ export function buildSpecialistPrompts(committeeContext) {
             'TEK GÖREVİN: Onay yanlılığını kırmak ve "Bu işlem neden ve nasıl stop olur?" sorusuna somut delillerle karşı tez üretmektir.',
             'KURALLAR:',
             '- İşlemi ÖVMEN YASAKTIR! Yalnızca riskleri, tuzakları, stop avı tehlikesini, direnç duvarlarını, düşük hacmi, ters MTF/tahmini, yaklaşan bilançoyu ve kayıp serisini ara.',
+            '- patternReportCard D Kalite (PF < 0.95) veya bu hissenin kırılımlara geçmişi zayıfsa bunu mutlaka somut itiraz olarak belirt.',
             '- Gerçekten kritik bir tehlike yoksa bunu dürüstçe "DÜŞÜK" veya "ORTA" risk olarak bildir; hayali tehlike uydurma.',
             '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
             '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
@@ -358,6 +364,7 @@ export function buildJudgePrompt(committeeContext, specialistReports, reliabilit
         'Görevin: Birbirinden bağımsız çalışan Teknik Ajan, Haber & Makro Ajanı ve Şeytanın Avukatı raporlarını okuyup çelişkileri çözmek ve tek bir net, uygulanabilir karar (GİR / BEKLE / PAS GEÇ) ile risk çarpanı (0.5 / 0.65 / 1.0 / 1.25) mühürlemektir.',
         'KURALLAR:',
         '- Öz-Denetim Meta-Denetmeninin geçmiş güvenilirlik brifingini mutlaka dikkate al.',
+        '- patternReportCard (Tarihsel Karne) varsa: A/B Kalite güveni destekler; D Kalite (istatistiksel olarak güvenilir n>=15 iken) temkin, risk çarpanı küçültme veya PAS GEÇ yönünde ağırlık taşır; Veri Az (LOW_DATA) ise nötr kal.',
         '- Şeytanın Avukatı killSwitch=true dediyse bunu açıkça değerlendir (kabul veya somut gerekçeyle reddet).',
         '- Uygulama planında sistemin doğrulanmış %20 TP1 / %80 Supertrend (10, 3) Runner stratejisini ve mevcut stop/hedef rakamlarını koru; hayali fiyat üretme.',
         '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
@@ -380,6 +387,7 @@ export function buildJudgePrompt(committeeContext, specialistReports, reliabilit
         direction: c.signalSummary ? c.signalSummary.direction : 'NÖTR',
         capReasons: c.signalSummary ? (c.signalSummary.capReasons || []) : [],
         adaptiveRiskSuggestion: c.adaptiveRisk || null,
+        patternReportCard: c.patternReportCard || null,
         tradePlan: c.tradePlan || null,
         metaAuditorReliabilityBrief: rBrief,
         specialistReports: {
@@ -594,6 +602,12 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
     if (c.coachHint && c.coachHint.tone === 'rose') {
         objections.push(`Kişisel Koç uyarısı: ${c.coachHint.text}`);
     }
+    const prc = c.patternReportCard;
+    if (prc && prc.grade === 'D' && prc.marketStats && prc.marketStats.statisticallyReliable) {
+        objections.push(`Tarihsel Karne D Kalite: ${prc.pattern} (${prc.direction} • ${prc.timeframe}) geçmiş ${prc.marketStats.trades} işlemde PF ${prc.marketStats.profitFactor} (%${prc.marketStats.winRatePct} isabet).`);
+    } else if (prc && prc.symbolOverallStats && prc.symbolOverallStats.trades >= 3 && prc.symbolOverallStats.profitFactor < 0.9) {
+        objections.push(`Bu hisse geçmiş kırılımlarda zorlayıcı (PF ${prc.symbolOverallStats.profitFactor}, ${prc.symbolOverallStats.trades} işlem).`);
+    }
     if (!objections.length) {
         objections.push('Kırılım sonrası sahte fitil (stop avı) riskine karşı kapanış teyidi ve disiplinli stop şarttır.');
     }
@@ -614,15 +628,16 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
     // 4) Baş Hakem (Yerel)
     let verdict = 'BEKLE';
     let conviction = 'ORTA';
+    const isReliableD = Boolean(prc && prc.grade === 'D' && prc.marketStats && prc.marketStats.statisticallyReliable);
     if (!pat.found || killSwitch || score < 60 || macroStance === 'TEHLİKELİ') {
         verdict = 'PAS GEÇ';
         conviction = killSwitch ? 'YÜKSEK' : 'ORTA';
     } else if (score >= 70 && pat.hasBreakout && !caps.length && riskLevel !== 'KRİTİK') {
-        verdict = 'GİR';
-        conviction = (score >= 80 && riskLevel === 'DÜŞÜK') ? 'YÜKSEK' : 'ORTA';
+        verdict = isReliableD && score < 82 ? 'BEKLE' : 'GİR';
+        conviction = (score >= 80 && riskLevel === 'DÜŞÜK' && !isReliableD) ? 'YÜKSEK' : 'ORTA';
     }
     const baseMult = ar && Number.isFinite(ar.multiplier) ? ar.multiplier : 1.0;
-    const riskMultiplier = verdict === 'PAS GEÇ' ? 0.5 : baseMult;
+    const riskMultiplier = verdict === 'PAS GEÇ' ? 0.5 : (isReliableD ? Math.min(baseMult, 0.65) : baseMult);
 
     const judge = {
         mode: 'deterministic',

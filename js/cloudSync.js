@@ -42,12 +42,18 @@ import {
     mergeAuditLists,
     sanitizeAuditCloudPayload,
     parseAuditCloudPayload,
+    parsePatternReportCloudPayload,
     auditFingerprint,
     mergeDrawingsMaps,
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261207o1';
+} from './cloudSyncUtils.js?v=20261207s1';
+import {
+    mergePatternReportStores,
+    patternReportStoreFingerprint,
+    isPatternReportStoreEmpty
+} from './patternReportCard.js?v=20261207s1';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
@@ -430,16 +436,33 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     try {
         const [aSnap, dSnap] = await Promise.all([getDoc(auditRef), getDoc(drawingsRef)]);
         const cloudAudit = aSnap.exists() ? parseAuditCloudPayload(aSnap.data()) : [];
+        const cloudPatternReport = aSnap.exists() ? parsePatternReportCloudPayload(aSnap.data()) : null;
         const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
+        const localPatternReport = callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null;
+
         const resolvedAudit = (authoritativeCloud && aSnap.exists())
             ? cloudAudit
             : mergeAuditLists(localAudit, cloudAudit);
-        lastSyncedAuditFp = auditFingerprint(resolvedAudit);
+        const resolvedPatternReport = mergePatternReportStores(localPatternReport, cloudPatternReport);
+
+        const cloudPrFp = patternReportStoreFingerprint(cloudPatternReport);
+        const resolvedPrFp = patternReportStoreFingerprint(resolvedPatternReport);
+        const cloudCombinedFp = auditFingerprint(cloudAudit, cloudPrFp);
+        const resolvedCombinedFp = auditFingerprint(resolvedAudit, resolvedPrFp);
+
+        lastSyncedAuditFp = resolvedCombinedFp;
         if (callbacks && callbacks.applyCloudAudit) {
             callbacks.applyCloudAudit(resolvedAudit);
         }
-        if (!authoritativeCloud && resolvedAudit.length && auditFingerprint(resolvedAudit) !== auditFingerprint(cloudAudit)) {
-            const cleanAud = sanitizeAuditCloudPayload(resolvedAudit, uid);
+        if (callbacks && callbacks.applyCloudPatternReport && !isPatternReportStoreEmpty(resolvedPatternReport)) {
+            callbacks.applyCloudPatternReport(resolvedPatternReport);
+        }
+        const shouldUploadAuditEnvelope = (
+            (!authoritativeCloud && resolvedAudit.length && auditFingerprint(resolvedAudit) !== auditFingerprint(cloudAudit)) ||
+            (!isPatternReportStoreEmpty(resolvedPatternReport) && resolvedPrFp !== cloudPrFp)
+        );
+        if (shouldUploadAuditEnvelope && resolvedCombinedFp !== cloudCombinedFp) {
+            const cleanAud = sanitizeAuditCloudPayload(resolvedAudit, uid, resolvedPatternReport);
             if (cleanAud) {
                 await setDoc(auditRef, { ...cleanAud, updatedAt: serverTimestamp() });
             }
@@ -518,13 +541,23 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     if (appDataSupported) {
         unsubAudit = onSnapshot(auditRef, snap => {
             if (!snap.exists() || snap.metadata.hasPendingWrites) return;
-            const cloudAudit = parseAuditCloudPayload(snap.data());
-            const fp = auditFingerprint(cloudAudit);
+            const snapData = snap.data();
+            const cloudAudit = parseAuditCloudPayload(snapData);
+            const cloudPatternReport = parsePatternReportCloudPayload(snapData);
+            const localPatternReport = callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null;
+            const mergedPatternReport = cloudPatternReport
+                ? mergePatternReportStores(localPatternReport, cloudPatternReport)
+                : localPatternReport;
+            const prFp = patternReportStoreFingerprint(mergedPatternReport);
+            const fp = auditFingerprint(cloudAudit, prFp);
             if (fp === lastSyncedAuditFp) return;
             lastSyncedAuditFp = fp;
             markDeviceSynced(uid);
             if (callbacks && callbacks.applyCloudAudit) {
                 callbacks.applyCloudAudit(cloudAudit);
+            }
+            if (cloudPatternReport && callbacks && callbacks.applyCloudPatternReport) {
+                callbacks.applyCloudPatternReport(mergedPatternReport);
             }
         }, () => {});
 
@@ -743,12 +776,18 @@ export function scheduleSettingsSync(localSettings) {
     }, 300);
 }
 
-async function commitAuditSync(records) {
-    if (!isCloudSynced() || needsRulesUpgrade || !Array.isArray(records)) return;
+async function commitAuditSync(records, patternReportOverride = undefined) {
+    if (!isCloudSynced() || needsRulesUpgrade) return;
+    const safeRecords = Array.isArray(records)
+        ? records
+        : (callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : []);
+    const patternReport = patternReportOverride !== undefined
+        ? patternReportOverride
+        : (callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null);
     const uid = currentUser.uid;
-    const clean = sanitizeAuditCloudPayload(records, uid);
+    const clean = sanitizeAuditCloudPayload(safeRecords, uid, patternReport);
     if (!clean) return;
-    const nextFp = auditFingerprint(records);
+    const nextFp = auditFingerprint(safeRecords, patternReportStoreFingerprint(patternReport));
     if (nextFp === lastSyncedAuditFp) return;
     try {
         await setDoc(doc(db, 'users', uid, 'appdata', 'self_audit'), {
@@ -767,7 +806,8 @@ async function commitAuditSync(records) {
 
 export function scheduleAuditSync(records) {
     if (!isCloudSynced() || needsRulesUpgrade) return;
-    const fp = auditFingerprint(records);
+    const pr = callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null;
+    const fp = auditFingerprint(records, patternReportStoreFingerprint(pr));
     if (fp === lastSyncedAuditFp) return;
 
     pendingAuditRecords = records;
@@ -778,6 +818,22 @@ export function scheduleAuditSync(records) {
         pendingAuditRecords = null;
         if (payload) trackPendingOp(commitAuditSync(payload));
     }, 800);
+}
+
+export function schedulePatternReportSync(patternReportStore) {
+    if (!isCloudSynced() || needsRulesUpgrade) return;
+    const recs = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
+    const fp = auditFingerprint(recs, patternReportStoreFingerprint(patternReportStore));
+    if (fp === lastSyncedAuditFp) return;
+
+    pendingAuditRecords = recs;
+    if (auditDebounceTimer) clearTimeout(auditDebounceTimer);
+    auditDebounceTimer = setTimeout(() => {
+        auditDebounceTimer = null;
+        const payload = pendingAuditRecords;
+        pendingAuditRecords = null;
+        trackPendingOp(commitAuditSync(payload, patternReportStore));
+    }, 600);
 }
 
 async function commitDrawingsSync(drawingsMap) {
@@ -1075,6 +1131,26 @@ export async function forcePushLocalToCloud() {
                 } catch (err) {
                     failed++;
                     lastSyncError = `Yükleme hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
+                }
+            }
+        }
+
+        // 3. Öz-Denetim + Tarihsel Formasyon Karnesi (appdata/self_audit)
+        if (!needsRulesUpgrade) {
+            try {
+                const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
+                const localPatternReport = callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null;
+                const cleanAud = sanitizeAuditCloudPayload(localAudit, uid, localPatternReport);
+                if (cleanAud) {
+                    await setDoc(doc(db, 'users', uid, 'appdata', 'self_audit'), {
+                        ...cleanAud,
+                        updatedAt: serverTimestamp()
+                    });
+                    lastSyncedAuditFp = auditFingerprint(localAudit, patternReportStoreFingerprint(localPatternReport));
+                }
+            } catch (err) {
+                if (!isPermDenied(err)) {
+                    lastSyncError = `Karne/Denetim yükleme: ${formatCloudErrShort(err)}`;
                 }
             }
         }

@@ -94,7 +94,7 @@ import {
 import { buildForecastReport } from './forecastEngine.js?v=20261207o1';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207o1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207o1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207s1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -102,6 +102,7 @@ import {
     isCloudSynced,
     scheduleSettingsSync,
     scheduleAuditSync,
+    schedulePatternReportSync,
     scheduleDrawingsSync,
     syncJournalCreate,
     syncJournalUpdate,
@@ -109,7 +110,7 @@ import {
     syncJournalDeleteMany,
     forcePullSync,
     forcePushLocalToCloud
-} from './cloudSync.js?v=20261207o1';
+} from './cloudSync.js?v=20261207s1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
@@ -183,7 +184,14 @@ import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207o1';
+} from './agentCommittee.js?v=20261207s1';
+import {
+    loadPatternReportStore,
+    savePatternReportStore,
+    ingestBatchBacktestIntoStore,
+    lookupPatternReportCard,
+    formatReportCardForCommittee
+} from './patternReportCard.js?v=20261207s1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -203,6 +211,8 @@ const state = {
     radarDirFilter: 'all',
     radarSortBy: 'smart',
     sourceMode: 'yahoo',
+    patternReportStore: loadPatternReportStore(),
+    activePatternReportCard: null,
     activeSource: 'Worker / Yahoo',
     scaleMode: localStorage.getItem(STORAGE_SCALE_KEY) || 'log',
     mode: 'auto',
@@ -1611,6 +1621,7 @@ function updateUI() {
 
     // 1. Fiyat Formasyonu Kartı
     const patHelp = $('activePatternHelpBtn');
+    const histGradeBtn = $('patternHistGradeBtn');
     if (a.pat) {
         $('patternStatusBadge').textContent = a.pat.breakoutDir ? 'Kırılım Var' : 'Sıkışma';
         $('patternStatusBadge').className = `text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
@@ -1622,6 +1633,30 @@ function updateUI() {
         patHelp.dataset.concept = a.pat.conceptKey;
         patHelp.classList.remove('hidden');
         $('patternBiasBadge').textContent = a.pat.bias;
+
+        const patDir = a.pat.breakoutDir || (a.plan ? a.plan.dir : null) || (a.pat.bias && String(a.pat.bias).toUpperCase().includes('AYI') ? 'bear' : 'bull');
+        const activePrc = lookupPatternReportCard(state.patternReportStore, {
+            symbol: state.symbol,
+            tf: state.timeframe,
+            patternName: a.pat.name,
+            conceptKey: a.pat.conceptKey,
+            dir: patDir
+        });
+        state.activePatternReportCard = activePrc;
+        if (histGradeBtn) {
+            const gm = activePrc.gradeMeta;
+            const icon = activePrc.grade === 'A' ? '🏅'
+                : activePrc.grade === 'B' ? '🔷'
+                : activePrc.grade === 'C' ? '🟡'
+                : activePrc.grade === 'D' ? '🔴'
+                : activePrc.grade === 'LOW_DATA' ? '⏳'
+                : '📊';
+            histGradeBtn.textContent = `${icon} ${gm.badgeText}`;
+            histGradeBtn.className = `text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border transition cursor-pointer ${gm.pillCls}`;
+            histGradeBtn.title = buildPatternReportTooltip(activePrc);
+            histGradeBtn.classList.remove('hidden');
+        }
+
         $('patternMetricsLine').textContent = `Kalite: %${a.pat.quality} • Örtüşme: %${a.pat.overlapPct} • Temas: Üst ${a.pat.upperTouch} / Alt ${a.pat.lowerTouch} • İhlal: G${a.pat.bodyBreach}/F${a.pat.wickBreach} • Hacim Daralması: %${a.pat.volContractPct}`;
         const clvTxt = a.pat.breakoutDir && Number.isFinite(a.pat.clv)
             ? ` • CLV: %${Math.round(a.pat.clv * 100)} (${a.pat.rvol}x RVOL)`
@@ -1637,6 +1672,8 @@ function updateUI() {
         $('patResPrice').textContent = fmtPrice(dispRes);
         $('patSupPrice').textContent = fmtPrice(dispSup);
     } else {
+        state.activePatternReportCard = null;
+        if (histGradeBtn) histGradeBtn.classList.add('hidden');
         $('patternStatusBadge').textContent = 'Pas Geç';
         $('patternStatusBadge').className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc';
         $('patternNameText').textContent = state.mode === 'manual' ? '4 Nokta Seçimi Bekleniyor' : 'Temiz Formasyon Yok';
@@ -2698,7 +2735,8 @@ async function runCommitteeAnalysis() {
             coachHint,
             auditSummary,
             adaptiveRisk: a.adaptiveRisk || null,
-            impactFeed: state.impactFeed
+            impactFeed: state.impactFeed,
+            patternReportCard: formatReportCardForCommittee(state.activePatternReportCard)
         });
 
         const result = await runAgentCommittee({
@@ -2858,7 +2896,8 @@ function copyAiPromptForChat() {
             bars: state.bars,
             coachHint,
             adaptiveRisk: a.adaptiveRisk || null,
-            impactFeed: state.impactFeed
+            impactFeed: state.impactFeed,
+            patternReportCard: formatReportCardForCommittee(state.activePatternReportCard)
         });
         promptText = buildCommitteeChatExportPrompt(committeeContext, reliabilityBrief);
     }
@@ -4460,7 +4499,20 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
         const agg = aggregateBatchBacktest(state.batchBtEntries);
         const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
-        $('radarProgressText').textContent = `${u.shortLabel} Karnesi: ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt} • ${agg.netR >= 0 ? '+' : ''}${agg.netR.toFixed(1)}R`;
+
+        // Tarihsel Formasyon & Hisse Karnesini otomatik güncelle + Firebase buluta eşitle
+        let prcNote = '';
+        try {
+            const ing = ingestBatchBacktestIntoStore(state.patternReportStore, state.batchBtEntries, state.timeframe, Date.now());
+            if (ing.updatedSymbols > 0) {
+                state.patternReportStore = savePatternReportStore(ing.store);
+                schedulePatternReportSync(state.patternReportStore);
+                if (state.analysis) updateUI();
+                prcNote = ` • 🏅 Karne güncellendi (${ing.tfSymbolCount} hisse)`;
+            }
+        } catch (e) { console.warn('[TarihselKarneKaydi]', e); }
+
+        $('radarProgressText').textContent = `${u.shortLabel} Karnesi: ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt} • ${agg.netR >= 0 ? '+' : ''}${agg.netR.toFixed(1)}R${prcNote}`;
         renderBatchBacktestReport();
     }
 }
@@ -4808,6 +4860,27 @@ function renderRadarResults() {
                 </div>`;
         }
 
+        let histBadgeHtml = '';
+        if (item.pat) {
+            const rDir = item.pat.breakoutDir || (item.plan ? item.plan.dir : null) || (item.dir === 'bear' ? 'bear' : 'bull');
+            const prc = lookupPatternReportCard(state.patternReportStore, {
+                symbol: item.symbol,
+                tf: state.timeframe,
+                patternName: item.pat.name,
+                conceptKey: item.pat.conceptKey || '',
+                dir: rDir
+            });
+            if (prc.testedSymbolCount > 0) {
+                const gm = prc.gradeMeta;
+                const icon = prc.grade === 'A' ? '🏅'
+                    : prc.grade === 'B' ? '🔷'
+                    : prc.grade === 'C' ? '🟡'
+                    : prc.grade === 'D' ? '🔴'
+                    : '⏳';
+                histBadgeHtml = `<button type="button" data-prc-sym="${escHtml(item.symbol)}" data-prc-name="${escHtml(item.pat.name)}" data-prc-key="${escHtml(item.pat.conceptKey || '')}" data-prc-dir="${escHtml(rDir)}" title="${escHtml(buildPatternReportTooltip(prc))}" class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold transition cursor-pointer ${gm.pillCls}">${icon} ${escHtml(gm.badgeText)}</button>`;
+            }
+        }
+
         const cardBorder = doubleConfirmed
             ? 'border-cyan-500/45 bg-cyan-500/[0.04] hover:bg-card/85'
             : 'border-borderc bg-appbg/80 hover:bg-card/80';
@@ -4824,6 +4897,7 @@ function renderRadarResults() {
                 </div>
                 <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
                     <span class="font-semibold text-white">${escHtml(patName)}</span>
+                    ${histBadgeHtml}
                     <span class="text-slate-500">•</span>
                     <span class="text-slate-400">${escHtml(cdlName)}</span>
                     <span class="text-slate-500">•</span>
@@ -6808,6 +6882,170 @@ function applyCloudAuditToApp(mergedRecords) {
     updateCloudUi();
 }
 
+function buildPatternReportTooltip(card) {
+    if (!card || card.grade === 'NO_DATA') {
+        return 'Henüz bu periyotta Toplu Geçmiş Testi yapılmadı. Detay için tıklayın.';
+    }
+    const m = card.market;
+    const pfTxt = m.pf >= 9.99 ? '9.99+' : m.pf.toFixed(2);
+    const netTxt = `${m.netR >= 0 ? '+' : ''}${m.netR.toFixed(1)}R`;
+    const parts = [
+        `${card.gradeMeta.label} (${card.patternName} • ${card.dirLabel} • ${card.tf.toUpperCase()})`,
+        `Piyasa Geneli: ${m.trades} işlem | %${m.winRate} isabet | PF ${pfTxt} | Net ${netTxt}`
+    ];
+    if (card.symbolPattern) {
+        const sp = card.symbolPattern;
+        parts.push(`${card.symbol} (bu formasyon): ${sp.trades} işlem (${sp.wins}K/${sp.losses}S, ${sp.netR >= 0 ? '+' : ''}${sp.netR.toFixed(1)}R)`);
+    } else if (card.symbolDirOverall || card.symbolAllOverall) {
+        const so = card.symbolDirOverall || card.symbolAllOverall;
+        parts.push(`${card.symbol} genel: ${so.trades} işlem (%${so.winRate} isabet, PF ${so.pf >= 9.99 ? '9.99+' : so.pf.toFixed(2)})`);
+    }
+    parts.push('Detaylı 2 katmanlı karne için tıklayın.');
+    return parts.join('\n');
+}
+
+function openPatternReportModal(card) {
+    const modal = $('patternReportModal');
+    const titleEl = $('prcModalTitle');
+    const subEl = $('prcModalSub');
+    const bodyEl = $('prcModalBody');
+    if (!modal || !bodyEl || !card) return;
+
+    const gm = card.gradeMeta;
+    const tfUpper = card.tf.toUpperCase();
+    const dirCls = card.dir === 'bear' ? 'text-rose-300' : 'text-emerald-300';
+    if (titleEl) titleEl.textContent = `${card.patternName} — ${card.symbol || 'Piyasa'}`;
+    if (subEl) subEl.textContent = `${card.dirLabel} • ${tfUpper} • Tarihsel Gerçek Veri Karnesi`;
+
+    const fmtDate = (ms) => {
+        if (!ms) return '-';
+        try {
+            return new Date(ms).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        } catch (e) { return '-'; }
+    };
+
+    if (card.grade === 'NO_DATA') {
+        bodyEl.innerHTML = `
+            <div class="p-4 rounded-xl bg-card/80 border border-borderc text-center space-y-2">
+                <div class="text-2xl">📊</div>
+                <div class="text-sm font-bold text-white">Henüz ${escHtml(tfUpper)} Geçmiş Test Verisi Yok</div>
+                <p class="text-[11px] text-slate-300 leading-relaxed">
+                    <b>Piyasa Radarı → 📊 Toplu Geçmiş Testi</b> (ör. S&amp;P 100, Nasdaq 200 veya S&amp;P 500) çalıştırdığınızda sistem her hissenin gerçek geçmiş performansını otomatik kaydeder, <b>A / B / C / D</b> kalite notlarını hesaplar ve Firebase bulut ile tüm cihazlarınıza eşitler.
+                </p>
+            </div>`;
+        modal.classList.remove('hidden');
+        return;
+    }
+
+    const m = card.market;
+    const mPf = m.pf >= 9.99 ? '9.99+' : m.pf.toFixed(2);
+    const mNetCls = m.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
+    const reliableNote = m.trades < card.minGradeTrades
+        ? `<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[10px] text-amber-200">⏳ Bu formasyon+yön kombinasyonunda henüz <b>${m.trades}</b> geçmiş işlem var (güvenilir A/B/C/D notu için en az <b>${card.minGradeTrades}</b> işlem gerekir). Daha geniş evren (ör. S&amp;P 500) test ettikçe not otomatik oluşur.</div>`
+        : '';
+
+    let symHtml = '';
+    if (!card.symbolTested) {
+        symHtml = `
+            <div class="p-3 rounded-xl bg-appbg/70 border border-borderc/80 text-[11px] text-slate-400">
+                <b class="text-slate-200">${escHtml(card.symbol)}</b> hissesi henüz ${escHtml(tfUpper)} toplu geçmiş testinde taranmamış. Test edildikçe bu hissenin kendi kırılım karakteri burada görünecektir.
+            </div>`;
+    } else {
+        const sp = card.symbolPattern;
+        const so = card.symbolDirOverall || card.symbolAllOverall;
+        const spLine = sp
+            ? `<div class="flex items-center justify-between gap-2 py-1.5 border-b border-borderc/60">
+                    <span class="text-slate-300">Bu formasyon (<b>${escHtml(card.patternName)}</b> • <span class="${dirCls}">${escHtml(card.dirLabel)}</span>)</span>
+                    <span class="font-mono font-semibold text-white tabular-nums">${sp.trades} işlem (${sp.wins}K/${sp.losses}S) • <span class="${sp.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${sp.netR >= 0 ? '+' : ''}${sp.netR.toFixed(1)}R</span></span>
+               </div>
+               ${sp.trades < 5 ? '<div class="text-[10px] text-slate-400 pt-1">ℹ️ Tek hissede örneklem az olduğu için bu satır bilgi amaçlıdır; ana A/B/C/D notu piyasa genelinden hesaplanır.</div>' : ''}`
+            : `<div class="py-1.5 border-b border-borderc/60 text-slate-400">Bu hissede son 3 yılda bu formasyon (<span class="text-slate-200">${escHtml(card.patternName)} • ${escHtml(card.dirLabel)}</span>) kapanmış kırılım üretmemiş.</div>`;
+
+        const soLine = so
+            ? `<div class="pt-2 flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                        <div class="text-[11px] text-slate-300 font-semibold">${escHtml(card.symbol)} Tüm Kırılımlar (${escHtml(tfUpper)})</div>
+                        <div class="text-[10px] font-mono text-slate-400 mt-0.5">${so.trades} işlem • %${so.winRate} isabet • PF ${so.pf >= 9.99 ? '9.99+' : so.pf.toFixed(2)} • Net <span class="${so.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${so.netR >= 0 ? '+' : ''}${so.netR.toFixed(1)}R</span></div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-md bg-card border border-borderc text-[10px] font-bold ${card.symbolCharacter.cls}">${escHtml(card.symbolCharacter.label)}</span>
+               </div>`
+            : `<div class="pt-2 text-[11px] text-slate-400">Bu hissede son 3 yılda kapanmış formasyon kırılımı bulunamadı.</div>`;
+
+        symHtml = `
+            <div class="p-3 rounded-xl bg-appbg/70 border border-borderc/80 space-y-1">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-[11px] font-bold text-white uppercase tracking-wider">🏢 Bu Hisse Özelinde (${escHtml(card.symbol)})</span>
+                    <span class="text-[10px] font-mono text-slate-400">${fmtDate(card.symbolTestedAt)}</span>
+                </div>
+                ${spLine}
+                ${soLine}
+            </div>`;
+    }
+
+    bodyEl.innerHTML = `
+        <div class="p-3 rounded-xl bg-card border border-borderc flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <div class="text-[10px] font-mono text-slate-400 uppercase">Ana Tarihsel Not (Piyasa Geneli • ${escHtml(tfUpper)})</div>
+                <div class="text-sm font-bold text-white mt-0.5">${escHtml(card.patternName)} <span class="${dirCls} text-xs">(${escHtml(card.dirLabel)})</span></div>
+                <div class="text-[11px] text-slate-300 mt-1">${escHtml(gm.desc)}</div>
+            </div>
+            <span class="shrink-0 px-3 py-1.5 rounded-xl border font-mono text-xs font-extrabold ${gm.pillCls}">${escHtml(gm.label)}</span>
+        </div>
+
+        <div class="p-3 rounded-xl bg-appbg/70 border border-borderc/80">
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-[11px] font-bold text-sky-300 uppercase tracking-wider">🌍 Piyasa Geneli (${card.testedSymbolCount} Test Edilmiş Hisse)</span>
+                <span class="text-[10px] font-mono text-slate-400">${card.matchedSymbols} hissede görüldü</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5 font-mono tabular-nums text-center">
+                <div class="p-2 rounded-lg bg-card border border-borderc/70">
+                    <div class="text-[10px] font-sans text-slate-400">İşlem</div>
+                    <div class="text-sm font-bold text-white mt-0.5">${m.trades}</div>
+                </div>
+                <div class="p-2 rounded-lg bg-card border border-borderc/70">
+                    <div class="text-[10px] font-sans text-slate-400">İsabet</div>
+                    <div class="text-sm font-bold text-sky-300 mt-0.5">%${m.winRate}</div>
+                </div>
+                <div class="p-2 rounded-lg bg-card border border-borderc/70">
+                    <div class="text-[10px] font-sans text-slate-400">PF</div>
+                    <div class="text-sm font-bold ${m.pf >= 1.25 ? 'text-emerald-300' : m.pf >= 0.95 ? 'text-amber-300' : 'text-rose-300'} mt-0.5">${mPf}</div>
+                </div>
+                <div class="p-2 rounded-lg bg-card border border-borderc/70">
+                    <div class="text-[10px] font-sans text-slate-400">Net R</div>
+                    <div class="text-sm font-bold ${mNetCls} mt-0.5">${m.netR >= 0 ? '+' : ''}${m.netR.toFixed(1)}R</div>
+                </div>
+            </div>
+            ${reliableNote}
+        </div>
+
+        ${symHtml}
+
+        <div class="text-[10px] text-slate-400 flex items-center justify-between gap-2 pt-1 border-t border-borderc/60 flex-wrap">
+            <span>Supertrend (10,3) Koşucu R bazlı • 4 Ajanlı Kurul kararında aktiftir</span>
+            <span class="font-mono">Güncelleme: ${fmtDate(card.tfUpdatedAt)}</span>
+        </div>`;
+
+    modal.classList.remove('hidden');
+}
+
+function closePatternReportModal() {
+    if ($('patternReportModal')) $('patternReportModal').classList.add('hidden');
+}
+
+function applyCloudPatternReportToApp(mergedStore) {
+    if (!mergedStore || typeof mergedStore !== 'object') return;
+    applyingRemoteState = true;
+    try {
+        state.patternReportStore = savePatternReportStore(mergedStore);
+        if (state.analysis) updateUI();
+        if (state.radarViewMode === 'live' && state.radarResults && state.radarResults.length) {
+            renderRadarResults();
+        }
+    } finally {
+        applyingRemoteState = false;
+    }
+}
+
 function applyCloudDrawingsToApp(drawingsMap) {
     if (!drawingsMap || typeof drawingsMap !== 'object') return;
     applyingRemoteState = true;
@@ -7406,12 +7644,45 @@ function bindEvents() {
             if (state.radarViewMode === 'live') renderRadarResults();
             return;
         }
+        const prcBtn = e.target.closest('[data-prc-sym]');
+        if (prcBtn) {
+            e.stopPropagation();
+            const card = lookupPatternReportCard(state.patternReportStore, {
+                symbol: prcBtn.dataset.prcSym,
+                tf: state.timeframe,
+                patternName: prcBtn.dataset.prcName,
+                conceptKey: prcBtn.dataset.prcKey,
+                dir: prcBtn.dataset.prcDir
+            });
+            openPatternReportModal(card);
+            return;
+        }
         const btn = e.target.closest('[data-radar-open]');
         if (btn) {
             stopRadarScan(true);
             stopRadarAutoScan();
             $('radarModal').classList.add('hidden');
             loadSymbol(btn.dataset.radarOpen, state.timeframe);
+        }
+    });
+
+    // Tarihsel Formasyon Karnesi (A/B/C/D) etiket tıklaması & modal kapatma
+    if ($('patternHistGradeBtn')) {
+        $('patternHistGradeBtn').addEventListener('click', () => {
+            if (state.activePatternReportCard) openPatternReportModal(state.activePatternReportCard);
+        });
+    }
+    if ($('closePatternReportModalBtn')) {
+        $('closePatternReportModalBtn').addEventListener('click', closePatternReportModal);
+    }
+    if ($('patternReportModal')) {
+        $('patternReportModal').addEventListener('click', e => {
+            if (e.target === $('patternReportModal')) closePatternReportModal();
+        });
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && $('patternReportModal') && !$('patternReportModal').classList.contains('hidden')) {
+            closePatternReportModal();
         }
     });
 
@@ -8457,10 +8728,12 @@ async function bootApp() {
                 return snap ? { ...item, snapshot: snap } : item;
             }),
             getLocalAudit: () => state.auditRecords,
+            getLocalPatternReport: () => state.patternReportStore,
             getLocalDrawings: collectLocalDrawingsMap,
             applyCloudSettings: applyCloudSettingsToApp,
             applyCloudJournal: applyCloudJournalToApp,
             applyCloudAudit: applyCloudAuditToApp,
+            applyCloudPatternReport: applyCloudPatternReportToApp,
             applyCloudDrawings: applyCloudDrawingsToApp,
             onStatusChange: info => {
                 cloudUiState = info;

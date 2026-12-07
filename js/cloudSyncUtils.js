@@ -592,45 +592,75 @@ export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems =
     return trimAuditByPrimaryQuota(sortedAll, maxItems);
 }
 
-export function sanitizeAuditCloudPayload(records = [], uid) {
+export function sanitizeAuditCloudPayload(records = [], uid, patternReportStore = null) {
     const ownerId = String(uid || '').trim().slice(0, 128);
     if (!ownerId || !ID_REGEX.test(ownerId)) return null;
     const valid = (Array.isArray(records) ? records : [])
         .filter(r => r && r.id && r.symbol && Number.isFinite(Number(r.entry)));
     let slice = trimAuditByPrimaryQuota(valid, MAX_CLOUD_AUDIT_ITEMS);
 
-    let payloadJson = JSON.stringify(slice);
+    const hasPatternReport = Boolean(
+        patternReportStore &&
+        typeof patternReportStore === 'object' &&
+        patternReportStore.byTf &&
+        Object.values(patternReportStore.byTf).some(tf => tf && tf.symbols && Object.keys(tf.symbols).length > 0)
+    );
+
+    const pack = (arr) => hasPatternReport
+        ? JSON.stringify({ v: 2, records: arr, patternReport: patternReportStore })
+        : JSON.stringify(arr);
+
+    let payloadJson = pack(slice);
     // Boyut sınırını aşarsa önce gölge (55–69) kayıtları düşür, gerçek 70+ kayıtları koru
     if (payloadJson.length > MAX_APPDATA_JSON_LEN && slice.some(r => r.isShadow)) {
         slice = slice.filter(r => !r.isShadow);
-        payloadJson = JSON.stringify(slice);
+        payloadJson = pack(slice);
     }
     while (payloadJson.length > MAX_APPDATA_JSON_LEN && slice.length > 10) {
         slice = slice.slice(0, Math.floor(slice.length * 0.8));
-        payloadJson = JSON.stringify(slice);
+        payloadJson = pack(slice);
     }
     if (payloadJson.length > MAX_APPDATA_JSON_LEN) return null;
     return {
         ownerId,
         docKey: 'self_audit',
         payloadJson,
-        itemCount: slice.length
+        itemCount: Math.min(1000, slice.length)
     };
 }
 
 export function parseAuditCloudPayload(docData) {
     if (!docData || typeof docData.payloadJson !== 'string') return [];
     try {
-        const arr = JSON.parse(docData.payloadJson);
-        return Array.isArray(arr) ? arr.filter(r => r && r.id && r.symbol) : [];
+        const parsed = JSON.parse(docData.payloadJson);
+        const arr = Array.isArray(parsed)
+            ? parsed
+            : (parsed && typeof parsed === 'object' && Array.isArray(parsed.records) ? parsed.records : []);
+        return arr.filter(r => r && r.id && r.symbol);
     } catch (e) {
         return [];
     }
 }
 
-export function auditFingerprint(records = []) {
-    if (!Array.isArray(records) || !records.length) return '0';
-    return `${records.length}:${records.map(r => `${r.id}|${r.status}|${r.barsElapsed || 0}|${r.forecastEvaluated ? 1 : 0}`).join(',')}`;
+export function parsePatternReportCloudPayload(docData) {
+    if (!docData || typeof docData.payloadJson !== 'string') return null;
+    try {
+        const parsed = JSON.parse(docData.payloadJson);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.patternReport && typeof parsed.patternReport === 'object') {
+            return parsed.patternReport;
+        }
+        return null;
+    } catch (e) {
+        return null;
+    }
+}
+
+export function auditFingerprint(records = [], patternReportFp = '') {
+    const recPart = (!Array.isArray(records) || !records.length)
+        ? '0'
+        : `${records.length}:${records.map(r => `${r.id}|${r.status}|${r.barsElapsed || 0}|${r.forecastEvaluated ? 1 : 0}`).join(',')}`;
+    const prPart = (patternReportFp && patternReportFp !== 'empty') ? `#pr:${patternReportFp}` : '';
+    return `${recPart}${prPart}`;
 }
 
 export function mergeDrawingsMaps(localMap = {}, cloudMap = {}) {
