@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207l1';
+} from './dataService.js?v=20261207n1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207l1';
+} from './impactEngine.js?v=20261207n1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207l1';
+} from './autocompleteService.js?v=20261207n1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207l1';
+} from './indicators.js?v=20261207n1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207l1';
+} from './patternEngine.js?v=20261207n1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207l1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207n1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207l1';
+} from './tradePlanAndBacktest.js?v=20261207n1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207l1';
+} from './chartManager.js?v=20261207n1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207l1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207n1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207l1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207l1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207n1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207n1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -109,14 +109,14 @@ import {
     syncJournalDeleteMany,
     forcePullSync,
     forcePushLocalToCloud
-} from './cloudSync.js?v=20261207l1';
+} from './cloudSync.js?v=20261207n1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207l1';
+} from './journalCardRenderer.js?v=20261207n1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -132,9 +132,9 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207l1';
+} from './radarUniverses.js?v=20261207n1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207l1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207n1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
@@ -144,18 +144,18 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207l1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207l1';
+} from './portfolioBacktest.js?v=20261207n1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207n1';
 import {
     US_SECTOR_ETFS,
     rankUsSectors,
     getStockSectorBadgeInfo
-} from './sectorRotation.js?v=20261207l1';
+} from './sectorRotation.js?v=20261207n1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207l1';
+} from './tradeCoachAgent.js?v=20261207n1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -169,21 +169,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207l1';
+} from './selfAuditAgent.js?v=20261207n1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207l1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207n1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207l1';
+} from './aiAnalyst.js?v=20261207n1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207l1';
+} from './agentCommittee.js?v=20261207n1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -8235,11 +8235,101 @@ function initCollapsibleAsideCards() {
     });
 }
 
+let worldClocksTimer = null;
+
+function initWorldClocks() {
+    const nyEl = $('clockNyVal');
+    const istEl = $('clockIstVal');
+    const sessEl = $('clockNySessionBadge');
+    const wrapEl = $('worldClocksWidget');
+    if (!nyEl || !istEl) return;
+
+    const fmtNy = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'America/New_York',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    });
+    const fmtIst = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Istanbul',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    });
+    const fmtNyParts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    });
+
+    const tick = () => {
+        const now = new Date();
+        nyEl.textContent = fmtNy.format(now);
+        istEl.textContent = fmtIst.format(now);
+
+        if (sessEl) {
+            const parts = {};
+            for (const p of fmtNyParts.formatToParts(now)) {
+                parts[p.type] = p.value;
+            }
+            const wd = parts.weekday || '';
+            const h = Number(parts.hour) % 24;
+            const m = Number(parts.minute) || 0;
+            const mins = h * 60 + m;
+            const isWeekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(wd);
+            const isSunNight = wd === 'Sun' && mins >= 21 * 60;
+            const isMonToThuNight = ['Mon', 'Tue', 'Wed', 'Thu'].includes(wd) && mins >= 21 * 60;
+            const isMonToThuBreak = ['Mon', 'Tue', 'Wed', 'Thu'].includes(wd) && mins >= 20 * 60 && mins < 21 * 60;
+
+            let label = 'KAPALI';
+            let cls = 'bg-slate-500/15 text-slate-400 border-borderc';
+            let statusDesc = 'ABD borsaları hafta sonu kapalı (Pazar NY 21:00\'de 5/23 gece seansı açılır).';
+
+            if (isWeekday && mins >= 9 * 60 + 30 && mins < 16 * 60) {
+                label = 'AÇIK';
+                cls = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45';
+                statusDesc = 'Normal Seans AÇIK (NY 09:30–16:00) — ABD Hisse + Opsiyon tam likidite.';
+            } else if (isWeekday && mins >= 4 * 60 && mins < 9 * 60 + 30) {
+                label = 'PRE';
+                cls = 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+                statusDesc = 'Pre-Market açık (NY 04:00–09:30) — Hisse işlemleri aktif, hisse opsiyonları 09:30 NY\'de açılır.';
+            } else if (isWeekday && mins >= 16 * 60 && mins < 20 * 60) {
+                label = 'AFTER';
+                cls = 'bg-purple-500/15 text-purple-300 border-purple-500/40';
+                statusDesc = 'After-Hours açık (NY 16:00–20:00) — Hisse işlemleri aktif, hisse opsiyonları kapalı.';
+            } else if (isMonToThuBreak) {
+                label = 'ARA';
+                cls = 'bg-slate-500/20 text-amber-200 border-amber-500/35';
+                statusDesc = '5/23 Günlük 1 saatlik takas/bakım arası (NY 20:00–21:00). Gece seansı 21:00 NY\'de başlar.';
+            } else if (isSunNight || isMonToThuNight || (isWeekday && mins < 4 * 60)) {
+                label = 'GECE';
+                cls = 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40';
+                statusDesc = '5/23 Gece Seansı (Overnight) AÇIK (NY 21:00–04:00) — ABD hisseleri işlem görüyor (düşük likidite/geniş spread; opsiyonlar kapalı).';
+            }
+
+            sessEl.textContent = label;
+            sessEl.className = `text-[9px] font-bold px-1.5 py-0.2 rounded border ${cls}`;
+            if (wrapEl) {
+                wrapEl.dataset.tip = `${statusDesc} | 5/23 Takvim (NY): Normal 09:30–16:00 • Pre 04:00–09:30 • After 16:00–20:00 • Ara 20:00–21:00 • Gece 21:00–04:00.`;
+            }
+        }
+    };
+
+    tick();
+    if (worldClocksTimer) clearInterval(worldClocksTimer);
+    worldClocksTimer = setInterval(tick, 1000);
+}
+
 // =====================================================================
 // BAŞLATMA
 // =====================================================================
 async function bootApp() {
     try {
+        initWorldClocks();
         // URL parametrelerinden ?worker=... ve ?fav=... otomatik al
         const params = new URLSearchParams(window.location.search);
         const urlW = (params.get('worker') || '').trim().replace(/\/+$/, '');
