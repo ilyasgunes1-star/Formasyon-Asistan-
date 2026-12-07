@@ -3,7 +3,7 @@
 // 1. Yerel Popüler Sözlük + 2. Binance USDT Kataloğu + 3. Canlı Worker /search
 // =====================================================================
 
-import { fetchWithTimeout } from './dataService.js?v=20261207f1';
+import { fetchWithTimeout } from './dataService.js?v=20261207g1';
 
 export const STORAGE_BINANCE_CAT_KEY = 'fta_binance_usdt_cat_v1';
 export const BINANCE_CAT_TTL = 24 * 60 * 60 * 1000;

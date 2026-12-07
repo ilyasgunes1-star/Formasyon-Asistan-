@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207f1';
+} from './dataService.js?v=20261207g1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207f1';
+} from './impactEngine.js?v=20261207g1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207f1';
+} from './autocompleteService.js?v=20261207g1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207f1';
+} from './indicators.js?v=20261207g1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207f1';
+} from './patternEngine.js?v=20261207g1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207f1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207g1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207f1';
+} from './tradePlanAndBacktest.js?v=20261207g1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207f1';
+} from './chartManager.js?v=20261207g1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207f1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207g1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207f1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207f1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207g1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207g1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207f1';
+} from './cloudSync.js?v=20261207g1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207f1';
+} from './journalCardRenderer.js?v=20261207g1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,19 +131,22 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207f1';
+} from './radarUniverses.js?v=20261207g1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207f1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207g1';
 import {
+    getUniverseRegimeBenchmark,
+    buildBenchmarkRegimeTimeline,
+    evaluateCurrentBenchmarkRegime,
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207f1';
+} from './portfolioBacktest.js?v=20261207g1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207f1';
+} from './tradeCoachAgent.js?v=20261207g1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -157,21 +160,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207f1';
+} from './selfAuditAgent.js?v=20261207g1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207f1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207g1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207f1';
+} from './aiAnalyst.js?v=20261207g1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207f1';
+} from './agentCommittee.js?v=20261207g1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -242,7 +245,9 @@ const state = {
     radarAgentSteps: [],
     radarAgentResult: null,
     batchBtEntries: [],
-    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000 },
+    batchBtBenchTimelines: {},
+    radarRegimeInfo: null,
+    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', dirFilter: 'all', minQuality: 0 },
     riskEquity: 10000,
     riskPct: 1,
     journal: [],
@@ -3493,52 +3498,60 @@ function renderBatchBacktestReport() {
         </div>`;
     }
 
-    // 💼 Gerçek Veri Portföy & Walk-Forward (İlk %50 vs Son %50) Simülasyonu
-    const pCfg = state.portfolioBtCfg || { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000 };
-    const pSim = simulatePortfolioWalkForward(state.batchBtEntries, pCfg);
+    // 💼 Gerçek Veri Portföy, Piyasa Rejimi Kalkanı & Walk-Forward (İlk %50 vs Son %50) Simülasyonu
+    const pCfg = {
+        exitMode: 'runner',
+        maxConcurrent: 5,
+        riskPct: 1.0,
+        initialCapital: 10000,
+        regimeGate: 'ema50',
+        dirFilter: 'all',
+        minQuality: 0,
+        ...(state.portfolioBtCfg || {})
+    };
+    const benchTimelines = state.batchBtBenchTimelines || {};
+    const hasBenchTimelines = Object.keys(benchTimelines).length > 0;
+    const pSim = simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, benchmarkTimelines: benchTimelines });
+    const baseSim = (pCfg.regimeGate !== 'off' && hasBenchTimelines)
+        ? simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, regimeGate: 'off', benchmarkTimelines: benchTimelines })
+        : null;
+
     let portfolioWfHtml = '';
-    if (pSim && pSim.takenTrades > 0) {
+    if (agg.closed > 0) {
         const pfFmt = v => (v >= 9.99 ? '9.99+' : Number(v || 0).toFixed(2));
         const pctFmt = v => `${v >= 0 ? '+' : ''}${Number(v || 0).toFixed(1)}%`;
         const pfColor = v => v >= 1.5 ? 'text-emerald-300' : v >= 1.15 ? 'text-sky-300' : v >= 1.0 ? 'text-amber-300' : 'text-rose-300';
         const pillCls = (active) => active
             ? 'px-2 py-0.5 rounded-md bg-sky-500/25 border border-sky-400/50 text-sky-200 font-bold'
             : 'px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400 hover:text-white';
-        const stab = pSim.walkForward.stability;
-        const stabCls = stab.tone === 'emerald'
-            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-            : stab.tone === 'rose'
-                ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                : 'bg-amber-500/15 border-amber-500/40 text-amber-200';
-        const svgChart = buildPortfolioSvgChart(pSim.curve, pSim.config.initialCapital);
-        const isSeg = pSim.walkForward.inSample;
-        const oosSeg = pSim.walkForward.outOfSample;
+        const shieldPillCls = (active) => active
+            ? 'px-2 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/55 text-emerald-200 font-bold'
+            : 'px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400 hover:text-white';
+        const benchTag = (pSim.benchmarkSymbols && pSim.benchmarkSymbols.length)
+            ? pSim.benchmarkSymbols.join(', ')
+            : (hasBenchTimelines ? Object.keys(benchTimelines).join(', ') : '');
 
-        const annualRows = (pSim.annual || []).map(yr => `
-            <tr class="border-t border-borderc/60 hover:bg-card/50">
-                <td class="py-1 px-2 font-mono font-bold text-slate-200">${yr.year}</td>
-                <td class="py-1 px-2 text-right font-mono tabular-nums text-slate-300">${yr.closed}</td>
-                <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.winRate >= 55 ? 'text-emerald-300' : yr.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${yr.winRate}</td>
-                <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pfColor(yr.profitFactor)}">${pfFmt(yr.profitFactor)}</td>
-                <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(yr.netR)}</td>
-                <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${yr.returnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(yr.returnPct)}</td>
-                <td class="py-1 px-2 text-right font-mono tabular-nums text-rose-300/90">-%${yr.maxDrawdownPct}</td>
-            </tr>`).join('');
-
-        portfolioWfHtml = `
-        <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
-            <div class="px-3 py-2 bg-sky-500/10 border-b border-sky-500/25 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
-                    <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${stabCls}" title="${escHtml(stab.reason)}">${escHtml(stab.label)}</span>
-                    <span class="text-[10px] font-mono text-slate-400">${escHtml(pSim.startDate)} → ${escHtml(pSim.endDate)}</span>
+        const controlsHtml = `
+            <div class="space-y-1.5 text-[10px]">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1 flex-wrap" title="Ana endeksin (QQQ/SPY/XU100/BTCUSDT) EMA50/EMA200 rejimine göre ters kırılımları filtreler (sıfır lookahead)">
+                        <span class="text-slate-400 mr-0.5">🛡️ Rejim Kalkanı${benchTag ? ` (${escHtml(benchTag)})` : ''}:</span>
+                        <button type="button" data-pbt-regime="off" class="${pillCls(pCfg.regimeGate === 'off')}">Kapalı</button>
+                        <button type="button" data-pbt-regime="ema50" class="${shieldPillCls(pCfg.regimeGate === 'ema50')}">🛡️ EMA50 Uyumu</button>
+                        <button type="button" data-pbt-regime="strict" class="${shieldPillCls(pCfg.regimeGate === 'strict')}">🛡️ Sıkı (50+200)</button>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="Yalnız Long, yalnız Short veya her iki yönü birlikte test edin">
+                        <span class="text-slate-400 mr-0.5">Yön:</span>
+                        <button type="button" data-pbt-dir="all" class="${pillCls(pCfg.dirFilter === 'all')}">Tümü</button>
+                        <button type="button" data-pbt-dir="bull" class="${pillCls(pCfg.dirFilter === 'bull')}">Long</button>
+                        <button type="button" data-pbt-dir="bear" class="${pillCls(pCfg.dirFilter === 'bear')}">Short</button>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="Minimum formasyon kalite puanı filtresi (yüksek kaliteli kırılımları izole eder)">
+                        <span class="text-slate-400 mr-0.5">Kalite:</span>
+                        ${[0, 70, 80].map(q => `<button type="button" data-pbt-qual="${q}" class="${pillCls(Number(pCfg.minQuality) === q)}">${q === 0 ? 'Tümü' : `${q}+`}</button>`).join('')}
+                    </div>
                 </div>
-                <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Walk-Forward ve yıllık kırılım raporunu Markdown olarak kopyalar">
-                    📋 Raporu Kopyala
-                </button>
-            </div>
-            <div class="p-3 space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-1 flex-wrap" title="TP1 sonrası Supertrend(10,3) koşucu çıkışı ile Sabit TP2 çıkışını portföy düzeyinde kıyaslayın">
                         <span class="text-slate-400 mr-0.5">Çıkış:</span>
                         <button type="button" data-pbt-exit="runner" class="${pillCls(pCfg.exitMode !== 'fixed')}">🚀 ST Runner</button>
@@ -3553,102 +3566,177 @@ function renderBatchBacktestReport() {
                         ${[0.5, 1, 1.5, 2].map(r => `<button type="button" data-pbt-risk="${r}" class="${pillCls(Number(pCfg.riskPct) === r)}">%${r}</button>`).join('')}
                     </div>
                 </div>
+            </div>`;
 
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                        <div class="text-[10px] text-slate-400">Bileşik Bakiye</div>
-                        <div class="font-mono font-extrabold text-sm ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'} tabular-nums">${pSim.finalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}</div>
-                        <div class="text-[10px] font-mono ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(pSim.totalReturnPct)}</div>
+        if (pSim && pSim.takenTrades > 0) {
+            const stab = pSim.walkForward.stability;
+            const stabCls = stab.tone === 'emerald'
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                : stab.tone === 'rose'
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                    : 'bg-amber-500/15 border-amber-500/40 text-amber-200';
+            const svgChart = buildPortfolioSvgChart(pSim.curve, pSim.config.initialCapital);
+            const isSeg = pSim.walkForward.inSample;
+            const oosSeg = pSim.walkForward.outOfSample;
+
+            let abDiffHtml = '';
+            if (baseSim && baseSim.takenTrades > 0 && pCfg.regimeGate !== 'off') {
+                const pfDiff = Number((pSim.profitFactor - baseSim.profitFactor).toFixed(2));
+                const rDiff = Number((pSim.netR - baseSim.netR).toFixed(1));
+                const ddSaved = Number((baseSim.maxDrawdownPct - pSim.maxDrawdownPct).toFixed(1));
+                const improved = pfDiff > 0 || ddSaved >= 2;
+                abDiffHtml = `
+                <div class="px-2.5 py-1.5 rounded-lg ${improved ? 'bg-emerald-500/10 border-emerald-500/35' : 'bg-amber-500/10 border-amber-500/35'} border flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                    <span class="font-sans font-bold text-slate-200">🛡️ Rejim Kalkanı A/B Farkı <span class="text-slate-400 font-normal">(${pSim.skippedByRegime} ters kırılım engellendi)</span></span>
+                    <div class="flex flex-wrap items-center gap-2.5 tabular-nums">
+                        <span class="text-slate-400">PF: ${pfFmt(baseSim.profitFactor)} → <b class="${pfDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pfFmt(pSim.profitFactor)} (${pfDiff >= 0 ? '+' : ''}${pfDiff.toFixed(2)})</b></span>
+                        <span class="text-slate-400">Net R: ${fmtSignedR(baseSim.netR)} → <b class="${rDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(pSim.netR)} (${rDiff >= 0 ? '+' : ''}${rDiff.toFixed(1)}R)</b></span>
+                        <span class="text-slate-400">Maks DD: -%${baseSim.maxDrawdownPct} → <b class="${ddSaved >= 0 ? 'text-emerald-300' : 'text-rose-300'}">-%${pSim.maxDrawdownPct} (${ddSaved >= 0 ? `-${ddSaved}% azaldı` : `+${Math.abs(ddSaved)}% arttı`})</b></span>
                     </div>
-                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                        <div class="text-[10px] text-slate-400">Portföy PF</div>
-                        <div class="font-mono font-extrabold text-sm ${pfColor(pSim.profitFactor)} tabular-nums">${pfFmt(pSim.profitFactor)}</div>
-                        <div class="text-[10px] font-mono text-slate-400">%${pSim.winRate} isabet • ${fmtSignedR(pSim.netR)}</div>
+                </div>`;
+            } else if (!hasBenchTimelines && pCfg.regimeGate !== 'off') {
+                abDiffHtml = `<div class="px-2.5 py-1 rounded-lg bg-slate-800/70 border border-borderc text-[10px] text-slate-400">ℹ️ Bu evren için endeks referans verisi yüklenemedi veya muaf (Emtia/Döviz). Rejim kalkanı uygulanmadı.</div>`;
+            }
+
+            const annualRows = (pSim.annual || []).map(yr => `
+                <tr class="border-t border-borderc/60 hover:bg-card/50">
+                    <td class="py-1 px-2 font-mono font-bold text-slate-200">${yr.year}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums text-slate-300">${yr.closed}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.winRate >= 55 ? 'text-emerald-300' : yr.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${yr.winRate}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pfColor(yr.profitFactor)}">${pfFmt(yr.profitFactor)}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(yr.netR)}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${yr.returnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(yr.returnPct)}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums text-rose-300/90">-%${yr.maxDrawdownPct}</td>
+                </tr>`).join('');
+
+            const skipLabel = pSim.skippedByRegime > 0
+                ? `${pSim.skippedByRegime} rejim • ${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`
+                : `${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kapasite/çakışma`;
+
+            portfolioWfHtml = `
+            <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
+                <div class="px-3 py-2 bg-sky-500/10 border-b border-sky-500/25 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
+                        <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${stabCls}" title="${escHtml(stab.reason)}">${escHtml(stab.label)}</span>
+                        <span class="text-[10px] font-mono text-slate-400">${escHtml(pSim.startDate)} → ${escHtml(pSim.endDate)}</span>
                     </div>
-                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                        <div class="text-[10px] text-slate-400">Maks. Düşüş (DD)</div>
-                        <div class="font-mono font-extrabold text-sm text-rose-300 tabular-nums">-%${pSim.maxDrawdownPct}</div>
-                        <div class="text-[10px] font-mono text-slate-400">-${pSim.maxDrawdownR}R • Calmar ${pSim.calmar}</div>
-                    </div>
-                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                        <div class="text-[10px] text-slate-400">Alınan İşlem</div>
-                        <div class="font-mono font-extrabold text-sm text-white tabular-nums">${pSim.takenTrades}</div>
-                        <div class="text-[10px] font-mono text-slate-400">${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kapasite/çakışma</div>
-                    </div>
-                    <div class="p-2 rounded-lg bg-card/80 border border-borderc col-span-2 sm:col-span-1">
-                        <div class="text-[10px] text-slate-400">İleri Test (Son %50)</div>
-                        <div class="font-mono font-extrabold text-sm ${pfColor(oosSeg.profitFactor)} tabular-nums">PF ${pfFmt(oosSeg.profitFactor)}</div>
-                        <div class="text-[10px] font-mono ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)} • ${pctFmt(oosSeg.returnPct)}</div>
-                    </div>
+                    <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Rejim Kalkanı A/B farkı, Walk-Forward ve yıllık kırılım raporunu Markdown olarak kopyalar">
+                        📋 Raporu Kopyala
+                    </button>
                 </div>
+                <div class="p-3 space-y-2.5">
+                    ${controlsHtml}
+                    ${abDiffHtml}
 
-                <div class="rounded-lg bg-slate-950/70 border border-borderc/80 p-2">
-                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                        <span>📈 Bileşik Bakiye Eğrisi (Başlangıç: ${pSim.config.initialCapital.toLocaleString('en-US')})</span>
-                        <span class="font-mono text-slate-300">${escHtml(stab.reason)}</span>
-                    </div>
-                    ${svgChart}
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
-                    <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
-                        <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">🔬 Walk-Forward (İlk %50 Gözlem vs Son %50 İleri Test)</div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-[10px]">
-                                <thead class="text-slate-400 font-mono">
-                                    <tr>
-                                        <th class="py-1 px-2 text-left">Dönem</th>
-                                        <th class="py-1 px-1.5 text-right">İşlem</th>
-                                        <th class="py-1 px-1.5 text-right">İsabet</th>
-                                        <th class="py-1 px-1.5 text-right">PF</th>
-                                        <th class="py-1 px-1.5 text-right">Net R</th>
-                                        <th class="py-1 px-2 text-right">DD</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr class="border-t border-borderc/60">
-                                        <td class="py-1 px-2 font-semibold text-slate-200">İlk %50 <span class="text-[9px] text-slate-500 font-mono block">${escHtml(isSeg.startDate)} → ${escHtml(isSeg.endDate)}</span></td>
-                                        <td class="py-1 px-1.5 text-right font-mono">${isSeg.closed}</td>
-                                        <td class="py-1 px-1.5 text-right font-mono">%${isSeg.winRate}</td>
-                                        <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(isSeg.profitFactor)}">${pfFmt(isSeg.profitFactor)}</td>
-                                        <td class="py-1 px-1.5 text-right font-mono ${isSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(isSeg.netR)}</td>
-                                        <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${isSeg.maxDrawdownPct}</td>
-                                    </tr>
-                                    <tr class="border-t border-borderc/60 bg-sky-500/5">
-                                        <td class="py-1 px-2 font-bold text-sky-200">Son %50 (OOS) <span class="text-[9px] text-slate-400 font-mono block">${escHtml(oosSeg.startDate)} → ${escHtml(oosSeg.endDate)}</span></td>
-                                        <td class="py-1 px-1.5 text-right font-mono">${oosSeg.closed}</td>
-                                        <td class="py-1 px-1.5 text-right font-mono">%${oosSeg.winRate}</td>
-                                        <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(oosSeg.profitFactor)}">${pfFmt(oosSeg.profitFactor)}</td>
-                                        <td class="py-1 px-1.5 text-right font-mono font-bold ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)}</td>
-                                        <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${oosSeg.maxDrawdownPct}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                            <div class="text-[10px] text-slate-400">Bileşik Bakiye</div>
+                            <div class="font-mono font-extrabold text-sm ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'} tabular-nums">${pSim.finalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}</div>
+                            <div class="text-[10px] font-mono ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(pSim.totalReturnPct)}</div>
+                        </div>
+                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                            <div class="text-[10px] text-slate-400">Portföy PF</div>
+                            <div class="font-mono font-extrabold text-sm ${pfColor(pSim.profitFactor)} tabular-nums">${pfFmt(pSim.profitFactor)}</div>
+                            <div class="text-[10px] font-mono text-slate-400">%${pSim.winRate} isabet • ${fmtSignedR(pSim.netR)}</div>
+                        </div>
+                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                            <div class="text-[10px] text-slate-400">Maks. Düşüş (DD)</div>
+                            <div class="font-mono font-extrabold text-sm text-rose-300 tabular-nums">-%${pSim.maxDrawdownPct}</div>
+                            <div class="text-[10px] font-mono text-slate-400">-${pSim.maxDrawdownR}R • Calmar ${pSim.calmar}</div>
+                        </div>
+                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                            <div class="text-[10px] text-slate-400">Alınan İşlem</div>
+                            <div class="font-mono font-extrabold text-sm text-white tabular-nums">${pSim.takenTrades}</div>
+                            <div class="text-[10px] font-mono text-slate-400">${skipLabel}</div>
+                        </div>
+                        <div class="p-2 rounded-lg bg-card/80 border border-borderc col-span-2 sm:col-span-1">
+                            <div class="text-[10px] text-slate-400">İleri Test (Son %50)</div>
+                            <div class="font-mono font-extrabold text-sm ${pfColor(oosSeg.profitFactor)} tabular-nums">PF ${pfFmt(oosSeg.profitFactor)}</div>
+                            <div class="text-[10px] font-mono ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)} • ${pctFmt(oosSeg.returnPct)}</div>
                         </div>
                     </div>
 
-                    <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
-                        <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">📅 Yıllık Gerçek Piyasa Kırılımı</div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-[10px]">
-                                <thead class="text-slate-400 font-mono">
-                                    <tr>
-                                        <th class="py-1 px-2 text-left">Yıl</th>
-                                        <th class="py-1 px-2 text-right">İşlem</th>
-                                        <th class="py-1 px-2 text-right">İsabet</th>
-                                        <th class="py-1 px-2 text-right">PF</th>
-                                        <th class="py-1 px-2 text-right">Net R</th>
-                                        <th class="py-1 px-2 text-right">Getiri</th>
-                                        <th class="py-1 px-2 text-right">DD</th>
-                                    </tr>
-                                </thead>
-                                <tbody>${annualRows || '<tr><td colspan="7" class="py-2 text-center text-slate-500">Yıllık veri yok</td></tr>'}</tbody>
-                            </table>
+                    <div class="rounded-lg bg-slate-950/70 border border-borderc/80 p-2">
+                        <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1 flex-wrap gap-1">
+                            <span>📈 Bileşik Bakiye Eğrisi (Başlangıç: ${pSim.config.initialCapital.toLocaleString('en-US')})</span>
+                            <span class="font-mono text-slate-300">${escHtml(stab.reason)}</span>
+                        </div>
+                        ${svgChart}
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                        <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
+                            <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">🔬 Walk-Forward (İlk %50 Gözlem vs Son %50 İleri Test)</div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-[10px]">
+                                    <thead class="text-slate-400 font-mono">
+                                        <tr>
+                                            <th class="py-1 px-2 text-left">Dönem</th>
+                                            <th class="py-1 px-1.5 text-right">İşlem</th>
+                                            <th class="py-1 px-1.5 text-right">İsabet</th>
+                                            <th class="py-1 px-1.5 text-right">PF</th>
+                                            <th class="py-1 px-1.5 text-right">Net R</th>
+                                            <th class="py-1 px-2 text-right">DD</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="border-t border-borderc/60">
+                                            <td class="py-1 px-2 font-semibold text-slate-200">İlk %50 <span class="text-[9px] text-slate-500 font-mono block">${escHtml(isSeg.startDate)} → ${escHtml(isSeg.endDate)}</span></td>
+                                            <td class="py-1 px-1.5 text-right font-mono">${isSeg.closed}</td>
+                                            <td class="py-1 px-1.5 text-right font-mono">%${isSeg.winRate}</td>
+                                            <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(isSeg.profitFactor)}">${pfFmt(isSeg.profitFactor)}</td>
+                                            <td class="py-1 px-1.5 text-right font-mono ${isSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(isSeg.netR)}</td>
+                                            <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${isSeg.maxDrawdownPct}</td>
+                                        </tr>
+                                        <tr class="border-t border-borderc/60 bg-sky-500/5">
+                                            <td class="py-1 px-2 font-bold text-sky-200">Son %50 (OOS) <span class="text-[9px] text-slate-400 font-mono block">${escHtml(oosSeg.startDate)} → ${escHtml(oosSeg.endDate)}</span></td>
+                                            <td class="py-1 px-1.5 text-right font-mono">${oosSeg.closed}</td>
+                                            <td class="py-1 px-1.5 text-right font-mono">%${oosSeg.winRate}</td>
+                                            <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(oosSeg.profitFactor)}">${pfFmt(oosSeg.profitFactor)}</td>
+                                            <td class="py-1 px-1.5 text-right font-mono font-bold ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)}</td>
+                                            <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${oosSeg.maxDrawdownPct}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
+                            <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">📅 Yıllık Gerçek Piyasa Kırılımı</div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-[10px]">
+                                    <thead class="text-slate-400 font-mono">
+                                        <tr>
+                                            <th class="py-1 px-2 text-left">Yıl</th>
+                                            <th class="py-1 px-2 text-right">İşlem</th>
+                                            <th class="py-1 px-2 text-right">İsabet</th>
+                                            <th class="py-1 px-2 text-right">PF</th>
+                                            <th class="py-1 px-2 text-right">Net R</th>
+                                            <th class="py-1 px-2 text-right">Getiri</th>
+                                            <th class="py-1 px-2 text-right">DD</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${annualRows || '<tr><td colspan="7" class="py-2 text-center text-slate-500">Yıllık veri yok</td></tr>'}</tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>`;
+            </div>`;
+        } else {
+            portfolioWfHtml = `
+            <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
+                <div class="px-3 py-2 bg-sky-500/10 border-b border-sky-500/25 flex items-center justify-between gap-2">
+                    <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
+                    <span class="text-[10px] text-amber-300 font-mono">Seçili filtrelerle işlem bulunamadı</span>
+                </div>
+                <div class="p-3 space-y-2">
+                    ${controlsHtml}
+                    <div class="text-[11px] text-slate-400 text-center py-2">Aktif Rejim/Yön/Kalite filtreleriyle eşleşen işlem yok. Yukarıdan filtreleri gevşeterek yeniden görüntüleyebilirsiniz.</div>
+                </div>
+            </div>`;
+        }
     }
 
     const bullRCls = agg.byDir.bull.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
@@ -3766,6 +3854,7 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
     const seq = ++state.radarSeq;
     state.radarScanning = true;
     state.batchBtEntries = [];
+    state.batchBtBenchTimelines = {};
     $('radarTfBadge').textContent = state.timeframe.toUpperCase();
     if ($('runRadarScanBtn')) $('runRadarScanBtn').disabled = true;
     if ($('runBatchBacktestBtn')) {
@@ -3774,8 +3863,33 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
     }
     if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
     if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
-    $('radarProgressText').textContent = `0 / ${syms.length} test edildi...`;
+    $('radarProgressText').textContent = 'Endeks rejim verisi hazırlanıyor...';
     renderBatchBacktestReport();
+
+    // Piyasa Rejimi Kalkanı için ana endeks(lerin) günlük (1D) mumlarını tarama başında 1 kez önbellekli çek
+    const symBenchMap = new Map();
+    const uniqueBenchSpecs = new Map();
+    for (const sym of syms) {
+        const spec = getUniverseRegimeBenchmark(u.id, sym, getBenchmarkSpec(sym));
+        if (spec && !spec.exempt && spec.symbol) {
+            symBenchMap.set(sym, spec.symbol);
+            if (!uniqueBenchSpecs.has(spec.symbol)) uniqueBenchSpecs.set(spec.symbol, spec);
+        } else {
+            symBenchMap.set(sym, null);
+        }
+    }
+    const benchTf = state.timeframe === '1w' ? '1w' : '1d';
+    await Promise.all(Array.from(uniqueBenchSpecs.values()).map(async spec => {
+        try {
+            const bBars = await fetchBenchmarkCached(spec, benchTf, state.workerUrl);
+            if (bBars && bBars.length >= 52) {
+                state.batchBtBenchTimelines[spec.symbol] = buildBenchmarkRegimeTimeline(bBars);
+            }
+        } catch (e) { console.warn('[PortfoyRejimEndeksi]', spec.symbol, e); }
+    }));
+    if (seq !== state.radarSeq) return;
+
+    $('radarProgressText').textContent = `0 / ${syms.length} test edildi...`;
 
     let completed = 0;
     let cursor = 0;
@@ -3788,6 +3902,7 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
     async function worker() {
         while (cursor < syms.length && seq === state.radarSeq) {
             const sym = syms[cursor++];
+            const benchSymbol = symBenchMap.get(sym) || null;
             try {
                 const src = u.sourceHint === 'auto'
                     ? resolveSource(sym, state.sourceMode)
@@ -3815,12 +3930,12 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
 
                 const atrArr = calcATR(bars, 14);
                 const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
-                state.batchBtEntries.push({ symbol: sym, backtest, error: null });
+                state.batchBtEntries.push({ symbol: sym, benchSymbol, backtest, error: null });
             } catch (err) {
                 if (seq !== state.radarSeq) return;
                 const msg = (err && err.message) ? err.message : 'Veri alınamadı';
                 const shortMsg = msg.includes('Worker') ? 'Hisse/BIST testi için Worker URL gerekli' : msg;
-                state.batchBtEntries.push({ symbol: sym, backtest: null, error: shortMsg });
+                state.batchBtEntries.push({ symbol: sym, benchSymbol, backtest: null, error: shortMsg });
             }
             completed++;
             if (seq === state.radarSeq) {
@@ -3932,6 +4047,17 @@ function updateRadarSmartControlsUI(pulse) {
                 : pulse.bearBiasPct >= 62
                 ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
                 : 'bg-sky-500/15 text-sky-300 border-sky-500/35';
+            const regInfo = state.radarRegimeInfo;
+            const regCls = regInfo
+                ? (regInfo.tone === 'emerald'
+                    ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40'
+                    : regInfo.tone === 'rose'
+                        ? 'bg-rose-500/15 text-rose-200 border-rose-500/45'
+                        : 'bg-amber-500/15 text-amber-200 border-amber-500/40')
+                : '';
+            const regPillHtml = regInfo
+                ? `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${regCls}" data-tip-title="🛡️ Piyasa Rejimi Kalkanı (${escHtml(regInfo.symbol)})" data-tip="${escHtml(regInfo.guidance)}">${escHtml(regInfo.label)}</span>`
+                : '';
             pulseBar.classList.remove('hidden');
             pulseBar.innerHTML = `
                 <div class="flex items-center gap-2.5 flex-wrap text-slate-300">
@@ -3941,7 +4067,10 @@ function updateRadarSmartControlsUI(pulse) {
                     <span class="font-mono text-[10px] text-cyan-300">Çifte Onay: <b>${pulse.doubleConfirmedCount}</b></span>
                     <span class="font-mono text-[10px] text-amber-300">Eşikte: <b>${pulse.watchlistCount}</b></span>
                 </div>
-                <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${tiltCls}">${escHtml(pulse.marketTiltLabel)}</span>`;
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    ${regPillHtml}
+                    <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${tiltCls}">${escHtml(pulse.marketTiltLabel)}</span>
+                </div>`;
         }
     }
 }
@@ -4080,6 +4209,15 @@ function renderRadarResults() {
         }
         if (item.isExhaustionBreakout) {
             tags.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 text-[10px] font-mono" data-tip-title="⚠ Tükeniş Kırılımı" data-tip="Hacim patlamasına rağmen zayıf fitilli kapanış — geri çekilme/retest beklemek daha güvenlidir.">⚠ Tükeniş</span>');
+        }
+        if (state.radarRegimeInfo && (item.dir === 'bull' || item.dir === 'bear')) {
+            const ri = state.radarRegimeInfo;
+            const aligned = item.dir === 'bull' ? ri.above50 === true : ri.above50 === false;
+            if (!aligned) {
+                tags.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/45 text-[10px] font-mono font-bold" data-tip-title="🛑 Endeks Rejimi Ters (${escHtml(ri.symbol)})" data-tip="Bu ${item.dir === 'bull' ? 'LONG' : 'SHORT'} sinyali ana endeks (${escHtml(ri.symbol)} EMA50) rejiminin tersinde. Gerçek piyasa testlerinde rejim tersi kırılımlar yüksek stop riski taşır — ya pas geçin ya da riski küçültün (0.5R).">🛑 Endeks Ters</span>`);
+            } else if (item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE) {
+                tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="🛡️ Endeks Rejimi Uyumlu (${escHtml(ri.symbol)})" data-tip="Sinyal yönü ana endeksin (${escHtml(ri.symbol)} EMA50) mevcut trendiyle aynı yönde — gerçek piyasa rejim kalkanından geçti.">🛡️ Rejim ✓</span>`);
+            }
         }
         if (item.scoreCapped && Array.isArray(item.capReasons) && item.capReasons.length) {
             tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-amber-200 border border-amber-500/35 text-[10px] font-mono" data-tip-title="🛡 Güvenlik Kalkanı Aktif" data-tip="Güvenlik tavanı nedenleri: ${escHtml(item.capReasons.join(' • '))}">🛡 ${escHtml(item.capReasons[0])}</span>`);
@@ -4439,17 +4577,29 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     const seq = ++state.radarSeq;
     state.radarScanning = true;
     state.radarResults = [];
+    state.radarRegimeInfo = null;
     $('radarTfBadge').textContent = state.timeframe.toUpperCase();
     $('runRadarScanBtn').disabled = true;
     $('runRadarScanBtn').textContent = 'Taranıyor...';
     if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = true;
     if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
     if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
-    $('radarProgressText').textContent = 'Lider endeks hazırlanıyor...';
+    $('radarProgressText').textContent = 'Lider endeks ve rejim kalkanı hazırlanıyor...';
     renderRadarResults();
 
-    // Piyasa liderlerini tarama başında yalnızca 1 kez önbellekli çek (100 hisse için 1 istek)
+    // Piyasa liderlerini + günlük Endeks Rejimi Kalkanını tarama başında yalnızca 1 kez önbellekli çek
     const benchMap = new Map();
+    const regimeSpec = getUniverseRegimeBenchmark(u.id, syms[0] || '', getBenchmarkSpec(syms[0] || ''));
+    const regimePromise = (regimeSpec && !regimeSpec.exempt && regimeSpec.symbol)
+        ? fetchBenchmarkCached(regimeSpec, state.timeframe === '1w' ? '1w' : '1d', state.workerUrl)
+            .then(bBars => {
+                if (bBars && bBars.length >= 52 && seq === state.radarSeq) {
+                    state.radarRegimeInfo = evaluateCurrentBenchmarkRegime(bBars, regimeSpec.symbol);
+                }
+            })
+            .catch(e => { console.warn('[RadarRejimKalkani]', regimeSpec.symbol, e); })
+        : Promise.resolve();
+
     if ($('chkBench') && $('chkBench').checked) {
         const uniqueSpecs = new Map();
         for (const sym of syms) {
@@ -4457,17 +4607,23 @@ async function runMarketRadar(universeId = state.radarUniverse) {
             if (!spec || spec.exempt || spec.isSelf || !spec.symbol) continue;
             if (!uniqueSpecs.has(spec.symbol)) uniqueSpecs.set(spec.symbol, spec);
         }
-        await Promise.all(Array.from(uniqueSpecs.values()).map(async spec => {
-            try {
-                const bBars = await fetchBenchmarkCached(spec, state.timeframe, state.workerUrl);
-                if (bBars && bBars.length >= 25) {
-                    benchMap.set(spec.symbol, {
-                        benchBars: bBars,
-                        benchData: analyzeBenchmark(bBars, spec, false)
-                    });
-                }
-            } catch (e) { console.warn('[RadarLiderEndeks]', spec.symbol, e); }
-        }));
+        await Promise.all([
+            regimePromise,
+            ...Array.from(uniqueSpecs.values()).map(async spec => {
+                try {
+                    const bBars = await fetchBenchmarkCached(spec, state.timeframe, state.workerUrl);
+                    if (bBars && bBars.length >= 25) {
+                        benchMap.set(spec.symbol, {
+                            benchBars: bBars,
+                            benchData: analyzeBenchmark(bBars, spec, false)
+                        });
+                    }
+                } catch (e) { console.warn('[RadarLiderEndeks]', spec.symbol, e); }
+            })
+        ]);
+        if (seq !== state.radarSeq) return;
+    } else {
+        await regimePromise;
         if (seq !== state.radarSeq) return;
     }
 
@@ -6627,6 +6783,26 @@ function bindEvents() {
         });
     }
     $('radarResultsContainer').addEventListener('click', e => {
+        const pbtRegimeBtn = e.target.closest('[data-pbt-regime]');
+        if (pbtRegimeBtn) {
+            const mode = pbtRegimeBtn.dataset.pbtRegime;
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), regimeGate: (mode === 'strict' || mode === 'ema50') ? mode : 'off' };
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtDirBtn = e.target.closest('[data-pbt-dir]');
+        if (pbtDirBtn) {
+            const d = pbtDirBtn.dataset.pbtDir;
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), dirFilter: (d === 'bull' || d === 'bear') ? d : 'all' };
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtQualBtn = e.target.closest('[data-pbt-qual]');
+        if (pbtQualBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), minQuality: Number(pbtQualBtn.dataset.pbtQual) || 0 };
+            renderBatchBacktestReport();
+            return;
+        }
         const pbtExitBtn = e.target.closest('[data-pbt-exit]');
         if (pbtExitBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), exitMode: pbtExitBtn.dataset.pbtExit === 'fixed' ? 'fixed' : 'runner' };
@@ -6648,9 +6824,13 @@ function bindEvents() {
         const pbtCopyBtn = e.target.closest('[data-pbt-copy]');
         if (pbtCopyBtn) {
             const u = getRadarUniverse(state.radarUniverse);
-            const sim = simulatePortfolioWalkForward(state.batchBtEntries, state.portfolioBtCfg || {});
-            const md = formatPortfolioReportMarkdown(sim, { universeLabel: u.label, timeframe: state.timeframe });
-            copyText(md, 'Gerçek veri Portföy & Walk-Forward raporu panoya kopyalandı!');
+            const cfg = { ...(state.portfolioBtCfg || {}), benchmarkTimelines: state.batchBtBenchTimelines || {} };
+            const sim = simulatePortfolioWalkForward(state.batchBtEntries, cfg);
+            const baselineSim = (cfg.regimeGate && cfg.regimeGate !== 'off' && Object.keys(cfg.benchmarkTimelines).length > 0)
+                ? simulatePortfolioWalkForward(state.batchBtEntries, { ...cfg, regimeGate: 'off' })
+                : null;
+            const md = formatPortfolioReportMarkdown(sim, { universeLabel: u.label, timeframe: state.timeframe, baselineSim });
+            copyText(md, 'Gerçek veri Portföy, Rejim Kalkanı & Walk-Forward raporu panoya kopyalandı!');
             return;
         }
         const copyAgentBtn = e.target.closest('[data-radar-agent-copy]');

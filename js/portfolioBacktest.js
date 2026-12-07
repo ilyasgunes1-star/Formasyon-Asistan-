@@ -1,7 +1,7 @@
 // =====================================================================
-// GERÇEK VERİ PORTFÖY & WALK-FORWARD BACKTEST MOTORU
-// Kronolojik eşzamanlı pozisyon sınırı, bileşik bakiye eğrisi,
-// İlk %50 / Son %50 (Out-of-Sample) Walk-Forward doğrulaması ve Yıllık Kırılım
+// GERÇEK VERİ PORTFÖY, PİYASA REJİMİ KALKANI & WALK-FORWARD MOTORU
+// Kronolojik eşzamanlı pozisyon sınırı, Endeks EMA50/EMA200 Rejim Kalkanı
+// (sıfır lookahead), bileşik bakiye eğrisi, İlk %50 / Son %50 (OOS) ve Yıllık Kırılım
 // =====================================================================
 
 function toEpochSec(t) {
@@ -22,6 +22,179 @@ function fmtDateYmd(sec) {
 function getYearUtc(sec) {
     if (!sec || !Number.isFinite(sec)) return 0;
     return new Date(sec * 1000).getUTCFullYear();
+}
+
+function calcSimpleEmaSeries(closes, period) {
+    const n = closes.length;
+    const out = new Array(n).fill(null);
+    if (n < period || period < 1) return out;
+    let sum = 0;
+    for (let i = 0; i < period; i++) sum += closes[i];
+    let ema = sum / period;
+    out[period - 1] = ema;
+    const k = 2 / (period + 1);
+    for (let i = period; i < n; i++) {
+        ema = closes[i] * k + ema * (1 - k);
+        out[i] = ema;
+    }
+    return out;
+}
+
+/**
+ * Seçili radar evreni veya sembol için Piyasa Rejimi Kalkanı referans endeksini döndürür.
+ * Emtia / Döviz / Makro göstergeler fallbackSpec.exempt ile muaf tutulur.
+ */
+export function getUniverseRegimeBenchmark(universeId, sym = '', fallbackSpec = null) {
+    const u = String(universeId || '').toLowerCase();
+    if (u === 'nasdaq100' || u === 'nasdaq200' || u === 'us_thematic') {
+        return { symbol: 'QQQ', src: 'yahoo', market: 'Nasdaq-100 (QQQ)', exempt: false };
+    }
+    if (u === 'sp500_top' || u === 'sp500' || u === 'us_mid_small') {
+        return { symbol: 'SPY', src: 'yahoo', market: 'S&P 500 (SPY)', exempt: false };
+    }
+    if (u === 'bist30' || u === 'bist100' || u === 'bist200') {
+        return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST 100 (XU100)', exempt: false };
+    }
+    if (u === 'crypto50' || u === 'crypto150') {
+        return { symbol: 'BTCUSDT', src: 'binance', market: 'Bitcoin (BTCUSDT)', exempt: false };
+    }
+    if (u === 'europe50') {
+        return { symbol: '^STOXX50E', src: 'yahoo', market: 'Euro Stoxx 50', exempt: false };
+    }
+    if (fallbackSpec) {
+        if (fallbackSpec.exempt || !fallbackSpec.symbol) return { symbol: null, src: null, market: fallbackSpec.market || 'Muaf', exempt: true };
+        return { symbol: fallbackSpec.symbol, src: fallbackSpec.src || 'yahoo', market: fallbackSpec.market || fallbackSpec.symbol, exempt: false };
+    }
+    const s = String(sym || '').toUpperCase().trim();
+    if (s.endsWith('USDT')) return { symbol: 'BTCUSDT', src: 'binance', market: 'Bitcoin (BTCUSDT)', exempt: false };
+    if (s.endsWith('.IS')) return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST 100 (XU100)', exempt: false };
+    return { symbol: 'SPY', src: 'yahoo', market: 'S&P 500 (SPY)', exempt: false };
+}
+
+/**
+ * Endeks mumlarından sıfır lookahead zaman çizelgesi üretir (EMA50 + EMA200).
+ */
+export function buildBenchmarkRegimeTimeline(benchBars = []) {
+    if (!Array.isArray(benchBars) || benchBars.length < 52) return [];
+    const sorted = benchBars
+        .map(b => ({ time: toEpochSec(b && b.time), close: Number(b && b.close) }))
+        .filter(b => b.time > 0 && Number.isFinite(b.close) && b.close > 0)
+        .sort((a, b) => a.time - b.time);
+    if (sorted.length < 52) return [];
+
+    // Medyan mum süresini hesapla (günlük ~86400s, 4H ~14400s) — sıfır lookahead kapanış zamanı için
+    const diffs = [];
+    for (let i = 1; i < Math.min(sorted.length, 40); i++) {
+        const d = sorted[i].time - sorted[i - 1].time;
+        if (d >= 60 && d <= 7 * 86400) diffs.push(d);
+    }
+    diffs.sort((a, b) => a - b);
+    const medDiff = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 86400;
+    const closeOffsetSec = Math.max(60, Math.round(medDiff * 0.95));
+
+    const closes = sorted.map(b => b.close);
+    const ema50 = calcSimpleEmaSeries(closes, 50);
+    const ema200 = calcSimpleEmaSeries(closes, 200);
+
+    return sorted.map((b, i) => {
+        const e50 = ema50[i];
+        const e200 = ema200[i];
+        const above50 = Number.isFinite(e50) ? b.close >= e50 : null;
+        const above200 = Number.isFinite(e200) ? b.close >= e200 : null;
+        return {
+            time: b.time,
+            closeTime: b.time + closeOffsetSec,
+            close: b.close,
+            ema50: e50,
+            ema200: e200,
+            above50,
+            above200,
+            strictBull: above50 === true && (above200 === null || above200 === true),
+            strictBear: above50 === false
+        };
+    });
+}
+
+/**
+ * Sıfır Lookahead araması: entryTime'dan KESİN OLARAK ÖNCE kapanmış (closeTime <= entryTime)
+ * en son endeks mumunun rejim bilgisini ikili arama ile döndürür.
+ */
+export function lookupRegimeAtTime(timeline, entryTime) {
+    if (!Array.isArray(timeline) || !timeline.length || !entryTime) return null;
+    const t = toEpochSec(entryTime);
+    let lo = 0;
+    let hi = timeline.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const ct = Number.isFinite(timeline[mid].closeTime) ? timeline[mid].closeTime : (timeline[mid].time + 1);
+        if (ct <= t) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if (ans < 0) return null;
+    const pt = timeline[ans];
+    return pt && pt.above50 !== null ? pt : null;
+}
+
+/**
+ * Canlı Sinyal Radarı için en güncel endeks rejim özetini hesaplar.
+ */
+export function evaluateCurrentBenchmarkRegime(benchBars = [], symbolLabel = '') {
+    const timeline = buildBenchmarkRegimeTimeline(benchBars);
+    if (!timeline.length) return null;
+    const last = timeline[timeline.length - 1];
+    if (!last || last.above50 === null || !Number.isFinite(last.ema50)) return null;
+
+    const dist50Pct = Number((((last.close - last.ema50) / last.ema50) * 100).toFixed(1));
+    const dist200Pct = Number.isFinite(last.ema200)
+        ? Number((((last.close - last.ema200) / last.ema200) * 100).toFixed(1))
+        : null;
+
+    let regime = 'bull';
+    let tone = 'emerald';
+    let label = `🛡️ ${symbolLabel || 'Endeks'} BOĞA (${dist50Pct >= 0 ? '+' : ''}${dist50Pct}% EMA50)`;
+    let guidance = 'Endeks EMA50 üzerinde — Long kırılımlar rejimle uyumlu, ters Short işlemlerde temkinli olun.';
+
+    if (!last.above50) {
+        regime = 'bear';
+        tone = 'rose';
+        label = `🛑 ${symbolLabel || 'Endeks'} AYI KALKANI (${dist50Pct}% EMA50)`;
+        guidance = 'Endeks EMA50 altında — Long kırılımlar yüksek sahte kırılım riski taşır (rejim kalkanı Long freni önerir), Short kurulumlar rejimle uyumlu.';
+    } else if (last.above200 === false) {
+        regime = 'caution';
+        tone = 'amber';
+        label = `⚠️ ${symbolLabel || 'Endeks'} TOPARLANMA (>EMA50 / <EMA200)`;
+        guidance = 'Endeks kısa vadede EMA50 üstünde ama uzun vadeli EMA200 altında — Long işlemlerde seçici (80+ / taze kırılım) ve yarım risk (0.65R) önerilir.';
+    }
+
+    return {
+        symbol: symbolLabel || '',
+        regime,
+        tone,
+        above50: last.above50,
+        above200: last.above200,
+        close: last.close,
+        ema50: last.ema50,
+        ema200: last.ema200,
+        dist50Pct,
+        dist200Pct,
+        label,
+        guidance
+    };
+}
+
+export function isTradeAllowedByRegime(dir, regimePoint, regimeGate = 'off') {
+    if (!regimeGate || regimeGate === 'off' || !regimePoint || regimePoint.above50 === null) return true;
+    const isBull = dir === 'bull';
+    if (regimeGate === 'strict') {
+        return isBull ? Boolean(regimePoint.strictBull) : Boolean(regimePoint.strictBear);
+    }
+    // Varsayılan 'ema50': Long yalnızca Endeks >= EMA50 iken, Short yalnızca Endeks < EMA50 iken
+    return isBull ? (regimePoint.above50 === true) : (regimePoint.above50 === false);
 }
 
 function computeSegmentStats(trades, riskPct = 1.0) {
@@ -98,15 +271,18 @@ function computeSegmentStats(trades, riskPct = 1.0) {
 }
 
 /**
- * Gerçek geçmiş veriler üzerinden kronolojik portföy + Walk-Forward (50/50) simülasyonu.
+ * Gerçek geçmiş veriler üzerinden kronolojik portföy + Piyasa Rejimi Kalkanı + Walk-Forward (50/50) simülasyonu.
  *
- * @param {Array<{symbol:string, backtest:Object|null, error:string|null}>} entries
+ * @param {Array<{symbol:string, benchSymbol?:string|null, backtest:Object|null, error:string|null}>} entries
  * @param {Object} [options]
  * @param {number} [options.initialCapital=10000]
- * @param {number} [options.riskPct=1.0]         İşlem başı 1R risk yüzdesi (örn. 1.0 = %1)
- * @param {number} [options.maxConcurrent=5]     Aynı anda açık maks. pozisyon (0 = sınırsız)
- * @param {'runner'|'fixed'} [options.exitMode='runner']  'runner' = %20 TP1 / %80 Supertrend(10,3), 'fixed' = Sabit TP2
+ * @param {number} [options.riskPct=1.0]
+ * @param {number} [options.maxConcurrent=5]
+ * @param {'runner'|'fixed'} [options.exitMode='runner']
  * @param {'all'|'bull'|'bear'} [options.dirFilter='all']
+ * @param {'off'|'ema50'|'strict'} [options.regimeGate='off']
+ * @param {number} [options.minQuality=0]
+ * @param {Object<string, Array>} [options.benchmarkTimelines]
  */
 export function simulatePortfolioWalkForward(entries = [], options = {}) {
     const initialCapital = Math.max(100, Number(options.initialCapital) || 10000);
@@ -116,17 +292,43 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         : 5;
     const exitMode = options.exitMode === 'fixed' ? 'fixed' : 'runner';
     const dirFilter = (options.dirFilter === 'bull' || options.dirFilter === 'bear') ? options.dirFilter : 'all';
+    const regimeGate = (options.regimeGate === 'ema50' || options.regimeGate === 'strict') ? options.regimeGate : 'off';
+    const minQuality = Math.max(0, Math.min(98, Number(options.minQuality) || 0));
+    const benchmarkTimelines = options.benchmarkTimelines || {};
 
     // 1) Tüm sembollerdeki kapanmış gerçek işlemleri kronolojik havuzda topla
     const pool = [];
+    let skippedByRegime = 0;
+    let skippedByQuality = 0;
+    const usedBenchSymbols = new Set();
+
     for (const entry of (entries || [])) {
         if (!entry || !entry.backtest || !Array.isArray(entry.backtest.trades)) continue;
         const sym = String(entry.symbol || '').toUpperCase().trim();
+        const benchSym = entry.benchSymbol || null;
+        const timeline = benchSym && benchmarkTimelines[benchSym] ? benchmarkTimelines[benchSym] : null;
+        if (timeline && timeline.length) usedBenchSymbols.add(benchSym);
+
         for (const tr of entry.backtest.trades) {
             if (!tr || tr.outcome === 'OPEN') continue;
             if (dirFilter !== 'all' && tr.dir !== dirFilter) continue;
             const entryTime = toEpochSec(tr.time);
             if (!entryTime) continue;
+
+            const qVal = Number(tr.quality) || 0;
+            if (minQuality > 0 && qVal < minQuality) {
+                skippedByQuality++;
+                continue;
+            }
+
+            if (regimeGate !== 'off' && timeline && timeline.length) {
+                const regPt = lookupRegimeAtTime(timeline, entryTime);
+                if (regPt && !isTradeAllowedByRegime(tr.dir || 'bull', regPt, regimeGate)) {
+                    skippedByRegime++;
+                    continue;
+                }
+            }
+
             const rawExit = exitMode === 'runner'
                 ? toEpochSec(tr.runnerExitTime || tr.exitTime || tr.time)
                 : toEpochSec(tr.exitTime || tr.time);
@@ -141,7 +343,7 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
                 dir: tr.dir || 'bull',
                 name: tr.name || 'Formasyon',
                 conceptKey: tr.conceptKey || 'unknown',
-                quality: Number(tr.quality) || 0,
+                quality: qVal,
                 outcome: tr.outcome,
                 pnlR: Number(pnlR.toFixed(2))
             });
@@ -153,7 +355,7 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
 
     // 2) Eşzamanlı pozisyon sınırı ve aynı sembol çakışma kalkanı ile portföy yürütümü
     const taken = [];
-    const active = []; // { symbol, exitTime, pnlR }
+    const active = [];
     let skippedByCapacity = 0;
     let skippedBySameSymbol = 0;
 
@@ -270,9 +472,12 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         }));
 
     return {
-        config: { initialCapital, riskPct, maxConcurrent, exitMode, dirFilter },
+        config: { initialCapital, riskPct, maxConcurrent, exitMode, dirFilter, regimeGate, minQuality },
+        benchmarkSymbols: Array.from(usedBenchSymbols),
         totalPoolTrades: pool.length,
         takenTrades: taken.length,
+        skippedByRegime,
+        skippedByQuality,
         skippedByCapacity,
         skippedBySameSymbol,
         finalEquity,
@@ -342,7 +547,7 @@ export function buildPortfolioSvgChart(curve = [], initialCapital = 10000) {
 }
 
 /**
- * Gerçek veri Portföy + Walk-Forward + Yıllık Kırılım raporunu kopyalanabilir Markdown olarak üretir.
+ * Gerçek veri Portföy + Rejim Kalkanı + Walk-Forward + Yıllık Kırılım raporunu Markdown olarak üretir.
  */
 export function formatPortfolioReportMarkdown(sim, meta = {}) {
     if (!sim || !sim.takenTrades) return 'Henüz yeterli kapanmış portföy işlemi yok.';
@@ -352,22 +557,49 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
         ? 'Supertrend (10,3) Koşucu (%20 TP1 / %80 Takip)'
         : 'Sabit TP2';
     const capLbl = sim.config.maxConcurrent > 0 ? `Maks. ${sim.config.maxConcurrent} eşzamanlı` : 'Sınırsız';
+    const regLbl = sim.config.regimeGate === 'strict'
+        ? `🛡️ Sıkı (EMA50+200: ${(sim.benchmarkSymbols || []).join(', ') || 'Endeks'})`
+        : sim.config.regimeGate === 'ema50'
+            ? `🛡️ EMA50 Uyumu (${(sim.benchmarkSymbols || []).join(', ') || 'Endeks'})`
+            : 'Kapalı';
+    const dirLbl = sim.config.dirFilter === 'bull' ? 'Sadece Long' : sim.config.dirFilter === 'bear' ? 'Sadece Short' : 'Long + Short';
+    const qualLbl = sim.config.minQuality > 0 ? `${sim.config.minQuality}+` : 'Tümü';
     const pfTxt = v => (v >= 9.99 ? '9.99+' : Number(v || 0).toFixed(2));
     const sgn = v => `${v >= 0 ? '+' : ''}${Number(v || 0).toFixed(1)}`;
+
+    const skipParts = [];
+    if (sim.skippedByRegime > 0) skipParts.push(`${sim.skippedByRegime} rejim kalkanı`);
+    if (sim.skippedByQuality > 0) skipParts.push(`${sim.skippedByQuality} kalite altı`);
+    skipParts.push(`${sim.skippedByCapacity} kapasite dolu`);
+    skipParts.push(`${sim.skippedBySameSymbol} aynı sembol`);
 
     const lines = [
         `## 📊 Gerçek Veri Portföy & Walk-Forward Raporu`,
         `- **Evren / Periyot:** ${uLabel} (${tf}) | **Tarih:** ${sim.startDate} → ${sim.endDate}`,
         `- **Ayarlar:** ${exitLbl} | Risk: %${sim.config.riskPct}/işlem | Kapasite: ${capLbl}`,
-        `- **Portföy Özeti:** ${sim.takenTrades} işlem alındı (${sim.skippedByCapacity} kapasite dolu, ${sim.skippedBySameSymbol} aynı sembol atlandı)`,
-        `- **Sonuç:** Başlangıç ${sim.config.initialCapital.toLocaleString('en-US')} → **${sim.finalEquity.toLocaleString('en-US')} (${sgn(sim.totalReturnPct)}%)** | **PF ${pfTxt(sim.profitFactor)}** | İsabet **%${sim.winRate}** | Net **${sgn(sim.netR)}R** | Maks. DD **-%${sim.maxDrawdownPct}** (-${sim.maxDrawdownR}R) | Calmar **${sim.calmar}** | Maks. Seri **${sim.maxConsecLoss}**`,
+        `- **Filtreler:** Rejim Kalkanı: **${regLbl}** | Yön: ${dirLbl} | Formasyon Kalitesi: ${qualLbl}`,
+        `- **Portföy Özeti:** ${sim.takenTrades} işlem alındı (${skipParts.join(', ')} atlandı)`,
+        `- **Sonuç:** Başlangıç ${sim.config.initialCapital.toLocaleString('en-US')} → **${sim.finalEquity.toLocaleString('en-US')} (${sgn(sim.totalReturnPct)}%)** | **PF ${pfTxt(sim.profitFactor)}** | İsabet **%${sim.winRate}** | Net **${sgn(sim.netR)}R** | Maks. DD **-%${sim.maxDrawdownPct}** (-${sim.maxDrawdownR}R) | Calmar **${sim.calmar}** | Maks. Seri **${sim.maxConsecLoss}**`
+    ];
+
+    const base = meta.baselineSim;
+    if (base && base.takenTrades > 0 && sim.config.regimeGate !== 'off') {
+        const pfDelta = Number((sim.profitFactor - base.profitFactor).toFixed(2));
+        const rDelta = Number((sim.netR - base.netR).toFixed(1));
+        const ddDelta = Number((base.maxDrawdownPct - sim.maxDrawdownPct).toFixed(1));
+        lines.push(
+            `- **🛡️ Rejim Kalkanı A/B Farkı (Kalkansız → Kalkanlı):** PF ${pfTxt(base.profitFactor)} → **${pfTxt(sim.profitFactor)}** (${pfDelta >= 0 ? '+' : ''}${pfDelta.toFixed(2)}) | Net R ${sgn(base.netR)}R → **${sgn(sim.netR)}R** (${sgn(rDelta)}R) | Maks DD -%${base.maxDrawdownPct} → **-%${sim.maxDrawdownPct}** (${ddDelta >= 0 ? `DD %${ddDelta} azaldı` : `DD %${Math.abs(ddDelta)} arttı`})`
+        );
+    }
+
+    lines.push(
         ``,
         `### 🔬 Walk-Forward Doğrulaması (${sim.walkForward.stability.label})`,
         `| Dönem | Tarih | İşlem | İsabet | PF | Net R | Getiri | Maks DD |`,
         `|---|---|---:|---:|---:|---:|---:|---:|`,
         `| İlk %50 (Gözlem) | ${sim.walkForward.inSample.startDate} → ${sim.walkForward.inSample.endDate} | ${sim.walkForward.inSample.closed} | %${sim.walkForward.inSample.winRate} | ${pfTxt(sim.walkForward.inSample.profitFactor)} | ${sgn(sim.walkForward.inSample.netR)}R | ${sgn(sim.walkForward.inSample.returnPct)}% | -%${sim.walkForward.inSample.maxDrawdownPct} |`,
         `| Son %50 (İleri Test) | ${sim.walkForward.outOfSample.startDate} → ${sim.walkForward.outOfSample.endDate} | ${sim.walkForward.outOfSample.closed} | %${sim.walkForward.outOfSample.winRate} | ${pfTxt(sim.walkForward.outOfSample.profitFactor)} | ${sgn(sim.walkForward.outOfSample.netR)}R | ${sgn(sim.walkForward.outOfSample.returnPct)}% | -%${sim.walkForward.outOfSample.maxDrawdownPct} |`
-    ];
+    );
 
     if (sim.annual && sim.annual.length) {
         lines.push('', `### 📅 Yıllık Performans Kırılımı`, `| Yıl | İşlem | İsabet | PF | Net R | Getiri | Maks DD |`, `|---|---:|---:|---:|---:|---:|---:|`);
