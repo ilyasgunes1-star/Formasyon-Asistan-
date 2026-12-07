@@ -5424,23 +5424,21 @@ function fmtQty(q) {
 }
 
 function updateRiskSizingUI() {
-    updateRiskModeUI();
     const qtyEl = $('riskQtyVal');
     const riskEl = $('riskAmountVal');
-    const posEl = $('riskPosVal');
-    const beEl = $('riskBreakevenLine');
-    if (!qtyEl || !riskEl || !posEl || !beEl) return;
+    const tp1El = $('riskTp1ProfitVal');
+    const tp2El = $('riskTp2ProfitVal');
+    if (!qtyEl || !riskEl || !tp1El || !tp2El) return;
 
     const pl = state.analysis ? state.analysis.plan : null;
     if (!pl) {
         qtyEl.textContent = '-';
         riskEl.textContent = '-';
-        posEl.textContent = '-';
-        beEl.textContent = 'Aktif işlem planı oluştuğunda adet, TP1 %20 / %80 Runner planı ve Akıllı Ölçekleme önerisi otomatik hesaplanır.';
+        tp1El.textContent = '-';
+        tp2El.textContent = '-';
         return;
     }
 
-    const isBudget = state.riskSizingMode !== 'equity';
     const sz = calcPositionSizing({
         equity: state.riskEquity,
         riskPct: state.riskPct,
@@ -5449,74 +5447,24 @@ function updateRiskSizingUI() {
         tp1: pl.tp1,
         tp2: pl.tp2,
         dir: pl.dir,
-        mode: isBudget ? 'budget' : 'equity'
+        mode: 'budget'
     });
     if (!sz) {
         qtyEl.textContent = '-';
         riskEl.textContent = '-';
-        posEl.textContent = '-';
-        beEl.textContent = isBudget ? 'Geçerli pozisyon bütçesi girin.' : 'Geçerli kasa tutarı ve risk % girin.';
+        tp1El.textContent = '-';
+        tp2El.textContent = '-';
         return;
     }
 
-    const curUnit = state.symbolInfo && state.symbolInfo.currency
-        ? ` ${state.symbolInfo.currency}`
-        : '';
-    qtyEl.textContent = fmtQty(sz.qty);
-    riskEl.textContent = isBudget
-        ? `-${fmtMoney(sz.riskAmount)}${curUnit} (-%${sz.riskPct.toFixed(1)})`
-        : `-${fmtMoney(sz.riskAmount)}${curUnit}`;
-    posEl.textContent = isBudget
-        ? `${fmtMoney(sz.positionValue)}${curUnit}`
-        : `${fmtMoney(sz.positionValue)}${curUnit} (%${sz.capitalUsagePct.toFixed(0)})`;
+    const curSign = (state.symbolInfo && state.symbolInfo.currencySign) || '$';
+    const tp1Pct = pl.entry > 0 && Number.isFinite(pl.tp1) ? (Math.abs(pl.tp1 - pl.entry) / pl.entry) * 100 : 0;
+    const tp2Pct = pl.entry > 0 && Number.isFinite(pl.tp2) ? (Math.abs(pl.tp2 - pl.entry) / pl.entry) * 100 : 0;
 
-    let adaptiveHtml = '';
-    const ar = state.analysis && state.analysis.adaptiveRisk ? state.analysis.adaptiveRisk : null;
-    if (ar) {
-        const badgeCls = ar.tone === 'amber'
-            ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
-            : ar.tone === 'emerald'
-            ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40'
-            : 'bg-card/80 text-slate-300 border-borderc/70';
-        let applyBtn = '';
-        const appliedInfo = state.riskScalingApplied;
-        const isAppliedNow = Boolean(
-            appliedInfo &&
-            appliedInfo.mode === (isBudget ? 'budget' : 'equity')
-        );
-        if (ar.multiplier !== 1) {
-            if (isAppliedNow) {
-                const prevLabel = isBudget
-                    ? `${fmtMoney(appliedInfo.prevEquity)}${curUnit}`
-                    : `%${appliedInfo.prevRiskPct}`;
-                applyBtn = `<span class="inline-flex items-center gap-1">
-                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9px] font-bold">✓ Uygulandı</span>
-                    <button type="button" data-undo-suggested-risk="1" title="Önceki değere (${escHtml(prevLabel)}) geri dön" class="px-1.5 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white font-mono text-[9px] font-bold transition">↩ Geri Al</button>
-                </span>`;
-            } else if (isBudget) {
-                const suggestedBudget = Math.max(10, Math.round(state.riskEquity * ar.multiplier));
-                const multPct = Math.round(ar.multiplier * 100);
-                applyBtn = `<button type="button" data-apply-suggested-budget="${suggestedBudget}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9px] font-bold transition">${fmtMoney(suggestedBudget)}${curUnit} (%${multPct})</button>`;
-            } else {
-                const isApplied = Math.abs(state.riskPct - ar.suggestedRiskPct) < 0.01;
-                applyBtn = isApplied
-                    ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9px] font-bold">✓ Uygulandı</span>'
-                    : `<button type="button" data-apply-suggested-risk="${ar.suggestedRiskPct}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9px] font-bold transition">%${ar.suggestedRiskPct} Uygula</button>`;
-            }
-        }
-        adaptiveHtml = `
-            <div class="mt-1.5 pt-1.5 border-t border-borderc/60 flex items-center justify-between gap-1.5 flex-wrap">
-                <span class="inline-flex items-center gap-1 flex-wrap" title="${escHtml(ar.reasonTr)}">
-                    <span class="px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold ${badgeCls}">⚖ ${escHtml(ar.badgeLabel)}</span>
-                    <span class="text-[9.5px] text-slate-400">${escHtml(ar.reasonTr)}</span>
-                </span>
-                ${applyBtn}
-            </div>`;
-    }
-
-    beEl.innerHTML = `
-        <div><b>TP1 Planı (%20 / %80):</b> <b>${fmtQty(sz.tp1SplitQty)}</b> adette +<b class="text-emerald-300">${fmtMoney(sz.tp1SplitProfit)}${curUnit}</b> kâr al, kalan <b>${fmtQty(sz.runnerQty)}</b> adedin stopunu <b>${fmtPrice(sz.breakevenSl)}</b> (Breakeven) çek → TP2 toplam: +<b class="text-purple-300">${fmtMoney(sz.runnerSplitTotalProfit)}${curUnit}</b>.</div>
-        ${adaptiveHtml}`;
+    qtyEl.textContent = `${fmtQty(sz.qty)} adet`;
+    riskEl.textContent = `-${curSign}${fmtMoney(sz.riskAmount)} (-%${sz.riskPct.toFixed(1)})`;
+    tp1El.textContent = `+${curSign}${fmtMoney(sz.tp1Profit)} (+%${tp1Pct.toFixed(1)})`;
+    tp2El.textContent = `+${curSign}${fmtMoney(sz.tp2Profit)} (+%${tp2Pct.toFixed(1)})`;
 }
 
 // =====================================================================
