@@ -6,6 +6,7 @@ import {
     MAX_WORKER_URL_LEN,
     DEFAULT_OPTS,
     sanitizeSettingsPayload,
+    stripExtendedSettings,
     settingsFingerprint,
     sanitizeJournalPayload,
     cloudDocToLocalJournal,
@@ -13,7 +14,15 @@ import {
     mergeJournalLists,
     mergeSettingsWithCloud,
     sanitizeSnapshotJson,
-    parseSnapshotJson
+    parseSnapshotJson,
+    mergeAuditLists,
+    sanitizeAuditCloudPayload,
+    parseAuditCloudPayload,
+    auditFingerprint,
+    mergeDrawingsMaps,
+    sanitizeDrawingsCloudPayload,
+    parseDrawingsCloudPayload,
+    drawingsFingerprint
 } from '../js/cloudSyncUtils.js';
 
 test('Cloud Sync: sanitizeSettingsPayload enforces strict blueprint bounds and strips ghost keys', () => {
@@ -219,3 +228,146 @@ test('Cloud Sync: sanitizeSnapshotJson compacts chart snapshot and round-trips t
     assert.equal(localBack.snapshot.candles.length, 85);
     assert.equal(localBack.snapshot.meta.patQuality, 90);
 });
+
+test('Cloud Sync v2: aiProvider, forecastCone, coachMetaJson, Self-Audit merge & Chart Drawings merge round-trip cleanly', () => {
+    // 1. Extended settings + legacy fallback strip
+    const clean = sanitizeSettingsPayload({
+        favorites: ['NVDA'],
+        aiProvider: 'gemini',
+        opts: { forecastCone: false, trend: true }
+    }, 'owner_uid_1');
+    assert.equal(clean.aiProvider, 'gemini');
+    assert.equal(clean.opts.forecastCone, false);
+
+    const legacy = stripExtendedSettings(clean);
+    assert.equal('aiProvider' in legacy, false, 'Legacy strip must drop aiProvider');
+    assert.equal('forecastCone' in legacy.opts, false, 'Legacy strip must drop forecastCone');
+
+    // 2. Journal coachMetaJson round-trip
+    const jPayload = sanitizeJournalPayload({
+        id: 'sig_coach_1',
+        symbol: 'THYAO.IS',
+        tf: '1d',
+        dir: 'bull',
+        patName: 'Yükselen Üçgen',
+        candleName: 'Boğa Yutan',
+        score: 84,
+        entry: 300, sl: 288, tp1: 318, tp2: 336, lastPrice: 302,
+        hasBreakout: true,
+        retestConfirmed: true,
+        entryStatusCode: 'entry_retest',
+        forecastGrade: 'A',
+        forecastAligned: true,
+        forecastConflict: false,
+        marketBucket: 'BIST'
+    }, 'owner_uid_1');
+    assert.ok(jPayload.coachMetaJson);
+    const jBack = cloudDocToLocalJournal(jPayload);
+    assert.equal(jBack.forecastGrade, 'A');
+    assert.equal(jBack.forecastAligned, true);
+    assert.equal(jBack.marketBucket, 'BIST');
+    assert.equal(jBack.entryStatusCode, 'entry_retest');
+
+    // 3. Self-Audit conflict-free merge (terminal status beats OPEN; both devices preserved)
+    const localAudit = [
+        { id: 'aud_1', symbol: 'NVDA', entry: 120, status: 'TP2', realizedR: 2.2, recordedAt: 3000, barsElapsed: 5 },
+        { id: 'aud_local', symbol: 'THYAO.IS', entry: 310, status: 'OPEN', recordedAt: 4000, barsElapsed: 1 }
+    ];
+    const cloudAudit = [
+        { id: 'aud_1', symbol: 'NVDA', entry: 120, status: 'OPEN', recordedAt: 3000, barsElapsed: 1 },
+        { id: 'aud_cloud', symbol: 'BTCUSDT', entry: 95000, status: 'SL', realizedR: -1, recordedAt: 2000, barsElapsed: 4 }
+    ];
+    const mergedAudit = mergeAuditLists(localAudit, cloudAudit);
+    assert.equal(mergedAudit.length, 3);
+    assert.equal(mergedAudit.find(x => x.id === 'aud_1').status, 'TP2', 'Terminal TP2 must win over stale OPEN');
+    assert.ok(mergedAudit.some(x => x.id === 'aud_local') && mergedAudit.some(x => x.id === 'aud_cloud'));
+
+    const auditDoc = sanitizeAuditCloudPayload(mergedAudit, 'owner_uid_1');
+    assert.equal(auditDoc.docKey, 'self_audit');
+    assert.equal(auditDoc.itemCount, 3);
+    const parsedAudit = parseAuditCloudPayload(auditDoc);
+    assert.equal(parsedAudit.length, 3);
+    assert.ok(auditFingerprint(parsedAudit).startsWith('3:'));
+
+    // 4. Chart Drawings conflict-free merge & round-trip
+    const localDraw = {
+        NVDA: [{ id: 'd1', type: 'trend', p1: { time: 100, price: 110 }, p2: { time: 200, price: 120 } }],
+        'THYAO.IS': [{ id: 'd2', type: 'hline', p1: { time: 100, price: 300 } }]
+    };
+    const cloudDraw = {
+        NVDA: [{ id: 'd3', type: 'fib', p1: { time: 100, price: 100 }, p2: { time: 200, price: 130 } }],
+        BTCUSDT: [{ id: 'd4', type: 'box', p1: { time: 100, price: 90000 }, p2: { time: 200, price: 95000 } }]
+    };
+    const mergedDraw = mergeDrawingsMaps(localDraw, cloudDraw);
+    assert.equal(mergedDraw.NVDA.length, 2, 'Same-symbol drawings from both devices must merge without loss');
+    assert.equal(mergedDraw['THYAO.IS'].length, 1);
+    assert.equal(mergedDraw.BTCUSDT.length, 1);
+
+    const drawDoc = sanitizeDrawingsCloudPayload(mergedDraw, 'owner_uid_1');
+    assert.equal(drawDoc.docKey, 'drawings');
+    assert.equal(drawDoc.itemCount, 4);
+    const parsedDraw = parseDrawingsCloudPayload(drawDoc);
+    assert.equal(parsedDraw.NVDA.length, 2);
+    assert.ok(drawingsFingerprint(parsedDraw).includes('BTCUSDT'));
+});
+
+test('Cloud Sync: deleting all favorites on one device stays empty across devices (never resurrects local stale favorites)', () => {
+    const localStale = {
+        favorites: ['NVDA', 'AAPL', 'MSFT'],
+        workerUrl: 'https://worker.example.workers.dev',
+        scaleMode: 'log',
+        riskEquity: 10000,
+        riskPct: 1,
+        pivotN: 5,
+        rsiPeriod: 14,
+        opts: { ...DEFAULT_OPTS }
+    };
+    const cloudCleared = {
+        ...localStale,
+        favorites: []
+    };
+
+    const res = mergeSettingsWithCloud(localStale, cloudCleared);
+    assert.equal(res.shouldUploadInitial, false);
+    assert.deepEqual(res.resolved.favorites, [], 'Cloud empty favorites [] must propagate instead of resurrecting stale local favorites');
+    assert.equal(res.shouldPatchCloud, false);
+});
+
+test('Cloud Sync: authoritativeCloud prevents deleted tracked signals from resurrecting while still uploading offline-created newer entries', () => {
+    const lastCloudSyncAt = 5000;
+    const localOnPhone = [
+        { id: 'sig_deleted_on_tablet', symbol: 'NVDA', status: 'OPEN', createdAt: 2000 },
+        { id: 'sig_kept', symbol: 'AAPL', status: 'OPEN', createdAt: 3000 },
+        { id: 'sig_created_offline_after_sync', symbol: 'MSFT', status: 'OPEN', createdAt: 7500 }
+    ];
+    const cloudAfterTabletDelete = [
+        { id: 'sig_kept', symbol: 'AAPL', status: 'OPEN', createdAt: 3000 }
+    ];
+
+    const res = mergeJournalLists(localOnPhone, cloudAfterTabletDelete, 80, {
+        authoritativeCloud: true,
+        lastCloudSyncAt
+    });
+    assert.deepEqual(
+        res.merged.map(x => x.id),
+        ['sig_created_offline_after_sync', 'sig_kept'],
+        'Deleted pre-sync signal must NOT resurrect'
+    );
+    assert.deepEqual(
+        res.localOnlyToUpload.map(x => x.id),
+        ['sig_created_offline_after_sync'],
+        'Only genuinely newer offline-created signal may upload'
+    );
+
+    // When all signals were deleted on tablet, manual pull / re-open must result in empty list
+    const resAllDeleted = mergeJournalLists(
+        [{ id: 'sig_old_1', symbol: 'NVDA', status: 'OPEN', createdAt: 1000 }],
+        [],
+        80,
+        { authoritativeCloud: true, lastCloudSyncAt: 5000 }
+    );
+    assert.equal(resAllDeleted.merged.length, 0);
+    assert.equal(resAllDeleted.localOnlyToUpload.length, 0);
+});
+
+
