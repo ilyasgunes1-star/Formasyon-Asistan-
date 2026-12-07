@@ -4,8 +4,8 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261207e1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261207e1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261207f1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261207f1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
@@ -804,6 +804,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const reachedTimeoutWindow = (entryIdx + 45) <= (n - 1);
 
         // İleri tarama giriş mumu (t+1) üzerinden başlar
+        let exitIdx = maxFwd;
         for (let f = entryIdx; f <= maxFwd; f++) {
             const fb = bars[f];
             if (dir === 'bull') {
@@ -812,12 +813,14 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                         const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
                         outcome = 'SL';
                         rVal = -gapLoss;
+                        exitIdx = f;
                         break;
                     }
                     if (fb.high >= tp2) {
                         hitTp1 = true;
                         outcome = 'TP2';
                         rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2;
+                        exitIdx = f;
                         break;
                     }
                     if (fb.high >= tp1) {
@@ -826,8 +829,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                     }
                 } else {
                     // TP1 sonrası muhafazakâr kural: aynı mumda hem BE hem TP2 değerse TP1 (BE) yazılır
-                    if (fb.low <= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; break; }
-                    if (fb.high >= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; break; }
+                    if (fb.low <= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; exitIdx = f; break; }
+                    if (fb.high >= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; exitIdx = f; break; }
                 }
             } else {
                 if (!hitTp1) {
@@ -835,31 +838,35 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                         const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
                         outcome = 'SL';
                         rVal = -gapLoss;
+                        exitIdx = f;
                         break;
                     }
                     if (fb.low <= tp2) {
                         hitTp1 = true;
                         outcome = 'TP2';
                         rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2;
+                        exitIdx = f;
                         break;
                     }
                     if (fb.low <= tp1) {
                         hitTp1 = true;
                     }
                 } else {
-                    if (fb.high >= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; break; }
-                    if (fb.low <= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; break; }
+                    if (fb.high >= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; exitIdx = f; break; }
+                    if (fb.low <= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; exitIdx = f; break; }
                 }
             }
         }
         if (outcome === 'OPEN' && hitTp1) {
             outcome = 'TP1';
             rVal = TP1_TAKE_PROFIT_WEIGHT * rr1;
+            exitIdx = maxFwd;
         } else if (outcome === 'OPEN' && reachedTimeoutWindow) {
             // 45 bar dolmasına rağmen ne hedefe ne stopa ulaşan işlem son bar kapanışından TIMEOUT olarak kapatılır
             outcome = 'TIMEOUT';
             const closePx = bars[maxFwd].close;
             rVal = dir === 'bull' ? (closePx - entry) / risk : (entry - closePx) / risk;
+            exitIdx = maxFwd;
         }
 
         // F) Gerçekçi gidiş-dönüş komisyon ve kayma payı (kırpma olmadan gerçek R maliyeti düşülür)
@@ -870,6 +877,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
 
         // G) Paralel Hibrit Supertrend(10,3) Koşucu Kıyaslaması (TP1'de %20 kâr al + kalan %80 trend takibi)
         let runnerR = rVal;
+        let runnerExitIdx = exitIdx;
         if (hitTp1 && stData && stData.ready) {
             let trailStop = entry;
             let runnerHit = false;
@@ -891,6 +899,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                 if (hitTrail) {
                     const part2R = Math.max(0, dir === 'bull' ? (trailStop - entry) / risk : (entry - trailStop) / risk);
                     runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
+                    runnerExitIdx = f;
                     runnerHit = true;
                     break;
                 }
@@ -898,6 +907,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                     const exitPx = dir === 'bull' ? Math.max(entry, fb.close) : Math.min(entry, fb.close);
                     const part2R = Math.max(0, dir === 'bull' ? (exitPx - entry) / risk : (entry - exitPx) / risk);
                     runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
+                    runnerExitIdx = f;
                     runnerHit = true;
                     break;
                 }
@@ -906,6 +916,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                 const lastFb = bars[maxRunFwd];
                 const part2R = Math.max(0, dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk);
                 runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
+                runnerExitIdx = maxRunFwd;
             }
         }
 
@@ -973,11 +984,16 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         }
 
         lastTradeEntryIdx = entryIdx;
+        const exitBarTime = bars[exitIdx] ? bars[exitIdx].time : bars[entryIdx].time;
+        const runnerExitBarTime = bars[runnerExitIdx] ? bars[runnerExitIdx].time : exitBarTime;
         trades.push({
             time: bars[entryIdx].time,
+            exitTime: exitBarTime,
+            runnerExitTime: runnerExitBarTime,
             dir,
             name: best.name,
             conceptKey: best.conceptKey || 'unknown',
+            quality: Math.round(Number(best.quality) || 0),
             outcome,
             rVal: Number(rVal.toFixed(2)),
             runnerR: Number(runnerR.toFixed(2)),

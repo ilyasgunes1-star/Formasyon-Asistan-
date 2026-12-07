@@ -15,13 +15,13 @@ import {
     fetchCryptoFearGreedCached,
     fetchBinanceFundingCached,
     fetchMacroSnapshotCached
-} from './dataService.js?v=20261207e1';
-import { classifyAsset } from './impactEngine.js?v=20261207e1';
+} from './dataService.js?v=20261207f1';
+import { classifyAsset } from './impactEngine.js?v=20261207f1';
 import {
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
-} from './radarUniverses.js?v=20261207e1';
+} from './radarUniverses.js?v=20261207f1';
 
 const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },

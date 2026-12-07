@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207e1';
+} from './dataService.js?v=20261207f1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207e1';
+} from './impactEngine.js?v=20261207f1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207e1';
+} from './autocompleteService.js?v=20261207f1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207e1';
+} from './indicators.js?v=20261207f1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207e1';
+} from './patternEngine.js?v=20261207f1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207e1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207f1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207e1';
+} from './tradePlanAndBacktest.js?v=20261207f1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207e1';
+} from './chartManager.js?v=20261207f1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207e1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207f1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207e1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207e1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207f1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207f1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207e1';
+} from './cloudSync.js?v=20261207f1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207e1';
+} from './journalCardRenderer.js?v=20261207f1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,14 +131,19 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207e1';
+} from './radarUniverses.js?v=20261207f1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207e1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207f1';
+import {
+    simulatePortfolioWalkForward,
+    buildPortfolioSvgChart,
+    formatPortfolioReportMarkdown
+} from './portfolioBacktest.js?v=20261207f1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207e1';
+} from './tradeCoachAgent.js?v=20261207f1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -152,21 +157,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207e1';
+} from './selfAuditAgent.js?v=20261207f1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207e1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207f1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207e1';
+} from './aiAnalyst.js?v=20261207f1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207e1';
+} from './agentCommittee.js?v=20261207f1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -237,6 +242,7 @@ const state = {
     radarAgentSteps: [],
     radarAgentResult: null,
     batchBtEntries: [],
+    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000 },
     riskEquity: 10000,
     riskPct: 1,
     journal: [],
@@ -3487,6 +3493,164 @@ function renderBatchBacktestReport() {
         </div>`;
     }
 
+    // 💼 Gerçek Veri Portföy & Walk-Forward (İlk %50 vs Son %50) Simülasyonu
+    const pCfg = state.portfolioBtCfg || { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000 };
+    const pSim = simulatePortfolioWalkForward(state.batchBtEntries, pCfg);
+    let portfolioWfHtml = '';
+    if (pSim && pSim.takenTrades > 0) {
+        const pfFmt = v => (v >= 9.99 ? '9.99+' : Number(v || 0).toFixed(2));
+        const pctFmt = v => `${v >= 0 ? '+' : ''}${Number(v || 0).toFixed(1)}%`;
+        const pfColor = v => v >= 1.5 ? 'text-emerald-300' : v >= 1.15 ? 'text-sky-300' : v >= 1.0 ? 'text-amber-300' : 'text-rose-300';
+        const pillCls = (active) => active
+            ? 'px-2 py-0.5 rounded-md bg-sky-500/25 border border-sky-400/50 text-sky-200 font-bold'
+            : 'px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400 hover:text-white';
+        const stab = pSim.walkForward.stability;
+        const stabCls = stab.tone === 'emerald'
+            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+            : stab.tone === 'rose'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                : 'bg-amber-500/15 border-amber-500/40 text-amber-200';
+        const svgChart = buildPortfolioSvgChart(pSim.curve, pSim.config.initialCapital);
+        const isSeg = pSim.walkForward.inSample;
+        const oosSeg = pSim.walkForward.outOfSample;
+
+        const annualRows = (pSim.annual || []).map(yr => `
+            <tr class="border-t border-borderc/60 hover:bg-card/50">
+                <td class="py-1 px-2 font-mono font-bold text-slate-200">${yr.year}</td>
+                <td class="py-1 px-2 text-right font-mono tabular-nums text-slate-300">${yr.closed}</td>
+                <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.winRate >= 55 ? 'text-emerald-300' : yr.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${yr.winRate}</td>
+                <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pfColor(yr.profitFactor)}">${pfFmt(yr.profitFactor)}</td>
+                <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(yr.netR)}</td>
+                <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${yr.returnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(yr.returnPct)}</td>
+                <td class="py-1 px-2 text-right font-mono tabular-nums text-rose-300/90">-%${yr.maxDrawdownPct}</td>
+            </tr>`).join('');
+
+        portfolioWfHtml = `
+        <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
+            <div class="px-3 py-2 bg-sky-500/10 border-b border-sky-500/25 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
+                    <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${stabCls}" title="${escHtml(stab.reason)}">${escHtml(stab.label)}</span>
+                    <span class="text-[10px] font-mono text-slate-400">${escHtml(pSim.startDate)} → ${escHtml(pSim.endDate)}</span>
+                </div>
+                <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Walk-Forward ve yıllık kırılım raporunu Markdown olarak kopyalar">
+                    📋 Raporu Kopyala
+                </button>
+            </div>
+            <div class="p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <div class="flex items-center gap-1 flex-wrap" title="TP1 sonrası Supertrend(10,3) koşucu çıkışı ile Sabit TP2 çıkışını portföy düzeyinde kıyaslayın">
+                        <span class="text-slate-400 mr-0.5">Çıkış:</span>
+                        <button type="button" data-pbt-exit="runner" class="${pillCls(pCfg.exitMode !== 'fixed')}">🚀 ST Runner</button>
+                        <button type="button" data-pbt-exit="fixed" class="${pillCls(pCfg.exitMode === 'fixed')}">🎯 Sabit TP2</button>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="Aynı anda açık olabilecek maksimum pozisyon sayısı; doluysa gelen ek sinyaller gerçekçi biçimde atlanır">
+                        <span class="text-slate-400 mr-0.5">Maks. Poz:</span>
+                        ${[3, 5, 8, 0].map(c => `<button type="button" data-pbt-cap="${c}" class="${pillCls(Number(pCfg.maxConcurrent) === c)}">${c === 0 ? 'Sınırsız' : c}</button>`).join('')}
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="Her 1R işlemde güncel hesap bakiyesinin yüzde kaçının riske edileceği (bileşik bakiye)">
+                        <span class="text-slate-400 mr-0.5">Risk/1R:</span>
+                        ${[0.5, 1, 1.5, 2].map(r => `<button type="button" data-pbt-risk="${r}" class="${pillCls(Number(pCfg.riskPct) === r)}">%${r}</button>`).join('')}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                        <div class="text-[10px] text-slate-400">Bileşik Bakiye</div>
+                        <div class="font-mono font-extrabold text-sm ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'} tabular-nums">${pSim.finalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}</div>
+                        <div class="text-[10px] font-mono ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(pSim.totalReturnPct)}</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                        <div class="text-[10px] text-slate-400">Portföy PF</div>
+                        <div class="font-mono font-extrabold text-sm ${pfColor(pSim.profitFactor)} tabular-nums">${pfFmt(pSim.profitFactor)}</div>
+                        <div class="text-[10px] font-mono text-slate-400">%${pSim.winRate} isabet • ${fmtSignedR(pSim.netR)}</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                        <div class="text-[10px] text-slate-400">Maks. Düşüş (DD)</div>
+                        <div class="font-mono font-extrabold text-sm text-rose-300 tabular-nums">-%${pSim.maxDrawdownPct}</div>
+                        <div class="text-[10px] font-mono text-slate-400">-${pSim.maxDrawdownR}R • Calmar ${pSim.calmar}</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-card/80 border border-borderc">
+                        <div class="text-[10px] text-slate-400">Alınan İşlem</div>
+                        <div class="font-mono font-extrabold text-sm text-white tabular-nums">${pSim.takenTrades}</div>
+                        <div class="text-[10px] font-mono text-slate-400">${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kapasite/çakışma</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-card/80 border border-borderc col-span-2 sm:col-span-1">
+                        <div class="text-[10px] text-slate-400">İleri Test (Son %50)</div>
+                        <div class="font-mono font-extrabold text-sm ${pfColor(oosSeg.profitFactor)} tabular-nums">PF ${pfFmt(oosSeg.profitFactor)}</div>
+                        <div class="text-[10px] font-mono ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)} • ${pctFmt(oosSeg.returnPct)}</div>
+                    </div>
+                </div>
+
+                <div class="rounded-lg bg-slate-950/70 border border-borderc/80 p-2">
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                        <span>📈 Bileşik Bakiye Eğrisi (Başlangıç: ${pSim.config.initialCapital.toLocaleString('en-US')})</span>
+                        <span class="font-mono text-slate-300">${escHtml(stab.reason)}</span>
+                    </div>
+                    ${svgChart}
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                    <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
+                        <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">🔬 Walk-Forward (İlk %50 Gözlem vs Son %50 İleri Test)</div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-[10px]">
+                                <thead class="text-slate-400 font-mono">
+                                    <tr>
+                                        <th class="py-1 px-2 text-left">Dönem</th>
+                                        <th class="py-1 px-1.5 text-right">İşlem</th>
+                                        <th class="py-1 px-1.5 text-right">İsabet</th>
+                                        <th class="py-1 px-1.5 text-right">PF</th>
+                                        <th class="py-1 px-1.5 text-right">Net R</th>
+                                        <th class="py-1 px-2 text-right">DD</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr class="border-t border-borderc/60">
+                                        <td class="py-1 px-2 font-semibold text-slate-200">İlk %50 <span class="text-[9px] text-slate-500 font-mono block">${escHtml(isSeg.startDate)} → ${escHtml(isSeg.endDate)}</span></td>
+                                        <td class="py-1 px-1.5 text-right font-mono">${isSeg.closed}</td>
+                                        <td class="py-1 px-1.5 text-right font-mono">%${isSeg.winRate}</td>
+                                        <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(isSeg.profitFactor)}">${pfFmt(isSeg.profitFactor)}</td>
+                                        <td class="py-1 px-1.5 text-right font-mono ${isSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(isSeg.netR)}</td>
+                                        <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${isSeg.maxDrawdownPct}</td>
+                                    </tr>
+                                    <tr class="border-t border-borderc/60 bg-sky-500/5">
+                                        <td class="py-1 px-2 font-bold text-sky-200">Son %50 (OOS) <span class="text-[9px] text-slate-400 font-mono block">${escHtml(oosSeg.startDate)} → ${escHtml(oosSeg.endDate)}</span></td>
+                                        <td class="py-1 px-1.5 text-right font-mono">${oosSeg.closed}</td>
+                                        <td class="py-1 px-1.5 text-right font-mono">%${oosSeg.winRate}</td>
+                                        <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(oosSeg.profitFactor)}">${pfFmt(oosSeg.profitFactor)}</td>
+                                        <td class="py-1 px-1.5 text-right font-mono font-bold ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)}</td>
+                                        <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${oosSeg.maxDrawdownPct}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
+                        <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">📅 Yıllık Gerçek Piyasa Kırılımı</div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-[10px]">
+                                <thead class="text-slate-400 font-mono">
+                                    <tr>
+                                        <th class="py-1 px-2 text-left">Yıl</th>
+                                        <th class="py-1 px-2 text-right">İşlem</th>
+                                        <th class="py-1 px-2 text-right">İsabet</th>
+                                        <th class="py-1 px-2 text-right">PF</th>
+                                        <th class="py-1 px-2 text-right">Net R</th>
+                                        <th class="py-1 px-2 text-right">Getiri</th>
+                                        <th class="py-1 px-2 text-right">DD</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${annualRows || '<tr><td colspan="7" class="py-2 text-center text-slate-500">Yıllık veri yok</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    }
+
     const bullRCls = agg.byDir.bull.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
     const bearRCls = agg.byDir.bear.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
     const dirHtml = `
@@ -3581,7 +3745,7 @@ function renderBatchBacktestReport() {
             Not: Tüm işlemler geleceği görme hatası olmadan, komisyon/kayma payı düşülerek ve mum mum kronolojik Hedef/Stop sırasıyla hesaplanır. Sembol kartlarına tıklayarak grafiği doğrudan açabilirsiniz.
         </div>`;
 
-    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${kpiHtml}${runnerHtml}${dirHtml}${patTableHtml}${symBlocks}${footNote}</div>`;
+    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${kpiHtml}${runnerHtml}${portfolioWfHtml}${dirHtml}${patTableHtml}${symBlocks}${footNote}</div>`;
 }
 
 async function runBatchBacktestRadar(universeId = state.radarUniverse) {
@@ -6463,6 +6627,32 @@ function bindEvents() {
         });
     }
     $('radarResultsContainer').addEventListener('click', e => {
+        const pbtExitBtn = e.target.closest('[data-pbt-exit]');
+        if (pbtExitBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), exitMode: pbtExitBtn.dataset.pbtExit === 'fixed' ? 'fixed' : 'runner' };
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtCapBtn = e.target.closest('[data-pbt-cap]');
+        if (pbtCapBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxConcurrent: Number(pbtCapBtn.dataset.pbtCap) || 0 };
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtRiskBtn = e.target.closest('[data-pbt-risk]');
+        if (pbtRiskBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), riskPct: Number(pbtRiskBtn.dataset.pbtRisk) || 1.0 };
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtCopyBtn = e.target.closest('[data-pbt-copy]');
+        if (pbtCopyBtn) {
+            const u = getRadarUniverse(state.radarUniverse);
+            const sim = simulatePortfolioWalkForward(state.batchBtEntries, state.portfolioBtCfg || {});
+            const md = formatPortfolioReportMarkdown(sim, { universeLabel: u.label, timeframe: state.timeframe });
+            copyText(md, 'Gerçek veri Portföy & Walk-Forward raporu panoya kopyalandı!');
+            return;
+        }
         const copyAgentBtn = e.target.closest('[data-radar-agent-copy]');
         if (copyAgentBtn) {
             const txt = state.radarAgentResult && state.radarAgentResult.chatExportText;
