@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207h1';
+} from './dataService.js?v=20261207i1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207h1';
+} from './impactEngine.js?v=20261207i1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207h1';
+} from './autocompleteService.js?v=20261207i1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207h1';
+} from './indicators.js?v=20261207i1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207h1';
+} from './patternEngine.js?v=20261207i1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207h1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207i1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207h1';
+} from './tradePlanAndBacktest.js?v=20261207i1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207h1';
+} from './chartManager.js?v=20261207i1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207h1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207i1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207h1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207h1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207i1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207i1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207h1';
+} from './cloudSync.js?v=20261207i1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207h1';
+} from './journalCardRenderer.js?v=20261207i1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,9 +131,9 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207h1';
+} from './radarUniverses.js?v=20261207i1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207h1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207i1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
@@ -143,13 +143,18 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207h1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207h1';
+} from './portfolioBacktest.js?v=20261207i1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207i1';
+import {
+    US_SECTOR_ETFS,
+    rankUsSectors,
+    getStockSectorBadgeInfo
+} from './sectorRotation.js?v=20261207i1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207h1';
+} from './tradeCoachAgent.js?v=20261207i1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -163,21 +168,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207h1';
+} from './selfAuditAgent.js?v=20261207i1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207h1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207i1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207h1';
+} from './aiAnalyst.js?v=20261207i1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207h1';
+} from './agentCommittee.js?v=20261207i1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -211,6 +216,8 @@ const state = {
     benchData: null,
     benchBars: null,
     usTripleRegime: null,
+    sectorReport: null,
+    sectorCompassOpen: false,
     impactFeed: {
         loading: false,
         macroMap: {},
@@ -1310,6 +1317,7 @@ function updateUI() {
         hudExEl.textContent = exParts.join(' · ');
         hudExEl.classList.toggle('hidden', !exParts.length);
     }
+    renderHudSectorBadge();
     $('hudTf').textContent = state.timeframe.toUpperCase();
     $('hudScaleBadge').textContent = state.scaleMode.toUpperCase();
     $('hudAtrBadge').textContent = `ATR: ${fmtPrice(a.lastAtr)}`;
@@ -1519,6 +1527,15 @@ function updateUI() {
                 : 'bg-rose-500/15 text-rose-300 border-rose-500/40';
             badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${cls}">${escHtml(sh.text)}</span>`);
         });
+    }
+    const secInfo = getStockSectorBadgeInfo(state.symbol, state.sectorReport, state.symbolInfo && state.symbolInfo.sector);
+    if (secInfo) {
+        const secCls = secInfo.tone === 'emerald'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : secInfo.tone === 'rose'
+                ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                : 'bg-slate-500/15 text-slate-300 border-slate-500/35';
+        badges.push(`<span data-active-sector-shield="1" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${secCls}" data-tip-title="${escHtml(secInfo.fullBadge)}" data-tip="${escHtml(secInfo.tip)}">${escHtml(secInfo.fullBadge)}</span>`);
     }
     if (a.qualMods && a.qualMods.rsLeader && a.relStrength) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">🏆 Piyasa Lideri (RS ${a.relStrength.rsChg20Pct >= 0 ? '+' : ''}${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
@@ -2001,6 +2018,173 @@ function renderUsTripleRegimeBar() {
     if (noteEl) noteEl.textContent = r.optionsNote || r.guidance || '';
 }
 
+function renderHudSectorBadge() {
+    const hudEl = $('hudSectorBadge');
+    const secInfo = getStockSectorBadgeInfo(state.symbol, state.sectorReport, state.symbolInfo && state.symbolInfo.sector);
+    if (hudEl) {
+        if (!secInfo) {
+            hudEl.classList.add('hidden');
+            hudEl.textContent = '';
+        } else {
+            const cls = secInfo.tone === 'emerald'
+                ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40'
+                : secInfo.tone === 'rose'
+                    ? 'bg-rose-500/15 text-rose-200 border-rose-500/40'
+                    : 'bg-slate-500/15 text-slate-300 border-slate-500/35';
+            hudEl.textContent = secInfo.shortBadge;
+            hudEl.className = `text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${cls}`;
+            hudEl.dataset.tipTitle = secInfo.fullBadge;
+            hudEl.dataset.tip = secInfo.tip;
+        }
+    }
+    const row = $('shieldBadgesRow');
+    if (row) {
+        const existing = row.querySelector('[data-active-sector-shield="1"]');
+        if (!secInfo) {
+            if (existing) existing.remove();
+        } else {
+            const secCls = secInfo.tone === 'emerald'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                : secInfo.tone === 'rose'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                    : 'bg-slate-500/15 text-slate-300 border-slate-500/35';
+            const html = `<span data-active-sector-shield="1" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${secCls}" data-tip-title="${escHtml(secInfo.fullBadge)}" data-tip="${escHtml(secInfo.tip)}">${escHtml(secInfo.fullBadge)}</span>`;
+            if (existing) {
+                existing.outerHTML = html;
+            } else if (state.analysis) {
+                row.insertAdjacentHTML('afterbegin', html);
+            }
+        }
+    }
+}
+
+function toggleSectorCompassDrawer(forceOpen = null) {
+    const drawer = $('usSectorCompassDrawer');
+    const caret = $('sectorCompassCaret');
+    if (!drawer) return;
+    state.sectorCompassOpen = forceOpen === null ? !state.sectorCompassOpen : Boolean(forceOpen);
+    drawer.classList.toggle('hidden', !state.sectorCompassOpen);
+    if (caret) caret.textContent = state.sectorCompassOpen ? '▴' : '▾';
+}
+
+function renderSectorCompassUI() {
+    const pillEl = $('usSectorLeadersPill');
+    const gridEl = $('usSectorCompassGrid');
+    const metaEl = $('usSectorCompassMeta');
+    const rep = state.sectorReport;
+
+    if (!rep || !rep.ready) {
+        if (pillEl) {
+            pillEl.textContent = state.workerUrl ? '🔥 Liderler: Yükleniyor...' : '📊 Sektör Pusulası';
+        }
+        if (gridEl && !gridEl.innerHTML.trim()) {
+            gridEl.innerHTML = '<div class="col-span-full text-[11px] text-slate-400 py-2">12 ABD Sektör ETF verisi SPY karşısında hesaplanıyor...</div>';
+        }
+        renderHudSectorBadge();
+        return;
+    }
+
+    if (pillEl) {
+        const top3 = (rep.leaders.length ? rep.leaders : rep.list.slice(0, 3)).slice(0, 3);
+        const topTxt = top3.map(x => `${x.etf}${x.rs20 >= 0 ? '+' : ''}${x.rs20}%`).join(' • ');
+        const lagTxt = rep.lagging.slice(-3).map(x => x.etf).join(', ') || 'Yok';
+        pillEl.textContent = rep.leaders.length
+            ? `🔥 Liderler: ${topTxt}`
+            : `📊 En Güçlüler: ${topTxt}`;
+        pillEl.className = rep.leaders.length
+            ? 'px-2 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-200 font-mono text-[10px] font-bold transition'
+            : 'px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-200 font-mono text-[10px] font-semibold transition';
+        pillEl.dataset.tipTitle = '🔥 ABD Sektör Liderliği Pusulası (20g RS vs SPY)';
+        pillEl.dataset.tip = `En güçlü sektörler: ${top3.map(x => `${x.name} (${x.etf} ${x.rs20 >= 0 ? '+' : ''}${x.rs20}%)`).join(', ')}. Zayıf sektörler: ${lagTxt}. 12 sektörün ısı haritasını açmak için tıklayın.`;
+    }
+
+    if (metaEl) {
+        const s20 = `${rep.spyRet20 >= 0 ? '+' : ''}${rep.spyRet20}%`;
+        const s60 = `${rep.spyRet60 >= 0 ? '+' : ''}${rep.spyRet60}%`;
+        metaEl.textContent = `SPY Baz: 20g ${s20} • 60g ${s60} | ETF'e tıkla → grafiğini aç`;
+    }
+
+    if (gridEl) {
+        gridEl.innerHTML = rep.list.map(sec => {
+            const cardCls = sec.tier === 'leader'
+                ? 'bg-emerald-500/12 border-emerald-500/40 hover:bg-emerald-500/20'
+                : sec.tier === 'lagging'
+                    ? 'bg-rose-500/10 border-rose-500/35 hover:bg-rose-500/18'
+                    : 'bg-card/80 border-borderc hover:bg-hoverc';
+            const badgeCls = sec.tier === 'leader'
+                ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45'
+                : sec.tier === 'lagging'
+                    ? 'bg-rose-500/20 text-rose-200 border-rose-500/40'
+                    : 'bg-appbg text-slate-400 border-borderc';
+            const rs20Cls = sec.rs20 >= 0 ? 'text-emerald-300' : 'text-rose-300';
+            const rs60Cls = sec.rs60 >= 0 ? 'text-emerald-300' : 'text-rose-300';
+            const emaTxt = sec.above50 === true
+                ? '<span class="text-emerald-300">EMA50 ▲</span>'
+                : sec.above50 === false
+                    ? '<span class="text-rose-300">EMA50 ▼</span>'
+                    : '<span class="text-slate-400">EMA50 —</span>';
+            const icon = sec.tier === 'leader' ? '🔥' : sec.tier === 'lagging' ? '🧊' : '•';
+            return `
+                <button type="button" data-sector-open="${escHtml(sec.etf)}" class="text-left p-2 rounded-xl border transition cursor-pointer ${cardCls}" data-tip-title="${escHtml(sec.name)} (${escHtml(sec.etf)}) — #${sec.rank}" data-tip="20g Getiri: ${sec.ret20 >= 0 ? '+' : ''}${sec.ret20}% (vs SPY: ${sec.rs20 >= 0 ? '+' : ''}${sec.rs20}%) • 60g vs SPY: ${sec.rs60 >= 0 ? '+' : ''}${sec.rs60}% • Grafik için tıklayın.">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="font-mono font-bold text-white text-[11px]">${icon} ${escHtml(sec.etf)}</span>
+                        <span class="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border ${badgeCls}">#${sec.rank} ${escHtml(sec.tierLabel)}</span>
+                    </div>
+                    <div class="text-[10px] text-slate-300 truncate mt-0.5">${escHtml(sec.name)}</div>
+                    <div class="mt-1 flex items-center justify-between gap-1 font-mono text-[9.5px] tabular-nums">
+                        <span class="${rs20Cls}">20g ${sec.rs20 >= 0 ? '+' : ''}${sec.rs20}%</span>
+                        <span class="${rs60Cls}">60g ${sec.rs60 >= 0 ? '+' : ''}${sec.rs60}%</span>
+                    </div>
+                    <div class="mt-0.5 font-mono text-[9px] flex items-center justify-between text-slate-400">
+                        ${emaTxt}
+                        <span>$${fmtPrice(sec.close)}</span>
+                    </div>
+                </button>`;
+        }).join('');
+    }
+
+    renderHudSectorBadge();
+}
+
+async function loadUsSectorRotation(forceRefresh = false, preloadedSpyBars = null) {
+    if (!state.workerUrl) return;
+    try {
+        const fetchOne = async (sym) => {
+            if (forceRefresh) {
+                return await fetchYahooBars(sym, '1d', state.workerUrl);
+            }
+            return await fetchBenchmarkCached({ symbol: sym, src: 'yahoo', exempt: false }, '1d', state.workerUrl);
+        };
+        const spyBars = (Array.isArray(preloadedSpyBars) && preloadedSpyBars.length >= 25)
+            ? preloadedSpyBars
+            : await fetchOne('SPY').catch(() => []);
+        const barsMap = {};
+        const queue = US_SECTOR_ETFS.map(s => s.etf);
+        let cursor = 0;
+        const worker = async () => {
+            while (cursor < queue.length) {
+                const etf = queue[cursor++];
+                try {
+                    const b = await fetchOne(etf);
+                    if (Array.isArray(b) && b.length >= 25) barsMap[etf] = b;
+                } catch (_) {}
+            }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        const rep = rankUsSectors(barsMap, spyBars);
+        if (rep && rep.ready) {
+            state.sectorReport = rep;
+            renderSectorCompassUI();
+            renderOptionsPlannerCard();
+            if ($('radarModal') && !$('radarModal').classList.contains('hidden') && state.radarViewMode === 'live') {
+                renderRadarResults();
+            }
+        }
+    } catch (e) {
+        console.warn('[UsSectorRotation]', e);
+    }
+}
+
 async function loadUsTripleRegime(forceRefresh = false) {
     if (!state.workerUrl) return;
     const btn = $('refreshUsRegimeBtn');
@@ -2023,6 +2207,8 @@ async function loadUsTripleRegime(forceRefresh = false) {
             renderUsTripleRegimeBar();
             renderOptionsPlannerCard();
         }
+        // 12 ABD Sektör ETF liderlik sıralamasını SPY barını yeniden kullanarak arka planda yükle
+        loadUsSectorRotation(forceRefresh, spyBars);
     } catch (e) {
         console.warn('[UsTripleRegime]', e);
     } finally {
@@ -2095,6 +2281,31 @@ function renderOptionsPlannerCard() {
         ? `${curSign}${Math.round((state.riskEquity * (state.riskPct / 100)) * opt.maxRiskR).toLocaleString('en-US')} (${opt.maxRiskR}R)`
         : '0 (İşlem Yok)';
 
+    const secInfo = getStockSectorBadgeInfo(state.symbol, state.sectorReport, state.symbolInfo && state.symbolInfo.sector);
+    let sectorBannerHtml = '';
+    if (secInfo) {
+        const isAlignedCall = opt.direction === 'CALL' && secInfo.tier === 'leader';
+        const isCounterCall = opt.direction === 'CALL' && secInfo.tier === 'lagging';
+        const isAlignedPut = opt.direction === 'PUT' && secInfo.tier === 'lagging';
+        const secBannerCls = (isAlignedCall || isAlignedPut)
+            ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+            : isCounterCall
+                ? 'bg-rose-500/12 border-rose-500/40 text-rose-200'
+                : 'bg-card/80 border-borderc/80 text-slate-300';
+        const secHint = isAlignedCall
+            ? 'Sektör rüzgarı CALL arkasında'
+            : isCounterCall
+                ? '⚠ Zayıf sektörde CALL — seçici olun'
+                : isAlignedPut
+                    ? 'Zayıf sektör PUT yönünü destekliyor'
+                    : `RS 20g: ${secInfo.rs20 >= 0 ? '+' : ''}${secInfo.rs20}% vs SPY`;
+        sectorBannerHtml = `
+            <div class="px-2 py-1 rounded-lg border flex flex-wrap items-center justify-between gap-1 text-[10px] ${secBannerCls}" data-tip-title="${escHtml(secInfo.fullBadge)}" data-tip="${escHtml(secInfo.tip)}">
+                <span class="font-mono font-bold">${escHtml(secInfo.fullBadge)}</span>
+                <span class="text-[9.5px] opacity-90">${escHtml(secHint)}</span>
+            </div>`;
+    }
+
     const gridHtml = (opt.status === 'blocked' || opt.status === 'wait')
         ? ''
         : `
@@ -2130,6 +2341,7 @@ function renderOptionsPlannerCard() {
                 <span class="font-bold">${escHtml(opt.pricingLabel)}</span>
                 <span class="font-mono text-[9.5px] opacity-90">${hvLine}</span>
             </div>
+            ${sectorBannerHtml}
             ${gridHtml}
             <p class="text-[11px] text-slate-300 leading-snug">${escHtml(opt.summary)}</p>
         </div>`;
@@ -4292,6 +4504,9 @@ function updateRadarSmartControlsUI(pulse) {
             const regPillHtml = regInfo
                 ? `<span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${regCls}" data-tip-title="🛡️ Piyasa Rejimi Kalkanı (${escHtml(regInfo.symbol)})" data-tip="${escHtml(regInfo.guidance)}">${escHtml(regInfo.label)}</span>`
                 : '';
+            const secLeadersHtml = (state.sectorReport && state.sectorReport.ready && state.sectorReport.leaders.length)
+                ? `<span class="px-2 py-0.5 rounded-md border bg-emerald-500/12 text-emerald-200 border-emerald-500/35 font-mono text-[10px] font-semibold" data-tip-title="🔥 Lider ABD Sektörleri (vs SPY)" data-tip="Şu an SPY üzerinde en güçlü göreceli güce sahip ilk 3 sektör: ${escHtml(state.sectorReport.leaders.slice(0, 3).map(s => `${s.name} (${s.etf} ${s.rs20 >= 0 ? '+' : ''}${s.rs20}%)`).join(', '))}.">🔥 Lider: ${escHtml(state.sectorReport.leaders.slice(0, 3).map(s => s.etf).join(' • '))}</span>`
+                : '';
             pulseBar.classList.remove('hidden');
             pulseBar.innerHTML = `
                 <div class="flex items-center gap-2.5 flex-wrap text-slate-300">
@@ -4302,6 +4517,7 @@ function updateRadarSmartControlsUI(pulse) {
                     <span class="font-mono text-[10px] text-amber-300">Eşikte: <b>${pulse.watchlistCount}</b></span>
                 </div>
                 <div class="flex items-center gap-1.5 flex-wrap">
+                    ${secLeadersHtml}
                     ${regPillHtml}
                     <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${tiltCls}">${escHtml(pulse.marketTiltLabel)}</span>
                 </div>`;
@@ -4452,6 +4668,15 @@ function renderRadarResults() {
             } else if (item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE) {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="🛡️ Endeks Rejimi Uyumlu (${escHtml(ri.symbol)})" data-tip="Sinyal yönü ana endeksin (${escHtml(ri.symbol)} EMA50) mevcut trendiyle aynı yönde — gerçek piyasa rejim kalkanından geçti.">🛡️ Rejim ✓</span>`);
             }
+        }
+        const radarSec = getStockSectorBadgeInfo(item.symbol, state.sectorReport);
+        if (radarSec) {
+            const sCls = radarSec.tone === 'emerald'
+                ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40 font-bold'
+                : radarSec.tone === 'rose'
+                    ? 'bg-rose-500/15 text-rose-200 border-rose-500/40 font-semibold'
+                    : 'bg-slate-500/12 text-slate-300 border-slate-500/35';
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${sCls}" data-tip-title="${escHtml(radarSec.fullBadge)}" data-tip="${escHtml(radarSec.tip)}">${escHtml(radarSec.shortBadge)}</span>`);
         }
         const optInfo = item.optionsPlan;
         if (optInfo && optInfo.shortBadge) {
@@ -7134,6 +7359,32 @@ function bindEvents() {
     if ($('refreshUsRegimeBtn')) {
         $('refreshUsRegimeBtn').addEventListener('click', () => {
             loadUsTripleRegime(true);
+        });
+    }
+    if ($('toggleSectorCompassBtn')) {
+        $('toggleSectorCompassBtn').addEventListener('click', () => {
+            toggleSectorCompassDrawer();
+            if (state.sectorCompassOpen && (!state.sectorReport || !state.sectorReport.ready)) {
+                loadUsSectorRotation(false);
+            }
+        });
+    }
+    if ($('usSectorLeadersPill')) {
+        $('usSectorLeadersPill').addEventListener('click', () => {
+            toggleSectorCompassDrawer();
+            if (state.sectorCompassOpen && (!state.sectorReport || !state.sectorReport.ready)) {
+                loadUsSectorRotation(false);
+            }
+        });
+    }
+    if ($('usSectorCompassGrid')) {
+        $('usSectorCompassGrid').addEventListener('click', e => {
+            const btn = e.target.closest('[data-sector-open]');
+            if (!btn) return;
+            const sym = btn.dataset.sectorOpen;
+            if (!sym) return;
+            loadSymbol(sym, state.timeframe);
+            toggleSectorCompassDrawer(false);
         });
     }
     if ($('riskEquityInput')) {
