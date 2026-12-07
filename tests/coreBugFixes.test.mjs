@@ -624,3 +624,29 @@ test('Aday 2 (1,200-Market Sweet Point): active POC/VWAP, >=70 ready/audit thres
     assert.equal(both.multiplier, 0.813);
     assert.equal(both.suggestedRiskPct, 1.63);
 });
+
+test('calcPositionSizing budget mode allocates exact position budget and computes stop risk & TP splits directly from it', () => {
+    const sz = calcPositionSizing({
+        equity: 1000,
+        riskPct: 1,
+        entry: 200,
+        sl: 190,
+        tp1: 220,
+        tp2: 240,
+        dir: 'bull',
+        mode: 'budget'
+    });
+    assert.ok(sz);
+    assert.equal(sz.mode, 'budget');
+    assert.equal(sz.qty, 5);
+    assert.equal(sz.positionValue, 1000);
+    assert.equal(sz.riskAmount, 50);
+    assert.equal(sz.riskPct, 5);
+    assert.equal(sz.capitalUsagePct, 100);
+    assert.equal(sz.tp1SplitQty, 1);
+    assert.equal(sz.runnerQty, 4);
+    assert.equal(sz.tp1SplitProfit, 20);
+    assert.equal(sz.runnerTp2Profit, 160);
+    assert.equal(sz.runnerSplitTotalProfit, 180);
+});
+
