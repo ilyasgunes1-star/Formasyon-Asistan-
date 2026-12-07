@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207a1';
+} from './dataService.js?v=20261207b1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207a1';
+} from './impactEngine.js?v=20261207b1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207a1';
+} from './autocompleteService.js?v=20261207b1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207a1';
+} from './indicators.js?v=20261207b1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207a1';
+} from './patternEngine.js?v=20261207b1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207a1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207b1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207a1';
+} from './tradePlanAndBacktest.js?v=20261207b1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207a1';
+} from './chartManager.js?v=20261207b1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207a1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207b1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207a1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207a1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207b1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207b1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207a1';
+} from './cloudSync.js?v=20261207b1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207a1';
+} from './journalCardRenderer.js?v=20261207b1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,14 +131,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207a1';
+} from './radarUniverses.js?v=20261207b1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207a1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207b1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207a1';
+} from './tradeCoachAgent.js?v=20261207b1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -152,21 +152,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207a1';
+} from './selfAuditAgent.js?v=20261207b1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207a1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207b1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207a1';
+} from './aiAnalyst.js?v=20261207b1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207a1';
+} from './agentCommittee.js?v=20261207b1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -7092,17 +7092,38 @@ function bindEvents() {
             openConceptModal(h.dataset.concept);
         }
     });
+    function setGlossaryMode(mode = 'playbook') {
+        const isPlaybook = mode === 'playbook';
+        const pPanel = $('glossaryPlaybookPanel');
+        const cPanel = $('glossaryConceptsPanel');
+        const pBtn = $('glossaryModePlaybookBtn');
+        const cBtn = $('glossaryModeConceptsBtn');
+        if (pPanel) pPanel.classList.toggle('hidden', !isPlaybook);
+        if (cPanel) {
+            cPanel.classList.toggle('hidden', isPlaybook);
+            cPanel.classList.toggle('flex', !isPlaybook);
+        }
+        if (pBtn && cBtn) {
+            pBtn.className = `px-2.5 py-1 rounded-lg transition ${isPlaybook ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'}`;
+            cBtn.className = `px-2.5 py-1 rounded-lg transition ${!isPlaybook ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'}`;
+        }
+        if (!isPlaybook) {
+            renderGlossaryTabs();
+            renderGlossaryList();
+        }
+    }
+    if ($('glossaryModePlaybookBtn')) $('glossaryModePlaybookBtn').addEventListener('click', () => setGlossaryMode('playbook'));
+    if ($('glossaryModeConceptsBtn')) $('glossaryModeConceptsBtn').addEventListener('click', () => setGlossaryMode('concepts'));
+
     $('closeConceptTopBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
     $('closeConceptBottomBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
     $('openGlossaryFromConceptBtn').addEventListener('click', () => {
         $('conceptModal').classList.add('hidden');
-        renderGlossaryTabs();
-        renderGlossaryList();
+        setGlossaryMode('concepts');
         $('glossaryModal').classList.remove('hidden');
     });
     $('openGlossaryBtn').addEventListener('click', () => {
-        renderGlossaryTabs();
-        renderGlossaryList();
+        setGlossaryMode('playbook');
         $('glossaryModal').classList.remove('hidden');
     });
     $('closeGlossaryBtn').addEventListener('click', () => $('glossaryModal').classList.add('hidden'));
