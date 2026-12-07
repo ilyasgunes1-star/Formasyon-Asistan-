@@ -1000,21 +1000,145 @@
         </div>
     </div>
 
-    <!-- 7. ARANABİLİR 5 KATEGORİLİ REHBER MODALI -->
+    <!-- 7. KULLANIM REHBERİ & ARANABİLİR KAVRAM SÖZLÜĞÜ MODALI -->
     <div id="glossaryModal" class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
         <div class="bg-panel border border-borderc rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
-            <div class="px-5 py-3.5 bg-card border-b border-borderc flex items-center justify-between">
-                <h3 class="text-sm font-bold text-white">Teknik Analiz Kavram Rehberi</h3>
+            <div class="px-5 py-3 bg-card border-b border-borderc flex items-center justify-between gap-3 flex-wrap">
+                <div class="flex items-center gap-3 flex-wrap">
+                    <h3 class="text-sm font-bold text-white">Formasyon Asistanı Rehberi</h3>
+                    <div class="inline-flex rounded-xl bg-appbg border border-borderc p-0.5 text-[11px] font-semibold">
+                        <button id="glossaryModePlaybookBtn" type="button" class="px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950 transition">🎯 Kullanım Rehberi</button>
+                        <button id="glossaryModeConceptsBtn" type="button" class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition">📚 Kavram Sözlüğü</button>
+                    </div>
+                </div>
                 <button id="closeGlossaryBtn" type="button" aria-label="Rehberi kapat" class="text-slate-400 hover:text-white px-2 py-1 rounded-lg text-sm">✕</button>
             </div>
-            <div class="p-4 border-b border-borderc bg-appbg/60 space-y-2.5">
-                <input id="glossarySearchInput" type="text"
-                    aria-label="Rehberde kavram ara"
-                    placeholder="Kavram ara (örn: ATR Stop, Retest, Squeeze, Kapanmamış Mum, Endeks Rüzgarı, Backtest...)"
-                    class="w-full bg-panel border border-borderc rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-sky-400">
-                <div id="glossaryCatTabs" class="flex items-center gap-1.5 flex-wrap"></div>
+
+            <!-- SEKME 1: PRATİK KULLANIM REHBERİ (4.600 PİYASA VERİSİNE DAYALI) -->
+            <div id="glossaryPlaybookPanel" class="p-4 space-y-3.5 overflow-y-auto flex-1 text-xs text-slate-200">
+                <div class="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 class="text-xs font-bold text-emerald-300">⭐ 3 Altın Kural (4.600 Piyasa &amp; 10.000 Monte Carlo Özeti)</h4>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-appbg/80 border border-emerald-500/30 text-emerald-200">Aday 2 • %20/%80 Runner</span>
+                    </div>
+                    <ul class="space-y-1 text-[11px] text-slate-200 list-disc pl-4">
+                        <li><b class="text-cyan-300">Öncelik sırası:</b> <b>🎯 Çifte Onay</b> (PF 2.43, max 3 ardışık stop) + <b>80+ puan</b> + kırılımın ilk <b>0–1 mumu</b>.</li>
+                        <li><b class="text-emerald-300">Kâr motoru:</b> TP1'de <b>%20</b> kâr alıp stopu başabaşa çekin; kalan <b>%80</b>'i <b>Supertrend (10, 3)</b> çizgisiyle sürün (net kârı ~3 katına çıkarır).</li>
+                        <li><b class="text-amber-300">Kasa koruması:</b> İşlem başı temel risk <b>1R = %1</b>. Üst üste 6–7 stop gelmesi normaldir; %1 riskle kasa erime ihtimali <b>%0</b>'dır.</li>
+                    </ul>
+                </div>
+
+                <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-2.5">
+                    <h4 class="font-bold text-white text-xs">1. Günlük 5 Adımlık İşlem Rutini (5 Dakika)</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div class="bg-appbg/80 border border-borderc rounded-lg p-2.5">
+                            <div class="font-bold text-sky-300 mb-0.5">① Sinyal Radarı (1D veya 4H)</div>
+                            <p class="text-slate-300"><b>Tematik 120</b> (~18 sn), <b>Mid/Small 250</b>, <b>Nasdaq 200</b>, <b>BIST 100</b> veya <b>Kripto 150</b> tara. <b>Hazır (70+)</b> ve <b>Sadece Taze</b> açık kalsın. <span class="text-emerald-300">(4H testte PF 2.40!)</span></p>
+                        </div>
+                        <div class="bg-appbg/80 border border-borderc rounded-lg p-2.5">
+                            <div class="font-bold text-cyan-300 mb-0.5">② Öncelik Elemesi</div>
+                            <p class="text-slate-300">Önce <b>🎯 Çifte Onay</b> + <b>✓ MTF+Bilanço</b> + <b>80+ puan</b> + taze kırılım (0–1 mum) olan 1–3 adayı aç.</p>
+                        </div>
+                        <div class="bg-appbg/80 border border-borderc rounded-lg p-2.5">
+                            <div class="font-bold text-amber-300 mb-0.5">③ Grafikte 30sn Göz Kontrolü</div>
+                            <p class="text-slate-300">Son mum kapanmış mı? Yakın <b>📅 Bilanço (&le;3g)</b>, yakın <b>MTF Duvarı</b> veya <b>⚠️ Portföy Yoğunlaşması (3+)</b> var mı kontrol et.</p>
+                        </div>
+                        <div class="bg-appbg/80 border border-borderc rounded-lg p-2.5">
+                            <div class="font-bold text-purple-300 mb-0.5">④ 🧠 4 Ajanlı Kurul Onayı</div>
+                            <p class="text-slate-300"><b>😈 Şeytanın Avukatı</b> itirazlarını ve <b>⚖️ Baş Hakem</b> kararını (GİR / BEKLE / PAS GEÇ) oku. API yoksa <b>📋 Kopyala</b> ile Gemini Pro'ya yapıştır.</p>
+                        </div>
+                    </div>
+                    <div class="bg-appbg/80 border border-emerald-500/25 rounded-lg p-2.5 text-[11px]">
+                        <span class="font-bold text-emerald-300">⑤ Pozisyon &amp; %20 / %80 Çıkış:</span> Adaptif Risk çarpanına (<b>0.65R / 1.0R / 1.25R</b>) göre adet hesapla → Stop emrini bağla → <b>TP1'de %20 sat + stopu girişe çek</b> → Kalan <b>%80</b>'i <b>Supertrend (10, 3)</b> basamaklarıyla taşı.
+                    </div>
+                </div>
+
+                <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-2">
+                    <h4 class="font-bold text-white text-xs">2. Hızlı Karar Matrisi</h4>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-[11px]">
+                            <thead>
+                                <tr class="border-b border-borderc text-slate-400">
+                                    <th class="py-1.5 pr-2">Seviye</th>
+                                    <th class="py-1.5 pr-2">Skor</th>
+                                    <th class="py-1.5 pr-2">Koşul</th>
+                                    <th class="py-1.5 pr-2">Karar</th>
+                                    <th class="py-1.5 text-right">Risk</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-borderc/60 text-slate-200">
+                                <tr>
+                                    <td class="py-1.5 pr-2 font-bold text-cyan-300">A+ Elit</td>
+                                    <td class="py-1.5 pr-2 font-mono">80–100</td>
+                                    <td class="py-1.5 pr-2">🎯 Çifte Onay + MTF Uyumlu + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2 font-bold text-emerald-300">Öncelikli GİR</td>
+                                    <td class="py-1.5 text-right font-mono font-bold text-emerald-300">1.25R</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1.5 pr-2 font-bold text-emerald-300">Güçlü</td>
+                                    <td class="py-1.5 pr-2 font-mono">80–100</td>
+                                    <td class="py-1.5 pr-2">MTF Uyumlu + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2 font-bold text-emerald-300">GİR</td>
+                                    <td class="py-1.5 text-right font-mono">1.0–1.25R</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1.5 pr-2 font-bold text-amber-300">Ters MTF</td>
+                                    <td class="py-1.5 pr-2 font-mono">80–100</td>
+                                    <td class="py-1.5 pr-2">Üst vade ters (-18) + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2 text-amber-200">Temkinli GİR</td>
+                                    <td class="py-1.5 text-right font-mono text-amber-300">0.65R</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1.5 pr-2 font-bold text-sky-300">Sınır</td>
+                                    <td class="py-1.5 pr-2 font-mono">70–79</td>
+                                    <td class="py-1.5 pr-2">Taze (0–1m) + Kurul GİR + Düşük Risk</td>
+                                    <td class="py-1.5 pr-2 text-sky-200">Seçici GİR</td>
+                                    <td class="py-1.5 text-right font-mono">0.65–1.0R</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1.5 pr-2 font-bold text-rose-300">Yasak</td>
+                                    <td class="py-1.5 pr-2 font-mono">&lt;70 / 70–79</td>
+                                    <td class="py-1.5 pr-2">Kurul BEKLE/PAS veya Bilanço &le;3g / Geç Giriş</td>
+                                    <td class="py-1.5 pr-2 font-bold text-rose-300">PAS GEÇ</td>
+                                    <td class="py-1.5 text-right font-mono text-rose-300">0</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-1.5 text-[11px]">
+                        <h4 class="font-bold text-white text-xs">3. Zaman Dilimi &amp; Pivot İpucu</h4>
+                        <p class="text-slate-300"><b class="text-sky-300">1D (Pivot 5):</b> Ana swing işlemler (3–7 ay formasyonlar).</p>
+                        <p class="text-slate-300"><b class="text-emerald-300">4H (Pivot 5):</b> Testte en verimli kısa-orta swing (PF 2.40). 1H'de 60 bar süren büyük bayraklar 4H'de temiz yakalanır.</p>
+                        <p class="text-slate-300"><b class="text-amber-300">1W (Pivot 5):</b> 1–3 yıllık makro Fincan-Kulp / TOBO taraması.</p>
+                        <p class="text-slate-400"><b class="text-slate-200">Öz-Denetim:</b> 15+ kapalı Kurul kaydı birikince <b>netVetoEdgeR</b> skorundan AI performansını ölçün.</p>
+                    </div>
+                    <div class="bg-card border border-rose-500/30 rounded-xl p-3.5 space-y-1.5 text-[11px]">
+                        <h4 class="font-bold text-rose-300 text-xs">4. En Sık Yapılan 5 Hata (Yapma!)</h4>
+                        <ul class="space-y-1 text-slate-300 list-disc pl-4">
+                            <li><b>70–79</b> arası her sinyale Kurul onayı olmadan atlamak (tek başına başabaş).</li>
+                            <li><b>TP1'de tamamını satıp</b> %80 Supertrend Runner'ı bırakmak.</li>
+                            <li><b>Kapanmamış mumda</b> (fitil geri çekilmeden) erken işlem açmak.</li>
+                            <li>Aynı sektörden 4–5 hisseyi aynı anda alıp tek temaya <b>4× risk</b> basmak.</li>
+                            <li><b>Bilanço &le;3 gün</b> kala gece boşluğu (gap) riskiyle pozisyon taşımak.</li>
+                        </ul>
+                    </div>
+                </div>
             </div>
-            <div id="glossaryListContainer" class="p-4 space-y-3 overflow-y-auto flex-1"></div>
+
+            <!-- SEKME 2: ARANABİLİR KAVRAM SÖZLÜĞÜ -->
+            <div id="glossaryConceptsPanel" class="hidden flex-col flex-1 overflow-hidden">
+                <div class="p-4 border-b border-borderc bg-appbg/60 space-y-2.5">
+                    <input id="glossarySearchInput" type="text"
+                        aria-label="Rehberde kavram ara"
+                        placeholder="Kavram ara (örn: ATR Stop, Retest, Squeeze, Kapanmamış Mum, Endeks Rüzgarı, Backtest...)"
+                        class="w-full bg-panel border border-borderc rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-sky-400">
+                    <div id="glossaryCatTabs" class="flex items-center gap-1.5 flex-wrap"></div>
+                </div>
+                <div id="glossaryListContainer" class="p-4 space-y-3 overflow-y-auto flex-1"></div>
+            </div>
         </div>
     </div>
 
@@ -1340,6 +1464,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261206l1"></script>
+    <script type="module" src="./js/app.js?v=20261207b1"></script>
 </body>
 </html>
