@@ -177,3 +177,68 @@ test('Radar Agent (5): buildDeterministicFallbackBrief demotes earnings/conflict
     assert.ok(exportTxt.includes('CLEAN_WIN') && exportTxt.includes('EARN_TRAP'));
     assert.ok(CONCEPTS.radar_agent && CONCEPTS.radar_agent.title.includes('Radar Portföy Ajanı'));
 });
+
+test('Radar Agent (6): 4,600-market calibration enforces 80+ > 70-79 tiering, fresh 0-1 bar priority, 1.25R elite & 0.65R MTF brake', () => {
+    const candidates = [
+        {
+            symbol: 'BORDER_STALE',
+            dir: 'bull',
+            price: 50,
+            totalScore: 74,
+            mtfMod: 0,
+            breakoutAge: 3,
+            hasBreakout: true,
+            statusCode: 'entry_retest',
+            pat: { name: 'Üçgen' },
+            plan: { lowRR: false, entry: 50, sl: 47, tp1: 54, tp2: 58, rr1: 1.3, rr2: 2.6 }
+        },
+        {
+            symbol: 'MTF_COUNTER_84',
+            dir: 'bull',
+            price: 80,
+            totalScore: 84,
+            mtfMod: -18,
+            breakoutAge: 1,
+            hasBreakout: true,
+            statusCode: 'entry_retest',
+            pat: { name: 'Kama' },
+            plan: { lowRR: false, entry: 80, sl: 76, tp1: 86, tp2: 92, rr1: 1.5, rr2: 3.0 }
+        },
+        {
+            symbol: 'ELITE_FRESH_88',
+            dir: 'bull',
+            price: 100,
+            totalScore: 88,
+            mtfMod: 12,
+            breakoutAge: 0,
+            hasBreakout: true,
+            statusCode: 'entry_retest',
+            pat: { name: 'Yükselen Üçgen' },
+            plan: { lowRR: false, entry: 100, sl: 95, tp1: 108, tp2: 116, rr1: 1.6, rr2: 3.2 }
+        }
+    ];
+
+    const selected = selectAgentCandidates(candidates, { maxCandidates: 5 });
+    assert.equal(selected[0].symbol, 'ELITE_FRESH_88', '80+ fresh MTF-aligned setup must rank #1');
+    assert.equal(selected[2].symbol, 'BORDER_STALE', '70-79 borderline setup must rank below 80+ tier');
+
+    const brief = buildDeterministicFallbackBrief({ candidates, intelMap: {}, pulse: { scanned: 120 } });
+    assert.equal(brief.topPick.symbol, 'ELITE_FRESH_88');
+    assert.ok(brief.topPick.entryNote.includes('%20') && brief.topPick.entryNote.includes('%80'));
+
+    const eliteRow = brief.rankings.find(r => r.symbol === 'ELITE_FRESH_88');
+    const counterRow = brief.rankings.find(r => r.symbol === 'MTF_COUNTER_84');
+    const borderRow = brief.rankings.find(r => r.symbol === 'BORDER_STALE');
+    assert.equal(eliteRow.verdict, 'GİR');
+    assert.ok(eliteRow.allocation.includes('1.25R'));
+    assert.equal(counterRow.verdict, 'GİR');
+    assert.ok(counterRow.allocation.includes('0.65R'));
+    assert.equal(borderRow.verdict, 'BEKLE', 'Delayed 70-79 borderline setup must be held as BEKLE');
+
+    const { systemPrompt, userPrompt } = buildRadarAgentPrompts({ candidates, universeLabel: 'Tematik 120', timeframe: '4h' });
+    assert.ok(systemPrompt.includes('70–79 SINIR DİSİPLİNİ'));
+    assert.ok(systemPrompt.includes('1.25R'));
+    assert.ok(userPrompt.includes('Taze Kırılım (0 mum)'));
+    assert.ok(userPrompt.includes('MTF Ters (-18'));
+});
+
