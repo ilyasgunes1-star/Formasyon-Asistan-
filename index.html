@@ -64,12 +64,25 @@
         input[type="range"] { accent-color: #38bdf8; }
         .aside-card-collapsed > :not(:first-child) { display: none !important; }
         .aside-card-collapsed > :first-child { margin-bottom: 0 !important; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        /* Mobil & Tablet dokunmatik ergonomi */
+        @media (max-width: 767px) {
+            .mobile-scroll-row {
+                flex-wrap: nowrap !important;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 2px;
+            }
+            .mobile-scroll-row > * { flex-shrink: 0; }
+            button, select, input[type="text"], input[type="number"] { touch-action: manipulation; }
+        }
     </style>
 </head>
 <body class="bg-appbg text-slate-200 min-h-screen flex flex-col font-sans">
 
-    <!-- 1. ÜST BAŞLIK -->
-    <header class="bg-panel/95 backdrop-blur border-b border-borderc sticky top-0 z-30">
+    <!-- 1. ÜST BAŞLIK (PC & Tablet yapışkan, Mobilde ekran alanı açmak için akışkan) -->
+    <header class="bg-panel/95 backdrop-blur border-b border-borderc md:sticky md:top-0 z-30">
         <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500/25 to-emerald-500/20 border border-sky-500/40 flex items-center justify-center shrink-0">
@@ -80,24 +93,24 @@
                 </div>
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
                     <h1 class="text-sm sm:text-base font-bold text-white tracking-tight truncate">Formasyon &amp; Mum Teyit Asistanı</h1>
-                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/35">RSI + MTF + PRO</span>
-                    <button id="liveSourceBadge" type="button" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 flex items-center gap-1.5 tabular-nums hover:brightness-110 transition cursor-pointer" title="Akıllı sessiz canlı güncelleme geri sayımı (hemen yenilemek için tıklayın)">
+                    <span class="hidden sm:inline-block text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/35 cursor-help" data-tip-title="RSI + MTF + PRO Motoru" data-tip="Formasyon tarayıcı, Wilder RSI uyumsuzluk, üst zaman dilimi (MTF), Supertrend %20/%80 kâr takibi, Tahmin Motoru ve 4 Ajanlı Kurul bir arada çalışır.">RSI + MTF + PRO</span>
+                    <button id="liveSourceBadge" type="button" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 flex items-center gap-1.5 tabular-nums hover:brightness-110 transition cursor-pointer" data-tip-title="Canlı Veri Yenileme" data-tip="Akıllı sessiz canlı güncelleme geri sayımı. Anında taze veri çekmek için tıklayın.">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                         <span>Binance • 10sn</span>
                     </button>
                 </div>
             </div>
 
-            <div class="flex items-center gap-2">
-                <button id="openCloudBtn" type="button" title="Google ile bulut senkronizasyonu (Sinyal Günlüğü, Favoriler, Kasa & Ayarlar)" class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <button id="openCloudBtn" type="button" data-tip-title="Bulut Senkronizasyonu" data-tip="Google hesabınızla Sinyal Günlüğü, Favoriler, Kasa, Çizimler ve Öz-Denetim verilerini tüm cihazlarınızda eşitleyin." class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition">
                     <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
                     <span id="cloudStatusText">Bulut Giriş</span>
                 </button>
-                <button id="openGlossaryBtn" type="button" class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                <button id="openGlossaryBtn" type="button" data-tip-title="Kullanım Rehberi &amp; Sözlük" data-tip="4.600 piyasa verisine dayalı pratik işlem rutini, karar matrisi ve tüm teknik analiz kavramlarının açıklamaları." class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition">
                     <span class="w-4 h-4 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[10px] font-mono font-bold flex items-center justify-center">?</span>
                     <span>Rehber</span>
                 </button>
-                <button id="openWorkerBtn" type="button" class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                <button id="openWorkerBtn" type="button" data-tip-title="Cloudflare Worker &amp; AI Ayarı" data-tip="Hisse/BIST/Emtia verileri, canlı haber akışı ve 4 Ajanlı Yapay Zekâ Kurulu için Worker adresini yönetin." class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition">
                     <span id="workerStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
                     <span id="workerStatusText">Worker Ayarla</span>
                 </button>
@@ -106,15 +119,15 @@
 
         <!-- 2. ANA KONTROL ÇUBUĞU -->
         <div class="border-t border-borderc/80 bg-appbg/70">
-            <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="max-w-[1920px] mx-auto px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
                 <!-- Kaynak + 3 Katmanlı Sembol Arama + Tara -->
-                <div class="flex items-center gap-1.5 flex-1 min-w-[260px] max-w-lg">
-                    <select id="sourceSelect" aria-label="Veri Kaynağı" class="bg-panel border border-borderc rounded-xl px-2.5 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-sky-400 min-h-[36px]">
+                <div class="flex items-center gap-1.5 flex-1 min-w-[240px] w-full sm:w-auto sm:max-w-lg">
+                    <select id="sourceSelect" aria-label="Veri Kaynağı" data-tip-title="Veri Kaynağı" data-tip="Oto mod kripto için Binance, hisse/BIST/emtia için Yahoo/Worker kaynağını otomatik seçer." class="bg-panel border border-borderc rounded-xl px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-sky-400 min-h-[36px]">
                         <option value="auto">Oto</option>
                         <option value="binance">Binance</option>
                         <option value="yahoo">Yahoo/Worker</option>
                     </select>
-                    <div class="relative flex-1">
+                    <div class="relative flex-1 min-w-0">
                         <input id="symbolInput" type="text" value="BTCUSDT" autocomplete="off" spellcheck="false"
                             aria-label="Sembol veya varlık ara"
                             placeholder="Sembol veya isim (nvidia, türk hava, altın...)"
@@ -132,33 +145,33 @@
                             <div id="acFooter" class="hidden px-3 py-1.5 bg-appbg border-t border-borderc text-[10px] text-amber-300"></div>
                         </div>
                     </div>
-                    <button id="scanBtn" type="button" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs transition min-h-[36px] shrink-0">
+                    <button id="scanBtn" type="button" data-tip-title="Sembolü Tara" data-tip="Girilen hisse, coin veya emtianın grafiğini çeker ve tüm teknik/tahmin katmanlarını çalıştırır." class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs transition min-h-[36px] shrink-0">
                         Tara
                     </button>
                 </div>
 
                 <!-- Zaman Dilimleri -->
-                <div class="flex items-center bg-panel p-0.5 rounded-xl border border-borderc">
-                    <button type="button" data-tf="15m" class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition">15m</button>
-                    <button type="button" data-tf="1h"  class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition">1H</button>
-                    <button type="button" data-tf="4h"  class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition">4H</button>
-                    <button type="button" data-tf="1d"  class="tf-btn px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-sky-400 text-slate-950 transition">1D</button>
-                    <button type="button" data-tf="1w"  class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition">1W</button>
+                <div class="flex items-center bg-panel p-0.5 rounded-xl border border-borderc overflow-x-auto no-scrollbar max-w-full">
+                    <button type="button" data-tf="15m" data-tip-title="15 Dakikalık Grafik" data-tip="Çok kısa vadeli gün içi kırılım zamanlaması (yüksek gürültü içerir)." class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition shrink-0">15m</button>
+                    <button type="button" data-tf="1h"  data-tip-title="1 Saatlik Grafik" data-tip="Kısa vadeli giriş zamanlaması ve gün içi yapı takibi." class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition shrink-0">1H</button>
+                    <button type="button" data-tf="4h"  data-tip-title="4 Saatlik Grafik (Önerilen)" data-tip="Stres testlerinde en yüksek verim (PF 2.40) üreten kısa-orta vade swing zaman dilimi." class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition shrink-0">4H</button>
+                    <button type="button" data-tf="1d"  data-tip-title="Günlük Grafik (Varsayılan)" data-tip="Ana swing işlemler ve en temiz kurumsal formasyonlar için standart zaman dilimi." class="tf-btn px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-sky-400 text-slate-950 transition shrink-0">1D</button>
+                    <button type="button" data-tf="1w"  data-tip-title="Haftalık Grafik" data-tip="Uzun vadeli (1–3 yıllık) büyük Fincan-Kulp, TOBO ve makro trend taraması." class="tf-btn px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition shrink-0">1W</button>
                 </div>
 
                 <!-- LOG/LIN & Otomatik/Manuel -->
-                <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap mobile-scroll-row no-scrollbar max-w-full">
                     <div class="flex items-center bg-panel p-0.5 rounded-xl border border-borderc gap-0.5">
-                        <button id="scaleLogBtn" type="button" class="px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-sky-400 text-slate-950 transition">LOG</button>
-                        <button id="scaleLinBtn" type="button" class="px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition">LIN</button>
+                        <button id="scaleLogBtn" type="button" data-tip-title="Logaritmik Ölçek (Önerilen)" data-tip="Fiyat hareketlerini yüzdesel (%) olarak eşit gösterir; uzun vadeli trend ve kanal çizimleri için en doğru ölçektir." class="px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-sky-400 text-slate-950 transition">LOG</button>
+                        <button id="scaleLinBtn" type="button" data-tip-title="Lineer (Doğrusal) Ölçek" data-tip="Fiyatı sabit puan/dolar adımlarıyla gösterir; kısa vadeli dar bantlarda tercih edilebilir." class="px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg text-slate-400 hover:text-white transition">LIN</button>
                         <button type="button" data-concept="log_lin" class="help-dot mx-1" title="Logaritmik vs Lineer" aria-label="Logaritmik ve Lineer açıklaması">?</button>
                     </div>
                     <div class="flex items-center bg-panel p-0.5 rounded-xl border border-borderc gap-0.5">
-                        <button id="modeAutoBtn" type="button" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-card text-white border border-borderc flex items-center gap-1.5 transition">
-                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Otomatik Tarama</span>
+                        <button id="modeAutoBtn" type="button" data-tip-title="Otomatik Tarama Modu" data-tip="Formasyon motoru grafikteki en güçlü üçgen, takoz, kanal, bayrak, OBO/TOBO ve Fincan-Kulp yapısını otomatik bulur." class="px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-card text-white border border-borderc flex items-center gap-1.5 transition">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Otomatik</span>
                         </button>
-                        <button id="modeManualBtn" type="button" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white flex items-center gap-1.5 transition">
-                            <span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Manuel Teyit (4 Nokta)</span>
+                        <button id="modeManualBtn" type="button" data-tip-title="Manuel Teyit (4 Nokta)" data-tip="Grafikte kendi seçtiğiniz 2 üst ve 2 alt pivotu tıklayarak kendi formasyonunuzu sisteme puanlatın." class="px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white flex items-center gap-1.5 transition">
+                            <span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Manuel (4 Nokta)</span>
                         </button>
                         <button type="button" data-concept="manual_4pt" class="help-dot mx-1" title="Manuel 4 Nokta Modu" aria-label="Manuel 4 Nokta açıklaması">?</button>
                     </div>
@@ -168,13 +181,13 @@
 
         <!-- 3. İKİNCİL ARAÇ ÇUBUĞU (FAVORİLER + PARAMETRELER) -->
         <div class="border-t border-borderc/60 bg-panel/60">
-            <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-[11px] font-semibold text-amber-300/90 flex items-center gap-1 mr-0.5">
+            <div class="max-w-[1920px] mx-auto px-2.5 sm:px-4 py-2 flex flex-col gap-2 text-xs">
+                <div class="flex items-center gap-1.5 flex-wrap mobile-scroll-row no-scrollbar">
+                    <span class="text-[11px] font-semibold text-amber-300/90 flex items-center gap-1 mr-0.5 shrink-0">
                         <svg class="w-3.5 h-3.5 fill-amber-400 text-amber-400" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                         <span>Favoriler:</span>
                     </span>
-                    <div id="favoritesBarList" class="flex items-center gap-1.5 flex-wrap"></div>
+                    <div id="favoritesBarList" class="flex items-center gap-1.5 flex-nowrap sm:flex-wrap"></div>
                     <button id="toggleCurFavBtn" type="button" title="Aktif sembolü favorilere ekle / çıkar"
                         class="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-semibold text-[11px] flex items-center gap-1 transition">
                         <span id="toggleCurFavIcon">☆</span>
@@ -184,7 +197,7 @@
                         class="px-2 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[11px] font-semibold transition">
                         ⚙
                     </button>
-                    <button id="openRadarBtn" type="button" title="Favoriler, Nasdaq 100, S&P 500, BIST 100 ve Kripto Top 50 piyasalarını tek tıkla tarayın"
+                    <button id="openRadarBtn" type="button" title="815 ABD hissesi, BIST 200, Kripto 150, Avrupa ve Makro piyasalarını tek pencereden tarayın"
                         class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 font-semibold text-[11px] flex items-center gap-1 transition">
                         <span>📡</span>
                         <span>Sinyal Radarı</span>
@@ -195,19 +208,19 @@
                         <span>Günlük</span>
                         <span id="journalCountBadge" class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-appbg/80 text-emerald-300 border border-emerald-500/35">0</span>
                     </button>
-                    <button id="openAuditBtn" type="button" title="Sistemin otomatik kaydettiği tüm 70+ sinyallerin gerçek mum doğrulaması, Stop Avı oranı ve A/B başarı karnesi"
+                    <button id="openAuditBtn" type="button" title="Sistemin otomatik kaydettiği tüm 70+ sinyallerin gerçek mum doğrulaması, Stop Avı oranı ve 4 Ajanlı Kurul karnesi"
                         class="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-purple-200 font-semibold text-[11px] flex items-center gap-1 transition">
                         <span>🛡️</span>
                         <span>Öz-Denetim</span>
                         <span id="auditCountBadge" class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-appbg/80 text-purple-300 border border-purple-500/35">0</span>
                     </button>
-                    <label class="px-2.5 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-[11px] font-semibold text-slate-200 cursor-pointer transition">
+                    <label data-tip-title="CSV Dosyası Yükle" data-tip="Bilgisayarınızdaki veya TradingView'den dışa aktardığınız OHLCV CSV verisini doğrudan grafikte analiz edin." class="px-2.5 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-[11px] font-semibold text-slate-200 cursor-pointer transition">
                         ↑ CSV Yükle
                         <input id="csvFileInput" type="file" accept=".csv,.txt" class="hidden">
                     </label>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 mobile-scroll-row no-scrollbar">
                     <div class="flex items-center gap-1.5 bg-appbg/80 px-2 py-1 rounded-lg border border-borderc" data-tip-title="Pivot Hassasiyeti (3–10)" data-tip="Tepe/dip hassasiyetini ayarlar. Düşük değer kısa vadeli, yüksek değer ana formasyonları yakalar.">
                         <label for="pivotSlider" class="text-[11px] text-slate-400">Pivot:</label>
                         <input id="pivotSlider" type="range" min="3" max="10" value="5" class="w-16 h-1.5 cursor-pointer">
@@ -274,8 +287,8 @@
         </div>
     </header>
 
-    <!-- 4. ANA ÇALIŞMA ALANI -->
-    <main class="max-w-[1920px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 sm:p-4">
+    <!-- 4. ANA ÇALIŞMA ALANI (Mobil 1 sütun, Tablet 2 sütun kartlar, PC 8+4 kokpit) -->
+    <main class="max-w-[1920px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 p-2 sm:p-3 lg:p-4">
 
         <!-- SOL: GRAFİKLER -->
         <section class="lg:col-span-8 flex flex-col gap-2.5 min-w-0">
@@ -294,20 +307,20 @@
             <!-- Grafik Kartı -->
             <div class="bg-panel border border-borderc rounded-2xl overflow-hidden flex flex-col shadow-xl relative">
                 <!-- Üst HUD -->
-                <div class="px-3.5 py-2.5 bg-card/90 border-b border-borderc flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div class="flex items-center gap-2 flex-wrap">
+                <div class="px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-card/90 border-b border-borderc flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <span id="hudSymbol" class="font-mono font-bold text-white text-sm">BTCUSDT</span>
-                        <span id="hudSymbolName" class="text-[11px] font-medium text-slate-300 max-w-[200px] sm:max-w-[260px] truncate" title="Bitcoin / USDT">Bitcoin / USDT</span>
+                        <span id="hudSymbolName" class="text-[11px] font-medium text-slate-300 max-w-[140px] sm:max-w-[240px] truncate" title="Bitcoin / USDT">Bitcoin / USDT</span>
                         <button id="hudFavStarBtn" type="button" title="Favorilere Ekle / Çıkar" aria-label="Favorilere Ekle veya Çıkar" class="text-sm leading-none text-slate-400 hover:text-amber-300 transition">☆</button>
                         <span id="hudCurrencyBadge" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35" title="İşlem Para Birimi">₮ USDT</span>
                         <span id="hudExchangeTypeBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30" title="Borsa ve Varlık Türü">Binance · Kripto</span>
-                        <span class="text-slate-500">•</span>
-                        <span id="hudTf" class="font-mono font-bold text-sky-300">1D</span>
-                        <span id="hudSource" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">Binance</span>
-                        <span id="hudScaleBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">LOG</span>
-                        <span id="hudAtrBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums" title="ATR(14) Volatilite">ATR: -</span>
+                        <span class="text-slate-500 hidden sm:inline">•</span>
+                        <span id="hudTf" class="font-mono font-bold text-sky-300" title="Aktif grafik zaman dilimi">1D</span>
+                        <span id="hudSource" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30" title="Aktif fiyat veri sağlayıcısı">Binance</span>
+                        <span id="hudScaleBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30" title="Aktif grafik fiyat ekseni ölçeği (Logaritmik veya Lineer)">LOG</span>
+                        <span id="hudAtrBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums" title="ATR(14): Ortalama gerçek oynaklık — Stop-Loss ve kırılım gürültü tamponu bu değere göre ayarlanır">ATR: -</span>
                         <button id="hudAdxBadge" type="button" data-concept="adx_regime" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-appbg text-slate-300 border border-borderc tabular-nums hover:border-sky-400/60 transition" title="ADX(14) Trend Gücü ve Piyasa Rejimi">ADX: -</button>
-                        <div id="hudOhlcv" class="flex items-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums ml-1">
+                        <div id="hudOhlcv" class="flex items-center gap-1.5 sm:gap-2 font-mono text-[10px] sm:text-[11px] text-slate-400 tabular-nums sm:ml-1" title="Seçili mumun Açılış (A), Yüksek (Y), Düşük (D), Kapanış (K) ve Hacim (H) değerleri">
                             <span>A: <b class="text-slate-200">-</b></span>
                             <span>Y: <b class="text-slate-200">-</b></span>
                             <span>D: <b class="text-slate-200">-</b></span>
@@ -316,16 +329,16 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <div id="hudBarInfoBadge" class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-appbg border border-borderc text-sky-200 tabular-nums">
+                        <div id="hudBarInfoBadge" class="font-mono text-[10px] sm:text-[11px] px-2 sm:px-2.5 py-1 rounded-lg bg-appbg border border-borderc text-sky-200 tabular-nums" title="Yüklenen toplam mum sayısı, aktif formasyon genişliği ve tarih aralığı">
                             - Bar • Formasyon: Yok • -
                         </div>
-                        <button id="fitChartsBtn" type="button" class="px-2.5 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-[11px] font-semibold text-slate-200 hover:text-white transition">Sığdır</button>
+                        <button id="fitChartsBtn" type="button" title="Grafiği ve tüm formasyon/hedef seviyelerini ekrana sığdır" class="px-2.5 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-[11px] font-semibold text-slate-200 hover:text-white transition">Sığdır</button>
                     </div>
                 </div>
 
                 <!-- Grafik Çizim Araç Çubuğu -->
-                <div id="drawingToolbar" class="px-3 py-1.5 bg-appbg/90 border-b border-borderc flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div id="drawToolButtons" class="flex items-center gap-1 flex-wrap">
+                <div id="drawingToolbar" class="px-2.5 sm:px-3 py-1.5 bg-appbg/90 border-b border-borderc flex items-center justify-between gap-2 text-[11px] mobile-scroll-row no-scrollbar sm:flex-wrap">
+                    <div id="drawToolButtons" class="flex items-center gap-1 flex-nowrap sm:flex-wrap">
                         <button type="button" data-draw-tool="cursor" title="Normal İmleç (ESC)" class="px-2 py-1 rounded-lg font-bold border transition bg-sky-400 text-slate-950 border-sky-300">↖ İmleç</button>
                         <button type="button" data-draw-tool="trendline" title="Trend Çizgisi (2 nokta tıklayın)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">╱ Trend</button>
                         <button type="button" data-draw-tool="hline" title="Yatay Destek / Direnç Çizgisi (tek tık)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">━ Yatay</button>
@@ -333,7 +346,7 @@
                         <button type="button" data-draw-tool="fib" title="Fibonacci Düzeltme Seviyeleri (2 nokta)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">📐 Fib</button>
                         <button type="button" data-draw-tool="measure" title="Ölçüm Cetveli (% değişim ve bar sayısı)" class="px-2 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">📏 Cetvel</button>
                     </div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
+                    <div class="flex items-center gap-1.5 flex-nowrap sm:flex-wrap">
                         <span id="drawHintText" class="hidden sm:inline text-[10px] font-mono text-sky-300/90 mr-1"></span>
                         <div id="drawColorPicker" class="flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-card border border-borderc" title="Çizim Rengi">
                             <button type="button" data-draw-color="#38bdf8" aria-label="Mavi renk" class="w-3.5 h-3.5 rounded-full bg-sky-400 ring-2 ring-white transition"></button>
@@ -347,24 +360,24 @@
                     </div>
                 </div>
 
-                <!-- Fiyat + RSI Panelleri -->
+                <!-- Fiyat + RSI Panelleri (Mobil / Tablet / PC uyarlı yükseklik) -->
                 <div class="relative flex flex-col">
-                    <div id="priceChartContainer" data-testid="price-chart" class="w-full h-[420px] relative"></div>
+                    <div id="priceChartContainer" data-testid="price-chart" class="w-full h-[300px] sm:h-[370px] lg:h-[430px] xl:h-[470px] relative"></div>
 
-                    <div class="px-3.5 py-1.5 bg-appbg/95 border-y border-borderc flex items-center justify-between text-[11px] font-mono">
+                    <div class="px-3 sm:px-3.5 py-1.5 bg-appbg/95 border-y border-borderc flex items-center justify-between text-[11px] font-mono">
                         <div class="flex items-center gap-2">
-                            <span class="text-purple-400 font-bold">RSI (<span id="rsiHudPeriod">14</span>)</span>
+                            <span class="text-purple-400 font-bold" data-concept="rsi_period">RSI (<span id="rsiHudPeriod">14</span>)</span>
                             <span id="rsiHudVal" class="text-white font-bold tabular-nums">-</span>
-                            <span id="rsiHudZone" class="px-1.5 py-0.5 rounded text-[10px] bg-card border border-borderc text-slate-400">Nötr</span>
+                            <span id="rsiHudZone" class="px-1.5 py-0.5 rounded text-[10px] bg-card border border-borderc text-slate-400" title="Wilder RSI momentum bölgesi (70 üstü aşırı alım, 50 üstü boğa, 30 altı aşırı satım)">Nötr</span>
                         </div>
                         <div class="flex items-center gap-3 text-[10px] text-slate-400">
-                            <span class="flex items-center gap-1"><span class="w-2 h-0.5 bg-rose-500 inline-block"></span>70</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-0.5 bg-slate-500 inline-block"></span>50</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-0.5 bg-emerald-500 inline-block"></span>30</span>
+                            <span class="flex items-center gap-1" title="70 seviyesi: Aşırı alım / tepe yorulma eşiği"><span class="w-2 h-0.5 bg-rose-500 inline-block"></span>70</span>
+                            <span class="flex items-center gap-1" title="50 seviyesi: Boğa / Ayı momentum orta çizgisi"><span class="w-2 h-0.5 bg-slate-500 inline-block"></span>50</span>
+                            <span class="flex items-center gap-1" title="30 seviyesi: Aşırı satım / dip tepki eşiği"><span class="w-2 h-0.5 bg-emerald-500 inline-block"></span>30</span>
                         </div>
                     </div>
 
-                    <div id="rsiChartContainer" data-testid="rsi-chart" class="w-full h-[165px] relative"></div>
+                    <div id="rsiChartContainer" data-testid="rsi-chart" class="w-full h-[125px] sm:h-[145px] lg:h-[165px] relative"></div>
 
                     <!-- Yükleniyor Katmanı -->
                     <div id="chartLoaderOverlay" class="hidden absolute inset-0 z-20 bg-appbg/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4">
@@ -421,8 +434,8 @@
             </div>
         </section>
 
-        <!-- SAĞ: ANALİZ RAPORU -->
-        <aside class="lg:col-span-4 flex flex-col gap-3 min-w-0">
+        <!-- SAĞ: ANALİZ RAPORU (Mobilde 1 sütun, Tablette 2 sütun grid, PC'de sağ kolon) -->
+        <aside class="lg:col-span-4 grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-3 min-w-0 items-start">
 
             <!-- BİRLEŞİK GÜVEN SKORU -->
             <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
@@ -1453,17 +1466,17 @@
         </div>
     </div>
 
-    <!-- Anlık Araç Çubuğu Açıklama Balonu -->
-    <div id="uiHoverTooltip" role="tooltip" class="hidden fixed z-50 pointer-events-none bg-panel border border-sky-500/50 rounded-xl shadow-2xl px-3 py-2 max-w-[270px] text-[11px] leading-relaxed">
+    <!-- Evrensel Açıklama Balonu (Hover / Dokunma — tüm modalların üstünde) -->
+    <div id="uiHoverTooltip" role="tooltip" class="hidden fixed z-[90] pointer-events-none bg-panel/95 backdrop-blur border border-sky-500/55 rounded-xl shadow-2xl px-3 py-2 max-w-[min(290px,calc(100vw-24px))] text-[11px] leading-relaxed">
         <div id="uiHoverTooltipTitle" class="font-bold text-sky-300 mb-0.5"></div>
         <div id="uiHoverTooltipBody" class="text-slate-200"></div>
-        <div class="text-[10px] text-slate-400 mt-1">Detaylı açıklama için <span class="text-sky-300 font-mono font-bold">?</span> simgesine tıklayın</div>
+        <div id="uiHoverTooltipHint" class="hidden text-[10px] text-slate-400 mt-1">Detaylı açıklama için <span class="text-sky-300 font-mono font-bold">?</span> simgesine tıklayın</div>
     </div>
 
     <!-- Toast -->
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261207d1"></script>
+    <script type="module" src="./js/app.js?v=20261207e1"></script>
 </body>
 </html>
