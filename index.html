@@ -62,6 +62,7 @@
         }
         .help-dot-xs:hover { background: #38bdf8; border-color: #38bdf8; color: #0b1120; }
         input[type="range"] { accent-color: #38bdf8; }
+        .aside-card-collapsed { align-self: start; height: auto !important; }
         .aside-card-collapsed > :not(:first-child) { display: none !important; }
         .aside-card-collapsed > :first-child { margin-bottom: 0 !important; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -437,6 +438,275 @@
                 </div>
             </div>
 
+            <!-- TEKNİK DETAY & KANIT KARTLARI (YAN YANA EŞİT BOY 2 SÜTUNLU IZGARA) -->
+            <div id="technicalDetailGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+                <!-- 1. FİYAT FORMASYONU -->
+                <div data-card-key="pattern" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono text-[11px] font-bold flex items-center justify-center">1</span>
+                            <h2 class="text-xs font-bold text-white uppercase tracking-wider">Fiyat Formasyonu</h2>
+                            <button type="button" data-concept="body_wick_breach" class="help-dot" title="Gövde İhlali &amp; Fitil Toleransı" aria-label="Gövde İhlali açıklaması">?</button>
+                            <button type="button" data-concept="vol_squeeze" class="help-dot" title="Volatilite Sıkışması (BB/ATR Squeeze)" aria-label="Volatilite Sıkışması açıklaması">?</button>
+                            <button type="button" data-concept="retest_confirm" class="help-dot" title="Kırılım + Retest Onayı" aria-label="Retest Onayı açıklaması">?</button>
+                            <button type="button" data-concept="liquidity_sweep" class="help-dot" title="Likidite Süpürme (Stop Hunt)" aria-label="Likidite Süpürme açıklaması">?</button>
+                        </div>
+                        <span id="patternStatusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc">Bekleniyor</span>
+                    </div>
+                    <div class="bg-card rounded-xl p-3 border border-borderc/80 space-y-1.5 mb-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <h3 id="patternNameText" class="text-sm font-bold text-white truncate">-</h3>
+                                <button id="activePatternHelpBtn" type="button" class="help-dot hidden" aria-label="Aktif formasyon açıklaması">?</button>
+                            </div>
+                            <span id="patternBiasBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-appbg border border-borderc text-slate-400 shrink-0">NÖTR</span>
+                        </div>
+                        <p id="patternMetricsLine" class="text-[11px] font-mono text-slate-400 leading-relaxed">
+                            Kalite: %0 • Örtüşme: %0 • Temas: Üst 0 / Alt 0 • İhlal: G0/F0 • Hacim Daralması: -
+                        </p>
+                        <p id="patternShieldLine" class="text-[11px] font-mono text-sky-300/90 leading-relaxed">
+                            Squeeze: - • Kırılım Gücü: - • Retest: -
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums mt-auto">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 flex justify-between">
+                            <span class="font-sans text-slate-400">Güncel Direnç</span>
+                            <span id="patResPrice" class="text-rose-400 font-semibold">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 flex justify-between">
+                            <span class="font-sans text-slate-400">Güncel Destek</span>
+                            <span id="patSupPrice" class="text-emerald-400 font-semibold">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. MUM & HACİM TEYİDİ -->
+                <div data-card-key="candle" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-[11px] font-bold flex items-center justify-center">2</span>
+                            <h2 class="text-xs font-bold text-white uppercase tracking-wider">Mum &amp; Hacim Teyidi</h2>
+                            <button type="button" data-concept="volume_confirm" class="help-dot" aria-label="Hacim teyidi açıklaması">?</button>
+                            <button type="button" data-concept="live_candle_guard" class="help-dot" title="Kapanmamış Mum Koruması" aria-label="Kapanmamış mum koruması açıklaması">?</button>
+                            <button type="button" data-concept="clv_rvol" class="help-dot" title="Kapanış Gücü (CLV) &amp; Göreceli Hacim (RVOL)" aria-label="CLV ve RVOL açıklaması">?</button>
+                            <button type="button" data-concept="poc_vwap" class="help-dot" title="Hacim Profili (POC) &amp; VWAP" aria-label="POC ve VWAP açıklaması">?</button>
+                            <button type="button" data-concept="obv_divergence" class="help-dot" title="OBV Hacim Akışı Uyumsuzluğu" aria-label="OBV uyumsuzluğu açıklaması">?</button>
+                        </div>
+                        <span id="candleStatusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc">Bekleniyor</span>
+                    </div>
+                    <div class="bg-card rounded-xl p-3 border border-borderc/80 flex-1 flex flex-col justify-between">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <h4 id="candleNameText" class="text-xs sm:text-sm font-bold text-white truncate">Henüz Bölgesel Teyit Yok</h4>
+                                <button id="activeCandleHelpBtn" type="button" class="help-dot hidden" aria-label="Aktif mum açıklaması">?</button>
+                            </div>
+                            <span id="candleVolBadge" class="font-mono text-[11px] px-2 py-0.5 rounded-md bg-appbg border border-borderc text-slate-400 shrink-0">Hacim: -</span>
+                        </div>
+                        <p id="candleDescText" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">Kırılım veya çizgi temas bölgesinde teyit mumu kapanışı bekleniyor.</p>
+                    </div>
+                </div>
+
+                <!-- 3. RSI ANALİZ & UYUMSUZLUK -->
+                <div data-card-key="rsi" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 font-mono text-[11px] font-bold flex items-center justify-center">3</span>
+                            <h2 class="text-xs font-bold text-white uppercase tracking-wider">RSI Analiz &amp; Uyumsuzluk</h2>
+                            <button type="button" data-concept="line_of_sight" class="help-dot" title="Görüş Hattı (Line-of-Sight)" aria-label="Görüş hattı açıklaması">?</button>
+                        </div>
+                        <span id="rsiCardValBadge" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/35">RSI: -</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mb-2 text-[11px]">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="text-[10px] text-slate-400 block">RSI Bölgesi</span>
+                            <span id="rsiZoneText" class="font-semibold text-white block mt-0.5">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="text-[10px] text-slate-400 block">50 Momentum Çizgisi</span>
+                            <span id="rsiMom50Text" class="font-semibold text-white block mt-0.5">-</span>
+                        </div>
+                    </div>
+                    <div id="rsiSignalsList" class="space-y-1.5 max-h-44 overflow-y-auto flex-1">
+                        <div class="text-[11px] text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">RSI sinyalleri taranıyor...</div>
+                    </div>
+                </div>
+
+                <!-- 4. ÜST ZAMAN DİLİMİ (MTF) KARTI -->
+                <div data-card-key="mtf" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono text-[11px] font-bold flex items-center justify-center">4</span>
+                            <h2 id="mtfCardTitle" class="text-xs font-bold text-white uppercase tracking-wider">Üst Zaman Dilimi (1W)</h2>
+                            <button type="button" data-concept="mtf" class="help-dot" title="MTF Nedir?" aria-label="MTF açıklaması">?</button>
+                        </div>
+                        <span id="mtfTrendBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">BEKLENİYOR</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums flex-1">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <div class="flex items-center justify-between">
+                                <span class="font-sans text-[10px] text-slate-400">EMA 50 / EMA 200</span>
+                                <button type="button" data-concept="ema_50_200" class="help-dot" aria-label="EMA 50 ve 200 açıklaması">?</button>
+                            </div>
+                            <span id="mtfEmaVal" class="text-white font-semibold block mt-1 truncate">- / -</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="font-sans text-[10px] text-slate-400 block">Üst Periyot RSI (14)</span>
+                            <span id="mtfRsiVal" class="text-white font-semibold block mt-1">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <div class="flex items-center justify-between">
+                                <span class="font-sans text-[10px] text-slate-400">MTF Direnç</span>
+                                <button type="button" data-concept="mtf_wall" class="help-dot" aria-label="MTF Duvarı açıklaması">?</button>
+                            </div>
+                            <span id="mtfResVal" class="text-rose-400 font-semibold block mt-1">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="font-sans text-[10px] text-slate-400 block">MTF Destek</span>
+                            <span id="mtfSupVal" class="text-emerald-400 font-semibold block mt-1">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. LİDER ENDEKS RÜZGARI KARTI -->
+                <div data-card-key="bench" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold flex items-center justify-center">5</span>
+                            <h2 id="benchCardTitle" class="text-xs font-bold text-white uppercase tracking-wider">Lider Endeks Rüzgarı</h2>
+                            <button type="button" data-concept="market_tailwind" class="help-dot" title="Lider Endeks Rüzgarı Nedir?" aria-label="Lider Endeks Rüzgarı açıklaması">?</button>
+                        </div>
+                        <span id="benchTrendBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">BEKLENİYOR</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="font-sans text-[10px] text-slate-400 block">Referans</span>
+                            <span id="benchSymbolVal" class="text-white font-semibold block mt-0.5 truncate">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="font-sans text-[10px] text-slate-400 block">Endeks RSI</span>
+                            <span id="benchRsiVal" class="text-white font-semibold block mt-0.5">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
+                            <span class="font-sans text-[10px] text-slate-400 block">20 Bar</span>
+                            <span id="benchChgVal" class="text-slate-300 font-semibold block mt-0.5">-</span>
+                        </div>
+                    </div>
+                    <div id="benchRsRow" class="mt-2 px-2.5 py-1.5 rounded-xl bg-appbg/80 border border-borderc/70 flex items-center justify-between gap-2 text-[11px]">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-slate-400 font-semibold">Göreceli Güç (RS)</span>
+                            <button type="button" data-concept="relative_strength" class="help-dot help-dot-xs" title="Piyasayı Yenen Göreceli Güç Nedir?" aria-label="Göreceli Güç açıklaması">?</button>
+                        </div>
+                        <span id="benchRsVal" class="font-mono font-bold text-slate-300 tabular-nums">-</span>
+                    </div>
+                    <p id="benchImpactText" class="text-[11px] text-slate-400 mt-auto pt-2 leading-snug">Lider endeks yönü kontrol ediliyor...</p>
+                </div>
+
+                <!-- 7. 1000 BARLIK MİNİ BACKTEST KARNESİ -->
+                <div data-card-key="backtest" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-mono text-[11px] font-bold flex items-center justify-center">7</span>
+                            <h2 class="text-xs font-bold text-white uppercase tracking-wider">Mini Backtest Karnesi</h2>
+                            <button type="button" data-concept="mini_backtest" class="help-dot" title="1000 Barlık Mini Backtest Karnesi Nedir?" aria-label="Mini Backtest açıklaması">?</button>
+                            <button type="button" data-concept="adaptive_backtest" class="help-dot" title="Sembole Özel Uyarlanabilir Geçmiş Puanı" aria-label="Uyarlanabilir geçmiş puanı açıklaması">?</button>
+                            <button type="button" data-concept="profit_factor" class="help-dot" title="Kâr Faktörü, Beklenti &amp; Maksimum Düşüş" aria-label="Kâr Faktörü açıklaması">?</button>
+                        </div>
+                        <span id="btWinRateBadge" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">İsabet: -</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums mb-2">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
+                            <span class="font-sans text-[10px] text-slate-400 block">Sinyal</span>
+                            <span id="btTotalVal" class="text-white font-bold text-xs block mt-0.5">0</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
+                            <span class="font-sans text-[10px] text-slate-400 block">TP2 / TP1 / SL</span>
+                            <span id="btSplitVal" class="text-slate-200 font-bold text-xs block mt-0.5">0 / 0 / 0</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
+                            <span class="font-sans text-[10px] text-slate-400 block">Net Getiri (R)</span>
+                            <span id="btNetRVal" class="text-slate-300 font-bold text-xs block mt-0.5">0.0R</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums mb-2">
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Toplam kazanç / Toplam kayıp (komisyon dahil; 1.5+ güçlü)">
+                            <span class="font-sans text-[10px] text-slate-400 block">Kâr Faktörü</span>
+                            <span id="btPfVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Her kapalı işlem başına ortalama R getirisi">
+                            <span class="font-sans text-[10px] text-slate-400 block">İşlem Başı Ort.</span>
+                            <span id="btExpVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
+                        </div>
+                        <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Zirveden en büyük R düşüşü ve en uzun kayıp serisi">
+                            <span class="font-sans text-[10px] text-slate-400 block">Maks. Düşüş</span>
+                            <span id="btDdVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
+                        </div>
+                    </div>
+                    <div id="btAdaptiveNotice" class="hidden mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug"></div>
+                    <div id="btRunnerLine" class="hidden mb-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-200 leading-snug flex items-center justify-between gap-2 flex-wrap"></div>
+                    <div class="w-full h-1.5 bg-appbg rounded-full overflow-hidden border border-borderc/80 mb-2">
+                        <div id="btWinBar" class="h-full bg-indigo-400 rounded-full transition-all duration-300" style="width: 0%;"></div>
+                    </div>
+                    <div id="btTradesList" class="space-y-1.5 max-h-44 overflow-y-auto text-[11px]">
+                        <div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Geçmiş sinyaller hesaplanıyor...</div>
+                    </div>
+                </div>
+
+                <!-- 6. OLUMLU / OLUMSUZ POTANSİYEL ETKİ KARTI -->
+                <div data-card-key="impact" id="impactCard" data-testid="impact-card" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full md:col-span-2 flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">6</span>
+                            <h2 class="text-xs font-bold text-white uppercase tracking-wider truncate">Potansiyel Etki Analizi</h2>
+                            <button type="button" data-concept="potential_impact" class="help-dot" title="Olumlu / Olumsuz Potansiyel Etki Nedir?" aria-label="Potansiyel Etki Analizi açıklaması">?</button>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] font-mono shrink-0">
+                            <span id="impactAssetClassText" class="text-slate-400">ABD Hisse</span>
+                            <span class="text-slate-600" aria-hidden="true">·</span>
+                            <span id="impactVerdictText" class="font-bold text-slate-300">BEKLENİYOR</span>
+                        </div>
+                    </div>
+
+                    <!-- Net Etki Puanı & İki Yönlü Gösterge -->
+                    <div class="flex items-baseline justify-between gap-2">
+                        <div class="flex items-baseline gap-1 font-mono tabular-nums">
+                            <span id="impactNetScoreVal" class="text-2xl font-bold text-white">0</span>
+                            <span class="text-[11px] text-slate-400">/ ±10</span>
+                        </div>
+                        <span id="impactPerspectiveText" class="text-[11px] text-slate-400 text-right truncate">Yükseliş (Long) yönüne göre</span>
+                    </div>
+
+                    <div class="mt-2">
+                        <div class="relative h-2 bg-appbg rounded-full border border-borderc/80 overflow-hidden">
+                            <div class="absolute left-1/2 top-0 bottom-0 w-px bg-slate-500/70 z-10"></div>
+                            <div id="impactBarFill" class="absolute top-0 bottom-0 bg-slate-500 transition-all duration-300" style="left: 50%; width: 0%;"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums mt-1">
+                            <span>-10 Olumsuz</span>
+                            <span>0 Nötr</span>
+                            <span>+10 Olumlu</span>
+                        </div>
+                    </div>
+
+                    <p id="impactSummaryText" class="text-xs text-slate-300 mt-2 leading-snug">Seçili ürün için dış etkenler analiz ediliyor...</p>
+
+                    <!-- Etkileşimli Filtre Sekmeleri -->
+                    <div class="mt-2.5 flex items-center justify-between gap-2 flex-wrap border-t border-borderc/70 pt-2.5">
+                        <div id="impactTabsRow" class="flex items-center gap-1 bg-appbg/80 p-0.5 rounded-lg border border-borderc/80">
+                            <button type="button" data-impact-tab="all" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md bg-card text-white whitespace-nowrap shrink-0 transition">Tümü</button>
+                            <button type="button" data-impact-tab="positive" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md text-slate-400 hover:text-emerald-300 whitespace-nowrap shrink-0 transition">Olumlu</button>
+                            <button type="button" data-impact-tab="negative" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md text-slate-400 hover:text-rose-300 whitespace-nowrap shrink-0 transition">Olumsuz</button>
+                            <button type="button" data-impact-tab="news" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md text-slate-400 hover:text-sky-300 whitespace-nowrap shrink-0 transition">Haberler</button>
+                        </div>
+                        <button id="impactToggleDetailsBtn" type="button" aria-expanded="false" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 transition">
+                            Detayları Aç
+                        </button>
+                    </div>
+
+                    <!-- Etken & Haber Listesi (İnce Ayırıcılı Düz Yapı) -->
+                    <div id="impactListContainer" data-testid="impact-list" class="mt-2 divide-y divide-borderc/60 max-h-64 overflow-y-auto"></div>
+                </div>
+            </div>
+
             <!-- TAKİBE ALINAN SİNYALLER KART PANELİ -->
             <div id="trackedSignalsSection" class="bg-panel border border-borderc rounded-2xl overflow-hidden flex flex-col shadow-xl">
                 <div class="px-3.5 py-2.5 bg-card/90 border-b border-borderc flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -470,11 +740,11 @@
             </div>
         </section>
 
-        <!-- SAĞ: ANALİZ RAPORU (Mobilde 1 sütun, Tablette 2 sütun grid, PC'de sağ kolon) -->
-        <aside class="lg:col-span-4 grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-3 min-w-0 items-start">
+        <!-- SAĞ: KARAR & İŞLEM KOKPİTİ (Tüm kartlar tam genişlik ve hizalı) -->
+        <aside class="lg:col-span-4 grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-3 min-w-0 items-stretch">
 
             <!-- BİRLEŞİK GÜVEN SKORU -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
+            <div data-card-key="score" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full md:col-span-2 lg:col-span-1">
                 <div class="flex items-center justify-between gap-2 mb-2">
                     <div class="flex items-center gap-1.5">
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">Birleşik Güven Skoru</h2>
@@ -509,387 +779,13 @@
                 </div>
             </div>
 
-            <!-- TAHMİN & OLASILIK MOTORU (18 KATMANLI MELEZ PROJEKSİYON) -->
-            <div id="forecastCard" class="bg-panel border border-cyan-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5">
-                <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold flex items-center justify-center">◎</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Tahmin &amp; Olasılık Motoru</h2>
-                        <button type="button" data-concept="forecast_engine" class="help-dot" aria-label="Tahmin ve Olasılık Motoru açıklaması">?</button>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span id="forecastGradeBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-300">--</span>
-                        <div id="forecastHorizonSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
-                            <button type="button" data-fc-h="5" class="fc-h-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">5m</button>
-                            <button type="button" data-fc-h="10" class="fc-h-btn px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 transition">10m</button>
-                            <button type="button" data-fc-h="20" class="fc-h-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">20m</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Yön Olasılık Çubuğu -->
-                <div class="bg-card/80 border border-borderc rounded-xl p-2.5 space-y-1.5">
-                    <div class="flex items-center justify-between text-[11px] font-semibold">
-                        <span id="forecastDirLabel" class="text-slate-200">Hesaplanıyor...</span>
-                        <span id="forecastProbText" class="font-mono text-cyan-300">--</span>
-                    </div>
-                    <div class="w-full h-2 bg-rose-500/30 rounded-full overflow-hidden border border-borderc/80 flex">
-                        <div id="forecastUpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 50%;"></div>
-                    </div>
-                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                        <span id="forecastUpPctLbl" class="text-emerald-300">Yükseliş: %--</span>
-                        <span id="forecastAsymLbl" class="text-slate-300">Asimetri: --</span>
-                        <span id="forecastDownPctLbl" class="text-rose-300">Düşüş: %--</span>
-                    </div>
-                </div>
-
-                <!-- 3 Fiyat Koridoru (Temkinli / Beklenen Orta / İyimser) -->
-                <div class="grid grid-cols-3 gap-1.5 text-center">
-                    <div class="bg-card/70 border border-rose-500/25 rounded-xl p-2">
-                        <div class="text-[9px] font-bold text-rose-300/90 uppercase">Temkinli Alt</div>
-                        <div id="forecastBearPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
-                        <div id="forecastBearPct" class="text-[10px] font-mono text-rose-400">-</div>
-                    </div>
-                    <div class="bg-card/90 border border-cyan-500/35 rounded-xl p-2">
-                        <div class="text-[9px] font-bold text-cyan-300 uppercase">Beklenen Orta</div>
-                        <div id="forecastMedPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
-                        <div id="forecastMedPct" class="text-[10px] font-mono text-cyan-300">-</div>
-                    </div>
-                    <div class="bg-card/70 border border-emerald-500/25 rounded-xl p-2">
-                        <div class="text-[9px] font-bold text-emerald-300/90 uppercase">İyimser Üst</div>
-                        <div id="forecastBullPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
-                        <div id="forecastBullPct" class="text-[10px] font-mono text-emerald-400">-</div>
-                    </div>
-                </div>
-
-                <!-- TP1 vs Stop Temas Olasılığı + Tahmin İptal Eşiği -->
-                <div id="forecastPlanBox" class="hidden bg-card/70 border border-borderc rounded-xl p-2.5 space-y-1">
-                    <div class="flex items-center justify-between text-[10px] font-bold text-slate-300 uppercase">
-                        <span>Hedef mi, Stop mu?</span>
-                        <span id="forecastEtaLbl" class="font-mono text-cyan-300"></span>
-                    </div>
-                    <div id="forecastPlanProbRow" class="flex items-center justify-between text-[11px] font-mono"></div>
-                </div>
-
-                <div id="forecastInvalidBox" class="bg-appbg/70 border border-borderc/80 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-300 leading-snug">
-                    İptal eşiği hesaplanıyor...
-                </div>
-
-                <!-- Rejim, Üst Vade, Tarih Tekerrürü & Doğruluk Karnesi Özeti -->
-                <div id="forecastMetaBadges" class="flex flex-wrap gap-1.5"></div>
-                <div id="forecastModelVotes" class="grid grid-cols-2 gap-1.5 text-[10px]"></div>
-                <div id="forecastCalibSummary" class="text-[10px] text-slate-400 leading-snug border-t border-borderc/70 pt-1.5"></div>
-            </div>
-
-            <!-- YAPAY ZEKA ANALİST & 4 AJANLI YATIRIM KURULU -->
-            <div id="aiAnalystCard" class="bg-panel border border-purple-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5">
-                <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center">✦</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Yapay Zeka Analist</h2>
-                        <button type="button" data-concept="agent_committee" class="help-dot" title="4 Ajanlı Yatırım Kurulu nedir?" aria-label="4 Ajanlı Yatırım Kurulu açıklaması">?</button>
-                    </div>
-                    <div id="aiProviderSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
-                        <button type="button" data-ai-provider="auto" class="ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition">Oto</button>
-                        <button type="button" data-ai-provider="gemini" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">Gemini</button>
-                        <button type="button" data-ai-provider="openai" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">ChatGPT</button>
-                    </div>
-                </div>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <button id="runCommitteeBtn" type="button" title="Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel inceler; Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:from-cyan-300 hover:to-purple-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
-                        <span>🧠</span>
-                        <span id="runCommitteeBtnText">4 Ajanlı Kurul</span>
-                    </button>
-                    <button id="runAiAnalysisBtn" type="button" title="Tek çağrılık hızlı yapay zeka yorumu" class="px-2.5 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/45 text-purple-100 font-bold text-[11px] transition flex items-center justify-center gap-1 shrink-0">
-                        <span>⚡</span>
-                        <span id="runAiAnalysisBtnText">Hızlı</span>
-                    </button>
-                    <button id="copyAiPromptBtn" type="button" title="Bu grafiğin 4 Ajanlı Kurul veya tekil analiz paketini Gemini, ChatGPT veya Claude sohbetine yapıştırılacak hazır metin olarak kopyalar" class="px-2.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-purple-500/40 text-purple-200 hover:text-white text-[11px] font-bold transition shrink-0 flex items-center gap-1">
-                        <span>📋</span>
-                        <span id="copyAiPromptBtnText">Kopyala</span>
-                    </button>
-                    <button id="openAiSetupBtn" type="button" title="Cloudflare Worker yapay zeka kurulumunu aç" class="px-2 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[11px] font-semibold transition shrink-0">
-                        ⚙
-                    </button>
-                </div>
-                <div id="aiAnalystOutput" class="text-xs text-slate-400 bg-appbg/70 border border-borderc/80 rounded-xl p-3 leading-relaxed">
-                    <b class="text-cyan-300">🧠 4 Ajanlı Kurul</b> (Teknik + Makro + Şeytanın Avukatı → Baş Hakem) veya <b class="text-purple-200">⚡ Hızlı Analist</b> ile bu grafiği tek tıkla değerlendirin; kararlar Öz-Denetim Meta-Denetmeni tarafından gerçek mumlarla takip edilir.
-                </div>
-            </div>
-
-            <!-- 1. FİYAT FORMASYONU -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono text-[11px] font-bold flex items-center justify-center">1</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Fiyat Formasyonu</h2>
-                        <button type="button" data-concept="body_wick_breach" class="help-dot" title="Gövde İhlali &amp; Fitil Toleransı" aria-label="Gövde İhlali açıklaması">?</button>
-                        <button type="button" data-concept="vol_squeeze" class="help-dot" title="Volatilite Sıkışması (BB/ATR Squeeze)" aria-label="Volatilite Sıkışması açıklaması">?</button>
-                        <button type="button" data-concept="retest_confirm" class="help-dot" title="Kırılım + Retest Onayı" aria-label="Retest Onayı açıklaması">?</button>
-                        <button type="button" data-concept="liquidity_sweep" class="help-dot" title="Likidite Süpürme (Stop Hunt)" aria-label="Likidite Süpürme açıklaması">?</button>
-                    </div>
-                    <span id="patternStatusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc">Bekleniyor</span>
-                </div>
-                <div class="bg-card rounded-xl p-3 border border-borderc/80 space-y-1.5 mb-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                            <h3 id="patternNameText" class="text-sm font-bold text-white truncate">-</h3>
-                            <button id="activePatternHelpBtn" type="button" class="help-dot hidden" aria-label="Aktif formasyon açıklaması">?</button>
-                        </div>
-                        <span id="patternBiasBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-appbg border border-borderc text-slate-400 shrink-0">NÖTR</span>
-                    </div>
-                    <p id="patternMetricsLine" class="text-[11px] font-mono text-slate-400 leading-relaxed">
-                        Kalite: %0 • Örtüşme: %0 • Temas: Üst 0 / Alt 0 • İhlal: G0/F0 • Hacim Daralması: -
-                    </p>
-                    <p id="patternShieldLine" class="text-[11px] font-mono text-sky-300/90 leading-relaxed">
-                        Squeeze: - • Kırılım Gücü: - • Retest: -
-                    </p>
-                </div>
-                <div class="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 flex justify-between">
-                        <span class="font-sans text-slate-400">Güncel Direnç</span>
-                        <span id="patResPrice" class="text-rose-400 font-semibold">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 flex justify-between">
-                        <span class="font-sans text-slate-400">Güncel Destek</span>
-                        <span id="patSupPrice" class="text-emerald-400 font-semibold">-</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 2. MUM & HACİM TEYİDİ -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-[11px] font-bold flex items-center justify-center">2</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Mum &amp; Hacim Teyidi</h2>
-                        <button type="button" data-concept="volume_confirm" class="help-dot" aria-label="Hacim teyidi açıklaması">?</button>
-                        <button type="button" data-concept="live_candle_guard" class="help-dot" title="Kapanmamış Mum Koruması" aria-label="Kapanmamış mum koruması açıklaması">?</button>
-                        <button type="button" data-concept="clv_rvol" class="help-dot" title="Kapanış Gücü (CLV) &amp; Göreceli Hacim (RVOL)" aria-label="CLV ve RVOL açıklaması">?</button>
-                        <button type="button" data-concept="poc_vwap" class="help-dot" title="Hacim Profili (POC) &amp; VWAP" aria-label="POC ve VWAP açıklaması">?</button>
-                        <button type="button" data-concept="obv_divergence" class="help-dot" title="OBV Hacim Akışı Uyumsuzluğu" aria-label="OBV uyumsuzluğu açıklaması">?</button>
-                    </div>
-                    <span id="candleStatusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc">Bekleniyor</span>
-                </div>
-                <div class="bg-card rounded-xl p-3 border border-borderc/80">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                            <h4 id="candleNameText" class="text-xs sm:text-sm font-bold text-white truncate">Henüz Bölgesel Teyit Yok</h4>
-                            <button id="activeCandleHelpBtn" type="button" class="help-dot hidden" aria-label="Aktif mum açıklaması">?</button>
-                        </div>
-                        <span id="candleVolBadge" class="font-mono text-[11px] px-2 py-0.5 rounded-md bg-appbg border border-borderc text-slate-400 shrink-0">Hacim: -</span>
-                    </div>
-                    <p id="candleDescText" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">Kırılım veya çizgi temas bölgesinde teyit mumu kapanışı bekleniyor.</p>
-                </div>
-            </div>
-
-            <!-- 3. RSI ANALİZ & UYUMSUZLUK -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 font-mono text-[11px] font-bold flex items-center justify-center">3</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">RSI Analiz &amp; Uyumsuzluk</h2>
-                        <button type="button" data-concept="line_of_sight" class="help-dot" title="Görüş Hattı (Line-of-Sight)" aria-label="Görüş hattı açıklaması">?</button>
-                    </div>
-                    <span id="rsiCardValBadge" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/35">RSI: -</span>
-                </div>
-                <div class="grid grid-cols-2 gap-2 mb-2 text-[11px]">
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="text-[10px] text-slate-400 block">RSI Bölgesi</span>
-                        <span id="rsiZoneText" class="font-semibold text-white block mt-0.5">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="text-[10px] text-slate-400 block">50 Momentum Çizgisi</span>
-                        <span id="rsiMom50Text" class="font-semibold text-white block mt-0.5">-</span>
-                    </div>
-                </div>
-                <div id="rsiSignalsList" class="space-y-1.5 max-h-44 overflow-y-auto">
-                    <div class="text-[11px] text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">RSI sinyalleri taranıyor...</div>
-                </div>
-            </div>
-
-            <!-- 4. ÜST ZAMAN DİLİMİ (MTF) KARTI -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2.5">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono text-[11px] font-bold flex items-center justify-center">4</span>
-                        <h2 id="mtfCardTitle" class="text-xs font-bold text-white uppercase tracking-wider">Üst Zaman Dilimi (1W)</h2>
-                        <button type="button" data-concept="mtf" class="help-dot" title="MTF Nedir?" aria-label="MTF açıklaması">?</button>
-                    </div>
-                    <span id="mtfTrendBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">BEKLENİYOR</span>
-                </div>
-                <div class="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <div class="flex items-center justify-between">
-                            <span class="font-sans text-[10px] text-slate-400">EMA 50 / EMA 200</span>
-                            <button type="button" data-concept="ema_50_200" class="help-dot" aria-label="EMA 50 ve 200 açıklaması">?</button>
-                        </div>
-                        <span id="mtfEmaVal" class="text-white font-semibold block mt-1 truncate">- / -</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="font-sans text-[10px] text-slate-400 block">Üst Periyot RSI (14)</span>
-                        <span id="mtfRsiVal" class="text-white font-semibold block mt-1">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <div class="flex items-center justify-between">
-                            <span class="font-sans text-[10px] text-slate-400">MTF Direnç</span>
-                            <button type="button" data-concept="mtf_wall" class="help-dot" aria-label="MTF Duvarı açıklaması">?</button>
-                        </div>
-                        <span id="mtfResVal" class="text-rose-400 font-semibold block mt-1">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="font-sans text-[10px] text-slate-400 block">MTF Destek</span>
-                        <span id="mtfSupVal" class="text-emerald-400 font-semibold block mt-1">-</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 5. LİDER ENDEKS RÜZGARI KARTI -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2.5">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold flex items-center justify-center">5</span>
-                        <h2 id="benchCardTitle" class="text-xs font-bold text-white uppercase tracking-wider">Lider Endeks Rüzgarı</h2>
-                        <button type="button" data-concept="market_tailwind" class="help-dot" title="Lider Endeks Rüzgarı Nedir?" aria-label="Lider Endeks Rüzgarı açıklaması">?</button>
-                    </div>
-                    <span id="benchTrendBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">BEKLENİYOR</span>
-                </div>
-                <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="font-sans text-[10px] text-slate-400 block">Referans</span>
-                        <span id="benchSymbolVal" class="text-white font-semibold block mt-0.5 truncate">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="font-sans text-[10px] text-slate-400 block">Endeks RSI</span>
-                        <span id="benchRsiVal" class="text-white font-semibold block mt-0.5">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70">
-                        <span class="font-sans text-[10px] text-slate-400 block">20 Bar</span>
-                        <span id="benchChgVal" class="text-slate-300 font-semibold block mt-0.5">-</span>
-                    </div>
-                </div>
-                <div id="benchRsRow" class="mt-2 px-2.5 py-1.5 rounded-xl bg-appbg/80 border border-borderc/70 flex items-center justify-between gap-2 text-[11px]">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-slate-400 font-semibold">Göreceli Güç (RS)</span>
-                        <button type="button" data-concept="relative_strength" class="help-dot help-dot-xs" title="Piyasayı Yenen Göreceli Güç Nedir?" aria-label="Göreceli Güç açıklaması">?</button>
-                    </div>
-                    <span id="benchRsVal" class="font-mono font-bold text-slate-300 tabular-nums">-</span>
-                </div>
-                <p id="benchImpactText" class="text-[11px] text-slate-400 mt-2 leading-snug">Lider endeks yönü kontrol ediliyor...</p>
-            </div>
-
-            <!-- 6. OLUMLU / OLUMSUZ POTANSİYEL ETKİ KARTI -->
-            <div id="impactCard" data-testid="impact-card" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">6</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider truncate">Potansiyel Etki Analizi</h2>
-                        <button type="button" data-concept="potential_impact" class="help-dot" title="Olumlu / Olumsuz Potansiyel Etki Nedir?" aria-label="Potansiyel Etki Analizi açıklaması">?</button>
-                    </div>
-                    <div class="flex items-center gap-1.5 text-[10px] font-mono shrink-0">
-                        <span id="impactAssetClassText" class="text-slate-400">Kripto Para</span>
-                        <span class="text-slate-600" aria-hidden="true">·</span>
-                        <span id="impactVerdictText" class="font-bold text-slate-300">BEKLENİYOR</span>
-                    </div>
-                </div>
-
-                <!-- Net Etki Puanı & İki Yönlü Gösterge -->
-                <div class="flex items-baseline justify-between gap-2">
-                    <div class="flex items-baseline gap-1 font-mono tabular-nums">
-                        <span id="impactNetScoreVal" class="text-2xl font-bold text-white">0</span>
-                        <span class="text-[11px] text-slate-400">/ ±10</span>
-                    </div>
-                    <span id="impactPerspectiveText" class="text-[11px] text-slate-400 text-right truncate">Yükseliş (Long) yönüne göre</span>
-                </div>
-
-                <div class="mt-2">
-                    <div class="relative h-2 bg-appbg rounded-full border border-borderc/80 overflow-hidden">
-                        <div class="absolute left-1/2 top-0 bottom-0 w-px bg-slate-500/70 z-10"></div>
-                        <div id="impactBarFill" class="absolute top-0 bottom-0 bg-slate-500 transition-all duration-300" style="left: 50%; width: 0%;"></div>
-                    </div>
-                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums mt-1">
-                        <span>-10 Olumsuz</span>
-                        <span>0 Nötr</span>
-                        <span>+10 Olumlu</span>
-                    </div>
-                </div>
-
-                <p id="impactSummaryText" class="text-xs text-slate-300 mt-2 leading-snug">Seçili ürün için dış etkenler analiz ediliyor...</p>
-
-                <!-- Etkileşimli Filtre Sekmeleri -->
-                <div class="mt-2.5 flex items-center justify-between gap-2 flex-wrap border-t border-borderc/70 pt-2.5">
-                    <div id="impactTabsRow" class="flex items-center gap-1 bg-appbg/80 p-0.5 rounded-lg border border-borderc/80">
-                        <button type="button" data-impact-tab="all" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md bg-card text-white whitespace-nowrap shrink-0 transition">Tümü</button>
-                        <button type="button" data-impact-tab="positive" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md text-slate-400 hover:text-emerald-300 whitespace-nowrap shrink-0 transition">Olumlu</button>
-                        <button type="button" data-impact-tab="negative" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md text-slate-400 hover:text-rose-300 whitespace-nowrap shrink-0 transition">Olumsuz</button>
-                        <button type="button" data-impact-tab="news" class="impact-tab-btn px-2 py-1 text-[11px] font-semibold rounded-md text-slate-400 hover:text-sky-300 whitespace-nowrap shrink-0 transition">Haberler</button>
-                    </div>
-                    <button id="impactToggleDetailsBtn" type="button" aria-expanded="false" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 transition">
-                        Detayları Aç
-                    </button>
-                </div>
-
-                <!-- Etken & Haber Listesi (İnce Ayırıcılı Düz Yapı) -->
-                <div id="impactListContainer" data-testid="impact-list" class="mt-2 divide-y divide-borderc/60 max-h-64 overflow-y-auto"></div>
-            </div>
-
-            <!-- 7. 1000 BARLIK MİNİ BACKTEST KARNESİ -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
-                <div class="flex items-center justify-between gap-2 mb-2.5">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-mono text-[11px] font-bold flex items-center justify-center">7</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Mini Backtest Karnesi</h2>
-                        <button type="button" data-concept="mini_backtest" class="help-dot" title="1000 Barlık Mini Backtest Karnesi Nedir?" aria-label="Mini Backtest açıklaması">?</button>
-                        <button type="button" data-concept="adaptive_backtest" class="help-dot" title="Sembole Özel Uyarlanabilir Geçmiş Puanı" aria-label="Uyarlanabilir geçmiş puanı açıklaması">?</button>
-                        <button type="button" data-concept="profit_factor" class="help-dot" title="Kâr Faktörü, Beklenti &amp; Maksimum Düşüş" aria-label="Kâr Faktörü açıklaması">?</button>
-                    </div>
-                    <span id="btWinRateBadge" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">İsabet: -</span>
-                </div>
-                <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums mb-2">
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
-                        <span class="font-sans text-[10px] text-slate-400 block">Sinyal</span>
-                        <span id="btTotalVal" class="text-white font-bold text-xs block mt-0.5">0</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
-                        <span class="font-sans text-[10px] text-slate-400 block">TP2 / TP1 / SL</span>
-                        <span id="btSplitVal" class="text-slate-200 font-bold text-xs block mt-0.5">0 / 0 / 0</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center">
-                        <span class="font-sans text-[10px] text-slate-400 block">Net Getiri (R)</span>
-                        <span id="btNetRVal" class="text-slate-300 font-bold text-xs block mt-0.5">0.0R</span>
-                    </div>
-                </div>
-                <div class="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums mb-2">
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Toplam kazanç / Toplam kayıp (komisyon dahil; 1.5+ güçlü)">
-                        <span class="font-sans text-[10px] text-slate-400 block">Kâr Faktörü</span>
-                        <span id="btPfVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Her kapalı işlem başına ortalama R getirisi">
-                        <span class="font-sans text-[10px] text-slate-400 block">İşlem Başı Ort.</span>
-                        <span id="btExpVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
-                    </div>
-                    <div class="bg-appbg/80 p-2 rounded-xl border border-borderc/70 text-center" title="Zirveden en büyük R düşüşü ve en uzun kayıp serisi">
-                        <span class="font-sans text-[10px] text-slate-400 block">Maks. Düşüş</span>
-                        <span id="btDdVal" class="text-slate-300 font-bold text-xs block mt-0.5">-</span>
-                    </div>
-                </div>
-                <div id="btAdaptiveNotice" class="hidden mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug"></div>
-                <div id="btRunnerLine" class="hidden mb-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-200 leading-snug flex items-center justify-between gap-2 flex-wrap"></div>
-                <div class="w-full h-1.5 bg-appbg rounded-full overflow-hidden border border-borderc/80 mb-2">
-                    <div id="btWinBar" class="h-full bg-indigo-400 rounded-full transition-all duration-300" style="width: 0%;"></div>
-                </div>
-                <div id="btTradesList" class="space-y-1.5 max-h-44 overflow-y-auto text-[11px]">
-                    <div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Geçmiş sinyaller hesaplanıyor...</div>
-                </div>
-            </div>
-
             <!-- 8. İŞLEM PLANI (KIRILAN ÇİZGİ + ATR STOP & KIRILIMA SABİT ENTRY/TP1/TP2) -->
-            <div class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg">
+            <div data-card-key="trade_plan" class="bg-panel border border-borderc rounded-2xl p-3.5 shadow-lg w-full h-full lg:h-auto flex flex-col">
                 <div class="flex items-center justify-between gap-2 mb-2.5">
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="w-5 h-5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold flex items-center justify-center">8</span>
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">İşlem Planı (ATR + MTF)</h2>
-                        <span id="planCurrencyBadge" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35" title="İşlem Planı Para Birimi">₮ USDT</span>
+                        <span id="planCurrencyBadge" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35" title="İşlem Planı Para Birimi">$ USD</span>
                         <button type="button" data-concept="atr_stop" class="help-dot" title="Kırılan Çizgi + ATR(14) Stop-Loss &amp; Min R:R" aria-label="ATR Stop açıklaması">?</button>
                         <button type="button" data-concept="tp1_tp2" class="help-dot" title="Kırılıma Sabitlenen TP1 (%61.8) &amp; TP2 Ana Hedef" aria-label="TP1 ve TP2 açıklaması">?</button>
                     </div>
@@ -971,7 +867,7 @@
             </div>
 
             <!-- 9. 🎯 ABD OPSİYON KONTRAT REHBERİ (HV20/HV60 + IV CRUSH + DTE + DELTA + THETA) -->
-            <div id="optionsPlannerCard" class="bg-panel border border-cyan-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5">
+            <div data-card-key="options" id="optionsPlannerCard" class="bg-panel border border-cyan-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5 w-full h-full lg:h-auto flex flex-col">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div class="flex items-center gap-1.5">
                         <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono text-[11px] font-bold flex items-center justify-center">🎯</span>
@@ -984,6 +880,114 @@
                     ABD hissesi analiz edildiğinde HV20/HV60 prim ucuzluğu, bilanço IV Crush kalkanı, önerilen vade (DTE), Delta ve Theta zaman stopu burada otomatik hesaplanır.
                 </div>
             </div>
+
+            <!-- TAHMİN & OLASILIK MOTORU (18 KATMANLI MELEZ PROJEKSİYON) -->
+            <div data-card-key="forecast" id="forecastCard" class="bg-panel border border-cyan-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5 w-full h-full lg:h-auto flex flex-col">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold flex items-center justify-center">◎</span>
+                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Tahmin &amp; Olasılık Motoru</h2>
+                        <button type="button" data-concept="forecast_engine" class="help-dot" aria-label="Tahmin ve Olasılık Motoru açıklaması">?</button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="forecastGradeBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-300">--</span>
+                        <div id="forecastHorizonSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
+                            <button type="button" data-fc-h="5" class="fc-h-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">5m</button>
+                            <button type="button" data-fc-h="10" class="fc-h-btn px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 transition">10m</button>
+                            <button type="button" data-fc-h="20" class="fc-h-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">20m</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Yön Olasılık Çubuğu -->
+                <div class="bg-card/80 border border-borderc rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] font-semibold">
+                        <span id="forecastDirLabel" class="text-slate-200">Hesaplanıyor...</span>
+                        <span id="forecastProbText" class="font-mono text-cyan-300">--</span>
+                    </div>
+                    <div class="w-full h-2 bg-rose-500/30 rounded-full overflow-hidden border border-borderc/80 flex">
+                        <div id="forecastUpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 50%;"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                        <span id="forecastUpPctLbl" class="text-emerald-300">Yükseliş: %--</span>
+                        <span id="forecastAsymLbl" class="text-slate-300">Asimetri: --</span>
+                        <span id="forecastDownPctLbl" class="text-rose-300">Düşüş: %--</span>
+                    </div>
+                </div>
+
+                <!-- 3 Fiyat Koridoru (Temkinli / Beklenen Orta / İyimser) -->
+                <div class="grid grid-cols-3 gap-1.5 text-center">
+                    <div class="bg-card/70 border border-rose-500/25 rounded-xl p-2">
+                        <div class="text-[9px] font-bold text-rose-300/90 uppercase">Temkinli Alt</div>
+                        <div id="forecastBearPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
+                        <div id="forecastBearPct" class="text-[10px] font-mono text-rose-400">-</div>
+                    </div>
+                    <div class="bg-card/90 border border-cyan-500/35 rounded-xl p-2">
+                        <div class="text-[9px] font-bold text-cyan-300 uppercase">Beklenen Orta</div>
+                        <div id="forecastMedPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
+                        <div id="forecastMedPct" class="text-[10px] font-mono text-cyan-300">-</div>
+                    </div>
+                    <div class="bg-card/70 border border-emerald-500/25 rounded-xl p-2">
+                        <div class="text-[9px] font-bold text-emerald-300/90 uppercase">İyimser Üst</div>
+                        <div id="forecastBullPrice" class="text-xs font-mono font-bold text-white tabular-nums mt-0.5">-</div>
+                        <div id="forecastBullPct" class="text-[10px] font-mono text-emerald-400">-</div>
+                    </div>
+                </div>
+
+                <!-- TP1 vs Stop Temas Olasılığı + Tahmin İptal Eşiği -->
+                <div id="forecastPlanBox" class="hidden bg-card/70 border border-borderc rounded-xl p-2.5 space-y-1">
+                    <div class="flex items-center justify-between text-[10px] font-bold text-slate-300 uppercase">
+                        <span>Hedef mi, Stop mu?</span>
+                        <span id="forecastEtaLbl" class="font-mono text-cyan-300"></span>
+                    </div>
+                    <div id="forecastPlanProbRow" class="flex items-center justify-between text-[11px] font-mono"></div>
+                </div>
+
+                <div id="forecastInvalidBox" class="bg-appbg/70 border border-borderc/80 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-300 leading-snug">
+                    İptal eşiği hesaplanıyor...
+                </div>
+
+                <!-- Rejim, Üst Vade, Tarih Tekerrürü & Doğruluk Karnesi Özeti -->
+                <div id="forecastMetaBadges" class="flex flex-wrap gap-1.5"></div>
+                <div id="forecastModelVotes" class="grid grid-cols-2 gap-1.5 text-[10px]"></div>
+                <div id="forecastCalibSummary" class="text-[10px] text-slate-400 leading-snug border-t border-borderc/70 pt-1.5"></div>
+            </div>
+
+            <!-- YAPAY ZEKA ANALİST & 4 AJANLI YATIRIM KURULU -->
+            <div data-card-key="ai" id="aiAnalystCard" class="bg-panel border border-purple-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5 w-full h-full lg:h-auto flex flex-col">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center">✦</span>
+                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Yapay Zeka Analist</h2>
+                        <button type="button" data-concept="agent_committee" class="help-dot" title="4 Ajanlı Yatırım Kurulu nedir?" aria-label="4 Ajanlı Yatırım Kurulu açıklaması">?</button>
+                    </div>
+                    <div id="aiProviderSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
+                        <button type="button" data-ai-provider="auto" class="ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition">Oto</button>
+                        <button type="button" data-ai-provider="gemini" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">Gemini</button>
+                        <button type="button" data-ai-provider="openai" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">ChatGPT</button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button id="runCommitteeBtn" type="button" title="Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel inceler; Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:from-cyan-300 hover:to-purple-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
+                        <span>🧠</span>
+                        <span id="runCommitteeBtnText">4 Ajanlı Kurul</span>
+                    </button>
+                    <button id="runAiAnalysisBtn" type="button" title="Tek çağrılık hızlı yapay zeka yorumu" class="px-2.5 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/45 text-purple-100 font-bold text-[11px] transition flex items-center justify-center gap-1 shrink-0">
+                        <span>⚡</span>
+                        <span id="runAiAnalysisBtnText">Hızlı</span>
+                    </button>
+                    <button id="copyAiPromptBtn" type="button" title="Bu grafiğin 4 Ajanlı Kurul veya tekil analiz paketini Gemini, ChatGPT veya Claude sohbetine yapıştırılacak hazır metin olarak kopyalar" class="px-2.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-purple-500/40 text-purple-200 hover:text-white text-[11px] font-bold transition shrink-0 flex items-center gap-1">
+                        <span>📋</span>
+                        <span id="copyAiPromptBtnText">Kopyala</span>
+                    </button>
+                    <button id="openAiSetupBtn" type="button" title="Cloudflare Worker yapay zeka kurulumunu aç" class="px-2 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[11px] font-semibold transition shrink-0">
+                        ⚙
+                    </button>
+                </div>
+                <div id="aiAnalystOutput" class="text-xs text-slate-400 bg-appbg/70 border border-borderc/80 rounded-xl p-3 leading-relaxed">
+                    <b class="text-cyan-300">🧠 4 Ajanlı Kurul</b> (Teknik + Makro + Şeytanın Avukatı → Baş Hakem) veya <b class="text-purple-200">⚡ Hızlı Analist</b> ile bu grafiği tek tıkla değerlendirin; kararlar Öz-Denetim Meta-Denetmeni tarafından gerçek mumlarla takip edilir.
+                </div>
+            </div>
         </aside>
     </main>
 
@@ -993,7 +997,7 @@
             <div class="px-5 py-3.5 bg-card border-b border-borderc flex items-center justify-between">
                 <div>
                     <h3 class="text-sm font-bold text-white">Cloudflare Worker (Yahoo Finance, Haber &amp; Yapay Zeka Köprüsü)</h3>
-                    <p class="text-[11px] text-slate-400 mt-0.5">BIST, ABD, Avrupa hisseleri, haberler ve şifreli Gemini / ChatGPT bağlantısı</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">ABD hisseleri, ETF'ler, bilanço/haber akışı ve şifreli Gemini / ChatGPT bağlantısı</p>
                 </div>
                 <button id="closeWorkerBtn" type="button" aria-label="Worker penceresini kapat" class="text-slate-400 hover:text-white px-2 py-1 rounded-lg text-sm">✕</button>
             </div>
@@ -1527,6 +1531,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261207i1"></script>
+    <script type="module" src="./js/app.js?v=20261207j1"></script>
 </body>
 </html>
