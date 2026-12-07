@@ -948,21 +948,27 @@
                 <div id="planGuardNotice" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
                 <div id="coachMemoryHint" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
 
-                <!-- R-Bazlı Pozisyon Boyutu & Breakeven Hesaplayıcı -->
+                <!-- Pozisyon Bütçesi / R-Bazlı Hesaplayıcı -->
                 <div id="riskSizingBox" class="mt-auto pt-2">
                     <div class="p-2 rounded-xl bg-appbg/80 border border-borderc/80 space-y-2 text-[11px]">
                         <div class="flex items-center justify-between gap-1.5 flex-wrap">
                             <div class="flex items-center gap-1">
-                                <span class="font-bold text-amber-300 text-[10px] uppercase tracking-wider">⚖ Pozisyon (R)</span>
-                                <button type="button" data-concept="position_sizing" class="help-dot" title="R-Bazlı Pozisyon Boyutu &amp; Breakeven Planı" aria-label="Pozisyon boyutu açıklaması">?</button>
+                                <span class="font-bold text-amber-300 text-[10px] uppercase tracking-wider">⚖ Pozisyon</span>
+                                <div id="riskModeSwitcher" class="inline-flex items-center bg-panel p-0.5 rounded-md border border-borderc text-[9px] font-semibold">
+                                    <button type="button" data-risk-mode="budget" data-tip-title="Pozisyon Bütçesi Modu (Varsayılan)" data-tip="Girdiğiniz tutar doğrudan BU işlem için ayırdığınız bütçedir (örn. $1,000 → Adet = $1,000 / Giriş Fiyatı; Stop Riski = Adet × Stop Mesafesi)." class="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 transition">Bütçe</button>
+                                    <button type="button" data-risk-mode="equity" data-tip-title="Toplam Kasa (R%) Modu" data-tip="Girdiğiniz tutar toplam kasanızdır; kasanın R% kadarı riske edilerek adet hesaplanır." class="px-1.5 py-0.5 rounded text-slate-400 hover:text-white transition">Kasa R</button>
+                                </div>
+                                <button type="button" data-concept="position_sizing" class="help-dot" title="Pozisyon Bütçesi &amp; R-Bazlı Hesaplama" aria-label="Pozisyon boyutu açıklaması">?</button>
                             </div>
                             <div class="flex items-center gap-1 font-mono text-[10px]">
-                                <label for="riskEquityInput" class="text-slate-400 font-sans">Kasa:</label>
-                                <input id="riskEquityInput" type="number" min="100" step="100" value="10000" aria-label="Kasa tutarı"
+                                <label id="riskEquityLabel" for="riskEquityInput" class="text-slate-400 font-sans">Bütçe:</label>
+                                <input id="riskEquityInput" type="number" min="10" step="100" value="1000" aria-label="Pozisyon bütçesi veya kasa tutarı"
                                     class="w-16 bg-panel border border-borderc rounded px-1 py-0.5 text-white font-bold text-right focus:outline-none focus:border-sky-400">
-                                <label for="riskPctInput" class="text-slate-400 font-sans">R%:</label>
-                                <input id="riskPctInput" type="number" min="0.1" max="25" step="0.5" value="1" aria-label="İşlem başı risk yüzdesi"
-                                    class="w-11 bg-panel border border-borderc rounded px-1 py-0.5 text-amber-300 font-bold text-right focus:outline-none focus:border-sky-400">
+                                <span id="riskPctFieldWrap" class="hidden items-center gap-1">
+                                    <label for="riskPctInput" class="text-slate-400 font-sans">R%:</label>
+                                    <input id="riskPctInput" type="number" min="0.1" max="25" step="0.5" value="1" aria-label="İşlem başı risk yüzdesi"
+                                        class="w-11 bg-panel border border-borderc rounded px-1 py-0.5 text-amber-300 font-bold text-right focus:outline-none focus:border-sky-400">
+                                </span>
                             </div>
                         </div>
                         <div class="grid grid-cols-3 gap-1 font-mono tabular-nums text-center">
@@ -971,16 +977,16 @@
                                 <span id="riskQtyVal" class="text-white font-bold text-[10.5px] block">-</span>
                             </div>
                             <div class="bg-card/80 p-1.5 rounded-lg border border-borderc/60">
-                                <span class="font-sans text-[9px] text-slate-400 block">Risk (1R)</span>
+                                <span id="riskAmountLabel" class="font-sans text-[9px] text-slate-400 block">Stop Riski</span>
                                 <span id="riskAmountVal" class="text-rose-300 font-bold text-[10.5px] block">-</span>
                             </div>
                             <div class="bg-card/80 p-1.5 rounded-lg border border-borderc/60">
-                                <span class="font-sans text-[9px] text-slate-400 block">Tutar</span>
+                                <span id="riskPosLabel" class="font-sans text-[9px] text-slate-400 block">Bütçe</span>
                                 <span id="riskPosVal" class="text-sky-300 font-bold text-[10.5px] block">-</span>
                             </div>
                         </div>
                         <div id="riskBreakevenLine" class="text-[10px] text-slate-300 bg-panel/70 px-2 py-1.5 rounded-lg border border-borderc/60 leading-snug">
-                            Aktif işlem planı oluştuğunda adet, TP1 %20 / %80 Runner planı ve Akıllı Risk önerisi otomatik hesaplanır.
+                            Aktif işlem planı oluştuğunda adet, TP1 %20 / %80 Runner planı ve Akıllı Ölçekleme önerisi otomatik hesaplanır.
                         </div>
                     </div>
                 </div>
@@ -1547,6 +1553,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261207n1"></script>
+    <script type="module" src="./js/app.js?v=20261207o1"></script>
 </body>
 </html>
