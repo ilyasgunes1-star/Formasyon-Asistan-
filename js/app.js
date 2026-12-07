@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207c1';
+} from './dataService.js?v=20261207d1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207c1';
+} from './impactEngine.js?v=20261207d1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207c1';
+} from './autocompleteService.js?v=20261207d1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207c1';
+} from './indicators.js?v=20261207d1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207c1';
+} from './patternEngine.js?v=20261207d1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207c1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207d1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207c1';
+} from './tradePlanAndBacktest.js?v=20261207d1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207c1';
+} from './chartManager.js?v=20261207d1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207c1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207d1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207c1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207c1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207d1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207d1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -108,14 +108,14 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync
-} from './cloudSync.js?v=20261207c1';
+} from './cloudSync.js?v=20261207d1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207c1';
+} from './journalCardRenderer.js?v=20261207d1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,14 +131,14 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207c1';
+} from './radarUniverses.js?v=20261207d1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207c1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207d1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207c1';
+} from './tradeCoachAgent.js?v=20261207d1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -152,21 +152,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207c1';
+} from './selfAuditAgent.js?v=20261207d1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207c1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207d1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207c1';
+} from './aiAnalyst.js?v=20261207d1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207c1';
+} from './agentCommittee.js?v=20261207d1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -3254,6 +3254,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         structureAligned: Boolean(qualMods.structureAligned),
         structureEventLabel: qualMods.structureEventLabel || '',
         hasBreakout: Boolean(pat && pat.breakoutDir),
+        breakoutAge: (pat && pat.breakoutIdx !== null && Number.isFinite(pat.breakoutIdx)) ? Math.max(0, (bars.length - 1) - pat.breakoutIdx) : null,
         retestConfirmed: Boolean(pat && pat.retestConfirmed),
         liquiditySweep: Boolean(pat && pat.liquiditySweep && dir && pat.liquiditySweep.dir === dir),
         isStrongBreakoutClose: Boolean(pat && pat.isStrongBreakoutClose),
@@ -3360,7 +3361,7 @@ function stopRadarScan(silent = false) {
     state.radarAgentRunning = false;
     if ($('runRadarScanBtn')) {
         $('runRadarScanBtn').disabled = false;
-        $('runRadarScanBtn').textContent = 'Yeniden Tara';
+        $('runRadarScanBtn').textContent = '🔍 Tara';
     }
     if ($('runBatchBacktestBtn')) {
         $('runBatchBacktestBtn').disabled = false;
@@ -3681,7 +3682,7 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
         state.radarScanning = false;
         if ($('runRadarScanBtn')) {
             $('runRadarScanBtn').disabled = false;
-            $('runRadarScanBtn').textContent = 'Yeniden Tara';
+            $('runRadarScanBtn').textContent = '🔍 Tara';
         }
         if ($('runBatchBacktestBtn')) {
             $('runBatchBacktestBtn').disabled = false;
@@ -3811,7 +3812,7 @@ function renderRadarResults() {
         if (state.radarScanning) {
             box.innerHTML = `<div class="text-center py-8 text-sky-300">${escHtml(u.label)} taranıyor... Seçili sekmedeki fırsatlar bulunduğunda burada anında listelenecek.</div>`;
         } else if (state.radarResults.length === 0) {
-            box.innerHTML = `<div class="text-center py-8 text-slate-400">Taramak istediğiniz kategori veya piyasaya tıklayın <span class="text-slate-500">(veya <b class="text-slate-200">${escHtml(u.label)}</b> için "Taramayı Başlat" butonuna basın)</span>.</div>`;
+            box.innerHTML = `<div class="text-center py-8 text-slate-400">Yukarıdan kategori ve piyasayı seçip <b class="text-sky-300">🔍 Tara</b> butonuna basın <span class="text-slate-500">(Seçili: <b class="text-slate-200">${escHtml(u.label)}</b>)</span>.</div>`;
         } else {
             let extraHint = '<br><span class="text-[11px] text-slate-500">Üstteki sekmeleri veya yön filtresini değiştirerek diğer fırsatları görebilirsiniz.</span>';
             if (preset === 'double' && pulse.readyCount > 0) {
@@ -4474,7 +4475,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     if (seq === state.radarSeq) {
         state.radarScanning = false;
         $('runRadarScanBtn').disabled = false;
-        $('runRadarScanBtn').textContent = 'Yeniden Tara';
+        $('runRadarScanBtn').textContent = '🔍 Tara';
         if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = false;
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
@@ -6306,7 +6307,26 @@ function bindEvents() {
         showToast('Favoriler varsayılana sıfırlandı.');
     });
 
-    // Piyasa & Favori Sinyal Radarı (açılışta otomatik tarama yapmaz; kategori/evren tıklanınca tarar)
+    // Piyasa & Favori Sinyal Radarı (sadece 🔍 Tara butonuna basılınca seçili piyasayı tarar)
+    function selectRadarUniverseOnly(nextId) {
+        const u = getRadarUniverse(nextId);
+        stopRadarScan(true);
+        state.radarUniverse = u.id;
+        state.radarViewMode = 'live';
+        state.radarResults = [];
+        state.radarAgentResult = null;
+        if (state.radarLastByCat && u.category) {
+            state.radarLastByCat[u.category] = u.id;
+        }
+        updateRadarUniverseTabsUI();
+        if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
+        const count = getRadarUniverseSymbols(u.id, state.favorites).length;
+        if ($('radarProgressText')) {
+            $('radarProgressText').textContent = `${u.shortLabel} (${count} sembol) seçildi — başlatmak için "🔍 Tara" butonuna basın.`;
+        }
+        renderRadarResults();
+    }
+
     $('openRadarBtn').addEventListener('click', () => {
         $('radarTfBadge').textContent = state.timeframe.toUpperCase();
         updateRadarUniverseTabsUI();
@@ -6314,7 +6334,9 @@ function bindEvents() {
         syncRadarAutoScan();
         if (!state.radarScanning) {
             if (state.radarResults.length === 0 && $('radarProgressText')) {
-                $('radarProgressText').textContent = 'Hazır — taramak için yukarıdan bir kategori veya piyasa seçin.';
+                const u = getRadarUniverse(state.radarUniverse);
+                const count = getRadarUniverseSymbols(u.id, state.favorites).length;
+                $('radarProgressText').textContent = `${u.shortLabel} (${count} sembol) seçili — kategori/piyasa seçip "🔍 Tara" butonuna basın.`;
             }
             if (state.radarViewMode === 'live') renderRadarResults();
         }
@@ -6334,12 +6356,7 @@ function bindEvents() {
             if (!catList.length) return;
             const preferred = state.radarLastByCat && state.radarLastByCat[cat];
             const nextId = catList.some(x => x.id === preferred) ? preferred : catList[0].id;
-            stopRadarScan(true);
-            if (state.radarViewMode === 'batch_bt') {
-                runBatchBacktestRadar(nextId);
-            } else {
-                runMarketRadar(nextId);
-            }
+            selectRadarUniverseOnly(nextId);
         });
     }
     if ($('radarUniverseTabs')) {
@@ -6348,12 +6365,7 @@ function bindEvents() {
             if (!btn) return;
             const nextId = btn.dataset.radarUniverse;
             if (!nextId) return;
-            stopRadarScan(true);
-            if (state.radarViewMode === 'batch_bt') {
-                runBatchBacktestRadar(nextId);
-            } else {
-                runMarketRadar(nextId);
-            }
+            selectRadarUniverseOnly(nextId);
         });
     }
     $('runRadarScanBtn').addEventListener('click', () => {

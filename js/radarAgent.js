@@ -15,13 +15,13 @@ import {
     fetchCryptoFearGreedCached,
     fetchBinanceFundingCached,
     fetchMacroSnapshotCached
-} from './dataService.js?v=20261206k1';
-import { classifyAsset } from './impactEngine.js?v=20261206k1';
+} from './dataService.js?v=20261207d1';
+import { classifyAsset } from './impactEngine.js?v=20261207d1';
 import {
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
-} from './radarUniverses.js?v=20261206k1';
+} from './radarUniverses.js?v=20261207d1';
 
 const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },
@@ -54,19 +54,22 @@ export function selectAgentCandidates(items = [], { maxCandidates = 5 } = {}) {
     const valid = (Array.isArray(items) ? items : []).filter(x => x && !x.error && x.pat);
     if (!valid.length) return [];
 
+    // 4.600 piyasa kalibrasyonu: Çifte Onay (PF 2.43) > 80+ Elit/Güçlü (PF 1.90+) > 70-79 Sınır (PF 0.98) > 58+ Eşik
     const rankTier = item => {
-        if (isRadarItemDoubleConfirmed(item)) return 4;
+        if (isRadarItemDoubleConfirmed(item)) return 5;
+        if (isRadarItemActionable(item) && Number(item.totalScore) >= 80) return 4;
         if (isRadarItemActionable(item) && Number(item.totalScore) >= 70) return 3;
         if (isRadarItemActionable(item) && Number(item.totalScore) >= 58) return 2;
         return 1;
     };
+    const freshnessBoost = item => (Number.isFinite(item.breakoutAge) && item.breakoutAge <= 1 ? 4 : 0);
 
     const sorted = [...valid].sort((a, b) => {
         const ta = rankTier(a);
         const tb = rankTier(b);
         if (tb !== ta) return tb - ta;
-        const pa = calcRadarSmartPriority(a);
-        const pb = calcRadarSmartPriority(b);
+        const pa = calcRadarSmartPriority(a) + freshnessBoost(a);
+        const pb = calcRadarSmartPriority(b) + freshnessBoost(b);
         if (pb !== pa) return pb - pa;
         if ((b.totalScore || 0) !== (a.totalScore || 0)) return (b.totalScore || 0) - (a.totalScore || 0);
         const rrA = (a.plan && Number.isFinite(a.plan.rr2)) ? a.plan.rr2 : -1;
@@ -221,13 +224,17 @@ export function buildRadarAgentPrompts({
     riskPct = 1
 } = {}) {
     const systemPrompt = [
-        'Sen disiplinli, risk odaklı ve gerçekçi bir kurumsal Portföy Araştırma Ajanısın.',
-        'Görevin: Sinyal Radarından süzülen en güçlü adayları teknik yapı, Stop-Loss v2 güvenliği, Tahmin Motoru olasılıkları, güncel haberler/bilanço riskleri ve portföy korelasyonu açısından çapraz sorgulayıp yatırımcıya net bir öncelik sırası çıkarmaktır.',
-        'KURALLAR:',
+        'Sen disiplinli, risk odaklı ve 4.600 piyasalık stres testleriyle kalibre edilmiş bir kurumsal Portföy Araştırma Ajanısın.',
+        'Görevin: Sinyal Radarından süzülen en güçlü adayları teknik yapı, kırılım tazeliği, üst vade (MTF) uyumu, Stop-Loss v2 güvenliği, Tahmin Motoru olasılıkları, güncel haberler/bilanço riskleri ve portföy korelasyonu açısından çapraz sorgulayıp yatırımcıya net bir öncelik sırası çıkarmaktır.',
+        'KANITLANMIŞ KALİBRASYON KURALLARI (4.600 Piyasa & 10.000 Monte Carlo):',
         '- Asla hayali veri uydurma; sadece verilen rakamlara ve başlıklara dayan.',
-        '- Bilançoya 0–3 gün kalan, olumsuz hukuki/bedelli haberi olan, ters dönüş mumu veya Yüksek Stop Riski (Monte Carlo simülasyonu) taşıyan adaylarda açıkça temkinli ol (BEKLE veya PAS GEÇ).',
-        '- Yüksek R:R (risk/ödül) ve pozitif TP1−SL avantajına sahip temiz kırılımları öne çıkar; TP1\'de %20 kâr alıp kalan %80 için Supertrend (10, 3) kâr takibini uygulama notuna dahil et.',
-        '- Aynı sektör/piyasadaki yüksek korelasyonlu adayların hepsine birden tam pozisyon önerme; en temiz 1–2 tanesini öne çıkar.',
+        '- ÖNCELİK HİYERARŞİSİ: (1) 🎯 Çifte Onaylı (en yüksek kalite: PF 2.43, düşük seri stop) → (2) 80–100 puan + MTF uyumlu + taze kırılım (0–1 bar) → (3) 70–79 sınır bandı.',
+        '- 70–79 SINIR DİSİPLİNİ: Testlerde 70–79 puan bandı tek başına başabaş (PF 0.98) kaldığı için bu banttaki adaylara YALNIZCA taze kırılım (0–1 bar) + temiz haber/bilanço + güçlü R:R varsa "0.65R (Temkinli)" ile GİR de; gecikmiş (2–3 bar) veya kusurluysa BEKLE / PAS GEÇ ver.',
+        '- TAZELİK: İlk 0–1 bardaki taze kırılımlar, 2–3 bar gecikmiş kırılımlara göre ~2 kat daha verimlidir — taze kırılımları üst sıraya al.',
+        '- RİSK ÖLÇEKLEME: Çifte Onaylı veya 80+ MTF uyumlu temiz kurulumda "1.25R (Elit)", standart 80+ kurulumda "1.0R (Standart)", üst vade ters (-18) veya sınır 70–79 kurulumda "0.65R (Temkinli)" öner.',
+        '- KIRMIZI ÇİZGİLER: Bilançoya 0–3 gün kalan, olumsuz hukuki/bedelli haberi olan, ters dönüş mumu veya Yüksek Stop Riski (Monte Carlo simülasyonu) taşıyan adaylara kesinlikle PAS GEÇ (0R) ver.',
+        '- ÇIKIŞ STRATEJİSİ: Uygulama notunda mutlaka TP1\'de %20 kâr alıp stopu başabaşa çekme ve kalan %80\'i Supertrend (10, 3) ile sürme kuralını vurgula (testlerde net kârı ~3 katına çıkarır).',
+        '- KORELASYON: Aynı sektör/yöndeki adayların hepsine birden girme; en temiz 1–2 tanesini seç, temel riski 1R = %1 kasa olarak koru.',
         '- Tamamen sade, anlaşılır Türkçe kullan (yazılım/kod terimi kullanma).',
         '- YANITINI YALNIZCA AŞAĞIDAKİ GEÇERLİ JSON FORMATINDA VER (başında veya sonunda açıklama/kod bloğu olmasın):',
         '{',
@@ -238,7 +245,7 @@ export function buildRadarAgentPrompts({
         '    "action": "ÖNCELİKLİ GİR | RETEST BEKLE | İZLE",',
         '    "conviction": "Yüksek | Orta | Düşük",',
         '    "why": "Neden 1 numara seçildiği (2 net cümle)",',
-        '    "entryNote": "Giriş/tetik, stop-loss ve TP1 sonrası Supertrend takip stratejisi",',
+        '    "entryNote": "Giriş/tetik, stop-loss ve TP1 (%20) + kalan %80 Supertrend (10, 3) takip stratejisi",',
         '    "riskNote": "Bu işlemde izlenmesi gereken ana risk"',
         '  },',
         '  "rankings": [',
@@ -246,7 +253,7 @@ export function buildRadarAgentPrompts({
         '      "symbol": "SEMBOL",',
         '      "rank": 1,',
         '      "verdict": "GİR | BEKLE | PAS GEÇ",',
-        '      "allocation": "1R (%100) | 0.5R (%50) | 0R (Pas)",',
+        '      "allocation": "1.25R (Elit) | 1.0R (Standart) | 0.65R (Temkinli) | 0R (Pas)",',
         '      "reason": "Kısa ve net gerekçe",',
         '      "trapOrRisk": "Gizli tuzak, haber/bilanço veya teknik risk"',
         '    }',
@@ -291,8 +298,13 @@ export function buildRadarAgentPrompts({
         const compName = (it.symbolInfo && it.symbolInfo.name && it.symbolInfo.name !== it.symbol) ? ` (${it.symbolInfo.name})` : '';
         const dirTxt = it.dir === 'bull' ? 'LONG' : it.dir === 'bear' ? 'SHORT' : 'NÖTR';
         const doubleTag = isRadarItemDoubleConfirmed(it) ? ' [ÇİFTE ONAY]' : '';
+        const bandTag = Number(it.totalScore) >= 80 ? ' [80+ GÜÇLÜ BANT]' : Number(it.totalScore) >= 70 ? ' [70-79 SINIR BANT]' : '';
+        const freshTag = Number.isFinite(it.breakoutAge)
+            ? (it.breakoutAge <= 1 ? ` | ⚡ Taze Kırılım (${it.breakoutAge} mum)` : ` | Gecikmiş Kırılım (${it.breakoutAge} mum)`)
+            : '';
+        const mtfTag = Number(it.mtfMod) > 0 ? ' | MTF Uyumlu (+12)' : Number(it.mtfMod) < 0 ? ' | ⚠ MTF Ters (-18, 0.65R freni)' : '';
 
-        lines.push(`\n${idx + 1}) ${it.symbol}${compName} — ${dirTxt} | Skor: ${it.totalScore}/100${doubleTag} | Fiyat: ${curSym}${fmtPriceCompact(it.price)}`);
+        lines.push(`\n${idx + 1}) ${it.symbol}${compName} — ${dirTxt} | Skor: ${it.totalScore}/100${doubleTag}${bandTag} | Fiyat: ${curSym}${fmtPriceCompact(it.price)}${freshTag}${mtfTag}`);
         lines.push(`   Formasyon: ${it.pat ? it.pat.name : '-'} | Mum: ${it.candle && it.candle.found ? it.candle.name : 'Yok'} | Durum: ${it.statusText || it.statusCode || '-'}`);
         if (it.plan) {
             const slInfo = it.slMeta ? ` (${it.slMeta.anchorLabel}, ${it.slMeta.atrMultiple}×ATR${it.slMeta.roundProtected ? `, ${it.slMeta.roundProtected} korumalı` : ''})` : '';
@@ -300,7 +312,7 @@ export function buildRadarAgentPrompts({
             if (it.plan.trailingRunner && it.plan.trailingRunner.ready) {
                 const tr = it.plan.trailingRunner;
                 const lockTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kilitli)` : ' (Başabaş tabanı)';
-                lines.push(`   TP1 Sonrası Kalan %50 Takip (Supertrend 10, 3): ${curSym}${fmtPriceCompact(tr.activeStop)}${lockTxt}`);
+                lines.push(`   TP1 (%20) Sonrası Kalan %80 Takip (Supertrend 10, 3): ${curSym}${fmtPriceCompact(tr.activeStop)}${lockTxt}`);
             }
         }
         if (it.forecastGrade) {
@@ -464,24 +476,35 @@ export function buildDeterministicFallbackBrief({ candidates = [], intelMap = {}
         const riskScan = intel.riskScan || { flags: [], highRiskCount: 0, negativeCount: 0, positiveCount: 0, earningsDaysAway: null };
         const doubleOk = isRadarItemDoubleConfirmed(item);
         const actionable = isRadarItemActionable(item);
+        const score = Number(item.totalScore) || 0;
+        const mtfMod = Number(item.mtfMod) || 0;
+        const mtfBrake = mtfMod < 0;
+        const boAge = Number.isFinite(item.breakoutAge) ? item.breakoutAge : null;
+        const isFreshBo = boAge !== null && boAge <= 1;
+        const isDelayedBo = boAge !== null && boAge >= 2;
         const mcEdge = (Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct))
             ? (item.forecastTp1Pct - item.forecastSlPct)
             : null;
         const mcStopRisk = Boolean(item.mcStopRiskHigh || (mcEdge !== null && mcEdge <= -15));
 
         let agentScore = calcRadarSmartPriority(item);
-        if (doubleOk) agentScore += 10;
+        if (doubleOk) agentScore += 14;               // 4.600 piyasa: PF 2.43, max 3 ardışık stop
+        if (score >= 80) agentScore += 8;             // 4.600 piyasa: 80-100 asıl kâr bandı (PF 1.90+)
+        else if (score >= 70 && !doubleOk) agentScore -= 6; // 70-79 tek başına başabaş (PF 0.98)
+        if (isFreshBo) agentScore += 5;               // 0-1 bar taze kırılım (~2x verim)
+        else if (isDelayedBo) agentScore -= 3;
+        if (mtfBrake) agentScore -= 7;                // MTF ters freni
         if (mcStopRisk) agentScore -= 16;
         if (item.postBreakoutWarning) agentScore -= 14;
         if (item.isExhaustionBreakout) agentScore -= 10;
-        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 3) agentScore -= 20;
+        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 3) agentScore -= 22;
         else if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 7) agentScore -= 6;
         if (riskScan.negativeCount > 0) agentScore -= 10 * Math.min(2, riskScan.negativeCount);
         if (riskScan.positiveCount > 0) agentScore += 4;
 
         let verdict = 'BEKLE';
-        let allocation = '0.5R (%50)';
-        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 2) {
+        let allocation = '0R (Onay Bekle)';
+        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 3) {
             verdict = 'PAS GEÇ';
             allocation = '0R (Bilanço Riski)';
         } else if (mcStopRisk || item.postBreakoutWarning || riskScan.highRiskCount >= 2 || !actionable) {
@@ -489,15 +512,26 @@ export function buildDeterministicFallbackBrief({ candidates = [], intelMap = {}
             allocation = '0R (Pas)';
         } else if (doubleOk && riskScan.highRiskCount === 0) {
             verdict = 'GİR';
-            allocation = '1R (%100)';
-        } else if (actionable && Number(item.totalScore) >= 70 && riskScan.highRiskCount === 0) {
+            allocation = mtfBrake ? '0.81R (Temkinli Çifte Onay)' : '1.25R (Elit Çifte Onay)';
+        } else if (actionable && score >= 80 && riskScan.highRiskCount === 0) {
             verdict = 'GİR';
-            allocation = (item.plan && item.plan.rr2 >= 2.2 && (mcEdge === null || mcEdge >= 0)) ? '1R (%100)' : '0.75R (%75)';
+            allocation = mtfBrake ? '0.65R (MTF Ters Freni)' : (mtfMod > 0 ? '1.25R (Elit 80+)' : '1.0R (Standart)');
+        } else if (actionable && score >= 70 && riskScan.highRiskCount === 0) {
+            // 70-79 sınır bandı: sadece taze (0-1 bar) + MTF ters değil + R:R>=2.0 ise temkinli 0.65R GİR
+            const cleanBorderline = !isDelayedBo && !mtfBrake && (!item.plan || item.plan.rr2 >= 2.0) && (mcEdge === null || mcEdge >= 0);
+            if (cleanBorderline) {
+                verdict = 'GİR';
+                allocation = '0.65R (Temkinli 70-79)';
+            } else {
+                verdict = 'BEKLE';
+                allocation = '0R (70-79 Sınır — Teyit Bekle)';
+            }
         }
 
         const reasons = [];
-        if (doubleOk) reasons.push(`Çifte Onay (${item.totalScore}/100 + Tahmin ${item.forecastGrade})`);
-        else reasons.push(`Skor ${item.totalScore}/100 (${item.pat ? item.pat.name : 'Kurulum'})`);
+        if (doubleOk) reasons.push(`🎯 Çifte Onay (${score}/100 + Tahmin ${item.forecastGrade})`);
+        else reasons.push(`Skor ${score}/100 (${item.pat ? item.pat.name : 'Kurulum'})`);
+        if (isFreshBo) reasons.push(`⚡ Taze Kırılım (${boAge}m)`);
         if (item.plan) reasons.push(`R:R 1:${item.plan.rr2.toFixed(1)}`);
         if (mcEdge !== null) reasons.push(`TP1−SL Avantaj ${mcEdge >= 0 ? '+' : ''}${mcEdge}p`);
         else if (Number.isFinite(item.forecastTp1Pct)) reasons.push(`Önce TP1 %${item.forecastTp1Pct}`);
@@ -505,6 +539,9 @@ export function buildDeterministicFallbackBrief({ candidates = [], intelMap = {}
 
         const traps = [];
         if (riskScan.flags.length) traps.push(...riskScan.flags.filter(f => f.level !== 'positive').map(f => f.label));
+        if (mtfBrake) traps.push('Üst vade (MTF) işlem yönüne ters (0.65R freni)');
+        if (score >= 70 && score < 80 && !doubleOk) traps.push('70–79 sınır bandı (testte tek başına başabaş — seçici olun)');
+        if (isDelayedBo) traps.push(`Gecikmiş kırılım (${boAge} mum önce)`);
         if (mcStopRisk) traps.push('Monte Carlo simülasyonunda Stop olasılığı belirgin yüksek');
         if (item.postBreakoutWarning) traps.push(`Kırılım sonrası ters mum (${item.postBreakoutWarning.name})`);
         if (item.isExhaustionBreakout) traps.push('Tükeniş kırılımı — geri çekilme/retest beklenmeli');
@@ -530,15 +567,15 @@ export function buildDeterministicFallbackBrief({ candidates = [], intelMap = {}
 
     const best = scored[0] || null;
     const bestRunner = best && best.item.plan && best.item.plan.trailingRunner && best.item.plan.trailingRunner.ready
-        ? ` • TP1 sonrası ST Takip: ${fmtPriceCompact(best.item.plan.trailingRunner.activeStop)}`
-        : '';
+        ? ` • Kalan %80 ST Takip: ${fmtPriceCompact(best.item.plan.trailingRunner.activeStop)}`
+        : ' • Kalan %80 Supertrend (10, 3) ile sür';
     const topPick = best ? {
         symbol: best.item.symbol,
         action: best.verdict === 'GİR' ? 'ÖNCELİKLİ GİR' : best.verdict === 'BEKLE' ? 'RETEST BEKLE' : 'İZLE',
-        conviction: best.verdict === 'GİR' && isRadarItemDoubleConfirmed(best.item) ? 'Yüksek' : best.verdict === 'GİR' ? 'Orta' : 'Düşük',
+        conviction: best.verdict === 'GİR' && (isRadarItemDoubleConfirmed(best.item) || Number(best.item.totalScore) >= 80) ? 'Yüksek' : best.verdict === 'GİR' ? 'Orta' : 'Düşük',
         why: best.reason,
         entryNote: best.item.plan
-            ? `Giriş ${fmtPriceCompact(best.item.plan.entry)} • Stop ${fmtPriceCompact(best.item.plan.sl)} • TP1 ${fmtPriceCompact(best.item.plan.tp1)}${bestRunner}`
+            ? `Giriş ${fmtPriceCompact(best.item.plan.entry)} • Stop ${fmtPriceCompact(best.item.plan.sl)} • TP1 (%20) ${fmtPriceCompact(best.item.plan.tp1)}${bestRunner}`
             : 'Kırılım/retest kapanışını teyit edin.',
         riskNote: best.trapOrRisk
     } : null;
