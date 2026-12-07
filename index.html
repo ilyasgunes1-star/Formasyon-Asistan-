@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0b1120">
-    <title>Formasyon &amp; Mum Teyit Asistanı — RSI Pro</title>
-    <meta name="description" content="Kripto, BIST ve global hisseler için sıkı formasyon tarayıcı, RSI uyumsuzluk, MTF filtresi, ATR işlem planı ve 1000 barlık mini backtest asistanı.">
-    <meta property="og:title" content="Formasyon &amp; Mum Teyit Asistanı — RSI Pro">
-    <meta property="og:description" content="Kripto, BIST ve global hisseler için sıkı formasyon tarayıcı, RSI uyumsuzluk, MTF filtresi, ATR işlem planı ve 1000 barlık mini backtest asistanı.">
+    <title>ABD Hisse &amp; Opsiyon Asistanı — Pro</title>
+    <meta name="description" content="ABD borsaları (Nasdaq, S&P 500, Mid/Small, Sektör ETF) için sıkı formasyon tarayıcı, SPY/QQQ/VIX rejim kalkanı, sektör liderliği pusulası ve yönlü Call/Put opsiyon kontrat planlayıcısı.">
+    <meta property="og:title" content="ABD Hisse &amp; Opsiyon Asistanı — Pro">
+    <meta property="og:description" content="ABD borsaları için sıkı formasyon tarayıcı, SPY/QQQ/VIX rejim kalkanı, sektör liderliği pusulası ve yönlü Call/Put opsiyon kontrat planlayıcısı.">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
 
@@ -285,7 +285,7 @@
         </div>
     </header>
 
-    <!-- 3B. CANLI ABD ÜÇLÜ PİYASA REJİMİ KALKANI (SPY • QQQ • ^VIX) -->
+    <!-- 3B. CANLI ABD ÜÇLÜ PİYASA REJİMİ KALKANI (SPY • QQQ • ^VIX) & SEKTÖR LİDERLİĞİ PUSULASI -->
     <div id="usTripleRegimeBar" class="border-b border-borderc/80 bg-appbg/90">
         <div class="max-w-[1920px] mx-auto px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div class="flex items-center gap-2 flex-wrap">
@@ -296,10 +296,28 @@
                 <span id="usRegimeSpyPill" class="px-2 py-0.5 rounded-md border border-borderc bg-panel text-slate-300 font-mono text-[10px]" data-tip-title="SPY (S&P 500 ETF)" data-tip="Genel ABD kurumsal piyasasının EMA50 ve EMA200 üzerindeki konumu.">SPY: —</span>
                 <span id="usRegimeQqqPill" class="px-2 py-0.5 rounded-md border border-borderc bg-panel text-slate-300 font-mono text-[10px]" data-tip-title="QQQ (Nasdaq-100 ETF)" data-tip="Teknoloji ve büyüme liderlerinin EMA50 üzerindeki konumu (gerçek veri testinde PF'yi 1.15 → 1.32 yükseltti).">QQQ: —</span>
                 <span id="usRegimeVixPill" class="px-2 py-0.5 rounded-md border border-borderc bg-panel text-slate-300 font-mono text-[10px]" data-tip-title="^VIX (Korku &amp; Opsiyon Primi Endeksi)" data-tip="VIX < 18: Opsiyon primleri ucuz. VIX 18–25: Normal. VIX ≥ 25: Yüksek korku ve pahalı prim — tek bacaklı Call yerine Debit Spread veya hisse önerilir.">VIX: —</span>
+                <button id="usSectorLeadersPill" type="button" class="px-2 py-0.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 font-mono text-[10px] font-semibold transition" data-tip-title="🔥 ABD Sektör Liderliği Pusulası" data-tip="11 S&P 500 Sektör ETF'i + SMH (Yarı İletken) SPY karşısında 20g/60g göreceli güç (RS) ve EMA50 trendine göre canlı sıralanır. 12 sektörün ısı haritasını açmak için tıklayın.">🔥 Liderler: Yükleniyor...</button>
             </div>
-            <div class="flex items-center gap-2">
-                <span id="usRegimeOptionsNote" class="text-[10px] text-slate-400 hidden xl:inline">SPY, QQQ ve ^VIX verisi yükleniyor...</span>
-                <button id="refreshUsRegimeBtn" type="button" data-tip-title="ABD Rejimini Yenile" data-tip="SPY, QQQ ve ^VIX günlük verisini yeniden çeker." class="px-2 py-0.5 rounded-md bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[10px] font-semibold transition">🔄</button>
+            <div class="flex items-center gap-1.5">
+                <span id="usRegimeOptionsNote" class="text-[10px] text-slate-400 hidden 2xl:inline">SPY, QQQ ve ^VIX verisi yükleniyor...</span>
+                <button id="toggleSectorCompassBtn" type="button" data-tip-title="📊 12 ABD Sektörü Isı Haritası" data-tip="Sektör ETF'lerini doğrudan kırılım işlemi yerine para akışı pusulası olarak kullanın; lider sektördeki lider hisselere odaklanın." class="px-2 py-0.5 rounded-md bg-card hover:bg-hoverc border border-borderc text-sky-300 hover:text-white text-[10px] font-semibold transition flex items-center gap-1">
+                    <span>📊 Sektör Pusulası</span>
+                    <span id="sectorCompassCaret" class="text-[9px]">▾</span>
+                </button>
+                <button id="refreshUsRegimeBtn" type="button" data-tip-title="ABD Rejimi &amp; Sektörleri Yenile" data-tip="SPY, QQQ, ^VIX ve 12 ABD Sektör ETF verisini yeniden çeker." class="px-2 py-0.5 rounded-md bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[10px] font-semibold transition">🔄</button>
+            </div>
+        </div>
+        <!-- Açılır 12 ABD Sektörü Liderlik Isı Haritası -->
+        <div id="usSectorCompassDrawer" class="hidden border-t border-borderc/60 bg-panel/80">
+            <div class="max-w-[1920px] mx-auto px-2.5 sm:px-4 py-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-white">📊 ABD Sektör Liderliği Pusulası (vs SPY • 20g / 60g RS + EMA50)</span>
+                        <span class="text-slate-400">ETF'ler ortalamaya döner — kırılım işlemi yerine <b class="text-emerald-300">Lider Sektördeki Bireysel ABD Hisselerini</b> seçmek için kullanın.</span>
+                    </div>
+                    <span id="usSectorCompassMeta" class="font-mono text-slate-400">ETF verisi hazırlanıyor...</span>
+                </div>
+                <div id="usSectorCompassGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5"></div>
             </div>
         </div>
     </div>
@@ -331,6 +349,7 @@
                         <button id="hudFavStarBtn" type="button" title="İzleme Listesine Ekle / Çıkar" aria-label="İzleme Listesine Ekle veya Çıkar" class="text-sm leading-none text-slate-400 hover:text-amber-300 transition">☆</button>
                         <span id="hudCurrencyBadge" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35" title="İşlem Para Birimi">$ USD</span>
                         <span id="hudExchangeTypeBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30" title="Borsa ve Varlık Türü">NASDAQ · ABD Hisse</span>
+                        <span id="hudSectorBadge" class="hidden text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border"></span>
                         <span class="text-slate-500 hidden sm:inline">•</span>
                         <span id="hudTf" class="font-mono font-bold text-sky-300" title="Aktif grafik zaman dilimi">1D</span>
                         <span id="hudSource" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30" title="Aktif fiyat veri sağlayıcısı">Yahoo/Worker</span>
@@ -1508,6 +1527,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261207h1"></script>
+    <script type="module" src="./js/app.js?v=20261207i1"></script>
 </body>
 </html>
