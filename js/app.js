@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207n1';
+} from './dataService.js?v=20261207o1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207n1';
+} from './impactEngine.js?v=20261207o1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207n1';
+} from './autocompleteService.js?v=20261207o1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207n1';
+} from './indicators.js?v=20261207o1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207n1';
+} from './patternEngine.js?v=20261207o1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207n1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207o1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207n1';
+} from './tradePlanAndBacktest.js?v=20261207p1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207n1';
+} from './chartManager.js?v=20261207o1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207n1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207o1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207n1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207n1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207o1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207o1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -109,14 +109,14 @@ import {
     syncJournalDeleteMany,
     forcePullSync,
     forcePushLocalToCloud
-} from './cloudSync.js?v=20261207n1';
+} from './cloudSync.js?v=20261207o1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207n1';
+} from './journalCardRenderer.js?v=20261207o1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -132,9 +132,9 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207n1';
+} from './radarUniverses.js?v=20261207o1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207n1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207o1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
@@ -144,18 +144,18 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207n1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207n1';
+} from './portfolioBacktest.js?v=20261207o1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207o1';
 import {
     US_SECTOR_ETFS,
     rankUsSectors,
     getStockSectorBadgeInfo
-} from './sectorRotation.js?v=20261207n1';
+} from './sectorRotation.js?v=20261207o1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207n1';
+} from './tradeCoachAgent.js?v=20261207o1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -169,21 +169,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207n1';
+} from './selfAuditAgent.js?v=20261207o1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207n1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207o1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207n1';
+} from './aiAnalyst.js?v=20261207o1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207n1';
+} from './agentCommittee.js?v=20261207o1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -261,8 +261,10 @@ const state = {
     batchBtVixTimeline: [],
     radarRegimeInfo: null,
     portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', vixMax: 0, dirFilter: 'all', minQuality: 0 },
-    riskEquity: 10000,
+    riskEquity: 1000,
     riskPct: 1,
+    riskSizingMode: 'budget',
+    riskScalingApplied: null,
     journal: [],
     journalViewMode: 'list',
     tradeCoachRunning: false,
@@ -2278,8 +2280,11 @@ function renderOptionsPlannerCard() {
     const curSign = (state.symbolInfo && state.symbolInfo.currencySign) || '$';
     const stopTxt = Number.isFinite(opt.stockStop) ? `${curSign}${fmtPrice(opt.stockStop)}` : '—';
     const tp1Txt = Number.isFinite(opt.stockTp1) ? `${curSign}${fmtPrice(opt.stockTp1)}` : '—';
+    const isBudgetMode = state.riskSizingMode !== 'equity';
     const maxPremUsd = opt.maxRiskR > 0
-        ? `${curSign}${Math.round((state.riskEquity * (state.riskPct / 100)) * opt.maxRiskR).toLocaleString('en-US')} (${opt.maxRiskR}R)`
+        ? (isBudgetMode
+            ? `${curSign}${Math.round(state.riskEquity * opt.maxRiskR).toLocaleString('en-US')} (%${Math.round(opt.maxRiskR * 100)} Bütçe)`
+            : `${curSign}${Math.round((state.riskEquity * (state.riskPct / 100)) * opt.maxRiskR).toLocaleString('en-US')} (${opt.maxRiskR}R)`)
         : '0 (İşlem Yok)';
 
     const secInfo = getStockSectorBadgeInfo(state.symbol, state.sectorReport, state.symbolInfo && state.symbolInfo.sector);
@@ -5356,6 +5361,30 @@ function syncRadarAutoScan() {
 // =====================================================================
 // R-BAZLI POZİSYON BOYUTU & BREAKEVEN HESAPLAYICI
 // =====================================================================
+function updateRiskModeUI() {
+    const isBudget = state.riskSizingMode !== 'equity';
+    const eqLbl = $('riskEquityLabel');
+    const pctWrap = $('riskPctFieldWrap');
+    const amtLbl = $('riskAmountLabel');
+    const posLbl = $('riskPosLabel');
+    if (eqLbl) eqLbl.textContent = isBudget ? 'Bütçe:' : 'Kasa:';
+    if (pctWrap) {
+        pctWrap.classList.toggle('hidden', isBudget);
+        pctWrap.classList.toggle('inline-flex', !isBudget);
+    }
+    if (amtLbl) amtLbl.textContent = isBudget ? 'Stop Riski' : 'Risk (1R)';
+    if (posLbl) posLbl.textContent = isBudget ? 'Bütçe' : 'Tutar';
+    const sw = $('riskModeSwitcher');
+    if (sw) {
+        sw.querySelectorAll('[data-risk-mode]').forEach(btn => {
+            const active = btn.dataset.riskMode === (isBudget ? 'budget' : 'equity');
+            btn.className = active
+                ? 'px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 transition'
+                : 'px-1.5 py-0.5 rounded text-slate-400 hover:text-white transition';
+        });
+    }
+}
+
 function loadRiskConfig() {
     try {
         const raw = localStorage.getItem(STORAGE_RISK_KEY);
@@ -5363,17 +5392,20 @@ function loadRiskConfig() {
             const parsed = JSON.parse(raw);
             if (Number.isFinite(parsed.equity) && parsed.equity > 0) state.riskEquity = parsed.equity;
             if (Number.isFinite(parsed.riskPct) && parsed.riskPct > 0) state.riskPct = parsed.riskPct;
+            if (parsed.mode === 'equity' || parsed.mode === 'budget') state.riskSizingMode = parsed.mode;
         }
     } catch (e) { console.warn('[RiskAyariOkuma]', e); }
     if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
     if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
+    updateRiskModeUI();
 }
 
 function saveRiskConfig() {
     try {
         localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({
             equity: state.riskEquity,
-            riskPct: state.riskPct
+            riskPct: state.riskPct,
+            mode: state.riskSizingMode
         }));
     } catch (e) { /* localStorage dolu veya erişilemez olabilir */ }
     if (!applyingRemoteState) triggerSettingsCloudSync();
@@ -5392,6 +5424,7 @@ function fmtQty(q) {
 }
 
 function updateRiskSizingUI() {
+    updateRiskModeUI();
     const qtyEl = $('riskQtyVal');
     const riskEl = $('riskAmountVal');
     const posEl = $('riskPosVal');
@@ -5403,10 +5436,11 @@ function updateRiskSizingUI() {
         qtyEl.textContent = '-';
         riskEl.textContent = '-';
         posEl.textContent = '-';
-        beEl.textContent = 'Aktif işlem planı oluştuğunda adet, TP1 %20 / %80 Runner planı ve Akıllı Risk önerisi otomatik hesaplanır.';
+        beEl.textContent = 'Aktif işlem planı oluştuğunda adet, TP1 %20 / %80 Runner planı ve Akıllı Ölçekleme önerisi otomatik hesaplanır.';
         return;
     }
 
+    const isBudget = state.riskSizingMode !== 'equity';
     const sz = calcPositionSizing({
         equity: state.riskEquity,
         riskPct: state.riskPct,
@@ -5414,13 +5448,14 @@ function updateRiskSizingUI() {
         sl: pl.sl,
         tp1: pl.tp1,
         tp2: pl.tp2,
-        dir: pl.dir
+        dir: pl.dir,
+        mode: isBudget ? 'budget' : 'equity'
     });
     if (!sz) {
         qtyEl.textContent = '-';
         riskEl.textContent = '-';
         posEl.textContent = '-';
-        beEl.textContent = 'Geçerli kasa tutarı ve risk % girin.';
+        beEl.textContent = isBudget ? 'Geçerli pozisyon bütçesi girin.' : 'Geçerli kasa tutarı ve risk % girin.';
         return;
     }
 
@@ -5428,8 +5463,12 @@ function updateRiskSizingUI() {
         ? ` ${state.symbolInfo.currency}`
         : '';
     qtyEl.textContent = fmtQty(sz.qty);
-    riskEl.textContent = `-${fmtMoney(sz.riskAmount)}${curUnit}`;
-    posEl.textContent = `${fmtMoney(sz.positionValue)}${curUnit} (%${sz.capitalUsagePct.toFixed(0)})`;
+    riskEl.textContent = isBudget
+        ? `-${fmtMoney(sz.riskAmount)}${curUnit} (-%${sz.riskPct.toFixed(1)})`
+        : `-${fmtMoney(sz.riskAmount)}${curUnit}`;
+    posEl.textContent = isBudget
+        ? `${fmtMoney(sz.positionValue)}${curUnit}`
+        : `${fmtMoney(sz.positionValue)}${curUnit} (%${sz.capitalUsagePct.toFixed(0)})`;
 
     let adaptiveHtml = '';
     const ar = state.analysis && state.analysis.adaptiveRisk ? state.analysis.adaptiveRisk : null;
@@ -5439,12 +5478,32 @@ function updateRiskSizingUI() {
             : ar.tone === 'emerald'
             ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40'
             : 'bg-card/80 text-slate-300 border-borderc/70';
-        const isApplied = Math.abs(state.riskPct - ar.suggestedRiskPct) < 0.01;
-        const applyBtn = ar.multiplier !== 1
-            ? (isApplied
-                ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9px] font-bold">✓ Uygulandı</span>'
-                : `<button type="button" data-apply-suggested-risk="${ar.suggestedRiskPct}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9px] font-bold transition">%${ar.suggestedRiskPct} Uygula</button>`)
-            : '';
+        let applyBtn = '';
+        const appliedInfo = state.riskScalingApplied;
+        const isAppliedNow = Boolean(
+            appliedInfo &&
+            appliedInfo.mode === (isBudget ? 'budget' : 'equity')
+        );
+        if (ar.multiplier !== 1) {
+            if (isAppliedNow) {
+                const prevLabel = isBudget
+                    ? `${fmtMoney(appliedInfo.prevEquity)}${curUnit}`
+                    : `%${appliedInfo.prevRiskPct}`;
+                applyBtn = `<span class="inline-flex items-center gap-1">
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9px] font-bold">✓ Uygulandı</span>
+                    <button type="button" data-undo-suggested-risk="1" title="Önceki değere (${escHtml(prevLabel)}) geri dön" class="px-1.5 py-0.5 rounded bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white font-mono text-[9px] font-bold transition">↩ Geri Al</button>
+                </span>`;
+            } else if (isBudget) {
+                const suggestedBudget = Math.max(10, Math.round(state.riskEquity * ar.multiplier));
+                const multPct = Math.round(ar.multiplier * 100);
+                applyBtn = `<button type="button" data-apply-suggested-budget="${suggestedBudget}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9px] font-bold transition">${fmtMoney(suggestedBudget)}${curUnit} (%${multPct})</button>`;
+            } else {
+                const isApplied = Math.abs(state.riskPct - ar.suggestedRiskPct) < 0.01;
+                applyBtn = isApplied
+                    ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9px] font-bold">✓ Uygulandı</span>'
+                    : `<button type="button" data-apply-suggested-risk="${ar.suggestedRiskPct}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9px] font-bold transition">%${ar.suggestedRiskPct} Uygula</button>`;
+            }
+        }
         adaptiveHtml = `
             <div class="mt-1.5 pt-1.5 border-t border-borderc/60 flex items-center justify-between gap-1.5 flex-wrap">
                 <span class="inline-flex items-center gap-1 flex-wrap" title="${escHtml(ar.reasonTr)}">
@@ -5697,7 +5756,8 @@ function trackActiveSignal() {
         sl: pl.sl,
         tp1: pl.tp1,
         tp2: pl.tp2,
-        dir: pl.dir
+        dir: pl.dir,
+        mode: state.riskSizingMode !== 'equity' ? 'budget' : 'equity'
     });
     const fc = a.forecast && a.forecast.ready ? a.forecast : null;
     const fcH = fc ? (fc.horizons[fc.bestHorizon] || fc.horizons[10]) : null;
@@ -6833,7 +6893,7 @@ function applyCloudSettingsToApp(cloudData) {
             if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
         }
         try {
-            localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({ equity: state.riskEquity, riskPct: state.riskPct }));
+            localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({ equity: state.riskEquity, riskPct: state.riskPct, mode: state.riskSizingMode }));
         } catch (e) { /* localStorage erişilemez olabilir */ }
         updateRiskSizingUI();
 
@@ -7402,11 +7462,25 @@ function bindEvents() {
             toggleSectorCompassDrawer(false);
         });
     }
+    if ($('riskModeSwitcher')) {
+        $('riskModeSwitcher').addEventListener('click', e => {
+            const btn = e.target.closest('[data-risk-mode]');
+            if (!btn) return;
+            const nextMode = btn.dataset.riskMode === 'equity' ? 'equity' : 'budget';
+            if (state.riskSizingMode === nextMode) return;
+            state.riskSizingMode = nextMode;
+            state.riskScalingApplied = null;
+            saveRiskConfig();
+            updateRiskSizingUI();
+            renderOptionsPlannerCard();
+        });
+    }
     if ($('riskEquityInput')) {
         $('riskEquityInput').addEventListener('input', e => {
             const v = Number(e.target.value);
             if (Number.isFinite(v) && v > 0) {
                 state.riskEquity = v;
+                state.riskScalingApplied = null;
                 saveRiskConfig();
                 updateRiskSizingUI();
                 renderOptionsPlannerCard();
@@ -7418,6 +7492,7 @@ function bindEvents() {
             const v = Number(e.target.value);
             if (Number.isFinite(v) && v > 0) {
                 state.riskPct = Math.max(0.1, Math.min(25, v));
+                state.riskScalingApplied = null;
                 if (state.analysis && state.bars && state.bars.length) {
                     state.analysis.adaptiveRisk = calcAdaptiveRiskSuggestion({
                         baseRiskPct: state.riskPct,
@@ -7436,14 +7511,44 @@ function bindEvents() {
     }
     if ($('riskBreakevenLine')) {
         $('riskBreakevenLine').addEventListener('click', e => {
+            const undoBtn = e.target.closest('[data-undo-suggested-risk]');
+            if (undoBtn && state.riskScalingApplied) {
+                const prev = state.riskScalingApplied;
+                state.riskScalingApplied = null;
+                if (prev.mode === 'budget' && Number.isFinite(prev.prevEquity) && prev.prevEquity > 0) {
+                    state.riskEquity = prev.prevEquity;
+                    if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
+                } else if (prev.mode === 'equity' && Number.isFinite(prev.prevRiskPct) && prev.prevRiskPct > 0) {
+                    state.riskPct = prev.prevRiskPct;
+                    if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
+                }
+                saveRiskConfig();
+                updateRiskSizingUI();
+                renderOptionsPlannerCard();
+                return;
+            }
+            const budgetBtn = e.target.closest('[data-apply-suggested-budget]');
+            if (budgetBtn) {
+                const suggestedB = Number(budgetBtn.dataset.applySuggestedBudget);
+                if (!Number.isFinite(suggestedB) || suggestedB <= 0) return;
+                state.riskScalingApplied = { mode: 'budget', prevEquity: state.riskEquity, prevRiskPct: state.riskPct };
+                state.riskEquity = Math.max(10, Math.round(suggestedB));
+                if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
+                saveRiskConfig();
+                updateRiskSizingUI();
+                renderOptionsPlannerCard();
+                return;
+            }
             const applyBtn = e.target.closest('[data-apply-suggested-risk]');
             if (!applyBtn) return;
             const suggested = Number(applyBtn.dataset.applySuggestedRisk);
             if (!Number.isFinite(suggested) || suggested <= 0) return;
+            state.riskScalingApplied = { mode: 'equity', prevEquity: state.riskEquity, prevRiskPct: state.riskPct };
             state.riskPct = Math.max(0.1, Math.min(25, suggested));
             if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
             saveRiskConfig();
             updateRiskSizingUI();
+            renderOptionsPlannerCard();
         });
     }
 
