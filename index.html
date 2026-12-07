@@ -1221,7 +1221,7 @@
             </div>
             <div class="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
                 <div class="flex items-center gap-2">
-                    <input id="favModalAddInput" type="text" aria-label="Yeni favori sembolü" placeholder="Sembol ekle (örn: NVDA, THYAO.IS, SOLUSDT...)"
+                    <input id="favModalAddInput" type="text" aria-label="Yeni favori sembolü" placeholder="ABD hissesi veya ETF ekle (örn: NVDA, AAPL, MSFT, QQQ...)"
                         class="flex-1 bg-appbg border border-borderc rounded-xl px-3 py-2 font-mono text-xs text-white uppercase focus:outline-none focus:border-sky-400">
                     <button id="favModalAddBtn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold transition">+ Ekle</button>
                 </div>
@@ -1503,14 +1503,18 @@
                     <div id="cloudRulesNotice" class="hidden p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200 leading-relaxed">
                         ⚠ <b>Öz-Denetim Defteri ve Grafik Çizimleri</b> eşitlemesini açmak için güncel <code>firestore.rules</code> dosyasını Firebase konsolunda (Firestore → Rules) 1 kez yayınlamanız gerekir.
                     </div>
+                    <div id="cloudLastErrorBox" class="hidden p-2.5 rounded-xl bg-rose-500/12 border border-rose-500/40 text-[11px] font-mono text-rose-200 leading-relaxed"></div>
                     <div id="cloudDetailNote" class="text-[11px] text-slate-400">
                         Değişiklikler diğer açık cihazlarınıza otomatik olarak yansır.
                     </div>
-                    <div class="flex items-center justify-between gap-2 pt-1">
-                        <button id="cloudForceSyncBtn" type="button" class="flex-1 py-2 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 font-semibold text-xs transition">
-                            🔄 Şimdi Eşitle
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button id="cloudForceSyncBtn" type="button" class="py-2 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 font-semibold text-xs transition">
+                            🔄 Buluttan Eşitle
                         </button>
-                        <button id="cloudSignOutBtn" type="button" class="flex-1 py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 font-semibold text-xs transition">
+                        <button id="cloudForcePushBtn" type="button" title="Bu cihazdaki favori, ayar ve takibe alınan sinyalleri kesin kaynak olarak buluta yazar ve diğer tüm cihazlara yayar" class="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 font-semibold text-xs transition">
+                            ⬆ Bu Cihazı Buluta Yaz
+                        </button>
+                        <button id="cloudSignOutBtn" type="button" class="col-span-2 py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 font-semibold text-xs transition">
                             Çıkış Yap (Yerel Mod)
                         </button>
                     </div>
@@ -1530,6 +1534,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261207k1"></script>
+    <script type="module" src="./js/app.js?v=20261207l1"></script>
 </body>
 </html>
