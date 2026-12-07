@@ -650,7 +650,10 @@
                             <h3 id="patternNameText" class="text-sm font-bold text-white truncate">-</h3>
                             <button id="activePatternHelpBtn" type="button" class="help-dot hidden" aria-label="Aktif formasyon açıklaması">?</button>
                         </div>
-                        <span id="patternBiasBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-appbg border border-borderc text-slate-400 shrink-0">NÖTR</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button id="patternHistGradeBtn" type="button" class="hidden text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border transition cursor-pointer" title="Geçmiş gerçek veri testlerine göre formasyon karnesi — detay için tıklayın"></button>
+                            <span id="patternBiasBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-appbg border border-borderc text-slate-400 shrink-0">NÖTR</span>
+                        </div>
                     </div>
                     <p id="patternMetricsLine" class="text-[11px] font-mono text-slate-400 leading-relaxed">
                         Kalite: %0 • Örtüşme: %0 • Temas: Üst 0 / Alt 0 • İhlal: G0/F0 • Hacim Daralması: -
@@ -1531,6 +1534,23 @@
         </div>
     </div>
 
+    <!-- Tarihsel Formasyon & Hisse Karnesi Modalı -->
+    <div id="patternReportModal" class="hidden fixed inset-0 z-[75] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="bg-panel border border-sky-500/40 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="px-4 py-3 border-b border-borderc flex items-center justify-between gap-2 bg-card/70">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-base">🏅</span>
+                    <div class="min-w-0">
+                        <h3 id="prcModalTitle" class="text-sm font-bold text-white truncate">Tarihsel Formasyon Karnesi</h3>
+                        <p id="prcModalSub" class="text-[11px] text-slate-400 truncate">Gerçek geçmiş veri testlerinden derlendi</p>
+                    </div>
+                </div>
+                <button id="closePatternReportModalBtn" type="button" class="w-7 h-7 rounded-lg bg-appbg hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-sm font-bold flex items-center justify-center transition" aria-label="Kapat">✕</button>
+            </div>
+            <div id="prcModalBody" class="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
     <!-- Evrensel Açıklama Balonu (Hover / Dokunma — tüm modalların üstünde) -->
     <div id="uiHoverTooltip" role="tooltip" class="hidden fixed z-[90] pointer-events-none bg-panel/95 backdrop-blur border border-sky-500/55 rounded-xl shadow-2xl px-3 py-2 max-w-[min(290px,calc(100vw-24px))] text-[11px] leading-relaxed">
         <div id="uiHoverTooltipTitle" class="font-bold text-sky-300 mb-0.5"></div>
@@ -1542,6 +1562,6 @@
     <div id="toastBox" class="hidden fixed bottom-5 right-4 z-50 bg-card border border-sky-500/40 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium max-w-xs"></div>
 
     <!-- Saf ES Modül Giriş Noktası (GitHub Pages Uyumlu, Derlemesiz) -->
-    <script type="module" src="./js/app.js?v=20261207r1"></script>
+    <script type="module" src="./js/app.js?v=20261207s1"></script>
 </body>
 </html>
