@@ -601,6 +601,20 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             ...computeSegmentStats(list, riskPct)
         }));
 
+    // 6) Formasyon bazlı performans kırılımı (en kârlıdan en zayıfa sıralı)
+    const byPatMap = new Map();
+    for (const tr of taken) {
+        const patLabel = String(tr.name || 'Formasyon').trim() || 'Formasyon';
+        if (!byPatMap.has(patLabel)) byPatMap.set(patLabel, []);
+        byPatMap.get(patLabel).push(tr);
+    }
+    const byPattern = Array.from(byPatMap.entries())
+        .map(([name, list]) => ({
+            name,
+            ...computeSegmentStats(list, riskPct)
+        }))
+        .sort((a, b) => (b.netR - a.netR) || (b.profitFactor - a.profitFactor) || (b.closed - a.closed));
+
     return {
         config: { initialCapital, riskPct, maxConcurrent, exitMode, dirFilter, regimeGate, minQuality, vixMax },
         benchmarkSymbols: Array.from(usedBenchSymbols),
@@ -629,7 +643,8 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             outOfSample,
             stability
         },
-        annual
+        annual,
+        byPattern
     };
 }
 
@@ -738,6 +753,14 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
         lines.push('', `### 📅 Yıllık Performans Kırılımı`, `| Yıl | İşlem | İsabet | PF | Net R | Getiri | Maks DD |`, `|---|---:|---:|---:|---:|---:|---:|`);
         for (const yr of sim.annual) {
             lines.push(`| ${yr.year} | ${yr.closed} | %${yr.winRate} | ${pfTxt(yr.profitFactor)} | ${sgn(yr.netR)}R | ${sgn(yr.returnPct)}% | -%${yr.maxDrawdownPct} |`);
+        }
+    }
+
+    if (sim.byPattern && sim.byPattern.length) {
+        lines.push('', `### 🧩 Formasyon Bazlı Performans Kırılımı`, `| Formasyon | İşlem | İsabet | PF | Net R | Ort. R/İşlem |`, `|---|---:|---:|---:|---:|---:|`);
+        for (const pt of sim.byPattern) {
+            const expTxt = `${pt.expectancyR >= 0 ? '+' : ''}${Number(pt.expectancyR || 0).toFixed(2)}R`;
+            lines.push(`| ${pt.name} | ${pt.closed} | %${pt.winRate} | ${pfTxt(pt.profitFactor)} | ${sgn(pt.netR)}R | ${expTxt} |`);
         }
     }
 

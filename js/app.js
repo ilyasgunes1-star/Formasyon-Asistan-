@@ -144,7 +144,7 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207o1';
+} from './portfolioBacktest.js?v=20261207r1';
 import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207o1';
 import {
     US_SECTOR_ETFS,
@@ -4049,6 +4049,21 @@ function renderBatchBacktestReport() {
                     <td class="py-1 px-2 text-right font-mono tabular-nums text-rose-300/90">-%${yr.maxDrawdownPct}</td>
                 </tr>`).join('');
 
+            const patternRows = (pSim.byPattern || []).map((pt, idx) => {
+                const medal = idx === 0 && pt.netR > 0 ? '🥇 ' : idx === 1 && pt.netR > 0 ? '🥈 ' : idx === 2 && pt.netR > 0 ? '🥉 ' : '';
+                const expCls = pt.expectancyR >= 0.25 ? 'text-emerald-300' : pt.expectancyR >= 0 ? 'text-sky-300' : 'text-rose-300';
+                const expTxt = `${pt.expectancyR >= 0 ? '+' : ''}${Number(pt.expectancyR || 0).toFixed(2)}R`;
+                return `
+                <tr class="border-t border-borderc/60 hover:bg-card/50">
+                    <td class="py-1 px-2 font-semibold text-slate-200">${medal}${escHtml(pt.name)}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums text-slate-300">${pt.closed}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums ${pt.winRate >= 55 ? 'text-emerald-300' : pt.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${pt.winRate}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pfColor(pt.profitFactor)}">${pfFmt(pt.profitFactor)}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pt.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(pt.netR)}</td>
+                    <td class="py-1 px-2 text-right font-mono tabular-nums ${expCls}">${expTxt}</td>
+                </tr>`;
+            }).join('');
+
             const skipLabel = pSim.skippedByRegime > 0
                 ? `${pSim.skippedByRegime} rejim • ${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`
                 : `${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kapasite/çakışma`;
@@ -4061,7 +4076,7 @@ function renderBatchBacktestReport() {
                         <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${stabCls}" title="${escHtml(stab.reason)}">${escHtml(stab.label)}</span>
                         <span class="text-[10px] font-mono text-slate-400">${escHtml(pSim.startDate)} → ${escHtml(pSim.endDate)}</span>
                     </div>
-                    <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Rejim Kalkanı A/B farkı, Walk-Forward ve yıllık kırılım raporunu Markdown olarak kopyalar">
+                    <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Rejim Kalkanı A/B farkı, Walk-Forward, yıllık ve formasyon bazlı kırılım raporunu Markdown olarak kopyalar">
                         📋 Raporu Kopyala
                     </button>
                 </div>
@@ -4160,6 +4175,28 @@ function renderBatchBacktestReport() {
                                     <tbody>${annualRows || '<tr><td colspan="7" class="py-2 text-center text-slate-500">Yıllık veri yok</td></tr>'}</tbody>
                                 </table>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
+                        <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc flex items-center justify-between gap-2 text-[10px]">
+                            <span class="font-bold text-slate-200">🧩 Formasyon Bazlı Performans Kırılımı (En Kârlıdan En Zayıfa)</span>
+                            <span class="text-slate-400 font-mono">${(pSim.byPattern || []).length} formasyon türü</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-[10px]">
+                                <thead class="text-slate-400 font-mono">
+                                    <tr>
+                                        <th class="py-1 px-2 text-left">Formasyon</th>
+                                        <th class="py-1 px-2 text-right">İşlem</th>
+                                        <th class="py-1 px-2 text-right">İsabet</th>
+                                        <th class="py-1 px-2 text-right">PF</th>
+                                        <th class="py-1 px-2 text-right">Net R</th>
+                                        <th class="py-1 px-2 text-right">Ort. R/İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${patternRows || '<tr><td colspan="6" class="py-2 text-center text-slate-500">Formasyon kırılımı yok</td></tr>'}</tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
