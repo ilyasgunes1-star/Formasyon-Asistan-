@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207k1';
+} from './dataService.js?v=20261207l1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207k1';
+} from './impactEngine.js?v=20261207l1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207k1';
+} from './autocompleteService.js?v=20261207l1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207k1';
+} from './indicators.js?v=20261207l1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207k1';
+} from './patternEngine.js?v=20261207l1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207k1';
+import { analyzeRSI } from './rsiEngine.js?v=20261207l1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207k1';
+} from './tradePlanAndBacktest.js?v=20261207l1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207k1';
+} from './chartManager.js?v=20261207l1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207k1';
+import { buildForecastReport } from './forecastEngine.js?v=20261207l1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207k1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207k1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207l1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207l1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -107,15 +107,16 @@ import {
     syncJournalUpdate,
     syncJournalDelete,
     syncJournalDeleteMany,
-    forcePullSync
-} from './cloudSync.js?v=20261207k1';
+    forcePullSync,
+    forcePushLocalToCloud
+} from './cloudSync.js?v=20261207l1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207k1';
+} from './journalCardRenderer.js?v=20261207l1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -131,9 +132,9 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207k1';
+} from './radarUniverses.js?v=20261207l1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207k1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207l1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
@@ -143,18 +144,18 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207k1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207k1';
+} from './portfolioBacktest.js?v=20261207l1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207l1';
 import {
     US_SECTOR_ETFS,
     rankUsSectors,
     getStockSectorBadgeInfo
-} from './sectorRotation.js?v=20261207k1';
+} from './sectorRotation.js?v=20261207l1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207k1';
+} from './tradeCoachAgent.js?v=20261207l1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -168,21 +169,21 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207k1';
+} from './selfAuditAgent.js?v=20261207l1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207k1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207l1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207k1';
+} from './aiAnalyst.js?v=20261207l1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207k1';
+} from './agentCommittee.js?v=20261207l1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -5632,7 +5633,7 @@ function bindExpandedModalEvents(modal) {
             closeExpandedCardModal();
             state.journal = state.journal.filter(x => String(x.id) !== String(delId));
             saveJournal();
-            if (delId && isCloudSynced()) syncJournalDelete(delId);
+            if (delId) syncJournalDelete(delId);
             renderJournalModal();
             updateCloudUi();
             showToast('Sinyal takip listesinden kaldırıldı.');
@@ -5744,9 +5745,7 @@ function trackActiveSignal() {
     state.journal.unshift(evaluated);
     if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
     saveJournal();
-    if (isCloudSynced()) {
-        syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
-    }
+    syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
     renderJournalModal();
     updateCloudUi();
     showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
@@ -6951,10 +6950,21 @@ function updateCloudUi() {
                 }`;
             }
             if (favCountEl) favCountEl.textContent = String(state.favorites.length);
-            if (jCountEl) jCountEl.textContent = String(state.journal.length);
+            if (jCountEl) {
+                const cloudCnt = Number.isFinite(cloudUiState.cloudJournalCount) ? cloudUiState.cloudJournalCount : null;
+                jCountEl.textContent = (cloudCnt !== null && cloudCnt !== state.journal.length)
+                    ? `${state.journal.length} (Bulut: ${cloudCnt})`
+                    : String(state.journal.length);
+            }
             if (audCountEl) audCountEl.textContent = String(state.auditRecords.filter(r => r && !r.isShadow).length);
             if (drawCountEl) drawCountEl.textContent = String(Object.keys(collectLocalDrawingsMap()).length);
             if (rulesNotice) rulesNotice.classList.toggle('hidden', !cloudUiState.needsRulesUpgrade);
+            const errBox = $('cloudLastErrorBox');
+            if (errBox) {
+                const errTxt = cloudUiState.lastSyncError || '';
+                errBox.textContent = errTxt ? `⚠ Son Bulut Uyarısı: ${errTxt}` : '';
+                errBox.classList.toggle('hidden', !errTxt);
+            }
             if (detailNote && cloudUiState.detail) {
                 detailNote.textContent = `${cloudUiState.detail} • Değişiklikler diğer açık cihazlarınıza otomatik yansır.`;
             }
@@ -7470,7 +7480,7 @@ function bindEvents() {
                 .map(x => x.id);
             state.journal = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
             saveJournal();
-            if (removedIds.length && isCloudSynced()) syncJournalDeleteMany(removedIds);
+            if (removedIds.length) syncJournalDeleteMany(removedIds);
             renderJournalModal();
             updateCloudUi();
             showToast('Kapalı işlemler günlükten temizlendi.');
@@ -7509,7 +7519,7 @@ function bindEvents() {
                 const delId = delBtn.dataset.journalDel;
                 state.journal = state.journal.filter(x => x.id !== delId);
                 saveJournal();
-                if (delId && isCloudSynced()) syncJournalDelete(delId);
+                if (delId) syncJournalDelete(delId);
                 renderJournalModal();
                 updateCloudUi();
             }
@@ -7658,7 +7668,7 @@ function bindEvents() {
                 const delId = delBtn.dataset.cardDel;
                 state.journal = state.journal.filter(x => String(x.id) !== String(delId));
                 saveJournal();
-                if (delId && isCloudSynced()) syncJournalDelete(delId);
+                if (delId) syncJournalDelete(delId);
                 renderJournalModal();
                 updateCloudUi();
                 showToast('Sinyal takip listesinden kaldırıldı.');
@@ -7946,7 +7956,24 @@ function bindEvents() {
     if ($('cloudForceSyncBtn')) {
         $('cloudForceSyncBtn').addEventListener('click', async () => {
             const ok = await forcePullSync();
-            if (ok) showToast('Bulut verileri güncellendi.');
+            if (ok) showToast('Bulut verileri bu cihaza eşitlendi.');
+        });
+    }
+    if ($('cloudForcePushBtn')) {
+        $('cloudForcePushBtn').addEventListener('click', async () => {
+            const btn = $('cloudForcePushBtn');
+            btn.disabled = true;
+            try {
+                const res = await forcePushLocalToCloud();
+                if (res && res.ok) {
+                    showToast(`Buluta yazıldı ✓ (+${res.uploaded || 0} eklendi, -${res.deleted || 0} silindi • Toplam: ${res.cloudCount || 0})`, 'ok');
+                } else {
+                    showToast(`Buluta yazma tamamlanamadı: ${(res && res.error) || 'Bilinmeyen hata'}`, 'warn');
+                }
+            } finally {
+                btn.disabled = false;
+                updateCloudUi();
+            }
         });
     }
 

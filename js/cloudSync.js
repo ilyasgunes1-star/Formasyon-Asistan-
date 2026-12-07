@@ -47,7 +47,7 @@ import {
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261207k1';
+} from './cloudSyncUtils.js?v=20261207l1';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
@@ -82,11 +82,25 @@ let pendingSettingsPayload = null;
 let pendingAuditRecords = null;
 let pendingDrawingsMap = null;
 const pendingOps = new Set();
+const queuedJournalCreates = new Map();
+const queuedJournalDeletes = new Set();
+let lastSyncError = '';
+let currentStatus = 'signed_out';
+let currentDetail = '';
 let lastSyncedSettingsFp = '';
 let lastSyncedAuditFp = '';
 let lastSyncedDrawingsFp = '';
 let cloudJournalCache = new Map();
 let callbacks = null;
+
+function formatCloudErrShort(err) {
+    const code = err && err.code ? String(err.code) : '';
+    const msg = err && err.message ? String(err.message) : String(err || 'Bilinmeyen hata');
+    if (isPermDenied(err)) return 'Firestore yetki/kural reddi (permission-denied)';
+    if (code === 'unavailable' || msg.includes('offline') || msg.includes('Failed to fetch')) return 'İnternet bağlantısı yok (offline)';
+    if (msg.includes('Quota exceeded') || code === 'resource-exhausted') return 'Günlük Firestore kotası doldu';
+    return code ? `${code}: ${msg.slice(0, 90)}` : msg.slice(0, 110);
+}
 
 function trackPendingOp(promise) {
     pendingOps.add(promise);
@@ -185,11 +199,15 @@ function cleanupListeners() {
 }
 
 function emitStatus(status, detail) {
+    currentStatus = status;
+    currentDetail = detail || '';
     if (callbacks && typeof callbacks.onStatusChange === 'function') {
         callbacks.onStatusChange({
             status,
             detail: detail || '',
             needsRulesUpgrade,
+            cloudJournalCount: cloudJournalCache.size,
+            lastSyncError,
             user: currentUser ? {
                 uid: currentUser.uid,
                 email: currentUser.email || '',
@@ -198,6 +216,12 @@ function emitStatus(status, detail) {
             } : null,
             configAvailable
         });
+    }
+}
+
+function emitCountsRefresh() {
+    if (currentStatus === 'synced' || currentStatus === 'syncing') {
+        emitStatus(currentStatus, currentDetail);
     }
 }
 
@@ -310,6 +334,32 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         limit(100)
     );
 
+    // Açılış sırasında (workspaceReady olmadan önce) kuyruğa alınmış silme/eklemeleri önce uygula
+    if (queuedJournalDeletes.size) {
+        const delIds = [...queuedJournalDeletes];
+        queuedJournalDeletes.clear();
+        for (const id of delIds) {
+            try {
+                await deleteDoc(doc(db, 'users', uid, 'journal', id));
+            } catch (err) {
+                lastSyncError = `Silme hatası (${id}): ${formatCloudErrShort(err)}`;
+            }
+        }
+    }
+    if (queuedJournalCreates.size) {
+        const pendingEntries = [...queuedJournalCreates.values()];
+        queuedJournalCreates.clear();
+        for (const entry of pendingEntries) {
+            const clean = sanitizeJournalPayload(entry, uid);
+            if (!clean) continue;
+            try {
+                await writeJournalDocWithFallback(uid, clean);
+            } catch (err) {
+                lastSyncError = `Kayıt hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
+            }
+        }
+    }
+
     let cloudJournalItems = [];
     try {
         const jSnap = await getDocs(journalQuery);
@@ -323,6 +373,7 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             }
         });
     } catch (err) {
+        lastSyncError = `Günlük okuma hatası: ${formatCloudErrShort(err)}`;
         handleFirestoreError(err, OperationType.LIST, journalPath);
     }
 
@@ -338,11 +389,11 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         for (const item of localOnlyToUpload) {
             const clean = sanitizeJournalPayload(item, uid);
             if (!clean) continue;
-            const sigPath = `${journalPath}/${clean.id}`;
             try {
                 await writeJournalDocWithFallback(uid, clean);
             } catch (err) {
-                handleFirestoreError(err, OperationType.CREATE, sigPath);
+                lastSyncError = `Günlük yazma (${clean.symbol}): ${formatCloudErrShort(err)}`;
+                console.warn('[CloudSync] journal upload skipped:', clean.id, err);
             }
         }
     }
@@ -354,7 +405,6 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (!patch) continue;
             const cleanId = sanitizeSignalId(pair.next.id);
             if (!cleanId) continue;
-            const sigPath = `${journalPath}/${cleanId}`;
             try {
                 await updateDoc(doc(db, 'users', uid, 'journal', cleanId), {
                     ...patch,
@@ -362,7 +412,8 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
                 });
                 cloudJournalCache.set(cleanId, { ...pair.prev, ...patch });
             } catch (err) {
-                handleFirestoreError(err, OperationType.UPDATE, sigPath);
+                lastSyncError = `Günlük güncelleme: ${formatCloudErrShort(err)}`;
+                console.warn('[CloudSync] journal update skipped:', cleanId, err);
             }
         }
     }
@@ -454,7 +505,9 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         if (callbacks && callbacks.applyCloudJournal) {
             callbacks.applyCloudJournal(nextList.slice(0, MAX_JOURNAL_ITEMS));
         }
+        emitCountsRefresh();
     }, err => {
+        lastSyncError = `Canlı günlük dinleyici: ${formatCloudErrShort(err)}`;
         try {
             handleFirestoreError(err, OperationType.LIST, journalPath);
         } catch (e) {
@@ -841,18 +894,34 @@ async function writeJournalDocWithFallback(uid, clean) {
 }
 
 export async function syncJournalCreate(entry) {
-    if (!isCloudSynced() || !entry) return;
+    if (!entry) return;
+    const rawId = sanitizeSignalId(entry.id);
+    if (!isCloudSynced()) {
+        if (rawId) {
+            queuedJournalDeletes.delete(rawId);
+            queuedJournalCreates.set(rawId, entry);
+        }
+        return;
+    }
     const uid = currentUser.uid;
     const clean = sanitizeJournalPayload(entry, uid);
-    if (!clean) return;
+    if (!clean) {
+        lastSyncError = `Geçersiz sinyal verisi (${entry.symbol || '?'})`;
+        emitCountsRefresh();
+        return;
+    }
     const sigPath = `users/${uid}/journal/${clean.id}`;
     return trackPendingOp((async () => {
         try {
             await writeJournalDocWithFallback(uid, clean);
+            lastSyncError = '';
             markDeviceSynced(uid);
+            emitCountsRefresh();
         } catch (err) {
+            lastSyncError = `Kayıt hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
+            emitCountsRefresh();
             if (callbacks && callbacks.onNotice) {
-                callbacks.onNotice('Sinyal buluta kaydedilemedi; bağlantınızı kontrol edin.', 'warn');
+                callbacks.onNotice(`Sinyal buluta kaydedilemedi: ${formatCloudErrShort(err)}`, 'warn');
             }
             try {
                 handleFirestoreError(err, OperationType.CREATE, sigPath);
@@ -890,19 +959,28 @@ export async function syncJournalUpdate(nextEntry) {
 }
 
 export async function syncJournalDelete(signalId) {
-    if (!isCloudSynced() || !signalId) return;
-    const uid = currentUser.uid;
+    if (!signalId) return;
     const cleanId = sanitizeSignalId(signalId);
     if (!cleanId) return;
+    if (!isCloudSynced()) {
+        queuedJournalCreates.delete(cleanId);
+        queuedJournalDeletes.add(cleanId);
+        return;
+    }
+    const uid = currentUser.uid;
     const sigPath = `users/${uid}/journal/${cleanId}`;
     return trackPendingOp((async () => {
         try {
             await deleteDoc(doc(db, 'users', uid, 'journal', cleanId));
             cloudJournalCache.delete(cleanId);
+            lastSyncError = '';
             markDeviceSynced(uid);
+            emitCountsRefresh();
         } catch (err) {
+            lastSyncError = `Silme hatası: ${formatCloudErrShort(err)}`;
+            emitCountsRefresh();
             if (callbacks && callbacks.onNotice) {
-                callbacks.onNotice('Sinyal buluttan silinemedi; bağlantınızı kontrol edip tekrar deneyin.', 'warn');
+                callbacks.onNotice(`Sinyal buluttan silinemedi: ${formatCloudErrShort(err)}`, 'warn');
             }
             try {
                 handleFirestoreError(err, OperationType.DELETE, sigPath);
@@ -912,7 +990,7 @@ export async function syncJournalDelete(signalId) {
 }
 
 export async function syncJournalDeleteMany(signalIds) {
-    if (!isCloudSynced() || !Array.isArray(signalIds) || !signalIds.length) return;
+    if (!Array.isArray(signalIds) || !signalIds.length) return;
     await Promise.all(signalIds.map(id => syncJournalDelete(id)));
 }
 
@@ -927,7 +1005,86 @@ export async function forcePullSync() {
         await bootstrapAndAttachListeners(currentUser, { isManualPull: true });
         return true;
     } catch (err) {
+        lastSyncError = `Eşitleme hatası: ${formatCloudErrShort(err)}`;
         emitStatus('error', 'Yenileme başarısız');
         return false;
+    }
+}
+
+/**
+ * Bu cihazdaki mevcut Favori, Ayar ve Takibe Alınan Sinyal listesini
+ * bulutun kesin durumu olarak yazar (fazla bulut kayıtlarını siler, eksikleri yükler).
+ */
+export async function forcePushLocalToCloud() {
+    if (!isCloudSynced()) return { ok: false, error: 'Bulut oturumu aktif değil.' };
+    const uid = currentUser.uid;
+    emitStatus('syncing', 'Bu cihazın verileri buluta yazılıyor...');
+    lastSyncError = '';
+    try {
+        await flushPendingCloudSync();
+
+        // 1. Ayar & Favorileri kesin yaz
+        const localSettings = callbacks && callbacks.getLocalSettings ? callbacks.getLocalSettings() : null;
+        if (localSettings) {
+            const cleanSet = sanitizeSettingsPayload(localSettings, uid);
+            await writeSettingsUpdateWithFallback(doc(db, 'users', uid), cleanSet);
+            lastSyncedSettingsFp = settingsFingerprint(cleanSet);
+        }
+
+        // 2. Takibe Alınan Sinyalleri (Journal) kesin eşitle
+        const localJournal = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
+        const localById = new Map();
+        for (const item of localJournal) {
+            const clean = sanitizeJournalPayload(item, uid);
+            if (clean) localById.set(clean.id, clean);
+        }
+
+        const journalQuery = query(
+            collection(db, 'users', uid, 'journal'),
+            where('ownerId', '==', uid),
+            limit(100)
+        );
+        const jSnap = await getDocs(journalQuery);
+        const existingCloudIds = new Set();
+        jSnap.forEach(d => existingCloudIds.add(d.id));
+
+        let uploaded = 0;
+        let deleted = 0;
+        let failed = 0;
+
+        // Yerelde olmayan eski bulut sinyallerini sil
+        for (const cid of existingCloudIds) {
+            if (!localById.has(cid)) {
+                try {
+                    await deleteDoc(doc(db, 'users', uid, 'journal', cid));
+                    cloudJournalCache.delete(cid);
+                    deleted++;
+                } catch (err) {
+                    failed++;
+                    lastSyncError = `Silme hatası: ${formatCloudErrShort(err)}`;
+                }
+            }
+        }
+
+        // Bulutta olmayan tüm yerel sinyalleri yükle
+        for (const [id, clean] of localById.entries()) {
+            if (!existingCloudIds.has(id)) {
+                try {
+                    await writeJournalDocWithFallback(uid, clean);
+                    uploaded++;
+                } catch (err) {
+                    failed++;
+                    lastSyncError = `Yükleme hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
+                }
+            }
+        }
+
+        markDeviceSynced(uid);
+        emitStatus('synced', needsRulesUpgrade ? 'Eşitlendi (Öz-Denetim için kural güncellemesi bekleniyor)' : 'Tüm cihazlarla tam senkron');
+        return { ok: failed === 0, uploaded, deleted, failed, cloudCount: cloudJournalCache.size, error: lastSyncError };
+    } catch (err) {
+        lastSyncError = formatCloudErrShort(err);
+        emitStatus('error', 'Buluta yazma hatası');
+        return { ok: false, error: lastSyncError };
     }
 }

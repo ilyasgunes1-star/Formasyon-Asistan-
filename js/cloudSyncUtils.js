@@ -153,7 +153,16 @@ export function sanitizeSignalId(rawId) {
     return cleaned;
 }
 
-export const MAX_SNAPSHOT_JSON_LEN = 16000;
+export const MAX_SNAPSHOT_JSON_LEN = 15500;
+
+function utf8ByteLength(str) {
+    if (typeof str !== 'string') return 0;
+    try {
+        return new TextEncoder().encode(str).length;
+    } catch (e) {
+        return str.length * 2;
+    }
+}
 
 function compactNum(v) {
     const n = Number(v);
@@ -214,10 +223,10 @@ export function sanitizeSnapshotJson(rawSnap) {
     });
 
     let serialized = buildStr(cleanCandles.slice(-85));
-    if (serialized.length > MAX_SNAPSHOT_JSON_LEN) {
+    if (utf8ByteLength(serialized) > MAX_SNAPSHOT_JSON_LEN) {
         serialized = buildStr(cleanCandles.slice(-45));
     }
-    return serialized.length <= MAX_SNAPSHOT_JSON_LEN ? serialized : null;
+    return utf8ByteLength(serialized) <= MAX_SNAPSHOT_JSON_LEN ? serialized : null;
 }
 
 export function parseSnapshotJson(rawStr) {
