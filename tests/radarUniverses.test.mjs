@@ -19,17 +19,16 @@ import {
 import { getBenchmarkSpec } from '../js/dataService.js';
 import { aggregateBatchBacktest } from '../js/tradePlanAndBacktest.js';
 
-test('Radar Universes: all 14 global standard markets across 5 categories exist with clean, unique tickers', () => {
+test('Radar Universes: all 8 US-focused markets across 4 categories exist with clean, unique tickers', () => {
     const catIds = RADAR_CATEGORIES.map(c => c.id);
-    assert.deepEqual(catIds, ['favorites', 'us', 'bist', 'crypto', 'global']);
+    assert.deepEqual(catIds, ['favorites', 'us_core', 'us_growth', 'us_etf']);
 
     const ids = RADAR_UNIVERSES.map(u => u.id);
     assert.deepEqual(ids, [
         'favorites',
-        'nasdaq100', 'nasdaq200', 'sp500_top', 'sp500', 'us_mid_small', 'us_thematic',
-        'bist30', 'bist100', 'bist200',
-        'crypto50', 'crypto150',
-        'europe50', 'global_macro'
+        'nasdaq100', 'nasdaq200', 'sp500_top', 'sp500',
+        'us_mid_small', 'us_thematic',
+        'us_sectors'
     ]);
 
     // Every universe must belong to a valid category
@@ -67,53 +66,20 @@ test('Radar Universes: all 14 global standard markets across 5 categories exist 
     assert.equal(new Set(thematic).size, 120, 'US Thematic 120 must have zero duplicates');
     assert.ok(thematic.includes('NVDA') && thematic.includes('RKLB') && thematic.includes('OKLO') && thematic.includes('IREN') && thematic.includes('SNDK') && thematic.includes('BABA'));
 
-    const bist30 = getRadarUniverseSymbols('bist30');
-    assert.equal(bist30.length, 30);
-    assert.ok(bist30.every(s => s.endsWith('.IS')));
+    const sectors = getRadarUniverseSymbols('us_sectors');
+    assert.equal(sectors.length, 28, `Expected 28 US Sector/Macro ETFs, got ${sectors.length}`);
+    assert.equal(new Set(sectors).size, 28);
+    assert.ok(sectors.includes('SPY') && sectors.includes('QQQ') && sectors.includes('SMH') && sectors.includes('XLK') && sectors.includes('GLD') && sectors.includes('IBIT'));
 
-    const bist100 = getRadarUniverseSymbols('bist100');
-    assert.equal(bist100.length, 100);
-    assert.equal(new Set(bist100).size, 100);
-    assert.ok(bist100.every(s => s.endsWith('.IS')));
-    assert.ok(bist100.includes('THYAO.IS') && bist100.includes('ASELS.IS') && bist100.includes('GARAN.IS'));
-
-    const bist200 = getRadarUniverseSymbols('bist200');
-    assert.equal(bist200.length, 200, `Expected 200 BIST-200 symbols, got ${bist200.length}`);
-    assert.equal(new Set(bist200).size, 200, 'BIST-200 must have zero duplicates');
-    assert.ok(bist200.every(s => s.endsWith('.IS')));
-
-    const crypto50 = getRadarUniverseSymbols('crypto50');
-    assert.equal(crypto50.length, 50);
-    assert.equal(new Set(crypto50).size, 50);
-    assert.ok(crypto50.every(s => s.endsWith('USDT')));
-    assert.ok(crypto50.includes('BTCUSDT') && crypto50.includes('ETHUSDT') && crypto50.includes('SOLUSDT'));
-
-    const crypto150 = getRadarUniverseSymbols('crypto150');
-    assert.equal(crypto150.length, 150, `Expected 150 Crypto Top 150 symbols, got ${crypto150.length}`);
-    assert.equal(new Set(crypto150).size, 150);
-    assert.ok(crypto150.every(s => s.endsWith('USDT')));
-
-    const euro50 = getRadarUniverseSymbols('europe50');
-    assert.equal(euro50.length, 50);
-    assert.equal(new Set(euro50).size, 50);
-    assert.ok(euro50.includes('SAP.DE') && euro50.includes('ASML.AS') && euro50.includes('MC.PA') && euro50.includes('NOVO-B.CO'));
-    assert.equal(getBenchmarkSpec('SAP.DE').symbol, '^STOXX50E', 'European stocks must benchmark against Euro Stoxx 50');
-
-    const macro50 = getRadarUniverseSymbols('global_macro');
-    assert.equal(macro50.length, 50);
-    assert.equal(new Set(macro50).size, 50);
-    assert.ok(macro50.includes('GC=F') && macro50.includes('TRY=X') && macro50.includes('XLK') && macro50.includes('^STOXX50E'));
-
-    // Smart throttle scaling
-    const thCrypto = getRadarScanThrottle(getRadarUniverse('crypto150'), 150);
-    assert.equal(thCrypto.concurrency, 6);
-    assert.equal(thCrypto.delayMs, 0);
+    // Smart throttle scaling for US Yahoo universes
+    const thSectors = getRadarScanThrottle(getRadarUniverse('us_sectors'), 28);
+    assert.equal(thSectors.concurrency, 4);
     const thSp500 = getRadarScanThrottle(getRadarUniverse('sp500'), 501);
     assert.equal(thSp500.concurrency, 3);
     assert.ok(thSp500.delayMs >= 100 && thSp500.maxRetries === 1);
 
-    const favs = getRadarUniverseSymbols('favorites', ['nvda', 'NVDA', 'thyao.is', '']);
-    assert.deepEqual(favs, ['NVDA', 'THYAO.IS']);
+    const favs = getRadarUniverseSymbols('favorites', ['nvda', 'NVDA', 'qqq', '']);
+    assert.deepEqual(favs, ['NVDA', 'QQQ']);
     assert.equal(getRadarUniverse('unknown').id, 'favorites');
 });
 

@@ -424,9 +424,8 @@ test('Core Fix 8: WORKER_CODE enforces strict new URL(reqOrigin) check (blocks p
     assert.equal(checkOrigin(''), false, 'Empty origin must be blocked');
     assert.equal(checkOrigin('not-a-url'), false, 'Malformed origin must be blocked');
 
-    const macroSyms = getRadarUniverseSymbols('global_macro');
-    assert.ok(macroSyms.includes('TRY=X'), 'global_macro must include TRY=X');
-    assert.ok(!macroSyms.includes('USDTRY=X'), 'global_macro must not include broken USDTRY=X');
+    const sectorSyms = getRadarUniverseSymbols('us_sectors');
+    assert.ok(sectorSyms.includes('SPY') && sectorSyms.includes('QQQ') && sectorSyms.includes('SMH') && sectorSyms.includes('GLD'), 'us_sectors must include core US ETFs');
 });
 
 test('Core Fix 9: patternEngine preserves 80+ elite separation (strong-bo +6, unclamped totalMod, 1-bar postBreakoutWarning, info-only mtfWallBlocked) and fresh RSI>74 softening', () => {

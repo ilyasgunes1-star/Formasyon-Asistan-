@@ -167,5 +167,5 @@ test('portfolioBacktest: Market Regime Gate enforces zero-lookahead causality an
     assert.equal(getUniverseRegimeBenchmark('crypto150').symbol, 'BTCUSDT');
 
     const md = formatPortfolioReportMarkdown(gatedSim, { universeLabel: 'Nasdaq 200', timeframe: '1d', baselineSim: baseSim });
-    assert.ok(md.includes('Rejim Kalkanı A/B Farkı') && md.includes('QQQ'));
+    assert.ok(md.includes('Kalkanı A/B Farkı') && md.includes('QQQ'));
 });

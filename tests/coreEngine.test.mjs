@@ -379,15 +379,15 @@ test('Indicators, RSI 1:1 WhitespaceData, Turkish Autocomplete, CSV Parser, and 
     assert.equal('value' in rsi.rsiData[0], false, 'Leading RSI entries must be WhitespaceData');
     assert.equal(Number.isFinite(rsi.lastRSI), true);
 
-    // Turkish autocomplete checks
-    const thyaoRes = rankSuggestions('türk hava', [], []);
-    assert.equal(thyaoRes[0].symbol, 'THYAO.IS');
+    // Turkish autocomplete checks (US-focused dictionary)
     const goldRes = rankSuggestions('altın', [], []);
     assert.ok(goldRes.some(x => x.symbol === 'GLD'));
     const nvdaRes = rankSuggestions('nvidia', [], []);
     assert.equal(nvdaRes[0].symbol, 'NVDA');
-    const solRes = rankSuggestions('solana', [], []);
-    assert.equal(solRes[0].symbol, 'SOLUSDT');
+    const semiRes = rankSuggestions('yarı iletken', [], []);
+    assert.ok(semiRes.some(x => x.symbol === 'SMH' || x.symbol === 'AVGO' || x.symbol === 'ASML'));
+    const spyRes = rankSuggestions('sp500', [], []);
+    assert.equal(spyRes[0].symbol, 'SPY');
 
     // CSV parser round-trip
     const csvLines = ['time,open,high,low,close,volume', ...bars.map(b => `${b.time},${b.open},${b.high},${b.low},${b.close},${b.volume}`)].join('\n');
