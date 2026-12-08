@@ -386,8 +386,9 @@ test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past in
     assert.equal(mergedAudit.filter(r => !r.isShadow).length, 180, 'All 180 primary records must survive mergeAuditLists');
     assert.equal(mergedAudit.filter(r => r.isShadow).length, 70, 'Shadow records should fill only remaining capacity');
 
-    // Backward-compatible DEFAULT_OPTS check (no Firestore Rules migration required)
-    assert.equal(Object.keys(DEFAULT_OPTS).length, 12);
+    // DEFAULT_OPTS check (includes supertrend synced via updated firestore.rules)
+    assert.equal(Object.keys(DEFAULT_OPTS).length, 13);
+    assert.equal(DEFAULT_OPTS.supertrend, true);
     assert.equal('showPocVwap' in DEFAULT_OPTS, false);
 });
 

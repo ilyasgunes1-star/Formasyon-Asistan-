@@ -193,8 +193,8 @@ test('aiAnalyst context/export prompt, glossary entry, and Firestore DEFAULT_OPT
     assert.ok(CONCEPTS.supertrend_runner.neSoyler.length > 20);
     assert.ok(CONCEPTS.supertrend_runner.nasil.length > 20);
 
-    // Kritik bulut kuralı: DEFAULT_OPTS firestore.rules hasOnly listesini aşmamalı!
-    assert.equal('supertrend' in DEFAULT_OPTS, false, 'DEFAULT_OPTS must NOT include supertrend to preserve live Firestore rules');
+    // Tam Bulut Senkronizasyonu: DEFAULT_OPTS artık supertrend içerir (firestore.rules ile uyumlu)
+    assert.equal(DEFAULT_OPTS.supertrend, true, 'DEFAULT_OPTS must include supertrend: true for full cloud sync');
 
     const bars = makeTrendThenReversalBars().slice(0, 44);
     const atrArr = calcATR(bars, 14);
