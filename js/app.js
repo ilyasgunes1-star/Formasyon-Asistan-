@@ -283,7 +283,7 @@ const state = {
     batchBtBenchTimelines: {},
     batchBtVixTimeline: [],
     radarRegimeInfo: null,
-    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', vixMax: 0, dirFilter: 'all', minQuality: 0 },
+    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, maxPerSector: 2, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', vixMax: 0, dirFilter: 'all', minQuality: 0 },
     riskEquity: 1000,
     riskPct: 1,
     riskSizingMode: 'budget',
@@ -3428,9 +3428,12 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
 
+    const ema50 = calcEMA(bars, 50);
+    const aboveEma50 = Number.isFinite(ema50[n - 1]) ? (bars[n - 1].close >= ema50[n - 1]) : null;
+
     // Hızlı Erken Çıkış: Formasyon yoksa ağır göstergeleri (RSI, MTF, Hacim Profili, OBV, Trend/VCP,
-    // Piyasa Yapısı, EMA50/200, Testere, İşlem Planı) hiç hesaplamadan "formasyon yok" sonucunu döndür.
-    // Bu semboller zaten işlem adayı sayılmaz (puan 0, işleme uygun değil); fırsat listesi aynı kalır, büyük taramalar belirgin hızlanır.
+    // Piyasa Yapısı, EMA200, Testere, İşlem Planı) hiç hesaplamadan "formasyon yok" sonucunu döndür.
+    // Gerçek evren sektör genişliği (breadth) için aboveEma50 yine de hesaplanıp taşınır.
     if (!pat) {
         return {
             symbol: sym,
@@ -3438,6 +3441,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
             source: sourceLabel,
             error: null,
             price: bars[n - 1].close,
+            aboveEma50,
             pat: null,
             candle: { found: false },
             adxLast: adx.last,
@@ -3491,7 +3495,6 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         else if (candle.dir) dir = candle.dir;
     }
 
-    const ema50 = calcEMA(bars, 50);
     const ema200 = calcEMA(bars, 200);
     const emaStretch = calcEmaStretch({
         lastClose: bars[n - 1].close,
@@ -4013,6 +4016,7 @@ function renderBatchBacktestReport() {
     const pCfg = {
         exitMode: 'runner',
         maxConcurrent: 5,
+        maxPerSector: 2,
         riskPct: 1.0,
         initialCapital: 10000,
         regimeGate: 'ema50',
@@ -4080,6 +4084,10 @@ function renderBatchBacktestReport() {
                         <span class="text-slate-400 mr-0.5">Maks. Poz:</span>
                         ${[3, 5, 8, 0].map(c => `<button type="button" data-pbt-cap="${c}" class="${pillCls(Number(pCfg.maxConcurrent) === c)}">${c === 0 ? 'Sınırsız' : c}</button>`).join('')}
                     </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="Aynı ABD sektör ETF'inde aynı anda açık olabilecek maksimum pozisyon sayısı">
+                        <span class="text-slate-400 mr-0.5">Sektör Kotası:</span>
+                        ${[0, 2, 3].map(s => `<button type="button" data-pbt-sec="${s}" class="${pillCls(Number(pCfg.maxPerSector) === s)}">${s === 0 ? 'Sınırsız' : `Maks ${s}`}</button>`).join('')}
+                    </div>
                     <div class="flex items-center gap-1 flex-wrap" title="Her 1R işlemde güncel hesap bakiyesinin yüzde kaçının riske edileceği (bileşik bakiye)">
                         <span class="text-slate-400 mr-0.5">Risk/1R:</span>
                         ${[0.5, 1, 1.5, 2].map(r => `<button type="button" data-pbt-risk="${r}" class="${pillCls(Number(pCfg.riskPct) === r)}">%${r}</button>`).join('')}
@@ -4144,9 +4152,14 @@ function renderBatchBacktestReport() {
                 </tr>`;
             }).join('');
 
-            const skipLabel = pSim.skippedByRegime > 0
-                ? `${pSim.skippedByRegime} rejim • ${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`
-                : `${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kapasite/çakışma`;
+            const skipParts = [];
+            if (pSim.skippedByRegime > 0) skipParts.push(`${pSim.skippedByRegime} rejim`);
+            if (pSim.skippedBySectorCap > 0) skipParts.push(`${pSim.skippedBySectorCap} sektör`);
+            skipParts.push(`${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`);
+            const skipLabel = skipParts.join(' • ');
+            const rolling12mBadge = (pSim.rolling12m && pSim.rolling12m.ready)
+                ? `<span class="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 font-mono text-[10px]" title="12 aylık kayan pencere tutarlılığı">📈 ${escHtml(pSim.rolling12m.summary)}</span>`
+                : '';
 
             portfolioWfHtml = `
             <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
@@ -4154,6 +4167,7 @@ function renderBatchBacktestReport() {
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
                         <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${stabCls}" title="${escHtml(stab.reason)}">${escHtml(stab.label)}</span>
+                        ${rolling12mBadge}
                         <span class="text-[10px] font-mono text-slate-400">${escHtml(pSim.startDate)} → ${escHtml(pSim.endDate)}</span>
                     </div>
                     <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Rejim Kalkanı A/B farkı, Walk-Forward, yıllık ve formasyon bazlı kırılım raporunu Markdown olarak kopyalar">
@@ -4815,7 +4829,7 @@ function renderRadarResults() {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="🛡️ Endeks Rejimi Uyumlu (${escHtml(ri.symbol)})" data-tip="Sinyal yönü ana endeksin (${escHtml(ri.symbol)} EMA50) mevcut trendiyle aynı yönde — gerçek piyasa rejim kalkanından geçti.">🛡️ Rejim ✓</span>`);
             }
         }
-        const radarSec = getStockSectorBadgeInfo(item.symbol, state.sectorReport);
+        const radarSec = getStockSectorBadgeInfo(item.symbol, state.sectorReport, item.symbolInfo && item.symbolInfo.sector, item.dir);
         if (radarSec) {
             const sCls = radarSec.tone === 'emerald'
                 ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40 font-bold'
@@ -5367,7 +5381,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                     const { item, idx } = slot;
                     const sym = item.symbol;
                     const src = resolveSource(sym, state.sourceMode);
-                    const cacheKey = `${src}|${sym}|${state.timeframe}`;
+                    const cacheKey = `${src}:${sym}:${state.timeframe}`;
                     const bars = (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV')
                         ? state.bars
                         : (state.radarBarsCache.get(cacheKey)?.bars || null);
@@ -7660,6 +7674,12 @@ function bindEvents() {
         const pbtCapBtn = e.target.closest('[data-pbt-cap]');
         if (pbtCapBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxConcurrent: Number(pbtCapBtn.dataset.pbtCap) || 0 };
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtSecBtn = e.target.closest('[data-pbt-sec]');
+        if (pbtSecBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxPerSector: Number(pbtSecBtn.dataset.pbtSec) || 0 };
             renderBatchBacktestReport();
             return;
         }
