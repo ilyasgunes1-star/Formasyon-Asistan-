@@ -18,6 +18,36 @@ export const SYMBOL_REGEX = /^[A-Z0-9._=\-\^/]+$/;
 export const WORKER_URL_REGEX = /^https?:\/\/.*$/;
 
 export const VALID_AI_PROVIDERS = ['auto', 'gemini', 'openai'];
+export const VALID_PORTFOLIO_PROFILES = ['P1_BALANCED', 'P2_GROWTH'];
+export const VALID_RISK_SIZING_MODES = ['budget', 'equity'];
+export const VALID_AI_MODES = ['committee', 'fast'];
+export const VALID_FORECAST_HORIZONS = [5, 10, 20];
+export const VALID_RADAR_PRESETS = ['all', 'ready', 'double', 'watchlist'];
+export const VALID_RADAR_DIR_FILTERS = ['all', 'bull', 'bear'];
+export const VALID_RADAR_SORT_BY = ['smart', 'score', 'rr', 'mcEdge', 'fresh'];
+export const RADAR_UNIVERSE_REGEX = /^[a-z0-9_]{2,32}$/;
+export const VALID_PBT_EXIT_MODES = ['runner', 'fixed'];
+export const VALID_PBT_REGIME_GATES = ['off', 'ema50', 'strict'];
+export const VALID_PBT_DIR_FILTERS = ['all', 'bull', 'bear'];
+
+export const DEFAULT_RADAR_PREFS = {
+    universe: 'nasdaq200',
+    preset: 'ready',
+    dirFilter: 'bull',
+    sortBy: 'smart'
+};
+
+export const DEFAULT_PORTFOLIO_BT_CFG = {
+    exitMode: 'runner',
+    maxConcurrent: 5,
+    maxPerSector: 2,
+    riskPct: 1.0,
+    initialCapital: 10000,
+    regimeGate: 'ema50',
+    vixMax: 0,
+    dirFilter: 'all',
+    minQuality: 0
+};
 
 export const DEFAULT_OPTS = {
     trend: true,
@@ -31,7 +61,8 @@ export const DEFAULT_OPTS = {
     bench: true,
     impact: true,
     strictTouches: false,
-    forecastCone: true
+    forecastCone: true,
+    supertrend: true
 };
 
 export const LEGACY_OPTS_KEYS = [
@@ -98,6 +129,64 @@ export function sanitizeAiProvider(raw) {
     return VALID_AI_PROVIDERS.includes(v) ? v : 'auto';
 }
 
+export function sanitizePortfolioProfile(raw) {
+    const v = String(raw || '').toUpperCase().trim();
+    return VALID_PORTFOLIO_PROFILES.includes(v) ? v : 'P1_BALANCED';
+}
+
+export function sanitizeHybridExit4h(raw) {
+    return typeof raw === 'boolean' ? raw : false;
+}
+
+export function sanitizeRiskSizingMode(raw) {
+    const v = String(raw || '').toLowerCase().trim();
+    return VALID_RISK_SIZING_MODES.includes(v) ? v : 'budget';
+}
+
+export function sanitizeAiMode(raw) {
+    const v = String(raw || '').toLowerCase().trim();
+    return VALID_AI_MODES.includes(v) ? v : 'committee';
+}
+
+export function sanitizeForecastHorizon(raw) {
+    const n = Number(raw);
+    return VALID_FORECAST_HORIZONS.includes(n) ? n : 10;
+}
+
+export function sanitizeRadarPrefs(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const rawU = String(src.universe || '').toLowerCase().trim().slice(0, 32);
+    const universe = RADAR_UNIVERSE_REGEX.test(rawU) ? rawU : DEFAULT_RADAR_PREFS.universe;
+    const rawP = String(src.preset || '').toLowerCase().trim();
+    const preset = VALID_RADAR_PRESETS.includes(rawP) ? rawP : DEFAULT_RADAR_PREFS.preset;
+    const rawD = String(src.dirFilter || '').toLowerCase().trim();
+    const dirFilter = VALID_RADAR_DIR_FILTERS.includes(rawD) ? rawD : DEFAULT_RADAR_PREFS.dirFilter;
+    const rawS = String(src.sortBy || '').trim();
+    const sortBy = VALID_RADAR_SORT_BY.includes(rawS) ? rawS : DEFAULT_RADAR_PREFS.sortBy;
+    return { universe, preset, dirFilter, sortBy };
+}
+
+export function sanitizePortfolioBtCfg(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const rawExit = String(src.exitMode || '').toLowerCase().trim();
+    const exitMode = VALID_PBT_EXIT_MODES.includes(rawExit) ? rawExit : DEFAULT_PORTFOLIO_BT_CFG.exitMode;
+    const rawGate = String(src.regimeGate || '').toLowerCase().trim();
+    const regimeGate = VALID_PBT_REGIME_GATES.includes(rawGate) ? rawGate : DEFAULT_PORTFOLIO_BT_CFG.regimeGate;
+    const rawDir = String(src.dirFilter || '').toLowerCase().trim();
+    const dirFilter = VALID_PBT_DIR_FILTERS.includes(rawDir) ? rawDir : DEFAULT_PORTFOLIO_BT_CFG.dirFilter;
+    return {
+        exitMode,
+        maxConcurrent: clampInt(src.maxConcurrent, 0, 50, DEFAULT_PORTFOLIO_BT_CFG.maxConcurrent),
+        maxPerSector: clampInt(src.maxPerSector, 0, 20, DEFAULT_PORTFOLIO_BT_CFG.maxPerSector),
+        riskPct: Number(clampNum(src.riskPct, 0.1, 10, DEFAULT_PORTFOLIO_BT_CFG.riskPct).toFixed(2)),
+        initialCapital: clampNum(src.initialCapital, 100, 1000000000, DEFAULT_PORTFOLIO_BT_CFG.initialCapital),
+        regimeGate,
+        vixMax: clampNum(src.vixMax, 0, 100, DEFAULT_PORTFOLIO_BT_CFG.vixMax),
+        dirFilter,
+        minQuality: clampInt(src.minQuality, 0, 98, DEFAULT_PORTFOLIO_BT_CFG.minQuality)
+    };
+}
+
 export function sanitizeSettingsPayload(raw, uid) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const ownerId = String(uid || src.ownerId || '').trim().slice(0, 128);
@@ -114,7 +203,14 @@ export function sanitizeSettingsPayload(raw, uid) {
         pivotN: clampInt(src.pivotN, 3, 10, 5),
         rsiPeriod: clampInt(src.rsiPeriod, 5, 30, 14),
         opts: sanitizeOpts(src.opts),
-        aiProvider: sanitizeAiProvider(src.aiProvider)
+        aiProvider: sanitizeAiProvider(src.aiProvider),
+        portfolioProfile: sanitizePortfolioProfile(src.portfolioProfile),
+        hybridExit4h: sanitizeHybridExit4h(src.hybridExit4h),
+        riskSizingMode: sanitizeRiskSizingMode(src.riskSizingMode),
+        aiMode: sanitizeAiMode(src.aiMode),
+        forecastHorizon: sanitizeForecastHorizon(src.forecastHorizon),
+        radarPrefs: sanitizeRadarPrefs(src.radarPrefs),
+        portfolioBtCfg: sanitizePortfolioBtCfg(src.portfolioBtCfg)
     };
 }
 
@@ -125,6 +221,13 @@ export function stripExtendedSettings(cleanSettings) {
     }
     const out = { ...cleanSettings, opts: legacyOpts };
     delete out.aiProvider;
+    delete out.portfolioProfile;
+    delete out.hybridExit4h;
+    delete out.riskSizingMode;
+    delete out.aiMode;
+    delete out.forecastHorizon;
+    delete out.radarPrefs;
+    delete out.portfolioBtCfg;
     return out;
 }
 
@@ -139,7 +242,14 @@ export function settingsFingerprint(settings) {
         pivotN: clampInt(settings.pivotN, 3, 10, 5),
         rsiPeriod: clampInt(settings.rsiPeriod, 5, 30, 14),
         opts: sanitizeOpts(settings.opts),
-        aiProvider: sanitizeAiProvider(settings.aiProvider)
+        aiProvider: sanitizeAiProvider(settings.aiProvider),
+        portfolioProfile: sanitizePortfolioProfile(settings.portfolioProfile),
+        hybridExit4h: sanitizeHybridExit4h(settings.hybridExit4h),
+        riskSizingMode: sanitizeRiskSizingMode(settings.riskSizingMode),
+        aiMode: sanitizeAiMode(settings.aiMode),
+        forecastHorizon: sanitizeForecastHorizon(settings.forecastHorizon),
+        radarPrefs: sanitizeRadarPrefs(settings.radarPrefs),
+        portfolioBtCfg: sanitizePortfolioBtCfg(settings.portfolioBtCfg)
     };
     return JSON.stringify(clean);
 }
@@ -507,7 +617,30 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings) {
         opts: sanitizeOpts({ ...(localSettings.opts || {}), ...(cloudSettings.opts || {}) }),
         aiProvider: cloudSettings.aiProvider
             ? sanitizeAiProvider(cloudSettings.aiProvider)
-            : sanitizeAiProvider(localSettings.aiProvider)
+            : sanitizeAiProvider(localSettings.aiProvider),
+        portfolioProfile: cloudSettings.portfolioProfile !== undefined && cloudSettings.portfolioProfile !== null
+            ? sanitizePortfolioProfile(cloudSettings.portfolioProfile)
+            : sanitizePortfolioProfile(localSettings.portfolioProfile),
+        hybridExit4h: typeof cloudSettings.hybridExit4h === 'boolean'
+            ? cloudSettings.hybridExit4h
+            : sanitizeHybridExit4h(localSettings.hybridExit4h),
+        riskSizingMode: cloudSettings.riskSizingMode !== undefined && cloudSettings.riskSizingMode !== null
+            ? sanitizeRiskSizingMode(cloudSettings.riskSizingMode)
+            : sanitizeRiskSizingMode(localSettings.riskSizingMode),
+        aiMode: cloudSettings.aiMode !== undefined && cloudSettings.aiMode !== null
+            ? sanitizeAiMode(cloudSettings.aiMode)
+            : sanitizeAiMode(localSettings.aiMode),
+        forecastHorizon: cloudSettings.forecastHorizon !== undefined && cloudSettings.forecastHorizon !== null
+            ? sanitizeForecastHorizon(cloudSettings.forecastHorizon)
+            : sanitizeForecastHorizon(localSettings.forecastHorizon),
+        radarPrefs: sanitizeRadarPrefs({
+            ...(localSettings.radarPrefs && typeof localSettings.radarPrefs === 'object' ? localSettings.radarPrefs : {}),
+            ...(cloudSettings.radarPrefs && typeof cloudSettings.radarPrefs === 'object' ? cloudSettings.radarPrefs : {})
+        }),
+        portfolioBtCfg: sanitizePortfolioBtCfg({
+            ...(localSettings.portfolioBtCfg && typeof localSettings.portfolioBtCfg === 'object' ? localSettings.portfolioBtCfg : {}),
+            ...(cloudSettings.portfolioBtCfg && typeof cloudSettings.portfolioBtCfg === 'object' ? cloudSettings.portfolioBtCfg : {})
+        })
     };
     const shouldPatchCloud = settingsFingerprint(resolved) !== settingsFingerprint(cloudSettings);
     return {

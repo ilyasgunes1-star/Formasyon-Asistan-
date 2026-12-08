@@ -48,12 +48,12 @@ import {
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261207s1';
+} from './cloudSyncUtils.js?v=20261208b1';
 import {
     mergePatternReportStores,
     patternReportStoreFingerprint,
     isPatternReportStoreEmpty
-} from './patternReportCard.js?v=20261207s1';
+} from './patternReportCard.js?v=20261208b1';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
@@ -242,6 +242,13 @@ async function writeSettingsUpdateWithFallback(userRef, clean) {
         rsiPeriod: clean.rsiPeriod,
         opts: clean.opts,
         aiProvider: clean.aiProvider,
+        portfolioProfile: clean.portfolioProfile,
+        hybridExit4h: clean.hybridExit4h,
+        riskSizingMode: clean.riskSizingMode,
+        aiMode: clean.aiMode,
+        forecastHorizon: clean.forecastHorizon,
+        radarPrefs: clean.radarPrefs,
+        portfolioBtCfg: clean.portfolioBtCfg,
         updatedAt: serverTimestamp()
     };
     try {

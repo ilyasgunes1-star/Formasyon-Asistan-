@@ -94,7 +94,16 @@ import {
 import { buildForecastReport } from './forecastEngine.js?v=20261208b1';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261208b1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261208b1';
+import {
+    DEFAULT_OPTS,
+    sanitizePortfolioProfile,
+    sanitizeHybridExit4h,
+    sanitizeRiskSizingMode,
+    sanitizeAiMode,
+    sanitizeForecastHorizon,
+    sanitizeRadarPrefs,
+    sanitizePortfolioBtCfg
+} from './cloudSyncUtils.js?v=20261208b1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -2727,7 +2736,9 @@ async function runCommitteeAnalysis() {
     state.committeeCache.delete(key);
 
     const seq = ++state.aiSeq;
+    const prevAiMode = state.aiMode;
     state.aiMode = 'committee';
+    if (prevAiMode !== state.aiMode) triggerSettingsCloudSync();
     state.aiLoading = true;
     state.aiLastError = null;
     state.aiProgressText = 'Tur 1/2: Teknik, Haber/Makro ve Şeytanın Avukatı paralel inceliyor...';
@@ -2855,7 +2866,9 @@ async function runAiAnalyst(forceRefresh = false) {
     }
 
     const seq = ++state.aiSeq;
+    const prevAiMode = state.aiMode;
     state.aiMode = 'fast';
+    if (prevAiMode !== state.aiMode) triggerSettingsCloudSync();
     state.aiLoading = true;
     state.aiProgressText = '';
     state.aiLastError = null;
@@ -6831,7 +6844,8 @@ function readToolbarOptsFromDom() {
         bench: $('chkBench') ? Boolean($('chkBench').checked) : DEFAULT_OPTS.bench,
         impact: $('chkImpact') ? Boolean($('chkImpact').checked) : DEFAULT_OPTS.impact,
         strictTouches: $('chkStrictTouches') ? Boolean($('chkStrictTouches').checked) : DEFAULT_OPTS.strictTouches,
-        forecastCone: $('chkForecastCone') ? Boolean($('chkForecastCone').checked) : DEFAULT_OPTS.forecastCone
+        forecastCone: $('chkForecastCone') ? Boolean($('chkForecastCone').checked) : DEFAULT_OPTS.forecastCone,
+        supertrend: $('chkSupertrend') ? Boolean($('chkSupertrend').checked) : DEFAULT_OPTS.supertrend
     };
 }
 
@@ -6849,6 +6863,7 @@ function applyToolbarOptsToDom(opts) {
     if ($('chkImpact')) $('chkImpact').checked = Boolean(o.impact);
     if ($('chkStrictTouches')) $('chkStrictTouches').checked = Boolean(o.strictTouches);
     if ($('chkForecastCone')) $('chkForecastCone').checked = Boolean(o.forecastCone);
+    if ($('chkSupertrend')) $('chkSupertrend').checked = Boolean(o.supertrend);
 }
 
 function saveLocalOpts() {
@@ -6894,6 +6909,9 @@ function loadLocalOpts() {
                 if ($('rsiPeriodInput')) $('rsiPeriodInput').value = state.rsiPeriod;
             }
             if (parsed.opts) applyToolbarOptsToDom(parsed.opts);
+            if (!parsed.opts || typeof parsed.opts.supertrend !== 'boolean') {
+                loadLocalSupertrendOpt();
+            }
         }
     } catch (e) { console.warn('[AyarOkuma]', e); }
 }
@@ -6908,7 +6926,19 @@ function collectCurrentSettings() {
         pivotN: state.pivotN,
         rsiPeriod: state.rsiPeriod,
         opts: readToolbarOptsFromDom(),
-        aiProvider: state.aiProvider || 'auto'
+        aiProvider: state.aiProvider || 'auto',
+        portfolioProfile: state.portfolioProfile || DEFAULT_PORTFOLIO_PROFILE,
+        hybridExit4h: Boolean(state.hybridExit4h),
+        riskSizingMode: state.riskSizingMode || 'budget',
+        aiMode: state.aiMode || 'committee',
+        forecastHorizon: state.forecastHorizon || 10,
+        radarPrefs: {
+            universe: state.radarUniverse || 'nasdaq200',
+            preset: state.radarPreset || 'ready',
+            dirFilter: state.radarDirFilter || (DEFAULT_LONG_ONLY ? 'bull' : 'all'),
+            sortBy: state.radarSortBy || 'smart'
+        },
+        portfolioBtCfg: { ...(state.portfolioBtCfg || {}) }
     };
 }
 
@@ -7181,10 +7211,22 @@ function applyCloudSettingsToApp(cloudData) {
             state.riskPct = Number(cloudData.riskPct);
             if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
         }
+        if (cloudData.riskSizingMode !== undefined && cloudData.riskSizingMode !== null) {
+            state.riskSizingMode = sanitizeRiskSizingMode(cloudData.riskSizingMode);
+        }
         try {
             localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({ equity: state.riskEquity, riskPct: state.riskPct, mode: state.riskSizingMode }));
         } catch (e) { /* localStorage erişilemez olabilir */ }
         updateRiskSizingUI();
+
+        if (cloudData.portfolioProfile !== undefined && cloudData.portfolioProfile !== null) {
+            state.portfolioProfile = sanitizePortfolioProfile(cloudData.portfolioProfile);
+            if ($('portfolioProfileSelect')) $('portfolioProfileSelect').value = state.portfolioProfile;
+        }
+        if (typeof cloudData.hybridExit4h === 'boolean') {
+            state.hybridExit4h = sanitizeHybridExit4h(cloudData.hybridExit4h);
+            if ($('hybridExit4hToggle')) $('hybridExit4hToggle').checked = state.hybridExit4h;
+        }
 
         if (Number.isFinite(Number(cloudData.pivotN))) {
             state.pivotN = Math.max(3, Math.min(10, Math.round(Number(cloudData.pivotN))));
@@ -7197,11 +7239,49 @@ function applyCloudSettingsToApp(cloudData) {
         }
         if (cloudData.opts) {
             applyToolbarOptsToDom(cloudData.opts);
+            saveLocalSupertrendOpt();
         }
         if (typeof cloudData.aiProvider === 'string' && ['auto', 'gemini', 'openai'].includes(cloudData.aiProvider)) {
             state.aiProvider = cloudData.aiProvider;
-        try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) { /* localStorage erişilemez olabilir */ }
+            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) { /* localStorage erişilemez olabilir */ }
             renderAiAnalystCard();
+        }
+        if (cloudData.aiMode !== undefined && cloudData.aiMode !== null) {
+            state.aiMode = sanitizeAiMode(cloudData.aiMode);
+            renderAiAnalystCard();
+        }
+        if (cloudData.forecastHorizon !== undefined && cloudData.forecastHorizon !== null) {
+            state.forecastHorizon = sanitizeForecastHorizon(cloudData.forecastHorizon);
+            renderForecastCard();
+        }
+        if (cloudData.radarPrefs && typeof cloudData.radarPrefs === 'object') {
+            const rp = sanitizeRadarPrefs(cloudData.radarPrefs);
+            const resolvedU = getRadarUniverse(rp.universe);
+            state.radarUniverse = resolvedU ? resolvedU.id : 'nasdaq200';
+            if (state.radarLastByCat && resolvedU && resolvedU.category) {
+                state.radarLastByCat[resolvedU.category] = resolvedU.id;
+            }
+            state.radarPreset = rp.preset;
+            state.radarDirFilter = rp.dirFilter;
+            state.radarSortBy = rp.sortBy;
+            if (rp.preset === 'all') {
+                if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = false;
+                if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = false;
+            } else if (rp.preset === 'ready' || rp.preset === 'double') {
+                if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = true;
+                if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = true;
+            }
+            if ($('radarSortSelect')) $('radarSortSelect').value = state.radarSortBy;
+            updateRadarUniverseTabsUI();
+            if (state.radarViewMode === 'live' && state.radarResults && state.radarResults.length) {
+                renderRadarResults();
+            }
+        }
+        if (cloudData.portfolioBtCfg && typeof cloudData.portfolioBtCfg === 'object') {
+            state.portfolioBtCfg = sanitizePortfolioBtCfg(cloudData.portfolioBtCfg);
+            if (state.batchBtEntries && state.batchBtEntries.length) {
+                renderBatchBacktestReport();
+            }
         }
         saveLocalOpts();
 
@@ -7486,6 +7566,7 @@ function bindEvents() {
         if ($('radarProgressText')) {
             $('radarProgressText').textContent = `${u.shortLabel} (${count} sembol) seçildi — başlatmak için "🔍 Tara" butonuna basın.`;
         }
+        triggerSettingsCloudSync();
         renderRadarResults();
     }
 
@@ -7545,11 +7626,13 @@ function bindEvents() {
     }
     $('radarFilterHighOnly').addEventListener('change', () => {
         state.radarPreset = 'all';
+        triggerSettingsCloudSync();
         if (state.radarViewMode === 'live') renderRadarResults();
     });
     if ($('radarFilterFreshOnly')) {
         $('radarFilterFreshOnly').addEventListener('change', () => {
             state.radarPreset = 'all';
+            triggerSettingsCloudSync();
             if (state.radarViewMode === 'live') renderRadarResults();
         });
     }
@@ -7571,6 +7654,7 @@ function bindEvents() {
                 state.radarViewMode = 'live';
                 updateRadarUniverseTabsUI();
             }
+            triggerSettingsCloudSync();
             renderRadarResults();
         });
     }
@@ -7579,12 +7663,14 @@ function bindEvents() {
             const btn = e.target.closest('[data-radar-dir]');
             if (!btn) return;
             state.radarDirFilter = btn.dataset.radarDir || 'all';
+            triggerSettingsCloudSync();
             if (state.radarViewMode === 'live') renderRadarResults();
         });
     }
     if ($('radarSortSelect')) {
         $('radarSortSelect').addEventListener('change', e => {
             state.radarSortBy = e.target.value || 'smart';
+            triggerSettingsCloudSync();
             if (state.radarViewMode === 'live') renderRadarResults();
         });
     }
@@ -7596,6 +7682,7 @@ function bindEvents() {
                 $('riskPctInput').value = String(riskPct);
                 $('riskPctInput').dispatchEvent(new Event('input'));
             }
+            triggerSettingsCloudSync();
             if (typeof showToast === 'function') {
                 showToast(`Portföy profili: ${state.portfolioProfile} (${normalizeLiveTimeframe(state.timeframe).toUpperCase()} risk %${riskPct})`, 'ok');
             }
@@ -7604,6 +7691,7 @@ function bindEvents() {
     if ($('hybridExit4hToggle')) {
         $('hybridExit4hToggle').addEventListener('change', e => {
             state.hybridExit4h = Boolean(e.target.checked);
+            triggerSettingsCloudSync();
             if (state.timeframe === '4h' && state.bars && state.bars.length) {
                 runAnalysis();
             }
@@ -7643,12 +7731,14 @@ function bindEvents() {
         if (pbtRegimeBtn) {
             const mode = pbtRegimeBtn.dataset.pbtRegime;
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), regimeGate: (mode === 'strict' || mode === 'ema50') ? mode : 'off' };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
         const pbtVixBtn = e.target.closest('[data-pbt-vix]');
         if (pbtVixBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), vixMax: Number(pbtVixBtn.dataset.pbtVix) || 0 };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
@@ -7656,36 +7746,42 @@ function bindEvents() {
         if (pbtDirBtn) {
             const d = pbtDirBtn.dataset.pbtDir;
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), dirFilter: (d === 'bull' || d === 'bear') ? d : 'all' };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
         const pbtQualBtn = e.target.closest('[data-pbt-qual]');
         if (pbtQualBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), minQuality: Number(pbtQualBtn.dataset.pbtQual) || 0 };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
         const pbtExitBtn = e.target.closest('[data-pbt-exit]');
         if (pbtExitBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), exitMode: pbtExitBtn.dataset.pbtExit === 'fixed' ? 'fixed' : 'runner' };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
         const pbtCapBtn = e.target.closest('[data-pbt-cap]');
         if (pbtCapBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxConcurrent: Number(pbtCapBtn.dataset.pbtCap) || 0 };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
         const pbtSecBtn = e.target.closest('[data-pbt-sec]');
         if (pbtSecBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxPerSector: Number(pbtSecBtn.dataset.pbtSec) || 0 };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
         const pbtRiskBtn = e.target.closest('[data-pbt-risk]');
         if (pbtRiskBtn) {
             state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), riskPct: Number(pbtRiskBtn.dataset.pbtRisk) || 1.0 };
+            triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
         }
@@ -8225,6 +8321,8 @@ function bindEvents() {
     if ($('chkSupertrend')) {
         $('chkSupertrend').addEventListener('change', () => {
             saveLocalSupertrendOpt();
+            saveLocalOpts();
+            triggerSettingsCloudSync();
             if (state.charts && state.bars.length && state.analysis) {
                 state.charts.render({
                     bars: state.bars,
@@ -8307,6 +8405,7 @@ function bindEvents() {
             const nextH = Number(btn.dataset.fcH);
             if (![5, 10, 20].includes(nextH)) return;
             state.forecastHorizon = nextH;
+            triggerSettingsCloudSync();
             renderForecastCard();
             if (state.charts && state.bars.length && state.analysis) {
                 state.charts.render({
