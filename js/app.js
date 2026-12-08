@@ -148,6 +148,7 @@ import { runRadarPortfolioAgent } from './radarAgent.js?v=20261208b1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
+    buildVixTimelineWithEma20,
     buildBenchmarkRegimeTimeline,
     evaluateCurrentBenchmarkRegime,
     evaluateUsTripleRegime,
@@ -292,7 +293,7 @@ const state = {
     batchBtBenchTimelines: {},
     batchBtVixTimeline: [],
     radarRegimeInfo: null,
-    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, maxPerSector: 2, riskPct: 1.0, initialCapital: 10000, regimeGate: 'ema50', vixMax: 0, dirFilter: 'all', minQuality: 0 },
+    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, maxPerSector: 2, riskPct: 0.85, initialCapital: 10000, regimeGate: 'flexible', vixMax: 0, dirFilter: 'bull', minQuality: 0, minVolRatio: 1.2 },
     riskEquity: 1000,
     riskPct: 1,
     riskSizingMode: 'budget',
@@ -4030,12 +4031,13 @@ function renderBatchBacktestReport() {
         exitMode: 'runner',
         maxConcurrent: 5,
         maxPerSector: 2,
-        riskPct: 1.0,
+        riskPct: 0.85,
         initialCapital: 10000,
-        regimeGate: 'ema50',
+        regimeGate: 'flexible',
         vixMax: 0,
-        dirFilter: 'all',
+        dirFilter: 'bull',
         minQuality: 0,
+        minVolRatio: 1.2,
         ...(state.portfolioBtCfg || {})
     };
     const benchTimelines = state.batchBtBenchTimelines || {};
@@ -4065,11 +4067,17 @@ function renderBatchBacktestReport() {
         const controlsHtml = `
             <div class="space-y-1.5 text-[10px]">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1 flex-wrap" title="Ana ABD endeksinin (QQQ/SPY) EMA50/EMA200 rejimine göre ters kırılımları filtreler (sıfır lookahead)">
+                    <div class="flex items-center gap-1 flex-wrap" title="Ana ABD endeksinin (QQQ/SPY) ve ^VIX rejimine göre ters kırılımları filtreler (sıfır lookahead)">
                         <span class="text-slate-400 mr-0.5">🛡️ Rejim${benchTag ? ` (${escHtml(benchTag)})` : ''}:</span>
                         <button type="button" data-pbt-regime="off" class="${pillCls(pCfg.regimeGate === 'off')}">Kapalı</button>
+                        <button type="button" data-pbt-regime="flexible" class="${shieldPillCls(pCfg.regimeGate === 'flexible')}" title="Faz 4 Esnek Kalkan: Endeks > EMA50 VE (VIX < 30 VEYA VIX < VIX_EMA20)">🛡️ Esnek Kalkan</button>
                         <button type="button" data-pbt-regime="ema50" class="${shieldPillCls(pCfg.regimeGate === 'ema50')}">🛡️ EMA50</button>
                         <button type="button" data-pbt-regime="strict" class="${shieldPillCls(pCfg.regimeGate === 'strict')}">🛡️ 50+200</button>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" title="Kırılım barı hacminin 20 barlık ortalamaya oranı (sıfır lookahead)">
+                        <span class="text-slate-400 mr-0.5">📊 Hacim:</span>
+                        <button type="button" data-pbt-vol="0" class="${pillCls(Number(pCfg.minVolRatio || 0) === 0)}">Tümü</button>
+                        <button type="button" data-pbt-vol="1.2" class="${shieldPillCls(Number(pCfg.minVolRatio || 0) >= 1.2)}">Hacim ≥ 1.2x</button>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap" title="^VIX korku endeksi 25 ve üzerindeyken (panik & pahalı opsiyon primi) Long kırılımları durdurur (sıfır lookahead)">
                         <span class="text-slate-400 mr-0.5">⚡ VIX:</span>
@@ -4088,9 +4096,10 @@ function renderBatchBacktestReport() {
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1 flex-wrap" title="TP1 sonrası Supertrend(10,3) koşucu çıkışı ile Sabit TP2 çıkışını portföy düzeyinde kıyaslayın">
+                    <div class="flex items-center gap-1 flex-wrap" title="TP1 sonrası Supertrend(10,3) koşucu, 4H C5 Hibrit (+2R %40 / %60 ST) veya Sabit TP2 çıkışını kıyaslayın">
                         <span class="text-slate-400 mr-0.5">Çıkış:</span>
-                        <button type="button" data-pbt-exit="runner" class="${pillCls(pCfg.exitMode !== 'fixed')}">🚀 ST Runner</button>
+                        <button type="button" data-pbt-exit="runner" class="${pillCls(pCfg.exitMode !== 'fixed' && pCfg.exitMode !== 'hybrid_c5')}">🚀 ST Runner</button>
+                        <button type="button" data-pbt-exit="hybrid_c5" class="${shieldPillCls(pCfg.exitMode === 'hybrid_c5')}" title="Faz 4 4H C5 Hibrit: +2R'de %40 kâr al, kalan %60 başabaş tabanlı Supertrend (10,3)">⚡ 4H C5</button>
                         <button type="button" data-pbt-exit="fixed" class="${pillCls(pCfg.exitMode === 'fixed')}">🎯 Sabit TP2</button>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap" title="Aynı anda açık olabilecek maksimum pozisyon sayısı; doluysa gelen ek sinyaller gerçekçi biçimde atlanır">
@@ -4103,7 +4112,7 @@ function renderBatchBacktestReport() {
                     </div>
                     <div class="flex items-center gap-1 flex-wrap" title="Her 1R işlemde güncel hesap bakiyesinin yüzde kaçının riske edileceği (bileşik bakiye)">
                         <span class="text-slate-400 mr-0.5">Risk/1R:</span>
-                        ${[0.5, 1, 1.5, 2].map(r => `<button type="button" data-pbt-risk="${r}" class="${pillCls(Number(pCfg.riskPct) === r)}">%${r}</button>`).join('')}
+                        ${[0.5, 0.85, 1, 1.25, 1.5, 2].map(r => `<button type="button" data-pbt-risk="${r}" class="${pillCls(Number(pCfg.riskPct) === r)}">%${r}</button>`).join('')}
                     </div>
                 </div>
             </div>`;
@@ -4115,7 +4124,7 @@ function renderBatchBacktestReport() {
                 : stab.tone === 'rose'
                     ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
                     : 'bg-amber-500/15 border-amber-500/40 text-amber-200';
-            const svgChart = buildPortfolioSvgChart(pSim.curve, pSim.config.initialCapital);
+            const svgChart = buildPortfolioSvgChart(pSim.curve, pSim.config.initialCapital, pSim.benchmarkComparison && pSim.benchmarkComparison.ready ? pSim.benchmarkComparison.curve : null);
             const isSeg = pSim.walkForward.inSample;
             const oosSeg = pSim.walkForward.outOfSample;
 
@@ -4167,12 +4176,27 @@ function renderBatchBacktestReport() {
 
             const skipParts = [];
             if (pSim.skippedByRegime > 0) skipParts.push(`${pSim.skippedByRegime} rejim`);
+            if (pSim.skippedByVolume > 0) skipParts.push(`${pSim.skippedByVolume} hacim`);
             if (pSim.skippedBySectorCap > 0) skipParts.push(`${pSim.skippedBySectorCap} sektör`);
             skipParts.push(`${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`);
             const skipLabel = skipParts.join(' • ');
             const rolling12mBadge = (pSim.rolling12m && pSim.rolling12m.ready)
                 ? `<span class="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 font-mono text-[10px]" title="12 aylık kayan pencere tutarlılığı">📈 ${escHtml(pSim.rolling12m.summary)}</span>`
                 : '';
+
+            const bc = pSim.benchmarkComparison;
+            const benchCompHtml = (bc && bc.ready) ? `
+                <div class="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-sans font-bold text-slate-200">📊 Referans Endeks Al-Tut Kıyaslaması (${escHtml(bc.symbol)})</span>
+                        <span class="px-1.5 py-0.5 rounded border font-bold ${bc.beatBenchmark ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-amber-500/15 border-amber-500/40 text-amber-300'}">Alfa: ${pctFmt(bc.alphaPct)}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5 tabular-nums">
+                        <span class="text-slate-400">${escHtml(bc.symbol)} Al-Tut: <b class="${bc.returnPct >= 0 ? 'text-slate-200' : 'text-rose-300'}">${pctFmt(bc.returnPct)}</b> (${bc.finalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })})</span>
+                        <span class="text-slate-400">Maks DD: <b class="text-slate-300">-%${bc.maxDrawdownPct}</b> vs <b class="${bc.ddDiffPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">-%${pSim.maxDrawdownPct}</b></span>
+                        <span class="text-slate-400">Calmar: <b class="text-slate-300">${bc.calmar}</b> vs <b class="${pSim.calmar >= bc.calmar ? 'text-emerald-300' : 'text-amber-300'}">${pSim.calmar}</b></span>
+                    </div>
+                </div>` : '';
 
             portfolioWfHtml = `
             <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
@@ -4219,9 +4243,11 @@ function renderBatchBacktestReport() {
                         </div>
                     </div>
 
+                    ${benchCompHtml}
+
                     <div class="rounded-lg bg-slate-950/70 border border-borderc/80 p-2">
                         <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1 flex-wrap gap-1">
-                            <span>📈 Bileşik Bakiye Eğrisi (Başlangıç: ${pSim.config.initialCapital.toLocaleString('en-US')})</span>
+                            <span>📈 Bileşik Bakiye Eğrisi (Başlangıç: ${pSim.config.initialCapital.toLocaleString('en-US')})${bc && bc.ready ? ` <span class="text-slate-500">• Kesikli: ${escHtml(bc.symbol)} Al-Tut</span>` : ''}</span>
                             <span class="font-mono text-slate-300">${escHtml(stab.reason)}</span>
                         </div>
                         ${svgChart}
@@ -4467,7 +4493,7 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
     const vixPromise = fetchBenchmarkCached({ symbol: '^VIX', src: 'yahoo', exempt: false }, benchTf, state.workerUrl)
         .then(vBars => {
             if (vBars && vBars.length >= 10 && seq === state.radarSeq) {
-                state.batchBtVixTimeline = buildVixTimeline(vBars);
+                state.batchBtVixTimeline = buildVixTimelineWithEma20(vBars);
             }
         })
         .catch(e => { console.warn('[PortfoyVix]', e); });
@@ -7730,7 +7756,14 @@ function bindEvents() {
         const pbtRegimeBtn = e.target.closest('[data-pbt-regime]');
         if (pbtRegimeBtn) {
             const mode = pbtRegimeBtn.dataset.pbtRegime;
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), regimeGate: (mode === 'strict' || mode === 'ema50') ? mode : 'off' };
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), regimeGate: (mode === 'flexible' || mode === 'strict' || mode === 'ema50') ? mode : 'off' };
+            triggerSettingsCloudSync();
+            renderBatchBacktestReport();
+            return;
+        }
+        const pbtVolBtn = e.target.closest('[data-pbt-vol]');
+        if (pbtVolBtn) {
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), minVolRatio: Number(pbtVolBtn.dataset.pbtVol) || 0 };
             triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;
@@ -7759,7 +7792,8 @@ function bindEvents() {
         }
         const pbtExitBtn = e.target.closest('[data-pbt-exit]');
         if (pbtExitBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), exitMode: pbtExitBtn.dataset.pbtExit === 'fixed' ? 'fixed' : 'runner' };
+            const em = pbtExitBtn.dataset.pbtExit;
+            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), exitMode: em === 'fixed' ? 'fixed' : em === 'hybrid_c5' ? 'hybrid_c5' : 'runner' };
             triggerSettingsCloudSync();
             renderBatchBacktestReport();
             return;

@@ -4,9 +4,9 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261207o1';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261207o1';
-import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261208a1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261208b1';
+import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261208b1';
+import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261208b1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
@@ -1072,22 +1072,111 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             earlyProtectR = epVal - feeR;
         }
 
+        // H2) Paralel 4H C5 Hibrit Çıkışı (+2R'de %40 kısmi kâr al, kalan %60 başabaş tabanlı Supertrend 10,3 takip)
+        let hybridC5R = rVal;
+        let hybridC5ExitIdx = exitIdx;
+        if (outcome !== 'OPEN') {
+            const c5PartialW = HYBRID_EXIT_4H_SPEC.partialPct;
+            const c5RunnerW = HYBRID_EXIT_4H_SPEC.runnerPct;
+            const c5PartialR = HYBRID_EXIT_4H_SPEC.partialR;
+            const partial2R = dir === 'bull' ? (entry + c5PartialR * risk) : (entry - c5PartialR * risk);
+            const maxC5Fwd = Math.min(n - 1, entryIdx + 60);
+            let c5Hit2R = false;
+            let c5Done = false;
+            let c5TrailStop = entry;
+
+            for (let f = entryIdx; f <= maxC5Fwd; f++) {
+                const fb = bars[f];
+                if (!c5Hit2R) {
+                    const hitSl = dir === 'bull' ? (fb.low <= sl) : (fb.high >= sl);
+                    if (hitSl) {
+                        const gapLoss = dir === 'bull'
+                            ? ((f > entryIdx && Number.isFinite(fb.open) && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0)
+                            : ((f > entryIdx && Number.isFinite(fb.open) && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0);
+                        hybridC5R = -gapLoss - feeR;
+                        hybridC5ExitIdx = f;
+                        c5Done = true;
+                        break;
+                    }
+                    const hit2R = dir === 'bull' ? (fb.high >= partial2R) : (fb.low <= partial2R);
+                    if (hit2R) {
+                        c5Hit2R = true;
+                        continue;
+                    }
+                    if (f >= maxFwd) {
+                        const rawR = dir === 'bull' ? (fb.close - entry) / risk : (entry - fb.close) / risk;
+                        hybridC5R = rawR - feeR;
+                        hybridC5ExitIdx = f;
+                        c5Done = true;
+                        break;
+                    }
+                } else {
+                    if (stData && stData.ready) {
+                        const prevStDir = stData.dir[f - 1];
+                        const prevStLine = stData.line[f - 1];
+                        if (Number.isFinite(prevStLine)) {
+                            if (dir === 'bull' && prevStDir === 1) c5TrailStop = Math.max(entry, c5TrailStop, prevStLine);
+                            else if (dir === 'bear' && prevStDir === -1) c5TrailStop = Math.min(entry, c5TrailStop, prevStLine);
+                        }
+                    }
+                    const hitTrail = dir === 'bull' ? (fb.low <= c5TrailStop) : (fb.high >= c5TrailStop);
+                    if (hitTrail) {
+                        const fillPx = dir === 'bull'
+                            ? (Number.isFinite(fb.open) && fb.open < c5TrailStop ? fb.open : c5TrailStop)
+                            : (Number.isFinite(fb.open) && fb.open > c5TrailStop ? fb.open : c5TrailStop);
+                        const rawPart2R = dir === 'bull' ? (fillPx - entry) / risk : (entry - fillPx) / risk;
+                        const part2R = Math.max(-2.5, rawPart2R);
+                        hybridC5R = (c5PartialW * c5PartialR + c5RunnerW * part2R) - feeR;
+                        hybridC5ExitIdx = f;
+                        c5Done = true;
+                        break;
+                    }
+                    if (stData && stData.ready && ((dir === 'bull' && stData.dir[f] === -1) || (dir === 'bear' && stData.dir[f] === 1))) {
+                        const rawPart2R = dir === 'bull' ? (fb.close - entry) / risk : (entry - fb.close) / risk;
+                        const part2R = Math.max(-2.5, rawPart2R);
+                        hybridC5R = (c5PartialW * c5PartialR + c5RunnerW * part2R) - feeR;
+                        hybridC5ExitIdx = f;
+                        c5Done = true;
+                        break;
+                    }
+                }
+            }
+            if (!c5Done) {
+                const lastIdx = c5Hit2R ? maxC5Fwd : maxFwd;
+                const lastFb = bars[lastIdx];
+                if (c5Hit2R) {
+                    const rawPart2R = dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk;
+                    const part2R = Math.max(-2.5, rawPart2R);
+                    hybridC5R = (c5PartialW * c5PartialR + c5RunnerW * part2R) - feeR;
+                } else {
+                    const rawR = dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk;
+                    hybridC5R = rawR - feeR;
+                }
+                hybridC5ExitIdx = lastIdx;
+            }
+        }
+
+        const volInfo = calcBreakoutVolRatio(subBars, t, 20);
         lastTradeEntryIdx = entryIdx;
         const exitBarTime = bars[exitIdx] ? bars[exitIdx].time : bars[entryIdx].time;
         const runnerExitBarTime = bars[runnerExitIdx] ? bars[runnerExitIdx].time : exitBarTime;
+        const hybridC5ExitBarTime = bars[hybridC5ExitIdx] ? bars[hybridC5ExitIdx].time : runnerExitBarTime;
         trades.push({
             time: bars[entryIdx].time,
             exitTime: exitBarTime,
             runnerExitTime: runnerExitBarTime,
+            hybridC5ExitTime: hybridC5ExitBarTime,
             dir,
             entry: Number(entry.toFixed(4)),
             sl: Number(sl.toFixed(4)),
             name: best.name,
             conceptKey: best.conceptKey || 'unknown',
             quality: Math.round(Number(best.quality) || 0),
+            volRatio: Number((volInfo && Number.isFinite(volInfo.volRatio) ? volInfo.volRatio : 0).toFixed(2)),
             outcome,
             rVal: Number(rVal.toFixed(2)),
             runnerR: Number(runnerR.toFixed(2)),
+            hybridC5R: Number(hybridC5R.toFixed(2)),
             earlyProtectR: Number(earlyProtectR.toFixed(2))
         });
     }

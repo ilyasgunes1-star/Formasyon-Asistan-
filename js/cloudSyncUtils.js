@@ -26,8 +26,8 @@ export const VALID_RADAR_PRESETS = ['all', 'ready', 'double', 'watchlist'];
 export const VALID_RADAR_DIR_FILTERS = ['all', 'bull', 'bear'];
 export const VALID_RADAR_SORT_BY = ['smart', 'score', 'rr', 'mcEdge', 'fresh'];
 export const RADAR_UNIVERSE_REGEX = /^[a-z0-9_]{2,32}$/;
-export const VALID_PBT_EXIT_MODES = ['runner', 'fixed'];
-export const VALID_PBT_REGIME_GATES = ['off', 'ema50', 'strict'];
+export const VALID_PBT_EXIT_MODES = ['runner', 'fixed', 'hybrid_c5'];
+export const VALID_PBT_REGIME_GATES = ['off', 'ema50', 'strict', 'flexible'];
 export const VALID_PBT_DIR_FILTERS = ['all', 'bull', 'bear'];
 
 export const DEFAULT_RADAR_PREFS = {
@@ -41,12 +41,13 @@ export const DEFAULT_PORTFOLIO_BT_CFG = {
     exitMode: 'runner',
     maxConcurrent: 5,
     maxPerSector: 2,
-    riskPct: 1.0,
+    riskPct: 0.85,
     initialCapital: 10000,
-    regimeGate: 'ema50',
+    regimeGate: 'flexible',
     vixMax: 0,
-    dirFilter: 'all',
-    minQuality: 0
+    dirFilter: 'bull',
+    minQuality: 0,
+    minVolRatio: 1.2
 };
 
 export const DEFAULT_OPTS = {
@@ -183,7 +184,8 @@ export function sanitizePortfolioBtCfg(raw) {
         regimeGate,
         vixMax: clampNum(src.vixMax, 0, 100, DEFAULT_PORTFOLIO_BT_CFG.vixMax),
         dirFilter,
-        minQuality: clampInt(src.minQuality, 0, 98, DEFAULT_PORTFOLIO_BT_CFG.minQuality)
+        minQuality: clampInt(src.minQuality, 0, 98, DEFAULT_PORTFOLIO_BT_CFG.minQuality),
+        minVolRatio: Number(clampNum(src.minVolRatio, 0, 10, DEFAULT_PORTFOLIO_BT_CFG.minVolRatio).toFixed(2))
     };
 }
 
