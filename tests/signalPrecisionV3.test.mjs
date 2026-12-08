@@ -86,10 +86,10 @@ test('Signal Precision v3 (2): ATR-adaptive breakout clearance, exhaustion break
     assert.equal(pat.breakoutDir, 'bear');
     assert.notEqual(pat.conceptKey, 'bull_flag', 'Down-breaking flag must NOT be labeled Boğa Bayrağı');
 
-    // 2C) Giant single-bar exhaustion spike sets isExhaustionBreakout & late_entry status
+    // 2C) Giant single-bar exhaustion spike (without EP volume/close criteria) sets isExhaustionBreakout & late_entry status
     const exhBars = bars.slice(0, 38);
-    // Single giant +10 spike far above resistance (~120 -> close 131, ATR ~2.5)
-    exhBars.push({ time: baseTime + 38 * 86400, open: 120.5, high: 132.0, low: 120.0, close: 131.0, volume: 300000 });
+    // Single giant +10 spike far above resistance (~120 -> close 127.5 on high 132, moderate volume -> not EP)
+    exhBars.push({ time: baseTime + 38 * 86400, open: 120.5, high: 132.0, low: 120.0, close: 127.5, volume: 120000 });
     const exhAtr = calcATR(exhBars, 14);
     const exhPat = evaluateCandidate(exhBars, u1, u2, l1, l2, false, exhAtr, null, false, 'linear');
     assert.ok(exhPat && exhPat.isExhaustionBreakout, 'Giant single-bar breakout spike must set isExhaustionBreakout=true');

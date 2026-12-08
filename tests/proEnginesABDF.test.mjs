@@ -71,12 +71,12 @@ test('Pro Engine A: Minervini Trend Template (Stage 2 Bull & Stage 4 Bear) and V
     assert.equal(resBear.stage, 'STAGE4_BEAR');
     assert.ok(resBear.bearScore >= 4);
 
-    // Modifier check: Stage 2 + VCP gives +10 on LONG; Stage 4 gives -7 falling knife penalty on LONG
+    // Modifier check: Stage 2 (+5) + VCP (max +4 anti-inflation) = +9 on LONG; Stage 4 gives -7 falling knife penalty on LONG
     const dummyPat = { conceptKey: 'falling_wedge', breakoutIdx: null, chartShape: null };
     const goodMod = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, trendVcp: resBull });
     assert.equal(goodMod.trendAligned, true);
     assert.equal(goodMod.vcpConfirmed, true);
-    assert.equal(goodMod.trendVcpMod, 10);
+    assert.equal(goodMod.trendVcpMod, 9);
 
     const knifeMod = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, trendVcp: resBear });
     assert.equal(knifeMod.fallingKnife, true);

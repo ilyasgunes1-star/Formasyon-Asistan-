@@ -227,7 +227,7 @@ test('aiAnalyst context/export prompt, glossary entry, and Firestore DEFAULT_OPT
     assert.equal(ctx.backtest.runnerProfitFactor, 3.1);
 
     const prompt = buildChatExportPrompt(ctx);
-    assert.match(prompt, /TP1 Sonrası Kalan %50 Takip \(Supertrend \(10, 3\)\)/);
+    assert.match(prompt, /TP1 \(%20\) Sonrası Kalan %80 Takip \(Supertrend \(10, 3\)\)/);
     assert.match(prompt, /Supertrend \(10, 3\) Kâr Takibi Karşılaştırması: Net \+4\.15R/);
 });
 
