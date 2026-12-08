@@ -119,9 +119,11 @@ export function calcSignalQualityModifiers({
             obvMod: 0,
             btMod: 0,
             trendVcpMod: 0,
+            vcpMod: 0,
             structureMod: 0,
             rsMod: 0,
             emaMod: 0,
+            trendBudgetMod: 0,
             totalMod: 0,
             isChoppyMarket: false,
             isMeanRevertingChop: false,
@@ -129,6 +131,7 @@ export function calcSignalQualityModifiers({
             chopShieldTriggered: false,
             isLowVolBreakout: false,
             isExhaustionBreakout: false,
+            isBreakawayGapEp: false,
             isOverextended: false,
             ema50Against: false,
             needsStructureConfirm: false,
@@ -212,6 +215,7 @@ export function calcSignalQualityModifiers({
     let qualityMod = 0;
     let isLowVolBreakout = false;
     const isExhaustionBreakout = Boolean(pat.isExhaustionBreakout);
+    const isBreakawayGapEp = Boolean(pat.isBreakawayGapEp);
 
     if (pat.liquiditySweep && pat.liquiditySweep.dir === dir) {
         qualityMod += 6;
@@ -260,39 +264,45 @@ export function calcSignalQualityModifiers({
     const btStatus = (btFeedback && btFeedback.status) || 'neutral';
     const btLabel = (btFeedback && btFeedback.label) || '';
 
-    // A) Minervini Trend Şablonu & VCP Daralma
-    let trendVcpMod = 0;
+    // A) Minervini Trend Şablonu & VCP Daralma (çifte oynaklık daralması şişmesini önle)
+    let trendStageMod = 0;
+    let vcpMod = 0;
     let trendAligned = false;
     let fallingKnife = false;
     let vcpConfirmed = false;
+    const patAlreadyHasContractionBonus = Boolean((pat.volContractPct > 10) || pat.isSqueeze);
     if (trendVcp) {
         if ((dir === 'bull' && trendVcp.stage === 'STAGE2_BULL') || (dir === 'bear' && trendVcp.stage === 'STAGE4_BEAR')) {
-            trendVcpMod += 5;
+            trendStageMod += 5;
             trendAligned = true;
         } else if ((dir === 'bull' && trendVcp.stage === 'STAGE4_BEAR') || (dir === 'bear' && trendVcp.stage === 'STAGE2_BULL')) {
-            trendVcpMod -= 7;
+            trendStageMod -= 7;
             fallingKnife = true;
         }
         if (trendVcp.isVcp) {
-            trendVcpMod += 5;
             vcpConfirmed = true;
+            // Formasyon zaten squeeze/daralma bonusu almamışsa en fazla +4 ekle
+            vcpMod = patAlreadyHasContractionBonus ? 0 : 4;
         }
     }
+    const trendVcpMod = trendStageMod + vcpMod;
 
     // EMA50/200 Ana Trend & Aşırı Uzama (Parabolik Tükeniş) Kontrolü
-    let emaMod = 0;
+    let emaTrendMod = 0;
+    let emaStretchMod = 0;
     let isOverextended = false;
     const ema50Against = Boolean(emaStretch && emaStretch.against50);
     if (emaStretch) {
         if (emaStretch.overextended) {
-            emaMod -= 7;
+            emaStretchMod = -7;
             isOverextended = true;
         } else if (emaStretch.aligned50 && emaStretch.aligned200) {
-            emaMod += 3;
+            emaTrendMod = 3;
         } else if (emaStretch.againstBoth) {
-            emaMod -= 5;
+            emaTrendMod = -5;
         }
     }
+    const emaMod = emaTrendMod + emaStretchMod;
 
     // B) Gerçek Piyasa Yapısı (BOS / CHoCH)
     let structureMod = 0;
@@ -333,6 +343,12 @@ export function calcSignalQualityModifiers({
         }
     }
 
+    // Trend Rejimi Bütçesi: Trend yönünü tekrar tekrar puanlayan 6 bileşeni [-10, +10] aralığına sıkıştır
+    const vwapTrendPart = vwapAligned ? 4 : (vwapAgainst ? -4 : 0);
+    const pocNonVwapMod = pocVwapMod - vwapTrendPart;
+    const rawTrendBudget = regimeMod + trendStageMod + emaTrendMod + structureMod + vwapTrendPart + rsMod;
+    const trendBudgetMod = Math.max(-10, Math.min(10, rawTrendBudget));
+
     return {
         regimeMod,
         qualityMod,
@@ -340,16 +356,19 @@ export function calcSignalQualityModifiers({
         obvMod,
         btMod,
         trendVcpMod,
+        vcpMod,
         structureMod,
         rsMod,
         emaMod,
-        totalMod: regimeMod + qualityMod + pocVwapMod + obvMod + btMod + trendVcpMod + structureMod + rsMod + emaMod,
+        trendBudgetMod,
+        totalMod: trendBudgetMod + qualityMod + pocNonVwapMod + obvMod + btMod + vcpMod + emaStretchMod,
         isChoppyMarket,
         isMeanRevertingChop,
         isLowEfficiencyChop,
         chopShieldTriggered,
         isLowVolBreakout,
         isExhaustionBreakout,
+        isBreakawayGapEp,
         isOverextended,
         ema50Against,
         needsStructureConfirm,
@@ -759,11 +778,13 @@ export function evaluateCandidate(
     const vAvg2 = c2 ? volSecond / c2 : 0;
     const volContractPct = vAvg1 > 0 ? Math.round(((vAvg1 - vAvg2) / vAvg1) * 100) : 0;
 
-    // Paket 1: Kapanmamış Mum Koruması, ATR Kırılım Gücü, Tükeniş Kırılımı & Retest Onayı
+    // Paket 1: Kapanmamış Mum Koruması, ATR Kırılım Gücü, Tükeniş Kırılımı (EP İstisnası) & Retest Onayı
+    const boQual = analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir);
     const isPreliminaryBreakout = Boolean(liveLastBar && breakoutIdx === n - 1);
     let breakoutAtrRatio = 0;
     let isWeakBreakout = false;
     let isExhaustionBreakout = false;
+    let isBreakawayGapEp = false;
     let retestConfirmed = false;
     let retestIdx = null;
 
@@ -779,7 +800,28 @@ export function evaluateCandidate(
         const boRange = bb.high - bb.low;
         const boClearDist = breakoutDir === 'bull' ? (bb.close - boLineVal) : (boLineVal - bb.close);
         if (atrV > 0 && boRange >= atrV * 2.6 && boClearDist >= atrV * 1.6) {
-            isExhaustionBreakout = true;
+            const epClvOk = Number.isFinite(boQual.clv) && boQual.clv >= 0.72;
+            const epRvolOk = Number.isFinite(boQual.rvol) && boQual.rvol >= 2.0;
+            let preTightBase = Boolean((squeeze && squeeze.isSqueeze) || volContractPct >= 10);
+            if (!preTightBase && breakoutIdx >= 5) {
+                const winStart = Math.max(0, breakoutIdx - 10);
+                let hi10 = -Infinity, lo10 = Infinity, sumR10 = 0, cnt10 = 0;
+                for (let k = winStart; k < breakoutIdx; k++) {
+                    if (bars[k].high > hi10) hi10 = bars[k].high;
+                    if (bars[k].low < lo10) lo10 = bars[k].low;
+                    sumR10 += (bars[k].high - bars[k].low);
+                    cnt10++;
+                }
+                const avgR10 = cnt10 > 0 ? sumR10 / cnt10 : atrV;
+                const refC = bars[breakoutIdx - 1].close || bb.open || 1;
+                const baseSpreadPct = (hi10 - lo10) / refC;
+                if (avgR10 <= atrV * 1.15 || baseSpreadPct <= 0.12) preTightBase = true;
+            }
+            if (epClvOk && epRvolOk && preTightBase) {
+                isBreakawayGapEp = true;
+            } else {
+                isExhaustionBreakout = true;
+            }
         }
 
         // Retest: kırılımdan 1–6 bar sonra kırılan çizgiye geri dönüp çizgi üzerinde tutunma
@@ -802,7 +844,6 @@ export function evaluateCandidate(
         }
     }
 
-    const boQual = analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir);
     const sweepEnd = breakoutIdx !== null ? breakoutIdx - 1 : n - 1;
     const liquiditySweep = detectLiquiditySweep(
         bars,
@@ -879,6 +920,8 @@ export function evaluateCandidate(
         breakoutAtrRatio,
         isWeakBreakout,
         isExhaustionBreakout,
+        isBreakawayGapEp,
+        isSqueeze: Boolean(squeeze && squeeze.isSqueeze),
         clv: boQual.clv,
         rvol: boQual.rvol,
         isStrongBreakoutClose: boQual.isStrongBreakoutClose,
@@ -960,7 +1003,7 @@ function buildReversalCandidate({
 
     let breakoutDir = null;
     let breakoutIdx = null;
-    const searchFrom = Math.max(searchStartIdx, n - 10);
+    const searchFrom = Math.max(0, searchStartIdx);
 
     for (let i = searchFrom; i < n; i++) {
         const atrAtI = (atrArr && Number.isFinite(atrArr[i]) && atrArr[i] > 0) ? atrArr[i] : null;
@@ -1011,11 +1054,24 @@ function buildReversalCandidate({
         return null;
     }
 
-    // Kırılım sonrası ATR gücü, Tükeniş Kırılımı & Retest kontrolü
+    // Hacim daralması
+    const endCheck = breakoutIdx !== null ? breakoutIdx - 1 : n - 1;
+    const midIdx = Math.floor((startIdx + endCheck) / 2);
+    let v1 = 0, v2 = 0, c1 = 0, c2 = 0;
+    for (let i = startIdx; i <= endCheck; i++) {
+        if (i <= midIdx) { v1 += bars[i].volume; c1++; }
+        else { v2 += bars[i].volume; c2++; }
+    }
+    const volContractPct = (c1 && v1 > 0) ? Math.round(((v1 / c1 - (c2 ? v2 / c2 : 0)) / (v1 / c1)) * 100) : 0;
+
+    const boQual = analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir);
+
+    // Kırılım sonrası ATR gücü, Tükeniş Kırılımı (EP İstisnası) & Retest kontrolü
     const isPreliminaryBreakout = Boolean(liveLastBar && breakoutIdx === n - 1);
     let breakoutAtrRatio = 0;
     let isWeakBreakout = false;
     let isExhaustionBreakout = false;
+    let isBreakawayGapEp = false;
     let retestConfirmed = false;
     let retestIdx = null;
 
@@ -1029,7 +1085,28 @@ function buildReversalCandidate({
         const boRange = bb.high - bb.low;
         const boClearDist = dir === 'bull' ? (bb.close - neckAtBo) : (neckAtBo - bb.close);
         if (atrV > 0 && boRange >= atrV * 2.6 && boClearDist >= atrV * 1.6) {
-            isExhaustionBreakout = true;
+            const epClvOk = Number.isFinite(boQual.clv) && boQual.clv >= 0.72;
+            const epRvolOk = Number.isFinite(boQual.rvol) && boQual.rvol >= 2.0;
+            let preTightBase = Boolean((squeeze && squeeze.isSqueeze) || volContractPct >= 10);
+            if (!preTightBase && breakoutIdx >= 5) {
+                const winStart = Math.max(0, breakoutIdx - 10);
+                let hi10 = -Infinity, lo10 = Infinity, sumR10 = 0, cnt10 = 0;
+                for (let k = winStart; k < breakoutIdx; k++) {
+                    if (bars[k].high > hi10) hi10 = bars[k].high;
+                    if (bars[k].low < lo10) lo10 = bars[k].low;
+                    sumR10 += (bars[k].high - bars[k].low);
+                    cnt10++;
+                }
+                const avgR10 = cnt10 > 0 ? sumR10 / cnt10 : atrV;
+                const refC = bars[breakoutIdx - 1].close || bb.open || 1;
+                const baseSpreadPct = (hi10 - lo10) / refC;
+                if (avgR10 <= atrV * 1.15 || baseSpreadPct <= 0.12) preTightBase = true;
+            }
+            if (epClvOk && epRvolOk && preTightBase) {
+                isBreakawayGapEp = true;
+            } else {
+                isExhaustionBreakout = true;
+            }
         }
 
         if (breakoutIdx < n - 1) {
@@ -1053,18 +1130,6 @@ function buildReversalCandidate({
             }
         }
     }
-
-    // Hacim daralması
-    const endCheck = breakoutIdx !== null ? breakoutIdx - 1 : n - 1;
-    const midIdx = Math.floor((startIdx + endCheck) / 2);
-    let v1 = 0, v2 = 0, c1 = 0, c2 = 0;
-    for (let i = startIdx; i <= endCheck; i++) {
-        if (i <= midIdx) { v1 += bars[i].volume; c1++; }
-        else { v2 += bars[i].volume; c2++; }
-    }
-    const volContractPct = (c1 && v1 > 0) ? Math.round(((v1 / c1 - (c2 ? v2 / c2 : 0)) / (v1 / c1)) * 100) : 0;
-
-    const boQual = analyzeBreakoutQuality(bars, breakoutIdx, breakoutDir);
 
     let quality = 56 + symmetryBonus;
     if (breakoutDir) quality += 10;
@@ -1105,6 +1170,8 @@ function buildReversalCandidate({
         breakoutAtrRatio,
         isWeakBreakout,
         isExhaustionBreakout,
+        isBreakawayGapEp,
+        isSqueeze: Boolean(squeeze && squeeze.isSqueeze),
         clv: boQual.clv,
         rvol: boQual.rvol,
         isStrongBreakoutClose: boQual.isStrongBreakoutClose,
@@ -1978,14 +2045,14 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         baseScore = 25;
         desc = 'Uzun yeşil sonrası kararsızlık yıldızı ve sert kırmızı kapanışla 3 mumlu ayı dönüşü teyit edildi.';
     }
-    // 9. Üç Beyaz Asker (Three White Soldiers)
+    // 9. Üç Beyaz Asker (Three White Soldiers — ABD gece boşluğu toleranslı)
     else if (
         hasPowerBody &&
         p2 && p2Green && pGreen && isGreen &&
         (p2Body / p2Range >= 0.55) && (pBody / pRange >= 0.55) && (body / range >= 0.55) &&
         p.close > p2.close && b.close > p.close &&
-        p.open >= p2.open && p.open <= p2.close * 1.003 &&
-        b.open >= p.open && b.open <= p.close * 1.003
+        p.open >= p2.open && p.open <= p2.close * 1.012 &&
+        b.open >= p.open && b.open <= p.close * 1.012
     ) {
         found = true;
         name = 'Üç Beyaz Asker';
@@ -1994,14 +2061,14 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         baseScore = 25;
         desc = 'Üç ardışık güçlü yeşil mumla kesintisiz kurumsal alım baskısı teyit edildi.';
     }
-    // 10. Üç Kara Karga (Three Black Crows)
+    // 10. Üç Kara Karga (Three Black Crows — ABD gece boşluğu toleranslı)
     else if (
         hasPowerBody &&
         p2 && p2Red && pRed && isRed &&
         (p2Body / p2Range >= 0.55) && (pBody / pRange >= 0.55) && (body / range >= 0.55) &&
         p.close < p2.close && b.close < p.close &&
-        p.open <= p2.open && p.open >= p2.close * 0.997 &&
-        b.open <= p.open && b.open >= p.close * 0.997
+        p.open <= p2.open && p.open >= p2.close * 0.988 &&
+        b.open <= p.open && b.open >= p.close * 0.988
     ) {
         found = true;
         name = 'Üç Kara Karga';
@@ -2028,8 +2095,8 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         baseScore = 24;
         desc = 'Fitilsiz güçlü kırmızı gövdeyle satıcı hakimiyeti teyit edildi.';
     }
-    // 13. Boğa Yutan (Bullish Engulfing)
-    else if (hasPowerBody && isGreen && pRed && b.close > p.open && b.open <= p.close && body > pBody) {
+    // 13. Boğa Yutan (Bullish Engulfing — ABD küçük gece boşluğu toleransı %0.8)
+    else if (hasPowerBody && isGreen && pRed && b.close > p.open && b.open <= p.close * 1.008 && body > pBody) {
         found = true;
         name = 'Boğa Yutan (Engulfing)';
         conceptKey = 'candle_engulfing';
@@ -2037,8 +2104,8 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         baseScore = 23;
         desc = 'Yeşil mum önceki kırmızı gövdeyi tamamen yutarak güçlü dönüş verdi.';
     }
-    // 14. Ayı Yutan (Bearish Engulfing)
-    else if (hasPowerBody && isRed && pGreen && b.close < p.open && b.open >= p.close && body > pBody) {
+    // 14. Ayı Yutan (Bearish Engulfing — ABD küçük gece boşluğu toleransı %0.8)
+    else if (hasPowerBody && isRed && pGreen && b.close < p.open && b.open >= p.close * 0.992 && body > pBody) {
         found = true;
         name = 'Ayı Yutan (Engulfing)';
         conceptKey = 'candle_engulfing';
@@ -2395,15 +2462,17 @@ export function applySignalSafetyCaps({
     candle = null,
     earningsDaysAway = null
 }) {
-    if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [] };
+    if (!pat) return { totalScore: 0, scoreCapped: false, capReasons: [], capCodes: [] };
 
     const initialScore = Math.max(0, Math.min(100, Math.round(rawScore)));
     let totalScore = initialScore;
     const capReasons = [];
-    const applyCap = (limit, reason) => {
+    const capCodes = [];
+    const applyCap = (limit, reason, code = '') => {
         if (initialScore > limit) {
             if (totalScore > limit) totalScore = limit;
             if (!capReasons.includes(reason)) capReasons.push(reason);
+            if (code && !capCodes.includes(code)) capCodes.push(code);
         }
     };
 
@@ -2411,22 +2480,22 @@ export function applySignalSafetyCaps({
 
     // 1) Temel Formasyon, Mum Tuzakları & Min R:R
     if (pat.breakoutIdx === null) {
-        if (isReversal) applyCap(64, 'Boyun Kırılımı Bekleniyor');
-        else applyCap(68, 'Kırılım Bekleniyor');
+        if (isReversal) applyCap(64, 'Boyun Kırılımı Bekleniyor', 'AWAITING_BREAKOUT');
+        else applyCap(68, 'Kırılım Bekleniyor', 'AWAITING_BREAKOUT');
     }
-    if (pat.isPreliminaryBreakout) applyCap(68, 'Mum Kapanışı Bekleniyor');
-    if (plan && plan.priceStatus && plan.priceStatus.code === 'sl_zone') applyCap(64, 'Stop Seviyesi İhlal Edildi');
-    if (plan && plan.lowRR) applyCap(64, plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük Risk/Ödül');
-    if (pat.isWeakBreakout) applyCap(63, 'Cılız Kırılım Mumu');
-    if (pat.isWeakCloseTrap) applyCap(62, 'Fitilli Zayıf Kapanış');
-    if (pat.isExhaustionBreakout) applyCap(64, 'Tükeniş Kırılımı — Retest Bekle');
+    if (pat.isPreliminaryBreakout) applyCap(68, 'Mum Kapanışı Bekleniyor', 'PRELIMINARY_BREAKOUT');
+    if (plan && plan.priceStatus && plan.priceStatus.code === 'sl_zone') applyCap(64, 'Stop Seviyesi İhlal Edildi', 'SL_BREACHED');
+    if (plan && plan.lowRR) applyCap(64, plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük Risk/Ödül', 'LOW_RR');
+    if (pat.isWeakBreakout) applyCap(63, 'Cılız Kırılım Mumu', 'WEAK_BREAKOUT');
+    if (pat.isWeakCloseTrap) applyCap(62, 'Fitilli Zayıf Kapanış', 'WEAK_CLOSE_TRAP');
+    if (pat.isExhaustionBreakout) applyCap(64, 'Tükeniş Kırılımı — Retest Bekle', 'EXHAUSTION');
     if (candle && candle.postBreakoutWarning) {
-        applyCap(60, `Ters Dönüş Mumu (${candle.postBreakoutWarning.name})`);
+        applyCap(60, `Ters Dönüş Mumu (${candle.postBreakoutWarning.name})`, 'COUNTER_CANDLE');
     }
-    if (cdlAlign && cdlAlign.conflict) applyCap(58, 'Ters Mum Teyidi');
+    if (cdlAlign && cdlAlign.conflict) applyCap(58, 'Ters Mum Teyidi', 'COUNTER_CANDLE');
 
     // 2) Hacim Katılımı (>= 1.05x ortalama hacim)
-    if (qualMods && qualMods.isLowVolBreakout) applyCap(66, 'Hacimsiz Kırılım');
+    if (qualMods && qualMods.isLowVolBreakout) applyCap(66, 'Hacimsiz Kırılım', 'LOW_VOL');
 
     // 3) Testere / Verimsizlik Kalkanı
     if (qualMods && qualMods.chopShieldTriggered) {
@@ -2434,18 +2503,19 @@ export function applySignalSafetyCaps({
             66,
             qualMods.isMeanRevertingChop
                 ? 'Testere / Geri Dönüşlü Piyasa'
-                : 'Yatay / Verimsiz Piyasa (Kalkan)'
+                : 'Yatay / Verimsiz Piyasa (Kalkan)',
+            'CHOP_SHIELD'
         );
     }
 
     // 4) EMA50 Ana Trend Zemin Kuralı (dönüş formasyonları muaf)
     if (qualMods && qualMods.ema50Against && !isReversal) {
-        applyCap(66, 'EMA50 Ana Trendine Ters');
+        applyCap(66, 'EMA50 Ana Trendine Ters', 'EMA50_AGAINST');
     }
 
-    // 5) Yaklaşan Bilanço Gap Kalkanı (0–3 gün içinde bilanço açıklanacaksa sürpriz boşluk riski)
-    if (Number.isFinite(earningsDaysAway) && earningsDaysAway >= 0 && earningsDaysAway <= 3) {
-        applyCap(65, 'Yaklaşan Bilanço Gap Riski');
+    // 5) Yaklaşan Bilanço Gap Kalkanı (0–4 takvim günü: hafta sonu körlüğüne karşı koruma)
+    if (Number.isFinite(earningsDaysAway) && earningsDaysAway >= 0 && earningsDaysAway <= 4) {
+        applyCap(65, 'Yaklaşan Bilanço Gap Riski', 'EARNINGS_GAP');
     }
 
     // Not: plan.mtfWallBlocked bilgi/analist bayrağı olarak korunur; MTF duvarı TP1'i yeterince sıkıştırırsa
@@ -2454,7 +2524,8 @@ export function applySignalSafetyCaps({
     return {
         totalScore,
         scoreCapped: rawScore > totalScore,
-        capReasons
+        capReasons,
+        capCodes
     };
 }
 
@@ -2470,6 +2541,7 @@ export function applyForecastSafetyCap({
     rawScore = totalScore,
     scoreCapped = false,
     capReasons = [],
+    capCodes = [],
     dir = null,
     forecast = null,
     forecastDir = null,
@@ -2495,6 +2567,7 @@ export function applyForecastSafetyCap({
     const baseScore = Number.isFinite(totalScore) ? totalScore : 0;
     let nextScore = baseScore;
     const nextReasons = Array.isArray(capReasons) ? [...capReasons] : [];
+    const nextCodes = Array.isArray(capCodes) ? [...capCodes] : [];
     let nextCapped = Boolean(scoreCapped);
 
     if (mcStopRiskHigh && baseScore > 66) {
@@ -2503,12 +2576,16 @@ export function applyForecastSafetyCap({
         if (!nextReasons.includes('Yüksek Stop Riski (Simülasyon)')) {
             nextReasons.push('Yüksek Stop Riski (Simülasyon)');
         }
+        if (!nextCodes.includes('MC_HIGH_STOP_RISK')) {
+            nextCodes.push('MC_HIGH_STOP_RISK');
+        }
     }
 
     return {
         totalScore: nextScore,
         scoreCapped: nextCapped || (Number.isFinite(rawScore) && rawScore > nextScore),
         capReasons: nextReasons,
+        capCodes: nextCodes,
         forecastConflict,
         mcStopRiskHigh
     };

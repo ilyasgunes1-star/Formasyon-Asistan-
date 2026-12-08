@@ -4,7 +4,7 @@
 // Tur 2 (Hakem): Baş Portföy Hakemi + Öz-Denetim Meta-Denetmen Hafızası
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261207o1';
+import { findPivots } from './indicators.js?v=20261208b1';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;
@@ -157,6 +157,7 @@ export function buildCommitteeContext({
         rawBeforeCaps: scores ? (Number(scores.rawBeforeCaps ?? scores.total) || 0) : 0,
         capped: scores ? Boolean(scores.capped) : false,
         capReasons: scores && Array.isArray(scores.capReasons) ? scores.capReasons : [],
+        capCodes: scores && Array.isArray(scores.capCodes) ? scores.capCodes : [],
         direction: (pattern && pattern.direction) || (tradePlan && tradePlan.direction) || 'NÖTR',
         mtfMod: scores ? (Number(scores.mtfMod) || 0) : 0,
         benchMod: scores ? (Number(scores.benchMod) || 0) : 0,
@@ -278,7 +279,7 @@ export function buildSpecialistPrompts(committeeContext) {
             '  "entryTrigger": "Net giriş veya bekleme şartı"',
             '}'
         ].join('\n'),
-        userPrompt: `VARLIK: ${sym} (${tf})\nTEKNİK & HAM YAPI VERİSİ:\n${JSON.stringify(techPayload, null, 2)}`
+        userPrompt: `VARLIK: ${sym} (${tf})\nTEKNİK & HAM YAPI VERİSİ:\n${JSON.stringify(techPayload)}`
     };
 
     // 2) Haber & Makro Ajanı (Dış Dünya Okuyucusu)
@@ -306,7 +307,7 @@ export function buildSpecialistPrompts(committeeContext) {
             '  "catalysts": ["Katalizör veya olay riski 1", "Risk 2"]',
             '}'
         ].join('\n'),
-        userPrompt: `VARLIK: ${sym} (${tf})\nHABER & MAKRO VERİSİ:\n${JSON.stringify(macroPayload, null, 2)}`
+        userPrompt: `VARLIK: ${sym} (${tf})\nHABER & MAKRO VERİSİ:\n${JSON.stringify(macroPayload)}`
     };
 
     // 3) Şeytanın Avukatı (Risk & İtiraz Ajanı)
@@ -341,7 +342,7 @@ export function buildSpecialistPrompts(committeeContext) {
             '  "failureScenario": "Hangi fiyat/koşul kırılırsa bu işlem tamamen çöker?"',
             '}'
         ].join('\n'),
-        userPrompt: `VARLIK: ${sym} (${tf})\nRİSK & TUZAK DENETİM VERİSİ:\n${JSON.stringify(devilPayload, null, 2)}`
+        userPrompt: `VARLIK: ${sym} (${tf})\nRİSK & TUZAK DENETİM VERİSİ:\n${JSON.stringify(devilPayload)}`
     };
 
     return { technical, macro, devil };
@@ -366,7 +367,8 @@ export function buildJudgePrompt(committeeContext, specialistReports, reliabilit
         '- Öz-Denetim Meta-Denetmeninin geçmiş güvenilirlik brifingini mutlaka dikkate al.',
         '- patternReportCard (Tarihsel Karne) varsa: A/B Kalite güveni destekler; D Kalite (istatistiksel olarak güvenilir n>=15 iken) temkin, risk çarpanı küçültme veya PAS GEÇ yönünde ağırlık taşır; Veri Az (LOW_DATA) ise nötr kal.',
         '- Şeytanın Avukatı killSwitch=true dediyse bunu açıkça değerlendir (kabul veya somut gerekçeyle reddet).',
-        '- Uygulama planında sistemin doğrulanmış %20 TP1 / %80 Supertrend (10, 3) Runner stratejisini ve mevcut stop/hedef rakamlarını koru; hayali fiyat üretme.',
+        '- Uzman raporlarında çelişki varken mathScore değerini geçersiz kılıyorsan veya onaylıyorsan bunu consensusSummary içinde somut gerekçeyle açıkla (skora körce çapalanma).',
+        '- Uygulama planında hisse işlemleri için sistemin doğrulanmış %20 TP1 / %80 Supertrend (10, 3) Runner stratejisini koru; ancak aktif kurulum opsiyon planı içeriyorsa hisse Supertrend (10,3) kuralı yerine opsiyon çıkış planını (TP1 %50 + 21 DTE / Zaman Stopu) esneterek uygula; hayali fiyat üretme.',
         '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
         '- YALNIZCA aşağıdaki geçerli JSON formatını döndür:',
         '{',
@@ -386,6 +388,7 @@ export function buildJudgePrompt(committeeContext, specialistReports, reliabilit
         mathScore: c.signalSummary ? c.signalSummary.totalScore : 0,
         direction: c.signalSummary ? c.signalSummary.direction : 'NÖTR',
         capReasons: c.signalSummary ? (c.signalSummary.capReasons || []) : [],
+        capCodes: c.signalSummary ? (c.signalSummary.capCodes || []) : [],
         adaptiveRiskSuggestion: c.adaptiveRisk || null,
         patternReportCard: c.patternReportCard || null,
         tradePlan: c.tradePlan || null,
@@ -399,7 +402,7 @@ export function buildJudgePrompt(committeeContext, specialistReports, reliabilit
 
     return {
         systemPrompt,
-        userPrompt: `KURUL DOSYASI:\n${JSON.stringify(judgeInput, null, 2)}`
+        userPrompt: `KURUL DOSYASI:\n${JSON.stringify(judgeInput)}`
     };
 }
 
@@ -548,11 +551,11 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
     // 2) Haber & Makro Ajanı (Yerel)
     const earningsDays = ext && Number.isFinite(ext.earningsDaysAway) ? ext.earningsDaysAway : null;
     const extScore = ext && Number.isFinite(ext.score) ? ext.score : 0;
-    const macroStance = (earningsDays !== null && earningsDays <= 3) || extScore <= -5 ? 'TEHLİKELİ'
+    const macroStance = (earningsDays !== null && earningsDays <= 4) || extScore <= -5 ? 'TEHLİKELİ'
         : extScore <= -2 ? 'RİSKLİ'
         : extScore >= 3 ? 'DESTEKLİYOR'
         : 'NÖTR';
-    const eventRisk = (earningsDays !== null && earningsDays <= 3) ? 'YÜKSEK'
+    const eventRisk = (earningsDays !== null && earningsDays <= 4) ? 'YÜKSEK'
         : (earningsDays !== null && earningsDays <= 7) || extScore <= -3 ? 'ORTA'
         : 'DÜŞÜK';
     const catalysts = [];
@@ -575,18 +578,28 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
         catalysts: catalysts.length ? catalysts.slice(0, 3) : ['Yakın vadeli kritik olay takvimi saptanmadı.']
     };
 
-    // 3) Şeytanın Avukatı (Yerel)
+    // 3) Şeytanın Avukatı (Yerel — öncelikle makine-okunur capCodes, eski kayıtlar için metin yedeği)
     const objections = [];
     let killSwitch = false;
     let killReason = '';
+    const capCodes = Array.isArray(sig.capCodes) ? sig.capCodes : [];
+    const KILL_CAP_CODES = ['EARNINGS_GAP', 'SL_BREACHED', 'MC_HIGH_STOP_RISK'];
+    const matchedKillCode = capCodes.find(code => KILL_CAP_CODES.includes(code));
+    if (matchedKillCode) {
+        killSwitch = true;
+        killReason = caps[0] || `Kritik güvenlik kalkanı aktif (${matchedKillCode})`;
+        if (!caps.length) {
+            objections.push(`Kritik güvenlik kalkanı aktif (${matchedKillCode})`);
+        }
+    }
     if (caps.length) {
         objections.push(`Güvenlik kalkanı aktif: ${caps.join(' • ')}`);
-        if (caps.some(x => x.includes('Bilanço') || x.includes('Stop Seviyesi') || x.includes('Yüksek Stop Riski'))) {
+        if (!capCodes.length && caps.some(x => x.includes('Bilanço') || x.includes('Stop Seviyesi') || x.includes('Yüksek Stop Riski'))) {
             killSwitch = true;
             killReason = caps[0];
         }
     }
-    if (pl && pl.priceStatus && ['sl_zone', 'tp1_hit', 'tp2_hit', 'late_entry'].includes(pl.priceStatus.code)) {
+    if (pl && pl.priceStatus && ['sl_zone', 'tp1_hit', 'tp1_be', 'tp2_hit', 'late_entry'].includes(pl.priceStatus.code)) {
         objections.push(`Giriş zamanlaması olumsuz: ${pl.priceStatus.text || pl.priceStatus.code}`);
         if (pl.priceStatus.code === 'sl_zone') {
             killSwitch = true;

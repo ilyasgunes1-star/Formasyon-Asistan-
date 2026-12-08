@@ -16,7 +16,78 @@ export const REFRESH_MS_CRYPTO = 10000;
 export const REFRESH_MS_YAHOO = 30000;
 export const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
 
-export const WORKER_CODE = `export default {
+export const WORKER_CODE = `const YAHOO_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+let yahooAuthCache = { cookie: "", crumb: "", ts: 0 };
+const YAHOO_AUTH_TTL_MS = 30 * 60 * 1000;
+const aiRateLimits = new Map();
+const AI_RATE_WINDOW_MS = 60 * 1000;
+
+async function getYahooAuth(hosts, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && yahooAuthCache.crumb && yahooAuthCache.cookie && (now - yahooAuthCache.ts) < YAHOO_AUTH_TTL_MS) {
+    return yahooAuthCache;
+  }
+  let cookie = "";
+  try {
+    const cRes = await fetch("https://fc.yahoo.com", {
+      headers: { "User-Agent": YAHOO_UA, "Accept": "text/html,application/xhtml+xml" }
+    });
+    const setCookies = typeof cRes.headers.getSetCookie === "function"
+      ? cRes.headers.getSetCookie()
+      : (cRes.headers.get("set-cookie") ? [cRes.headers.get("set-cookie")] : []);
+    const pairs = [];
+    for (const sc of setCookies) {
+      const part = String(sc || "").split(";")[0].trim();
+      if (part && part.includes("=")) pairs.push(part);
+    }
+    cookie = pairs.join("; ");
+  } catch (e) {}
+
+  let crumb = "";
+  for (const h of hosts) {
+    try {
+      const crRes = await fetch(\`https://\${h}/v1/test/getcrumb\`, {
+        headers: {
+          "User-Agent": YAHOO_UA,
+          "Accept": "text/plain",
+          ...(cookie ? { "Cookie": cookie } : {})
+        }
+      });
+      if (crRes.ok) {
+        const txt = (await crRes.text()).trim();
+        if (txt && txt.length <= 64 && !txt.includes("<")) {
+          crumb = txt;
+          break;
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (crumb) {
+    yahooAuthCache = { cookie, crumb, ts: now };
+  }
+  return { cookie, crumb };
+}
+
+function checkAiRateLimit(request, env) {
+  const maxPerMin = Math.max(1, Number((env && env.AI_RATE_LIMIT) || 12));
+  const ip = (request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown").split(",")[0].trim();
+  const now = Date.now();
+  if (aiRateLimits.size > 500) {
+    for (const [k, v] of aiRateLimits.entries()) {
+      if (now >= v.resetAt) aiRateLimits.delete(k);
+    }
+  }
+  let entry = aiRateLimits.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    entry = { count: 0, resetAt: now + AI_RATE_WINDOW_MS };
+  }
+  entry.count += 1;
+  aiRateLimits.set(ip, entry);
+  return { allowed: entry.count <= maxPerMin, remaining: Math.max(0, maxPerMin - entry.count), resetAt: entry.resetAt };
+}
+
+export default {
   async fetch(request, env) {
     const reqOrigin = (request.headers.get("Origin") || "").trim();
     const extraOrigin = env && env.ALLOWED_ORIGIN ? String(env.ALLOWED_ORIGIN).trim() : "";
@@ -43,7 +114,7 @@ export const WORKER_CODE = `export default {
     const cors = {
       "Access-Control-Allow-Origin": isAiEndpoint ? (isOriginAllowed ? allowedOriginVal : "https://ilyasgunes1-star.github.io") : "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, X-App-Token",
       ...(isAiEndpoint ? { "Vary": "Origin" } : {})
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -52,6 +123,16 @@ export const WORKER_CODE = `export default {
         status: 403,
         headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
       });
+    }
+    const expectedToken = env && env.APP_TOKEN ? String(env.APP_TOKEN).trim() : "";
+    if (isAiEndpoint && expectedToken) {
+      const providedToken = (request.headers.get("X-App-Token") || "").trim();
+      if (providedToken !== expectedToken) {
+        return new Response(JSON.stringify({ ok: false, errorCode: "INVALID_APP_TOKEN", error: "Gecersiz veya eksik uygulama jetonu (X-App-Token)." }), {
+          status: 401,
+          headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+        });
+      }
     }
     const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
 
@@ -71,6 +152,13 @@ export const WORKER_CODE = `export default {
     if (url.pathname === "/ai-analyze") {
       if (request.method !== "POST") {
         return new Response(JSON.stringify({ ok: false, error: "Sadece POST desteklenir." }), { status: 405, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+      const rl = checkAiRateLimit(request, env);
+      if (!rl.allowed) {
+        return new Response(JSON.stringify({ ok: false, errorCode: "RATE_LIMITED", error: "Cok fazla AI istegi. Lutfen 1 dakika sonra tekrar deneyin." }), {
+          status: 429,
+          headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+        });
       }
       let body;
       try {
@@ -234,9 +322,10 @@ export const WORKER_CODE = `export default {
 
     if (url.pathname === "/news") {
       const sym = (url.searchParams.get("symbol") || "").trim().toUpperCase();
-      if (!sym) return new Response(JSON.stringify({ ok: false, news: [], earningsDate: null }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      if (!sym) return new Response(JSON.stringify({ ok: false, news: [], earningsDate: null, earningsStatus: "unavailable" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
       let news = [];
       let earningsDate = null;
+      let earningsStatus = "unavailable";
 
       const decodeXml = s => String(s || "")
         .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
@@ -325,22 +414,72 @@ export const WORKER_CODE = `export default {
         .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0))
         .slice(0, 8);
 
-      for (const h of hosts) {
-        try {
-          const r = await fetch(\`https://\${h}/v10/finance/quoteSummary/\${encodeURIComponent(sym)}?modules=calendarEvents\`, {
-            headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
-          });
-          if (r.ok) {
-            const j = await r.json();
-            const ev = j?.quoteSummary?.result?.[0]?.calendarEvents?.earnings?.earningsDate;
-            if (Array.isArray(ev) && ev.length && Number.isFinite(ev[0]?.raw)) {
-              earningsDate = Number(ev[0].raw);
+      let earningsVerified = false;
+      let auth = await getYahooAuth(hosts, false);
+      const tryFetchQuoteSummary = async (authObj) => {
+        for (const h of hosts) {
+          try {
+            const crumbQs = authObj && authObj.crumb ? \`&crumb=\${encodeURIComponent(authObj.crumb)}\` : "";
+            const r = await fetch(\`https://\${h}/v10/finance/quoteSummary/\${encodeURIComponent(sym)}?modules=calendarEvents\${crumbQs}\`, {
+              headers: {
+                "User-Agent": YAHOO_UA,
+                "Accept": "application/json",
+                ...(authObj && authObj.cookie ? { "Cookie": authObj.cookie } : {})
+              }
+            });
+            if (r.status === 401 || r.status === 403) return { authFailed: true };
+            if (r.ok) {
+              const j = await r.json();
+              const ev = j?.quoteSummary?.result?.[0]?.calendarEvents?.earnings?.earningsDate;
+              if (Array.isArray(ev) && ev.length && Number.isFinite(ev[0]?.raw)) {
+                earningsDate = Number(ev[0].raw);
+              }
+              earningsVerified = true;
+              return { authFailed: false };
             }
-            break;
-          }
-        } catch (e) {}
+          } catch (e) {}
+        }
+        return { authFailed: false };
+      };
+
+      const qsAttempt = await tryFetchQuoteSummary(auth);
+      if (!earningsVerified && qsAttempt.authFailed) {
+        auth = await getYahooAuth(hosts, true);
+        await tryFetchQuoteSummary(auth);
       }
-      return new Response(JSON.stringify({ ok: true, symbol: sym, news, earningsDate }), {
+
+      if (!earningsVerified || earningsDate === null) {
+        for (const h of hosts) {
+          try {
+            const crumbQs = auth && auth.crumb ? \`&crumb=\${encodeURIComponent(auth.crumb)}\` : "";
+            const r = await fetch(\`https://\${h}/v7/finance/quote?symbols=\${encodeURIComponent(sym)}\${crumbQs}\`, {
+              headers: {
+                "User-Agent": YAHOO_UA,
+                "Accept": "application/json",
+                ...(auth && auth.cookie ? { "Cookie": auth.cookie } : {})
+              }
+            });
+            if (r.ok) {
+              const j = await r.json();
+              const qRes = j?.quoteResponse?.result?.[0];
+              if (qRes && typeof qRes === "object") {
+                const ts = Number(qRes.earningsTimestampStart || qRes.earningsTimestamp || 0);
+                if (Number.isFinite(ts) && ts > 0) {
+                  earningsDate = ts;
+                }
+                earningsVerified = true;
+              }
+              break;
+            }
+          } catch (e) {}
+        }
+      }
+
+      earningsStatus = (Number.isFinite(earningsDate) && earningsDate > 0)
+        ? "ok"
+        : (earningsVerified ? "none" : "unavailable");
+
+      return new Response(JSON.stringify({ ok: true, symbol: sym, news, earningsDate, earningsStatus }), {
         headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=600" }
       });
     }
@@ -634,20 +773,118 @@ export async function fetchWithTimeout(url, ms = 8000) {
     }
 }
 
+const _etFormatter = (typeof Intl !== 'undefined' && Intl.DateTimeFormat)
+    ? new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    })
+    : null;
+
+function isUsEquityYahooSymbol(sym) {
+    const s = String(sym || '').toUpperCase().trim();
+    if (!s) return false;
+    if (s.endsWith('.IS') || s.endsWith('USDT') || s.includes('=F') || s.includes('=X')) return false;
+    return true;
+}
+
+function getEtSessionBucket(epochSec) {
+    const d = new Date(epochSec * 1000);
+    if (_etFormatter) {
+        const parts = _etFormatter.formatToParts(d);
+        let y = '', m = '', day = '', hh = 0, mm = 0;
+        for (const p of parts) {
+            if (p.type === 'year') y = p.value;
+            else if (p.type === 'month') m = p.value;
+            else if (p.type === 'day') day = p.value;
+            else if (p.type === 'hour') hh = Number(p.value) % 24;
+            else if (p.type === 'minute') mm = Number(p.value);
+        }
+        const minsEt = hh * 60 + mm;
+        // ABD normal seansı: 09:30-16:00 ET -> 2 temiz blok:
+        // Blok 0: 09:30-13:30 ET (4 saatlik mum: 09:30, 10:30, 11:30, 12:30)
+        // Blok 1: 13:30-16:00 ET (3 saatlik mum: 13:30, 14:30, 15:30)
+        const block = minsEt < (13 * 60 + 30) ? 0 : 1;
+        return {
+            key: `${y}-${m}-${day}_${block}`,
+            block,
+            expectedCount: block === 0 ? 4 : 3
+        };
+    }
+    // Fallback (UTC-5 yaklaşımı)
+    const etMs = (epochSec - 5 * 3600) * 1000;
+    const ed = new Date(etMs);
+    const ymd = ed.toISOString().slice(0, 10);
+    const minsEt = ed.getUTCHours() * 60 + ed.getUTCMinutes();
+    const block = minsEt < (13 * 60 + 30) ? 0 : 1;
+    return {
+        key: `${ymd}_${block}`,
+        block,
+        expectedCount: block === 0 ? 4 : 3
+    };
+}
+
 /**
- * Saatlik mumları zaman damgasına göre groupN saatlik (varsayılan 4s = 14400 sn) bloklara birleştirir.
- * İndeks bazlı bölme yerine `Math.floor(time / bucketSec) * bucketSec` kullanıldığı için
- * aradaki tek bir eksik saatlik mum sonraki tüm 4 saatlik mumları kaydırmaz.
- * Not: BIST (07:00 UTC) veya NYSE (13:30/14:30 UTC) gibi UTC 4s katlarından farklı saatte açılan
- * borsalarda ilk/son seans bloğu kısmi mum üretebilir; borsaya özel seans açılışına hizalama
- * gerekiyorsa `bucket = Math.floor((time - sessionOffsetSec) / bucketSec) * bucketSec + sessionOffsetSec`
- * modeliyle genişletilebilir. Şimdilik tüm piyasalarda ortak UTC 4s sınırı korunur ve son tamamlanmamış
- * grup `isPartial: true` ile işaretlenir.
+ * 1 saatlik (60m) mumları üst zaman dilimine (4H vb.) birleştirir.
+ * - ABD hisseleri/ETF'leri (.IS, USDT, =F, =X dışındaki Yahoo sembolleri) için 4H birleştirme,
+ *   DST uyumlu ABD normal seansına (09:30–16:00 ET, gün başına 2 temiz blok) hizalanır;
+ *   kapanmış ikinci seans bloğuna (3 saatlik bar: 13:30, 14:30, 15:30) yanlışlıkla isPartial basılmaz.
+ * - Diğer piyasalar (veya sembol verilmediğinde) UTC 4s blok sınırı korunur.
  */
-export function resampleBars(bars, groupN = 4) {
+export function resampleBars(bars, groupN = 4, opts = {}) {
     if (!Array.isArray(bars) || !bars.length) return [];
     const nGroup = Math.max(1, Math.round(Number(groupN) || 1));
     if (nGroup === 1) return bars.map(b => ({ ...b }));
+
+    const symbol = opts && typeof opts === 'object' ? (opts.symbol || '') : '';
+    const useUsSession = nGroup === 4 && (
+        opts?.usSession === true ||
+        (opts?.usSession !== false && isUsEquityYahooSymbol(symbol))
+    );
+
+    if (useUsSession) {
+        const byBucket = new Map();
+        for (let i = 0; i < bars.length; i++) {
+            const b = bars[i];
+            if (!b || !Number.isFinite(b.time)) continue;
+            const info = getEtSessionBucket(b.time);
+            const existing = byBucket.get(info.key);
+            if (!existing) {
+                byBucket.set(info.key, {
+                    time: b.time,
+                    open: b.open,
+                    high: b.high,
+                    low: b.low,
+                    close: b.close,
+                    volume: Number(b.volume) || 0,
+                    _count: 1,
+                    _expectedCount: info.expectedCount
+                });
+            } else {
+                if (b.time < existing.time) {
+                    existing.time = b.time;
+                    existing.open = b.open;
+                }
+                if (b.high > existing.high) existing.high = b.high;
+                if (b.low < existing.low) existing.low = b.low;
+                existing.close = b.close;
+                existing.volume += Number(b.volume) || 0;
+                existing._count++;
+            }
+        }
+        const sorted = Array.from(byBucket.values()).sort((a, b) => a.time - b.time);
+        return sorted.map((item, idx) => {
+            const { _count, _expectedCount, ...bar } = item;
+            if (idx === sorted.length - 1 && _count < _expectedCount) {
+                bar.isPartial = true;
+            }
+            return bar;
+        });
+    }
 
     const bucketSec = nGroup * 3600;
     const byBucket = new Map();
@@ -688,24 +925,53 @@ export function resampleBars(bars, groupN = 4) {
 
 export const MAX_HISTORY_BARS = 1000;
 
-export function parseYahooJson(json, maxBars = MAX_HISTORY_BARS) {
+export function parseYahooJson(json, maxBars = MAX_HISTORY_BARS, opts = {}) {
     const res = json && json.chart && json.chart.result && json.chart.result[0];
     if (!res || !Array.isArray(res.timestamp)) {
         throw new Error('Yahoo yanıtı geçersiz veya sembol bulunamadı.');
     }
     const q = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+    const adjArr = res.indicators && res.indicators.adjclose && res.indicators.adjclose[0] && res.indicators.adjclose[0].adjclose;
+    const gran = String(res.meta?.dataGranularity || opts?.tf || '').toLowerCase();
     const ts = res.timestamp;
+
+    let isDailyOrWeekly = gran === '1d' || gran === '1wk' || gran === '1w';
+    if (!gran && Array.isArray(adjArr) && ts.length >= 3) {
+        const diffs = [];
+        for (let i = 1; i < Math.min(ts.length, 25); i++) {
+            const d = Number(ts[i]) - Number(ts[i - 1]);
+            if (Number.isFinite(d) && d > 0) diffs.push(d);
+        }
+        diffs.sort((a, b) => a - b);
+        const med = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 0;
+        if (med >= 72000) isDailyOrWeekly = true;
+    }
+
     const clean = [];
     const seen = new Set();
     for (let i = 0; i < ts.length; i++) {
         const t = Number(ts[i]);
-        const o = Number(q.open && q.open[i]);
-        const h = Number(q.high && q.high[i]);
-        const l = Number(q.low && q.low[i]);
-        const c = Number(q.close && q.close[i]);
+        let o = Number(q.open && q.open[i]);
+        let h = Number(q.high && q.high[i]);
+        let l = Number(q.low && q.low[i]);
+        let c = Number(q.close && q.close[i]);
         const v = Number(q.volume && q.volume[i]) || 0;
         if (!Number.isFinite(t) || !Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
         if (o <= 0 || h <= 0 || l <= 0 || c <= 0 || seen.has(t)) continue;
+
+        if (isDailyOrWeekly && Array.isArray(adjArr)) {
+            const adjC = Number(adjArr[i]);
+            if (Number.isFinite(adjC) && adjC > 0) {
+                const ratio = adjC / c;
+                if (Number.isFinite(ratio) && ratio >= 0.05 && ratio <= 20) {
+                    o *= ratio;
+                    h *= ratio;
+                    l *= ratio;
+                    c = adjC;
+                }
+            }
+        }
+
         seen.add(t);
         clean.push({ time: t, open: o, high: h, low: l, close: c, volume: v });
     }
@@ -735,8 +1001,8 @@ export async function fetchYahooBars(sym, tf, workerUrl, customRange) {
         symbolMetaCache.set(String(sym || '').toUpperCase().trim(), meta);
     }
     const rawLimit = tf === '4h' ? MAX_HISTORY_BARS * 4 : MAX_HISTORY_BARS;
-    let bars = parseYahooJson(json, rawLimit);
-    if (tf === '4h') bars = resampleBars(bars, 4);
+    let bars = parseYahooJson(json, rawLimit, { tf });
+    if (tf === '4h') bars = resampleBars(bars, 4, { symbol: sym });
     return bars.slice(-MAX_HISTORY_BARS);
 }
 
@@ -802,7 +1068,7 @@ export async function fetchBenchmarkCached(spec, tf, workerUrl = '') {
     return bars;
 }
 
-export function parseCsvText(csvText) {
+export function parseCsvText(csvText, maxBars = MAX_HISTORY_BARS) {
     const lines = String(csvText || '').trim().split(/\r?\n/);
     const bars = [];
     const seen = new Set();
@@ -831,7 +1097,10 @@ export function parseCsvText(csvText) {
     if (bars.length < 25) {
         throw new Error('CSV içinde en az 25 geçerli OHLC satırı bulunmalıdır.');
     }
-    return bars.slice(-MAX_HISTORY_BARS);
+    if (Number.isFinite(maxBars) && maxBars > 0) {
+        return bars.slice(-maxBars);
+    }
+    return bars;
 }
 
 // =====================================================================
@@ -894,7 +1163,7 @@ export async function fetchBinanceFundingCached(sym) {
 export async function fetchCryptoNewsCached(baseCoin = 'BTC', workerUrl = '') {
     const coin = String(baseCoin || 'BTC').toUpperCase().trim();
     if (!workerUrl) {
-        return { status: 'no_worker', headlines: [], earningsDaysAway: null };
+        return { status: 'no_worker', headlines: [], earningsDaysAway: null, earningsStatus: 'unavailable' };
     }
     return fetchWorkerNewsCached(`${coin}-USD`, workerUrl);
 }
@@ -902,7 +1171,7 @@ export async function fetchCryptoNewsCached(baseCoin = 'BTC', workerUrl = '') {
 export async function fetchWorkerNewsCached(sym, workerUrl = '') {
     const clean = String(sym || '').toUpperCase().trim();
     if (!workerUrl) {
-        return { status: 'no_worker', headlines: [], earningsDaysAway: null };
+        return { status: 'no_worker', headlines: [], earningsDaysAway: null, earningsStatus: 'unavailable' };
     }
     const key = `worker:${clean}`;
     const c = newsCache.get(key);
@@ -912,11 +1181,11 @@ export async function fetchWorkerNewsCached(sym, workerUrl = '') {
     try {
         const r = await fetchWithTimeout(`${base}/news?symbol=${encodeURIComponent(clean)}`, 8000);
         if (!r.ok) {
-            return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null };
+            return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null, earningsStatus: 'unavailable' };
         }
         const j = await r.json();
         if (!j || j.ok !== true) {
-            return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null };
+            return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null, earningsStatus: 'unavailable' };
         }
         const headlines = Array.isArray(j.news)
             ? j.news.slice(0, 8).map(n => ({
@@ -928,22 +1197,29 @@ export async function fetchWorkerNewsCached(sym, workerUrl = '') {
             : [];
 
         let earningsDaysAway = null;
-        if (Number.isFinite(j.earningsDate) && j.earningsDate > 0) {
+        const hasEarningsTs = Number.isFinite(j.earningsDate) && j.earningsDate > 0;
+        if (hasEarningsTs) {
             const diffDays = Math.ceil((j.earningsDate * 1000 - Date.now()) / 86400000);
             if (diffDays >= 0 && diffDays <= 30) {
                 earningsDaysAway = diffDays;
             }
         }
 
+        const rawStatus = typeof j.earningsStatus === 'string' ? j.earningsStatus : null;
+        const earningsStatus = (rawStatus === 'ok' || rawStatus === 'none' || rawStatus === 'unavailable')
+            ? rawStatus
+            : (hasEarningsTs ? 'ok' : 'unavailable');
+
         const data = {
             status: headlines.length ? 'ok' : 'empty',
             headlines,
-            earningsDaysAway
+            earningsDaysAway,
+            earningsStatus
         };
         newsCache.set(key, { ts: Date.now(), data });
         return data;
     } catch (e) {
-        return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null };
+        return { status: 'worker_upgrade_needed', headlines: [], earningsDaysAway: null, earningsStatus: 'unavailable' };
     }
 }
 

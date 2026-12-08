@@ -29,9 +29,9 @@ const SECTOR_GROUPS = {
     ],
     XLK: [
         'AAPL', 'MSFT', 'ORCL', 'CRM', 'ADBE', 'INTU', 'NOW', 'PLTR', 'CRWD', 'PANW',
-        'SNPS', 'CDNS', 'ANET', 'CSCO', 'IBM', 'ACN', 'ADP', 'FTNT', 'APP', 'DELL',
+        'SNPS', 'CDNS', 'ANET', 'CSCO', 'IBM', 'ACN', 'FTNT', 'APP', 'DELL',
         'NET', 'SNOW', 'DDOG', 'MDB', 'ZS', 'S', 'TEAM', 'WDAY', 'ADSK', 'ROP',
-        'CTSH', 'CDW', 'PAYX', 'FICO', 'GDDY', 'TYL', 'KEYS', 'HPQ', 'HPE', 'NTAP',
+        'CTSH', 'CDW', 'FICO', 'GDDY', 'TYL', 'KEYS', 'HPQ', 'HPE', 'NTAP',
         'ZBRA', 'TRMB', 'OKTA', 'DOCU', 'DT', 'ESTC', 'GTLB', 'IOT', 'KVYO', 'PATH',
         'TWLO', 'U', 'NBIS', 'AI', 'SOUN', 'APLD', 'CORZ', 'IREN', 'CIFR', 'CLS',
         'VRSN', 'FFIV', 'GEN', 'LOGI', 'MANH', 'MNDY', 'NTNX', 'PCTY', 'PEGA', 'PTC',
@@ -46,7 +46,7 @@ const SECTOR_GROUPS = {
     ],
     XLY: [
         'AMZN', 'TSLA', 'HD', 'MCD', 'LOW', 'NKE', 'SBUX', 'BKNG', 'TJX', 'MAR',
-        'HLT', 'CMG', 'ORLY', 'AZO', 'ROST', 'ABNB', 'DASH', 'UBER', 'RCL', 'CCL',
+        'HLT', 'CMG', 'ORLY', 'AZO', 'ROST', 'ABNB', 'DASH', 'RCL', 'CCL',
         'NCLH', 'LVS', 'WYNN', 'MGM', 'GM', 'F', 'APTV', 'BWA', 'DECK', 'LULU',
         'ULTA', 'TSCO', 'BBY', 'DPZ', 'DRI', 'YUM', 'EBAY', 'EXPE', 'GRMN', 'LEN',
         'DHI', 'PHM', 'NVR', 'KBH', 'MHO', 'POOL', 'TPR', 'RL', 'HAS', 'MAT',
@@ -61,8 +61,8 @@ const SECTOR_GROUPS = {
         'PRU', 'TRV', 'ALL', 'AFL', 'HIG', 'ACGL', 'WRB', 'CINF', 'PYPL', 'FI',
         'FIS', 'GPN', 'CPAY', 'NDAQ', 'CBOE', 'BK', 'STT', 'NTRS', 'TROW', 'AMP',
         'RJF', 'DFS', 'SYF', 'FITB', 'HBAN', 'RF', 'KEY', 'CFG', 'MTB', 'PFG',
-        'HOOD', 'COIN', 'MSTR', 'SOFI', 'AFRM', 'UPST', 'NU', 'XYZ', 'TOST', 'IBKR',
-        'MARA', 'RIOT', 'CLSK', 'WULF', 'HUT', 'ALLY', 'ARES', 'JEF', 'LPLA', 'EWBC',
+        'HOOD', 'COIN', 'SOFI', 'AFRM', 'UPST', 'NU', 'XYZ', 'TOST', 'IBKR',
+        'ALLY', 'ARES', 'JEF', 'LPLA', 'EWBC',
         'FUTU', 'XLF', 'KRE'
     ],
     XLI: [
@@ -100,7 +100,7 @@ const SECTOR_GROUPS = {
     ],
     XLP: [
         'WMT', 'COST', 'PG', 'KO', 'PEP', 'PM', 'MO', 'MDLZ', 'CL', 'TGT',
-        'KR', 'SYY', 'KMB', 'GIS', 'KDP', 'MNST', 'HSY', 'KHC', 'STZ', 'KR',
+        'KR', 'SYY', 'KMB', 'GIS', 'KDP', 'MNST', 'HSY', 'KHC', 'STZ',
         'ADM', 'BG', 'CHD', 'CLX', 'EL', 'KVUE', 'MKC', 'SJM', 'TSN', 'CAG',
         'CPB', 'HRL', 'TAP', 'BF-B', 'CCEP', 'DLTR', 'DG', 'SFM', 'CELH', 'ELF',
         'CASY', 'XLP'
@@ -109,7 +109,7 @@ const SECTOR_GROUPS = {
         'LIN', 'SHW', 'APD', 'ECL', 'FCX', 'NEM', 'CTVA', 'DD', 'DOW', 'NUE',
         'STLD', 'VMC', 'MLM', 'PPG', 'ALB', 'IFF', 'LYB', 'CF', 'MOS', 'CE',
         'EMN', 'FMC', 'BALL', 'PKG', 'IP', 'AMCR', 'AVY', 'SW', 'CLF', 'MP',
-        'HL', 'AA', 'CENX', 'CMC', 'KGC', 'PAAS', 'XLB', 'GLD', 'SLV', 'GDX'
+        'HL', 'AA', 'CENX', 'CMC', 'KGC', 'PAAS', 'XLB'
     ],
     XLRE: [
         'PLD', 'AMT', 'EQIX', 'WELL', 'DLR', 'PSA', 'O', 'SPG', 'CCI', 'VICI',
@@ -251,14 +251,25 @@ export function rankUsSectors(sectorBarsMap = {}, spyBars = []) {
 
 /**
  * Tek bir ABD hissesi için sektör liderliği rozeti / bağlamı döndürür.
+ * dir === 'bear' iken zayıf sektör destekleyici (emerald), lider sektör uyarıcı (rose) döner.
  */
-export function getStockSectorBadgeInfo(symbol, sectorReport, yahooSectorName = '') {
+export function getStockSectorBadgeInfo(symbol, sectorReport, yahooSectorName = '', dir = 'bull') {
     if (!sectorReport || !sectorReport.ready) return null;
     const etf = resolveStockSectorEtf(symbol, yahooSectorName);
     if (!etf || !sectorReport.byEtf[etf]) return null;
     const sec = sectorReport.byEtf[etf];
     const rsTxt = `${sec.rs20 >= 0 ? '+' : ''}${sec.rs20}% vs SPY (20g)`;
+    const isBear = String(dir || 'bull').toLowerCase() === 'bear';
     if (sec.tier === 'leader') {
+        if (isBear) {
+            return {
+                ...sec,
+                shortBadge: `⚠ ${sec.etf} #${sec.rank}`,
+                fullBadge: `⚠ Lider Sektör (Short Uyarısı): ${sec.name} (${sec.etf} #${sec.rank})`,
+                tone: 'rose',
+                tip: `${sec.name} (${sec.etf}) şu an en güçlü #${sec.rank} ABD sektörü (${rsTxt}, EMA50 üstünde). Lider sektörde Short işlemleri kurumsal alım akışına karşıdır — yüksek squeeze riski.`
+            };
+        }
         return {
             ...sec,
             shortBadge: `🔥 ${sec.etf} #${sec.rank}`,
@@ -268,6 +279,15 @@ export function getStockSectorBadgeInfo(symbol, sectorReport, yahooSectorName = 
         };
     }
     if (sec.tier === 'lagging') {
+        if (isBear) {
+            return {
+                ...sec,
+                shortBadge: `✅ ${sec.etf} #${sec.rank}`,
+                fullBadge: `✅ Zayıf Sektör (Short Desteği): ${sec.name} (${sec.etf} #${sec.rank})`,
+                tone: 'emerald',
+                tip: `${sec.name} (${sec.etf}) şu an zayıf sektörler arasında (#${sec.rank}, ${rsTxt}). Zayıf sektördeki Short kırılımları zayıf kurumsal talep tarafından desteklenir.`
+            };
+        }
         return {
             ...sec,
             shortBadge: `🧊 ${sec.etf} #${sec.rank}`,
@@ -283,4 +303,71 @@ export function getStockSectorBadgeInfo(symbol, sectorReport, yahooSectorName = 
         tone: 'slate',
         tip: `${sec.name} (${sec.etf}) şu an orta/nötr güçte (#${sec.rank}, ${rsTxt}).`
     };
+}
+
+/**
+ * Tarama sonuçlarından veya hisse EMA50 durumlarından sektör bazlı dinamik breadth (% EMA50 üstü) hesaplar.
+ * @param {Array<{symbol:string, aboveEma50?:boolean, yahooSectorName?:string}>} items
+ */
+export function computeSectorBreadthMap(items = []) {
+    const acc = {};
+    for (const it of (items || [])) {
+        if (!it || !it.symbol || typeof it.aboveEma50 !== 'boolean') continue;
+        const etf = resolveStockSectorEtf(it.symbol, it.yahooSectorName || '');
+        if (!etf) continue;
+        if (!acc[etf]) acc[etf] = { total: 0, above: 0 };
+        acc[etf].total++;
+        if (it.aboveEma50) acc[etf].above++;
+    }
+    const out = {};
+    for (const [etf, st] of Object.entries(acc)) {
+        const pct = st.total > 0 ? Number(((st.above / st.total) * 100).toFixed(1)) : 0;
+        out[etf] = { etf, total: st.total, above: st.above, above50Pct: pct };
+    }
+    return out;
+}
+
+/**
+ * Canlı 1W / 4H (Faz 4 C3/C4) için dinamik sektör breadth (> %50 EMA50 üstü) kalkanı.
+ * - Öncelik 1: `breadthMap[etf]` (en az 2 hisse ölçüldüyse `above50Pct > minBreadthPct`)
+ * - Öncelik 2: `sectorReport.byEtf[etf].above50` (sektör ETF'i EMA50 üstündeyse true)
+ * - Sektör eşleşmesi yoksa veya veri henüz hazır değilse (non-US / emtia vb.) engellemez (`pass: true`).
+ */
+export function isSectorBreadthBullish(symbol, sectorReport = null, opts = {}) {
+    const minPct = Number.isFinite(opts.minBreadthPct) ? opts.minBreadthPct : 50;
+    const yahooSectorName = opts.yahooSectorName || '';
+    const etf = resolveStockSectorEtf(symbol, yahooSectorName);
+    if (!etf) {
+        return { pass: true, etf: null, breadthPct: null, source: 'exempt', reason: 'Sektör eşleşmesi yok (muaf)' };
+    }
+    const bMap = opts.breadthMap || (sectorReport && sectorReport.breadthByEtf) || null;
+    const bEntry = bMap && bMap[etf];
+    if (bEntry && Number.isFinite(bEntry.above50Pct) && (bEntry.total || 0) >= 2) {
+        const pass = bEntry.above50Pct > minPct;
+        return {
+            pass,
+            etf,
+            breadthPct: bEntry.above50Pct,
+            total: bEntry.total,
+            above: bEntry.above,
+            source: 'constituents',
+            reason: pass
+                ? `${etf} sektör breadth %${bEntry.above50Pct} (>%${minPct})`
+                : `${etf} sektör breadth %${bEntry.above50Pct} (<=%${minPct} kalkan)`
+        };
+    }
+    const sec = sectorReport && sectorReport.ready && sectorReport.byEtf ? sectorReport.byEtf[etf] : null;
+    if (sec && typeof sec.above50 === 'boolean') {
+        const pass = sec.above50 === true;
+        return {
+            pass,
+            etf,
+            breadthPct: pass ? 100 : 0,
+            source: 'etf_ema50',
+            reason: pass
+                ? `${etf} ETF EMA50 üstünde`
+                : `${etf} ETF EMA50 altında (sektör kalkanı)`
+        };
+    }
+    return { pass: true, etf, breadthPct: null, source: 'unready', reason: `${etf} sektör verisi henüz hazır değil` };
 }

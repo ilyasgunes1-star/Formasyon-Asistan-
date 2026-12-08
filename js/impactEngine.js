@@ -3,6 +3,7 @@
 // =====================================================================
 
 import { calcCorrelationAndBeta } from './indicators.js?v=20261207o1';
+import { resolveStockSectorEtf } from './sectorRotation.js?v=20261207o1';
 
 const PRECIOUS_METALS = new Set([
     'GC=F', 'SI=F', 'PL=F', 'PA=F', 'GLD', 'SLV', 'IAU', 'SGOL', 'PPLT', 'PALL',
@@ -16,7 +17,9 @@ const OTHER_COMMODITIES = new Set([
 
 const INDEX_ETFS = new Set([
     'SPY', 'QQQ', 'DIA', 'IWM', 'VOO', 'VTI', 'XU100.IS', 'XU030.IS', 'XBANK.IS',
-    'DX-Y.NYB', 'DXY'
+    'DX-Y.NYB', 'DXY',
+    'SMH', 'XLK', 'XLF', 'XLE', 'XLV', 'XLI', 'XLY', 'XLP', 'XLU', 'XLB', 'XLRE', 'XLC',
+    'GDX', 'TLT', 'SGOV', 'IBIT'
 ]);
 
 // Döviz gelir oranı yüksek başlıca BIST ihracatçı / döviz bazlı şirketleri
@@ -156,7 +159,7 @@ export function summarizeMacroBars(bars, key, label) {
 // Olumsuz kelimelerin olumlu bağlamda kullanıldığı durumları (olumsuzlama / rahatlama) yakalar
 const RELIEF_POSITIVE_RULES = [
     {
-        re: /\b(lawsuit dismissed|charges dropped|investigation (?:closed|dropped|ended)|avoids? (?:bankruptcy|default)|smaller[- ]than[- ]expected loss|loss narrows?|fears? eas(?:e|ing)|ban lifted|sanctions? lifted|penalty (?:dropped|reduced|overturned))\b|dava(?:s[iı])? (?:d[uü][sş]t[uü]|reddedildi|kazand[iı])|soru[sş]turma (?:kapand[iı]|sona erdi)|beraat|ceza(?:s[iı])? iptal|yasak kalkt[iı]|zarar(?:[iı])? azald[iı]|beklenenden az zarar/i,
+        re: /\b(lawsuit dismissed|charges dropped|investigation (?:closed|dropped|ended)|(?:drops?|dismisses?|closes?|ends?) (?:investigation|lawsuit|charges|probe)|avoids? (?:bankruptcy|default)|smaller[- ]than[- ]expected loss|loss narrows?|fears? eas(?:e|ing)|ban lifted|sanctions? lifted|penalty (?:dropped|reduced|overturned))\b|dava(?:s[iı])? (?:d[uü][sş]t[uü]|reddedildi|kazand[iı])|soru[sş]turma (?:kapand[iı]|sona erdi)|beraat|ceza(?:s[iı])? iptal|yasak kalkt[iı]|zarar(?:[iı])? azald[iı]|beklenenden az zarar/i,
         reasonBull: 'Önceki risk/belirsizlik ortadan kalktı (rahatlama haberi) → Olumlu',
         reasonBear: 'Riskin kalkması kısa pozisyonlar için ters tepki yaratabilir'
     }
@@ -236,6 +239,8 @@ export function scoreHeadline(item, dir = 'bull', nowSec = Math.floor(Date.now()
     const title = String((item && item.title) || '').trim();
     const effectiveDir = dir === 'bear' ? 'bear' : 'bull';
     const recency = calcHeadlineRecency(item && item.publishedAt, nowSec);
+    const speculativeDamped = title.includes('?') || /\b(could|may|might|preview|vs\.?|versus|stocks? to)\b/i.test(title);
+    const headlineWeight = recency.weight * (speculativeDamped ? 0.5 : 1.0);
 
     // 1) Önce bağlam/olumsuzlama istisnalarını kontrol et ("dava düştü", "temettü iptal" vb.)
     for (const r of RELIEF_POSITIVE_RULES) {
@@ -249,10 +254,11 @@ export function scoreHeadline(item, dir = 'bull', nowSec = Math.floor(Date.now()
                 publishedAt: Number(item && item.publishedAt) || 0,
                 recencyWeight: recency.weight,
                 recencyTag: recency.tag,
+                speculativeDamped,
                 assetRaw: 2,
                 polarity,
                 points: alignedPts,
-                weightedPoints: Number((alignedPts * recency.weight).toFixed(2)),
+                weightedPoints: Number((alignedPts * headlineWeight).toFixed(2)),
                 badgeTr: alignedPts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                 reasonTr: effectiveDir === 'bull' ? r.reasonBull : r.reasonBear
             };
@@ -269,10 +275,11 @@ export function scoreHeadline(item, dir = 'bull', nowSec = Math.floor(Date.now()
                 publishedAt: Number(item && item.publishedAt) || 0,
                 recencyWeight: recency.weight,
                 recencyTag: recency.tag,
+                speculativeDamped,
                 assetRaw: -2,
                 polarity,
                 points: alignedPts,
-                weightedPoints: Number((alignedPts * recency.weight).toFixed(2)),
+                weightedPoints: Number((alignedPts * headlineWeight).toFixed(2)),
                 badgeTr: alignedPts > 0 ? 'OLUMLU' : 'OLUMSUZ',
                 reasonTr: effectiveDir === 'bull' ? r.reasonBull : r.reasonBear
             };
@@ -332,10 +339,11 @@ export function scoreHeadline(item, dir = 'bull', nowSec = Math.floor(Date.now()
         publishedAt: Number(item && item.publishedAt) || 0,
         recencyWeight: recency.weight,
         recencyTag: recency.tag,
+        speculativeDamped,
         assetRaw,
         polarity,
         points: alignedPts,
-        weightedPoints: Number((alignedPts * recency.weight).toFixed(2)),
+        weightedPoints: Number((alignedPts * headlineWeight).toFixed(2)),
         badgeTr,
         reasonTr
     };
@@ -631,6 +639,8 @@ export function buildImpactReport({
         if (macroMap.tnx) {
             const m = macroMap.tnx;
             const isStock = asset.assetClass === 'global_stock';
+            const sectorEtf = isStock ? resolveStockSectorEtf(symbol) : null;
+            const isRateBeneficiary = sectorEtf === 'XLF' || sectorEtf === 'XLE';
             const tnxUp = isStock
                 ? (m.chg5 >= 3.0 || (m.trend === 'UP' && m.chg20 >= 4.0))
                 : (m.chg5 >= 2.5 || (m.trend === 'UP' && m.chg20 >= 3));
@@ -639,35 +649,43 @@ export function buildImpactReport({
                 : (m.chg5 <= -2.5 || (m.trend === 'DOWN' && m.chg20 <= -3));
             const detail = `%${m.lastClose.toFixed(2)} (${m.chg5 >= 0 ? '+' : ''}${m.chg5}%)`;
             if (tnxDown) {
-                const pts = isStock ? (effectiveDir === 'bull' ? 1 : -1) : (effectiveDir === 'bull' ? 2 : -1);
+                const pts = isStock
+                    ? (isRateBeneficiary ? 0 : (effectiveDir === 'bull' ? 1 : -1))
+                    : (effectiveDir === 'bull' ? 2 : -1);
                 factors.push({
                     id: 'macro_tnx',
                     title: 'ABD 10Y Tahvil Faizi',
-                    polarity: pts > 0 ? 'positive' : 'negative',
+                    polarity: pts > 0 ? 'positive' : pts < 0 ? 'negative' : 'neutral',
                     points: pts,
-                    badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
+                    badgeTr: pts > 0 ? 'OLUMLU' : pts < 0 ? 'OLUMSUZ' : 'NÖTR',
                     detailVal: detail,
                     reasonTr: isStock
-                        ? (effectiveDir === 'bull'
-                            ? 'Tahvil faizleri geriliyor → Hisse değerlemeleri için nefes ve destek'
-                            : 'Tahvil faizleri geriliyor → Hisselerde alış iştahını artırarak düşüşü zorlaştırabilir')
+                        ? (isRateBeneficiary
+                            ? `Tahvil faizleri geriliyor → ${sectorEtf} (Finans/Enerji) için nötr etki`
+                            : (effectiveDir === 'bull'
+                                ? 'Tahvil faizleri geriliyor → Hisse değerlemeleri için nefes ve destek'
+                                : 'Tahvil faizleri geriliyor → Hisselerde alış iştahını artırarak düşüşü zorlaştırabilir'))
                         : (effectiveDir === 'bull'
                             ? 'Tahvil faizleri geriliyor → Altın ve değerli metaller için güçlü destek'
                             : 'Tahvil faizleri geriliyor → Değerli metallerde aşağı yönü zorlaştırabilir')
                 });
             } else if (tnxUp) {
-                const pts = isStock ? (effectiveDir === 'bull' ? -1 : 1) : (effectiveDir === 'bull' ? -2 : 1);
+                const pts = isStock
+                    ? (isRateBeneficiary ? (effectiveDir === 'bull' ? 1 : 0) : (effectiveDir === 'bull' ? -1 : 1))
+                    : (effectiveDir === 'bull' ? -2 : 1);
                 factors.push({
                     id: 'macro_tnx',
                     title: 'ABD 10Y Tahvil Faizi',
-                    polarity: pts > 0 ? 'positive' : 'negative',
+                    polarity: pts > 0 ? 'positive' : pts < 0 ? 'negative' : 'neutral',
                     points: pts,
-                    badgeTr: pts > 0 ? 'OLUMLU' : 'OLUMSUZ',
+                    badgeTr: pts > 0 ? 'OLUMLU' : pts < 0 ? 'OLUMSUZ' : 'NÖTR',
                     detailVal: detail,
                     reasonTr: isStock
-                        ? (effectiveDir === 'bull'
-                            ? 'Tahvil faizleri sert yükseliyor → Özellikle büyüme/teknoloji hisselerinde değerleme baskısı'
-                            : 'Tahvil faizlerindeki sert yükseliş → Hisse satış baskısını destekliyor')
+                        ? (isRateBeneficiary
+                            ? `Tahvil faizleri yükseliyor → ${sectorEtf} (Finans/Enerji) marjları için nötr/hafif destekleyici`
+                            : (effectiveDir === 'bull'
+                                ? 'Tahvil faizleri sert yükseliyor → Özellikle büyüme/teknoloji hisselerinde değerleme baskısı'
+                                : 'Tahvil faizlerindeki sert yükseliş → Hisse satış baskısını destekliyor'))
                         : (effectiveDir === 'bull'
                             ? 'Tahvil faizleri yükseliyor → Faizsiz değerli metaller üzerinde baskı yaratır'
                             : 'Tahvil faizleri yükseliyor → Değerli metallerde geri çekilmeyi destekler')
@@ -687,7 +705,7 @@ export function buildImpactReport({
 
         if (macroMap.vix) {
             const m = macroMap.vix;
-            const vixHigh = m.lastClose >= 24 || m.chg5 >= 15;
+            const vixHigh = m.lastClose >= 24 || (m.lastClose >= 18 && m.chg5 >= 15);
             const vixCalm = m.lastClose <= 16.5 && m.chg5 <= 5;
             const detail = `${m.lastClose.toFixed(1)} (${m.chg5 >= 0 ? '+' : ''}${m.chg5}%)`;
             const isLightVix = asset.assetClass === 'crypto' || asset.assetClass === 'bist';
@@ -782,6 +800,10 @@ export function buildImpactReport({
     const earningsDays = (newsData && Number.isFinite(newsData.earningsDaysAway))
         ? newsData.earningsDaysAway
         : null;
+    const earningsStatus = (newsData && (newsData.earningsStatus === 'ok' || newsData.earningsStatus === 'none' || newsData.earningsStatus === 'unavailable'))
+        ? newsData.earningsStatus
+        : (earningsDays !== null ? 'ok' : null);
+    const earningsUnavailable = earningsStatus === 'unavailable';
     if (earningsDays !== null && earningsDays >= 0 && earningsDays <= 5) {
         const dayTxt = earningsDays === 0 ? 'Bugün' : `${earningsDays} gün sonra`;
         factors.push({
@@ -908,6 +930,8 @@ export function buildImpactReport({
         headlines,
         newsStatus,
         earningsDaysAway: earningsDays,
+        earningsStatus,
+        earningsUnavailable,
         shields
     };
 }

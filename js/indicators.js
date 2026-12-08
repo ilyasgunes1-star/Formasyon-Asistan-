@@ -233,10 +233,11 @@ export function calcADX(bars, period = 14) {
 }
 
 /**
- * Hacim Profili (POC / VAH / VAL) & Pencereli Kurumsal VWAP
- * Sıfır ek API çağrısı ile görünür fiyat aralığındaki kurumsal hacim duvarlarını hesaplar.
+ * Hacim Profili (POC / VAH / VAL) & Anchored VWAP
+ * - Gün içi (4h/15m): son seans başı veya son majör pivot çapa
+ * - Günlük/Haftalık (1d/1w): mevcut yılbaşı (YTD) veya (YTD < 15 bar ise) son 60–90 bar majör pivot çapa
  */
-export function calcVolumeProfileAndVWAP(bars, lookback = 120, bins = 24) {
+export function calcVolumeProfileAndVWAP(bars, lookback = 120, bins = 24, opts = {}) {
     const n = bars ? bars.length : 0;
     if (n < 15) {
         return {
@@ -246,6 +247,8 @@ export function calcVolumeProfileAndVWAP(bars, lookback = 120, bins = 24) {
             val: null,
             pocVolPct: 0,
             lastVwap: null,
+            vwapAnchorIdx: 0,
+            vwapAnchorLabel: '—',
             vwapSeries: []
         };
     }
@@ -271,11 +274,98 @@ export function calcVolumeProfileAndVWAP(bars, lookback = 120, bins = 24) {
             val: null,
             pocVolPct: 0,
             lastVwap: null,
+            vwapAnchorIdx: startIdx,
+            vwapAnchorLabel: '—',
             vwapSeries: bars.map(b => ({ time: b.time }))
         };
     }
 
-    // 1. Pencereli VWAP (startIdx'ten itibaren kümülatif Typical Price * Hacim / Toplam Hacim)
+    // Anchored VWAP çapa seçimi
+    let tfHint = String(opts?.tf || '').toLowerCase().trim();
+    if (!tfHint) {
+        const diffs = [];
+        for (let i = Math.max(1, n - 30); i < n; i++) {
+            const d = Number(bars[i].time) - Number(bars[i - 1].time);
+            if (Number.isFinite(d) && d > 0) diffs.push(d);
+        }
+        diffs.sort((a, b) => a - b);
+        const med = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 86400;
+        if (med <= 1800) tfHint = '15m';
+        else if (med <= 16200) tfHint = '4h';
+        else if (med <= 3 * 86400) tfHint = '1d';
+        else tfHint = '1w';
+    }
+
+    const isIntraday = tfHint === '15m' || tfHint === '1h' || tfHint === '4h';
+    let vwapAnchorIdx = startIdx;
+    let vwapAnchorLabel = 'Pencere (VWAP)';
+
+    const findMajorPivotAnchor = (winStart, winEnd) => {
+        let minIdx = winStart;
+        let maxIdx = winStart;
+        let loVal = Infinity;
+        let hiVal = -Infinity;
+        for (let i = winStart; i <= winEnd; i++) {
+            if (bars[i].low < loVal) { loVal = bars[i].low; minIdx = i; }
+            if (bars[i].high > hiVal) { hiVal = bars[i].high; maxIdx = i; }
+        }
+        const pickLow = minIdx >= maxIdx;
+        return {
+            idx: pickLow ? minIdx : maxIdx,
+            label: pickLow ? 'Majör Dip (AVWAP)' : 'Majör Tepe (AVWAP)'
+        };
+    };
+
+    if (isIntraday) {
+        let sessionIdx = -1;
+        if (tfHint === '15m' || tfHint === '1h') {
+            const lastDate = new Date(Number(bars[n - 1].time) * 1000).toISOString().slice(0, 10);
+            for (let i = n - 1; i >= Math.max(0, n - 80); i--) {
+                const curDate = new Date(Number(bars[i].time) * 1000).toISOString().slice(0, 10);
+                if (curDate !== lastDate) {
+                    sessionIdx = i + 1;
+                    break;
+                }
+            }
+        }
+        if (sessionIdx >= 0 && (n - sessionIdx) >= 5) {
+            vwapAnchorIdx = sessionIdx;
+            vwapAnchorLabel = 'Seans Başı (AVWAP)';
+        } else {
+            const winStart = Math.max(0, n - 60);
+            const winEnd = Math.max(winStart, n - 4);
+            const piv = findMajorPivotAnchor(winStart, winEnd);
+            vwapAnchorIdx = piv.idx;
+            vwapAnchorLabel = piv.label;
+        }
+    } else {
+        // Günlük / Haftalık: YTD (>= 15 bar ise) yoksa son 60-90 bar majör pivot
+        const lastSec = Number(bars[n - 1].time);
+        let ytdIdx = -1;
+        let lastYear = 0;
+        if (Number.isFinite(lastSec) && lastSec > 946684800) {
+            lastYear = new Date(lastSec * 1000).getUTCFullYear();
+            for (let i = 0; i < n; i++) {
+                const y = new Date(Number(bars[i].time) * 1000).getUTCFullYear();
+                if (y === lastYear) {
+                    ytdIdx = i;
+                    break;
+                }
+            }
+        }
+        if (ytdIdx >= 0 && (n - ytdIdx) >= 15) {
+            vwapAnchorIdx = ytdIdx;
+            vwapAnchorLabel = `YTD ${lastYear} (AVWAP)`;
+        } else {
+            const winStart = Math.max(0, n - 90);
+            const winEnd = Math.max(winStart, n - 4);
+            const piv = findMajorPivotAnchor(winStart, winEnd);
+            vwapAnchorIdx = piv.idx;
+            vwapAnchorLabel = piv.label;
+        }
+    }
+
+    // 1. Anchored VWAP (vwapAnchorIdx'ten itibaren kümülatif Typical Price * Hacim / Toplam Hacim)
     const vwapSeries = new Array(n);
     let cumPv = 0;
     let cumV = 0;
@@ -283,7 +373,7 @@ export function calcVolumeProfileAndVWAP(bars, lookback = 120, bins = 24) {
 
     for (let i = 0; i < n; i++) {
         const b = bars[i];
-        if (i < startIdx) {
+        if (i < vwapAnchorIdx) {
             vwapSeries[i] = { time: b.time };
         } else {
             const tp = (b.high + b.low + b.close) / 3;
@@ -356,6 +446,8 @@ export function calcVolumeProfileAndVWAP(bars, lookback = 120, bins = 24) {
         val,
         pocVolPct,
         lastVwap,
+        vwapAnchorIdx,
+        vwapAnchorLabel,
         vwapSeries
     };
 }
@@ -771,14 +863,14 @@ export function analyzeMarketStructure(bars, pivotN = 4, atrArr = null) {
 
     // Son kırılımı (en güncel olanı) yakalamak için geriye doğru değil ileri doğru en taze olayı bul
     for (let i = lookStart; i < n; i++) {
-        // i mumundan önce oluşmuş en son tepe ve dip
+        // i mumundan önce tam pWin sağ bar ile teyit edilmiş en son tepe ve dip (sıfır look-ahead)
         let refH = null;
         for (let k = highs.length - 1; k >= 0; k--) {
-            if (highs[k].idx < i - 1) { refH = highs[k]; break; }
+            if (highs[k].idx <= i - pWin) { refH = highs[k]; break; }
         }
         let refL = null;
         for (let k = lows.length - 1; k >= 0; k--) {
-            if (lows[k].idx < i - 1) { refL = lows[k]; break; }
+            if (lows[k].idx <= i - pWin) { refL = lows[k]; break; }
         }
 
         const c = bars[i].close;
@@ -949,21 +1041,21 @@ export function calcMarketMemory(logRets, lookback = 100) {
         return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Yetersiz Veri' };
     }
     const slice = logRets.slice(-Math.min(lookback, logRets.length));
-    const m = slice.length;
-    if (m < 30) {
+    const mLen = slice.length;
+    if (mLen < 30) {
         return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Yetersiz Veri' };
     }
-    const mean1 = slice.reduce((a, x) => a + x, 0) / m;
+    const mean1 = slice.reduce((a, x) => a + x, 0) / mLen;
     let var1 = 0;
-    for (let i = 0; i < m; i++) var1 += (slice[i] - mean1) ** 2;
-    var1 /= Math.max(1, m - 1);
+    for (let i = 0; i < mLen; i++) var1 += (slice[i] - mean1) ** 2;
+    var1 /= Math.max(1, mLen - 1);
     if (var1 <= 1e-12) {
         return { regime: 'RANDOM', vr: 1.0, hurstApprox: 0.50, label: 'Düşük Hareket' };
     }
 
     const q = 5;
     const qRets = [];
-    for (let i = q - 1; i < m; i++) {
+    for (let i = q - 1; i < mLen; i++) {
         let sum = 0;
         for (let k = i - q + 1; k <= i; k++) sum += slice[k];
         qRets.push(sum);
@@ -971,7 +1063,9 @@ export function calcMarketMemory(logRets, lookback = 100) {
     const meanQ = qRets.reduce((a, x) => a + x, 0) / qRets.length;
     let varQ = 0;
     for (let i = 0; i < qRets.length; i++) varQ += (qRets[i] - meanQ) ** 2;
-    varQ /= Math.max(1, qRets.length - 1);
+    // Lo-MacKinlay serbestlik derecesi düzeltmesi (örtüşen q-bar getirileri için)
+    const dof = Math.max(1, (mLen - q + 1) * (1 - q / mLen));
+    varQ /= dof;
 
     const vr = Math.max(0.35, Math.min(2.2, varQ / (q * var1)));
     const hurstApprox = Number(Math.max(0.20, Math.min(0.82, 0.5 + Math.log(vr) / (2 * Math.log(q)))).toFixed(2));
@@ -1064,7 +1158,7 @@ export function calcMarketChopProfile(bars, { erPeriod = 30, chopPeriod = 14, me
 }
 
 /**
- * Supertrend (10, 3.0) — Oynaklığa Uyarlı Trend & TP1 Sonrası Kalan %50 Kâr Takip Çizgisi
+ * Supertrend (10, 3.0) — Oynaklığa Uyarlı Trend & TP1 Sonrası Kalan %80 Kâr Takip Çizgisi
  * - Yükselişte yeşil destek (bullSeries), düşüşte kırmızı direnç (bearSeries) üretir.
  * - Yön değişimlerinde çirkin çapraz çizgi oluşmaması için boşluk (whitespace) ile ayrılır.
  */

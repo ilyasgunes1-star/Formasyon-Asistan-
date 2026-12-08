@@ -15,26 +15,31 @@ import {
     fetchCryptoFearGreedCached,
     fetchBinanceFundingCached,
     fetchMacroSnapshotCached
-} from './dataService.js?v=20261207o1';
-import { classifyAsset } from './impactEngine.js?v=20261207o1';
+} from './dataService.js?v=20261208b1';
+import { classifyAsset, scoreHeadline } from './impactEngine.js?v=20261208b1';
+import {
+    resolveStockSectorEtf,
+    getSectorEtfMeta,
+    getStockSectorBadgeInfo
+} from './sectorRotation.js?v=20261208b1';
 import {
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
-} from './radarUniverses.js?v=20261207o1';
+} from './radarUniverses.js?v=20261208b1';
 
-const AGENT_MACRO_SPECS = [
+export const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },
     { key: 'dxy', symbol: 'DX-Y.NYB', label: 'DXY (Dolar Endeksi)' },
     { key: 'spy', symbol: 'SPY', label: 'S&P 500 (SPY)' },
+    { key: 'qqq', symbol: 'QQQ', label: 'Nasdaq-100 (QQQ)' },
+    { key: 'tnx', symbol: '^TNX', label: 'ABD 10Y Tahvil Faizi' },
     { key: 'gold', symbol: 'GC=F', label: 'Altın (Ons)' }
 ];
 
 const RISK_PATTERNS = {
     earnings: /\b(earnings|eps|guidance|quarterly|quarter results|revenue beat|revenue miss|bilanço|bilanco|finansal sonuç|finansal sonuc|çeyrek|ceyrek|kâr açıkladı|kar acikladi|temettü|temettu)\b/i,
-    macro: /\b(fed|fomc|powell|cpi|inflation|payroll|interest rate|tcmb|faiz karar|enflasyon|tarım dışı|tarim disi|recession|resesyon|tariff|gümrük)\b/i,
-    negativeEvent: /\b(sec\b|lawsuit|investigation|fine|penalty|downgrade|recall|hack|exploit|delist|bankrupt|layoff|offering|dilution|bedelli|soruşturma|sorusturma|ceza|dava|not indirimi|sermaye artırımı)\b/i,
-    positiveCatalyst: /\b(upgrade|price target raised|partnership|contract|deal|record revenue|buyback|approval|etf approved|hedef fiyat|anlaşma|anlasma|sözleşme|sozlesme|ihale|geri alım|geri alim|rekor|yatırım teşvik)\b/i
+    macro: /\b(fed|fomc|powell|cpi|inflation|payroll|interest rate|tcmb|faiz karar|enflasyon|tarım dışı|tarim disi|recession|resesyon|tariff|gümrük)\b/i
 };
 
 function fmtPriceCompact(v) {
@@ -92,7 +97,7 @@ export function scanHeadlineRisks(headlines = [], earningsDaysAway = null) {
     let positiveCount = 0;
 
     if (Number.isFinite(earningsDaysAway) && earningsDaysAway >= 0) {
-        if (earningsDaysAway <= 3) {
+        if (earningsDaysAway <= 4) {
             flags.push({
                 level: 'high',
                 code: 'earnings_imminent',
@@ -108,12 +113,14 @@ export function scanHeadlineRisks(headlines = [], earningsDaysAway = null) {
     }
 
     for (const h of list) {
-        const title = String((h && h.title) || h || '');
+        const itemObj = (h && typeof h === 'object') ? h : { title: String(h || '') };
+        const title = String(itemObj.title || '').trim();
         if (!title) continue;
         if (RISK_PATTERNS.earnings.test(title)) earningsMentioned = true;
         if (RISK_PATTERNS.macro.test(title)) macroMentioned = true;
-        if (RISK_PATTERNS.negativeEvent.test(title)) negativeCount++;
-        if (RISK_PATTERNS.positiveCatalyst.test(title)) positiveCount++;
+        const scored = scoreHeadline(itemObj, 'bull');
+        if (scored.assetRaw < 0) negativeCount++;
+        else if (scored.assetRaw > 0) positiveCount++;
     }
 
     if (earningsMentioned && !flags.some(f => f.code.startsWith('earnings_'))) {
@@ -161,8 +168,12 @@ export function analyzeRadarConcentration(candidates = [], { riskEquity = 10000,
     const candidateSpecs = [];
 
     for (const item of list) {
+        const secEtf = resolveStockSectorEtf(item.symbol, item.symbolInfo && item.symbolInfo.sector);
+        const secMeta = secEtf ? getSectorEtfMeta(secEtf) : null;
         const spec = classifyAsset(item.symbol);
-        const bucket = (spec && spec.labelTr) || 'Genel';
+        const bucket = secEtf
+            ? `${secEtf}${secMeta ? ` (${secMeta.name})` : ''}`
+            : ((spec && spec.labelTr) || 'Genel');
         bucketCounts[bucket] = (bucketCounts[bucket] || 0) + 1;
         if (item.dir === 'bull') dirCounts.bull++;
         else if (item.dir === 'bear') dirCounts.bear++;
@@ -218,23 +229,24 @@ export function buildRadarAgentPrompts({
     fearGreed = null,
     pulse = null,
     concentration = null,
+    sectorReport = null,
     universeLabel = 'Piyasa Radarı',
     timeframe = '1D',
     riskEquity = 10000,
     riskPct = 1
 } = {}) {
     const systemPrompt = [
-        'Sen disiplinli, risk odaklı ve 4.600 piyasalık stres testleriyle kalibre edilmiş bir kurumsal Portföy Araştırma Ajanısın.',
-        'Görevin: Sinyal Radarından süzülen en güçlü adayları teknik yapı, kırılım tazeliği, üst vade (MTF) uyumu, Stop-Loss v2 güvenliği, Tahmin Motoru olasılıkları, güncel haberler/bilanço riskleri ve portföy korelasyonu açısından çapraz sorgulayıp yatırımcıya net bir öncelik sırası çıkarmaktır.',
-        'KANITLANMIŞ KALİBRASYON KURALLARI (4.600 Piyasa & 10.000 Monte Carlo):',
-        '- Asla hayali veri uydurma; sadece verilen rakamlara ve başlıklara dayan.',
-        '- ÖNCELİK HİYERARŞİSİ: (1) 🎯 Çifte Onaylı (en yüksek kalite: PF 2.43, düşük seri stop) → (2) 80–100 puan + MTF uyumlu + taze kırılım (0–1 bar) → (3) 70–79 sınır bandı.',
-        '- 70–79 SINIR DİSİPLİNİ: Testlerde 70–79 puan bandı tek başına başabaş (PF 0.98) kaldığı için bu banttaki adaylara YALNIZCA taze kırılım (0–1 bar) + temiz haber/bilanço + güçlü R:R varsa "0.65R (Temkinli)" ile GİR de; gecikmiş (2–3 bar) veya kusurluysa BEKLE / PAS GEÇ ver.',
-        '- TAZELİK: İlk 0–1 bardaki taze kırılımlar, 2–3 bar gecikmiş kırılımlara göre ~2 kat daha verimlidir — taze kırılımları üst sıraya al.',
+        'Sen disiplinli, risk odaklı bir kurumsal Portföy Araştırma Ajanısın.',
+        'Görevin: Sinyal Radarından süzülen en güçlü adayları teknik yapı, kırılım tazeliği, üst vade (MTF) uyumu, Stop-Loss güvenliği, Tahmin Motoru olasılıkları, sektör liderliği, opsiyon/hisse uygunluğu, güncel haberler/bilanço riskleri ve portföy korelasyonu açısından çapraz sorgulayıp yatırımcıya net bir öncelik sırası çıkarmaktır.',
+        'KARAR VE RİSK İLKELERİ:',
+        '- Asla hayali veri uydurma; yalnızca sağlanan güncel rakamlara, sektör/opsiyon özetine ve haber başlıklarına dayan.',
+        '- ÖNCELİK HİYERARŞİSİ: (1) 🎯 Çifte Onaylı (yüksek teknik + bağımsız tahmin uyumu) → (2) 80–100 puan + MTF uyumlu + taze kırılım (0–1 bar) → (3) 70–79 sınır bandı.',
+        '- 70–79 SINIR DİSİPLİNİ: Bu banttaki adaylara YALNIZCA taze kırılım (0–1 bar) + temiz haber/bilanço + güçlü R:R varsa "0.65R (Temkinli)" ile GİR de; gecikmiş (2+ bar) veya kusurluysa BEKLE / PAS GEÇ ver.',
+        '- TAZELİK: İlk 0–1 bardaki taze kırılımlar gecikmiş kırılımlara göre daha temiz risk/ödül sunar — taze kırılımları üst sıraya al.',
         '- RİSK ÖLÇEKLEME: Çifte Onaylı veya 80+ MTF uyumlu temiz kurulumda "1.25R (Elit)", standart 80+ kurulumda "1.0R (Standart)", üst vade ters (-18) veya sınır 70–79 kurulumda "0.65R (Temkinli)" öner.',
-        '- KIRMIZI ÇİZGİLER: Bilançoya 0–3 gün kalan, olumsuz hukuki/bedelli haberi olan, ters dönüş mumu veya Yüksek Stop Riski (Monte Carlo simülasyonu) taşıyan adaylara kesinlikle PAS GEÇ (0R) ver.',
-        '- ÇIKIŞ STRATEJİSİ: Uygulama notunda mutlaka TP1\'de %20 kâr alıp stopu başabaşa çekme ve kalan %80\'i Supertrend (10, 3) ile sürme kuralını vurgula (testlerde net kârı ~3 katına çıkarır).',
-        '- KORELASYON: Aynı sektör/yöndeki adayların hepsine birden girme; en temiz 1–2 tanesini seç, temel riski 1R = %1 kasa olarak koru.',
+        '- KIRMIZI ÇİZGİLER: Bilançoya 0–4 gün kalan, olumsuz hukuki/bedelli haberi olan, ters dönüş mumu veya Yüksek Stop Riski (Monte Carlo simülasyonu) taşıyan adaylara kesinlikle PAS GEÇ (0R) ver.',
+        '- ÇIKIŞ STRATEJİSİ: Hisse uygulama notunda TP1\'de %20 kâr alıp stopu başabaşa çekme ve kalan %80\'i Supertrend (10, 3) ile sürme kuralını vurgula; opsiyon planı varsa TP1 %50 + Zaman Stopu / 21 DTE çıkışını dikkate al.',
+        '- KORELASYON: Aynı sektör/yöndeki adayların hepsine birden girme; en temiz 1–2 tanesini seç ve toplam açık portföy riskini disiplinli sınırda tut.',
         '- Tamamen sade, anlaşılır Türkçe kullan (yazılım/kod terimi kullanma).',
         '- YANITINI YALNIZCA AŞAĞIDAKİ GEÇERLİ JSON FORMATINDA VER (başında veya sonunda açıklama/kod bloğu olmasın):',
         '{',
@@ -273,7 +285,7 @@ export function buildRadarAgentPrompts({
     }
 
     const macroParts = [];
-    for (const k of ['vix', 'dxy', 'spy', 'gold']) {
+    for (const k of ['vix', 'dxy', 'spy', 'qqq', 'tnx', 'gold']) {
         const m = macroSnapshot && macroSnapshot[k];
         const mPrice = m && Number.isFinite(m.lastClose) ? m.lastClose : (m && Number.isFinite(m.last) ? m.last : null);
         if (m && mPrice !== null) {
@@ -330,6 +342,16 @@ export function buildRadarAgentPrompts({
         if (it.postBreakoutWarning && it.postBreakoutWarning.name) riskTags.push(`UYARI: Ters Mum (${it.postBreakoutWarning.name})`);
         if (Array.isArray(it.capReasons) && it.capReasons.length) riskTags.push(`Güvenlik Tavanı: ${it.capReasons.join(', ')}`);
         if (riskTags.length) lines.push(`   Teknik Sinyaller: ${riskTags.join(' • ')}`);
+
+        const secBadge = it.sectorBadge
+            || (sectorReport ? getStockSectorBadgeInfo(it.symbol, sectorReport, it.symbolInfo && it.symbolInfo.sector, it.dir) : null);
+        if (secBadge && (secBadge.fullBadge || secBadge.shortBadge)) {
+            lines.push(`   Sektör: ${secBadge.fullBadge || secBadge.shortBadge}`);
+        }
+        const opt = it.optionsPlan || null;
+        if (opt && opt.strategy) {
+            lines.push(`   Opsiyon Özeti: ${opt.strategy} | ${opt.dteLabel || '-'} | ${opt.pricingLabel || '-'}`);
+        }
 
         const fundPct = Number.isFinite(intel.fundingRatePct)
             ? intel.fundingRatePct
@@ -497,14 +519,14 @@ export function buildDeterministicFallbackBrief({ candidates = [], intelMap = {}
         if (mcStopRisk) agentScore -= 16;
         if (item.postBreakoutWarning) agentScore -= 14;
         if (item.isExhaustionBreakout) agentScore -= 10;
-        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 3) agentScore -= 22;
+        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 4) agentScore -= 22;
         else if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 7) agentScore -= 6;
         if (riskScan.negativeCount > 0) agentScore -= 10 * Math.min(2, riskScan.negativeCount);
         if (riskScan.positiveCount > 0) agentScore += 4;
 
         let verdict = 'BEKLE';
         let allocation = '0R (Onay Bekle)';
-        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 3) {
+        if (riskScan.earningsDaysAway !== null && riskScan.earningsDaysAway <= 4) {
             verdict = 'PAS GEÇ';
             allocation = '0R (Bilanço Riski)';
         } else if (mcStopRisk || item.postBreakoutWarning || riskScan.highRiskCount >= 2 || !actionable) {
@@ -673,6 +695,7 @@ async function requestWorkerAgentRaw({ workerUrl, provider = 'auto', systemPromp
 export async function runRadarPortfolioAgent({
     items = [],
     pulse = null,
+    sectorReport = null,
     universeLabel = 'Piyasa Radarı',
     timeframe = '1D',
     workerUrl = '',
@@ -761,6 +784,7 @@ export async function runRadarPortfolioAgent({
         macroSnapshot,
         fearGreed,
         pulse,
+        sectorReport,
         concentration,
         universeLabel,
         timeframe,

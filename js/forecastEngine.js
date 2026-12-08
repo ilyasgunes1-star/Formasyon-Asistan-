@@ -72,7 +72,7 @@ export function calcCalendarSeasonality(bars, timeframe = '1d') {
     });
 
     const yearsCount = rets.length;
-    if (yearsCount < 2) {
+    if (yearsCount < 8) {
         return { active: false, monthName: MONTHS_TR[targetMonth], yearsCount, winPct: 50, avgRetPct: 0, tilt: 0, label: '' };
     }
 
@@ -362,21 +362,33 @@ function calcFastSubSignalsAt({ bars, idx, ema20, ema50, ema200, rsiArr, atrArr 
     return { trendSig, meanRevSig, volMomSig };
 }
 
+function advanceBusinessDaySec(baseSec, steps) {
+    let ts = Number(baseSec) || 0;
+    const nSteps = Math.max(0, Math.floor(Number(steps) || 0));
+    for (let s = 0; s < nSteps; s++) {
+        ts += 86400;
+        let dow = new Date(ts * 1000).getUTCDay();
+        while (dow === 0 || dow === 6) {
+            ts += 86400;
+            dow = new Date(ts * 1000).getUTCDay();
+        }
+    }
+    return ts;
+}
+
 /**
  * 6, 8, 13) Sıfır Gelecek Sızıntılı Doğruluk Karnesi + Hisseye Özel Öğrenen Ağırlıklar
  * Son 1000 bar içinde ~28 geçmiş kontrol noktasında her alt modelin başarısını ayrı ayrı ölçer.
+ * Geçmiş kalibrasyon değerlendirmesinde son 100 barın memoryRegime sonucu sızdırılmaz;
+ * sabit nötr baz ağırlıklar kullanılır ve son ağırlıklar yalnızca geçmiş isabetlerden öğrenilir.
  */
-function runWalkForwardCalibration({ bars, logRets, ema20, ema50, ema200, rsiArr, atrArr, memoryRegime }) {
+function runWalkForwardCalibration({ bars, logRets, ema20, ema50, ema200, rsiArr, atrArr }) {
     const n = bars.length;
     const evalH = 10;
     const startIdx = Math.max(60, n - 420);
     const endIdx = n - evalH - 1;
 
-    const defaultWeights = memoryRegime === 'TREND'
-        ? { analog: 0.30, trend: 0.38, meanRev: 0.14, volMom: 0.18 }
-        : memoryRegime === 'MEAN_REV'
-        ? { analog: 0.30, trend: 0.16, meanRev: 0.38, volMom: 0.16 }
-        : { analog: 0.32, trend: 0.26, meanRev: 0.24, volMom: 0.18 };
+    const defaultWeights = { analog: 0.30, trend: 0.25, meanRev: 0.25, volMom: 0.20 };
 
     if (endIdx - startIdx < 40) {
         return {
@@ -842,37 +854,21 @@ export function buildForecastReport({
     }
     ensRaw = wActiveSum > 0 ? ensRaw / wActiveSum : 0;
 
-    // 5) Formasyon/Kırılım Sinerjisi (#12) + Makro/Etki Rüzgarı (#5) + Mevsimsellik (#18)
+    // 5) Bağımsız İkinci Görüş: Yalnızca saf fiyat mum uyarısı + istatistiksel mevsimsellik (>=8 yıl)
+    // Formasyon (pat.breakoutDir), totalScore, btFeedback, impactReport ve benchStatus döngüsel Çifte Onay yaratmamak için hariç tutulur.
     let contextTilt = 0;
     const contextNotes = [];
 
-    if (pat && pat.breakoutDir && !pat.isWeakBreakout && !pat.isWeakCloseTrap && !pat.isExhaustionBreakout) {
-        const patDirSign = pat.breakoutDir === 'bull' ? 1 : -1;
-        const btMult = btFeedback && btFeedback.status === 'strong' ? 1.25 : btFeedback && btFeedback.status === 'weak' ? 0.5 : 1.0;
-        const scoreStrength = totalScore >= 75 ? 0.18 : totalScore >= 65 ? 0.10 : 0.04;
-        contextTilt += patDirSign * scoreStrength * btMult;
-        if (pat.retestConfirmed) contextTilt += patDirSign * 0.05;
-        contextNotes.push(`Onaylı ${pat.name} kırılımı (${pat.breakoutDir === 'bull' ? 'Boğa' : 'Ayı'})`);
-    }
     if (candle && candle.postBreakoutWarning) {
         const warnSign = candle.postBreakoutWarning.dir === 'bull' ? 1 : -1;
         contextTilt += warnSign * 0.14;
         contextNotes.push(`Son mum ters dönüş uyarısı (${candle.postBreakoutWarning.name})`);
     }
-    if (impactReport && Number.isFinite(impactReport.scoreMod) && impactReport.scoreMod !== 0) {
-        // Etki skoru mevcut plan yönüne göredir; net yönlü rüzgarı çıkar
-        const refDirSign = plan && plan.dir === 'bear' ? -1 : 1;
-        contextTilt += clamp((impactReport.scoreMod / 12) * 0.09, -0.09, 0.09) * refDirSign;
-    } else if (benchStatus === 'tailwind' && plan && plan.dir) {
-        contextTilt += (plan.dir === 'bull' ? 0.05 : -0.05);
-    } else if (benchStatus === 'headwind' && plan && plan.dir) {
-        contextTilt += (plan.dir === 'bull' ? -0.06 : 0.06);
-    }
     if (seasonality.active) {
         contextTilt += seasonality.tilt;
         contextNotes.push(seasonality.label);
     }
-    contextTilt = clamp(contextTilt, -0.28, 0.28);
+    contextTilt = clamp(contextTilt, -0.20, 0.20);
 
     const combinedSignal = clamp(ensRaw * 0.78 + contextTilt, -1, 1);
 
@@ -970,7 +966,9 @@ export function buildForecastReport({
             whitespace: []
         };
         for (let t = 0; t <= h; t++) {
-            const ts = lastTime + t * barStepSec;
+            const ts = (timeframe === '1d' && t > 0)
+                ? advanceBusinessDaySec(lastTime, t)
+                : (lastTime + t * barStepSec);
             futureSeries.upper.push({ time: ts, value: Number(((sim.curve.p75[t] + sim.curve.p85[t]) / 2).toFixed(dec)) });
             futureSeries.median.push({ time: ts, value: Number(sim.curve.p50[t].toFixed(dec)) });
             futureSeries.lower.push({ time: ts, value: Number(((sim.curve.p15[t] + sim.curve.p25[t]) / 2).toFixed(dec)) });
@@ -1039,17 +1037,6 @@ export function buildForecastReport({
     else if (memory.regime === 'RANDOM') confScore -= 6;
 
     if (analogs.count >= 6 && analogs.avgSimilarity >= 68) confScore += 8;
-
-    if (
-        pat &&
-        pat.breakoutDir &&
-        !pat.isWeakBreakout &&
-        !pat.isWeakCloseTrap &&
-        !pat.isExhaustionBreakout &&
-        refH.direction !== 'neutral'
-    ) {
-        confScore += pat.breakoutDir === refH.direction ? 6 : -6;
-    }
 
     const lastE50 = e50Arr[n - 1];
     const dirDistE50 = (targetSign !== 0 && Number.isFinite(lastE50) && refAtr > 0)

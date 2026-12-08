@@ -6,6 +6,7 @@
 
 import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261207o1';
 import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261207o1';
+import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261208a1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
@@ -229,12 +230,15 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
                     anchor = Math.min(anchor, pat.l2.price);
                     anchorLabel = key === 'cup_handle' ? 'Kulp Altı' : 'Sağ Omuz Altı';
                 }
-            } else if (TIGHT_CONT_KEYS.has(key) && Number.isFinite(pat.curSup)) {
-                const flagSl = pat.curSup - (0.28 + wickBonus * 0.4) * refAtr;
-                if (flagSl < sl && (entry - flagSl) <= 2.4 * refAtr) {
-                    sl = flagSl;
-                    anchor = Math.min(anchor, pat.curSup);
-                    anchorLabel = 'Bayrak Altı';
+            } else if (TIGHT_CONT_KEYS.has(key)) {
+                const oppAtBo = (pat.l1 && pat.l2) ? lineValAt(pat.l1, pat.l2, boIdx, isLog) : pat.curSup;
+                if (Number.isFinite(oppAtBo) && oppAtBo < entry) {
+                    const flagSl = oppAtBo - (0.28 + wickBonus * 0.4) * refAtr;
+                    if (flagSl < sl && (entry - flagSl) <= 2.4 * refAtr) {
+                        sl = flagSl;
+                        anchor = Math.min(anchor, oppAtBo);
+                        anchorLabel = 'Bayrak Altı';
+                    }
                 }
             } else if (TRIANGLE_APEX_KEYS.has(key) && pat.l1 && pat.l2) {
                 const oppAtBo = lineValAt(pat.l1, pat.l2, boIdx, isLog);
@@ -273,12 +277,15 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
                     anchor = Math.max(anchor, pat.u2.price);
                     anchorLabel = key === 'inv_cup_handle' ? 'Ters Kulp Üstü' : 'Sağ Omuz Üstü';
                 }
-            } else if (TIGHT_CONT_KEYS.has(key) && Number.isFinite(pat.curRes)) {
-                const flagSl = pat.curRes + (0.28 + wickBonus * 0.4) * refAtr;
-                if (flagSl > sl && (flagSl - entry) <= 2.4 * refAtr) {
-                    sl = flagSl;
-                    anchor = Math.max(anchor, pat.curRes);
-                    anchorLabel = 'Bayrak Üstü';
+            } else if (TIGHT_CONT_KEYS.has(key)) {
+                const oppAtBo = (pat.u1 && pat.u2) ? lineValAt(pat.u1, pat.u2, boIdx, isLog) : pat.curRes;
+                if (Number.isFinite(oppAtBo) && oppAtBo > entry) {
+                    const flagSl = oppAtBo + (0.28 + wickBonus * 0.4) * refAtr;
+                    if (flagSl > sl && (flagSl - entry) <= 2.4 * refAtr) {
+                        sl = flagSl;
+                        anchor = Math.max(anchor, oppAtBo);
+                        anchorLabel = 'Bayrak Üstü';
+                    }
                 }
             } else if (TRIANGLE_APEX_KEYS.has(key) && pat.u1 && pat.u2) {
                 const oppAtBo = lineValAt(pat.u1, pat.u2, boIdx, isLog);
@@ -361,7 +368,9 @@ export function buildTradePlan({
     scaleMode = 'log',
     mtfData = null,
     useMtfWalls = true,
-    supertrend = null
+    supertrend = null,
+    tf = '1d',
+    hybridExitMode = false
 }) {
     if (!bars || !bars.length || !pat || !dir) return null;
 
@@ -452,6 +461,7 @@ export function buildTradePlan({
         const boIdx = pat.breakoutIdx;
         let hitSlBeforeTp = false;
         let hitTp1 = false;
+        let hitTp1Be = false;
         let hitTp2 = false;
 
         if (boIdx < n - 1) {
@@ -466,13 +476,26 @@ export function buildTradePlan({
                     hitSlBeforeTp = true;
                     break;
                 }
-                if (tp2Touch) {
-                    hitTp1 = true;
-                    hitTp2 = true;
-                    break;
-                }
-                if (tp1Touch) {
-                    hitTp1 = true;
+                if (hitTp1) {
+                    // TP1 görüldükten sonraki mumlarda TP2 görülmeden fiyat entry'ye dönerse başabaş kapanış sayılır
+                    const beTouch = dir === 'bull' ? (b.low <= entry) : (b.high >= entry);
+                    if (beTouch) {
+                        hitTp1Be = true;
+                        break;
+                    }
+                    if (tp2Touch) {
+                        hitTp2 = true;
+                        break;
+                    }
+                } else {
+                    if (tp2Touch) {
+                        hitTp1 = true;
+                        hitTp2 = true;
+                        break;
+                    }
+                    if (tp1Touch) {
+                        hitTp1 = true;
+                    }
                 }
             }
         } else {
@@ -506,6 +529,14 @@ export function buildTradePlan({
                 code: 'tp2_hit',
                 tone: 'purple',
                 text: 'TP2 Görüldü',
+                diffPct: rawDiffPct,
+                progressPct: Math.round(progressToTp1 * 100)
+            };
+        } else if (hitTp1Be) {
+            priceStatus = {
+                code: 'tp1_be',
+                tone: 'slate',
+                text: 'TP1 Sonrası Başabaş Kapanış',
                 diffPct: rawDiffPct,
                 progressPct: Math.round(progressToTp1 * 100)
             };
@@ -584,6 +615,24 @@ export function buildTradePlan({
         };
     }
 
+    const sigIdx = hasBreakout ? pat.breakoutIdx : (n - 1);
+    const volInfo = calcBreakoutVolRatio(bars, sigIdx, 20);
+    const normTf = String(tf || '1d').toLowerCase().trim();
+    const riskDist = Math.abs(entry - sl);
+    const partial2RPrice = dir === 'bull' ? (entry + 2 * riskDist) : (entry - 2 * riskDist);
+    const hybridExit = normTf === '4h' ? {
+        enabled: Boolean(hybridExitMode),
+        code: HYBRID_EXIT_4H_SPEC.code,
+        partialR: HYBRID_EXIT_4H_SPEC.partialR,
+        partialPct: HYBRID_EXIT_4H_SPEC.partialPct,
+        runnerPct: HYBRID_EXIT_4H_SPEC.runnerPct,
+        partialTargetPrice: partial2RPrice,
+        breakevenPrice: entry,
+        supertrendPeriod: HYBRID_EXIT_4H_SPEC.supertrendPeriod,
+        supertrendMult: HYBRID_EXIT_4H_SPEC.supertrendMult,
+        label: HYBRID_EXIT_4H_SPEC.label
+    } : null;
+
     return {
         dir,
         hasBreakout,
@@ -608,6 +657,10 @@ export function buildTradePlan({
         slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
         tp1Pct: ((tp1 - entry) / Math.max(entry, 1e-9)) * 100,
         tp2Pct: ((tp2 - entry) / Math.max(entry, 1e-9)) * 100,
+        volRatio: volInfo.volRatio,
+        volRatioReady: volInfo.ready,
+        volRatioPasses: volInfo.volRatio >= MIN_BREAKOUT_VOL_RATIO,
+        hybridExit,
         priceStatus,
         trailingRunner
     };
@@ -617,22 +670,23 @@ const MINI_BACKTEST_CACHE = new Map();
 const MINI_BACKTEST_CACHE_MAX = 160;
 const MIN_RELIABLE_SAMPLE_CLOSED = 20;
 
-function buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct) {
+function buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, maxLookback = 750) {
     const n = bars.length;
     const first = bars[0];
     const last = bars[n - 1];
     const prev = bars[n - 2];
-    return `${n}|${first ? first.time : 0}|${last ? last.time : 0}|${last ? last.close : 0}|${prev ? prev.close : 0}|${pivotN}|${scaleMode}|${strictTouches ? 1 : 0}|${feePct}`;
+    const lbTag = (!Number.isFinite(maxLookback) || maxLookback <= 0) ? 'ALL' : Math.floor(maxLookback);
+    return `${n}|${first ? first.time : 0}|${last ? last.time : 0}|${last ? last.close : 0}|${prev ? prev.close : 0}|${pivotN}|${scaleMode}|${strictTouches ? 1 : 0}|${feePct}|${lbTag}`;
 }
 
 /**
- * 1000 Barlık Sıfır Lookahead Mini Backtest Karnesi
+ * Sıfır Lookahead Mini Backtest Karnesi
  * - Sinyal yalnızca tam kırılım mumunda (breakoutIdx === t) yakalanır (step = 1).
  * - Giriş bir sonraki mumun açılışından (bars[t + 1].open) alınır; ileri tarama t + 1'den başlar.
  * - Komisyon kırpılmaz; 45 bar sonunda hâlâ kapanmamış işlemler TIMEOUT olarak kapanıştan yazılır.
  * - Aynı mumda hem başabaş hem TP2 değerse muhafazakâr olarak TP1 (başabaş) kapanışı yazılır.
  */
-export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false, feePct = 0.0015) {
+export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false, feePct = 0.0015, options = {}) {
     const n = Array.isArray(bars) ? bars.length : 0;
     if (n < 70) {
         return {
@@ -660,7 +714,12 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         };
     }
 
-    const cacheKey = buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct);
+    const rawMaxLookback = options && options.maxLookback !== undefined ? Number(options.maxLookback) : 750;
+    const effectiveMaxLookback = (!Number.isFinite(rawMaxLookback) || rawMaxLookback <= 0)
+        ? Infinity
+        : Math.floor(rawMaxLookback);
+
+    const cacheKey = buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, effectiveMaxLookback);
     const cached = MINI_BACKTEST_CACHE.get(cacheKey);
     if (cached) {
         // LRU yenilemesi
@@ -678,7 +737,9 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const trades = [];
     let lastTradeEntryIdx = -999;
 
-    const lookbackSpan = Math.min(n - 45, 750);
+    const lookbackSpan = effectiveMaxLookback === Infinity
+        ? (n - 45)
+        : Math.min(n - 45, effectiveMaxLookback);
     const startT = Math.max(45, n - lookbackSpan);
     const endT = n - 6;
 
@@ -759,6 +820,29 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             ? atrArr[t]
             : (entry * 0.02);
         const dir = best.breakoutDir;
+
+        // t+1 Açılış Boşluğu (Gap) Geçerlilik Filtresi:
+        // 1) Kırılan çizginin içine geri dönen negatif gap'i ele
+        const brokenLineAtT = dir === 'bull'
+            ? lineValAt(best.u1, best.u2, t, isLog)
+            : lineValAt(best.l1, best.l2, t, isLog);
+        if (Number.isFinite(brokenLineAtT)) {
+            if (dir === 'bull' ? entry < brokenLineAtT : entry > brokenLineAtT) continue;
+        }
+        // 2) bars[t].close bazlı ilk TP1 mesafesinin %40'ından fazlasını açılışta zaten tüketen kovalama gap'ini ele
+        const boClose = Number(bars[t] && bars[t].close);
+        if (Number.isFinite(boClose) && boClose > 0) {
+            const initTargets = calcTargets({
+                entry: boClose,
+                dir,
+                initRes: best.initRes,
+                initSup: best.initSup,
+                isLog
+            });
+            const initTp1Dist = Math.abs(initTargets.tp1 - boClose);
+            const favOpenGap = dir === 'bull' ? (entry - boClose) : (boClose - entry);
+            if (initTp1Dist > 1e-9 && favOpenGap > initTp1Dist * 0.40) continue;
+        }
 
         // Devam formasyonlarında EMA50 ana trend zemini ve testere kalkanı (Yalın-5 uyumu)
         if (!isRevOrRange) {
@@ -897,15 +981,19 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                 }
                 const hitTrail = dir === 'bull' ? (fb.low <= trailStop) : (fb.high >= trailStop);
                 if (hitTrail) {
-                    const part2R = Math.max(0, dir === 'bull' ? (trailStop - entry) / risk : (entry - trailStop) / risk);
+                    const fillPx = dir === 'bull'
+                        ? (Number.isFinite(fb.open) && fb.open < trailStop ? fb.open : trailStop)
+                        : (Number.isFinite(fb.open) && fb.open > trailStop ? fb.open : trailStop);
+                    const rawPart2R = dir === 'bull' ? (fillPx - entry) / risk : (entry - fillPx) / risk;
+                    const part2R = Math.max(-2.5, rawPart2R);
                     runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
                     runnerExitIdx = f;
                     runnerHit = true;
                     break;
                 }
                 if ((dir === 'bull' && stData.dir[f] === -1) || (dir === 'bear' && stData.dir[f] === 1)) {
-                    const exitPx = dir === 'bull' ? Math.max(entry, fb.close) : Math.min(entry, fb.close);
-                    const part2R = Math.max(0, dir === 'bull' ? (exitPx - entry) / risk : (entry - exitPx) / risk);
+                    const rawPart2R = dir === 'bull' ? (fb.close - entry) / risk : (entry - fb.close) / risk;
+                    const part2R = Math.max(-2.5, rawPart2R);
                     runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
                     runnerExitIdx = f;
                     runnerHit = true;
@@ -914,7 +1002,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             }
             if (!runnerHit && tp1SeenRun) {
                 const lastFb = bars[maxRunFwd];
-                const part2R = Math.max(0, dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk);
+                const rawPart2R = dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk;
+                const part2R = Math.max(-2.5, rawPart2R);
                 runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
                 runnerExitIdx = maxRunFwd;
             }
@@ -991,6 +1080,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             exitTime: exitBarTime,
             runnerExitTime: runnerExitBarTime,
             dir,
+            entry: Number(entry.toFixed(4)),
+            sl: Number(sl.toFixed(4)),
             name: best.name,
             conceptKey: best.conceptKey || 'unknown',
             quality: Math.round(Number(best.quality) || 0),
@@ -1644,27 +1735,29 @@ export function calcJournalSummary(entries) {
     let open = 0;
     let wins = 0;
     let losses = 0;
-    let netR = 0;
+    let realizedNetR = 0;
+    let openUnrealizedR = 0;
 
     for (const e of list) {
         if (e.status === 'TP2' || (e.status === 'CLOSED' && (e.realizedR || 0) > 0)) {
             wins++;
-            netR += Number(e.realizedR || 0);
+            realizedNetR += Number(e.realizedR || 0);
         } else if (e.status === 'SL' || (e.status === 'CLOSED' && (e.realizedR || 0) <= 0)) {
             losses++;
-            netR += Number(e.realizedR !== null && e.realizedR !== undefined ? e.realizedR : -1);
+            realizedNetR += Number(e.realizedR !== null && e.realizedR !== undefined ? e.realizedR : -1);
         } else {
             open++;
-            if (e.status === 'TP1') {
-                // TP1 ulaşılmış açık işlemde korunan kısmi R
+            if (e.status === 'TP1' || e.status === 'OPEN') {
                 const r = Number.isFinite(e.liveR) ? e.liveR : 0;
-                netR += r;
+                openUnrealizedR += r;
             }
         }
     }
 
     const closed = wins + losses;
     const winRate = closed > 0 ? Math.round((wins / closed) * 100) : 0;
+    const cleanRealized = Number(realizedNetR.toFixed(2));
+    const cleanOpen = Number(openUnrealizedR.toFixed(2));
 
     return {
         total: list.length,
@@ -1673,7 +1766,9 @@ export function calcJournalSummary(entries) {
         wins,
         losses,
         winRate,
-        netR: Number(netR.toFixed(2))
+        netR: cleanRealized,
+        realizedNetR: cleanRealized,
+        openUnrealizedR: cleanOpen
     };
 }
 

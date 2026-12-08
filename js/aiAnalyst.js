@@ -441,6 +441,7 @@ export function buildAnalystContext({
             rawBeforeCaps: a.rawScore ?? a.totalScore ?? 0,
             capped: Boolean(a.scoreCapped),
             capReasons: Array.isArray(a.capReasons) ? a.capReasons : [],
+            capCodes: Array.isArray(a.capCodes) ? a.capCodes : [],
             pattern: a.patScore ?? 0,
             candle: a.cdlScore ?? 0,
             candleMod: a.cdlMod ?? 0,
@@ -602,7 +603,7 @@ export function buildChatExportPrompt(context) {
         if (pl.trailingRunner) {
             const tr = pl.trailingRunner;
             const lockedTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kâr kilitli)` : ' (Başabaş tabanı)';
-            lines.push(`• TP1 Sonrası Kalan %50 Takip (${tr.method}): Canlı Takip Stopu ${valOrDash(tr.activeStop)}${lockedTxt} | Supertrend Çizgisi: ${valOrDash(tr.supertrendLine)} (${tr.aligned ? 'Yönle uyumlu' : 'Ters yönde'})`);
+            lines.push(`• TP1 (%20) Sonrası Kalan %80 Takip (${tr.method}): Canlı Takip Stopu ${valOrDash(tr.activeStop)}${lockedTxt} | Supertrend Çizgisi: ${valOrDash(tr.supertrendLine)} (${tr.aligned ? 'Yönle uyumlu' : 'Ters yönde'})`);
         }
     } else {
         lines.push('• Aktif işlem planı oluşmadı.');

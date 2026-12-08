@@ -471,14 +471,18 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
                 }
                 const hitTrail = isBull ? (b.low <= trailStop) : (b.high >= trailStop);
                 if (hitTrail) {
-                    const part2R = Math.max(0, isBull ? (trailStop - entry) / riskDist : (entry - trailStop) / riskDist);
+                    const fillPx = isBull
+                        ? (Number.isFinite(b.open) && b.open < trailStop ? b.open : trailStop)
+                        : (Number.isFinite(b.open) && b.open > trailStop ? b.open : trailStop);
+                    const rawPart2R = isBull ? (fillPx - entry) / riskDist : (entry - fillPx) / riskDist;
+                    const part2R = Math.max(-2.5, rawPart2R);
                     runnerR = round2(0.20 * rr1 + 0.80 * part2R - feeR);
                     runnerHit = true;
                     break;
                 }
                 if ((isBull && stData.dir[fIdx] === -1) || (!isBull && stData.dir[fIdx] === 1)) {
-                    const exitPx = isBull ? Math.max(entry, b.close) : Math.min(entry, b.close);
-                    const part2R = Math.max(0, isBull ? (exitPx - entry) / riskDist : (entry - exitPx) / riskDist);
+                    const rawPart2R = isBull ? (b.close - entry) / riskDist : (entry - b.close) / riskDist;
+                    const part2R = Math.max(-2.5, rawPart2R);
                     runnerR = round2(0.20 * rr1 + 0.80 * part2R - feeR);
                     runnerHit = true;
                     break;
@@ -486,7 +490,8 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
             }
             if (!runnerHit && tp1SeenRun && maxRunBars > 0) {
                 const lastRunBar = future[maxRunBars - 1].bar;
-                const part2R = Math.max(0, isBull ? (lastRunBar.close - entry) / riskDist : (entry - lastRunBar.close) / riskDist);
+                const rawPart2R = isBull ? (lastRunBar.close - entry) / riskDist : (entry - lastRunBar.close) / riskDist;
+                const part2R = Math.max(-2.5, rawPart2R);
                 runnerR = round2(0.20 * rr1 + 0.80 * part2R - feeR);
             }
         }
@@ -756,9 +761,15 @@ export function computeSelfAuditReport(records = []) {
     }
 
     // 4 Ajanlı Yatırım Kurulu & Meta-Denetim Sınavı (tüm kurul damgalı kayıtlar: ana + gölge)
+    const isAiCommitteeRecord = (r) => {
+        const m = r && r.committee ? r.committee.mode : '';
+        return m === 'ai' || m === 'partial_ai';
+    };
     const commAll = rawAll.filter(r => r && r.committee && r.committee.verdict);
     const commClosed = commAll.filter(r => isClosedStatus(r.status));
     const commOpen = commAll.filter(r => !isClosedStatus(r.status));
+    const commClosedAi = commClosed.filter(isAiCommitteeRecord);
+    const commClosedDet = commClosed.filter(r => !isAiCommitteeRecord(r));
     const calcRoleBucket = (label, arr) => {
         const sub = summarizeSubset(label, arr);
         let gw = 0;
@@ -782,57 +793,72 @@ export function computeSelfAuditReport(records = []) {
         };
     };
 
-    const enteredArr = commClosed.filter(r => r.committee.verdict === 'GİR');
-    const vetoedArr = commClosed.filter(r => r.committee.verdict === 'BEKLE' || r.committee.verdict === 'PAS GEÇ');
-    let slSavedCount = 0;
-    let slSavedR = 0;
-    let missedWinCount = 0;
-    let missedWinR = 0;
-    for (const r of vetoedArr) {
-        const rv = Number(r.realizedR) || 0;
-        if (rv < 0) {
-            slSavedCount++;
-            slSavedR += Math.abs(rv);
-        } else if (rv > 0) {
-            missedWinCount++;
-            missedWinR += rv;
+    const summarizeCommitteeClosed = (subset) => {
+        const enteredSub = subset.filter(r => r.committee.verdict === 'GİR');
+        const vetoedSub = subset.filter(r => r.committee.verdict === 'BEKLE' || r.committee.verdict === 'PAS GEÇ');
+        let slSavedCnt = 0;
+        let slSavedSum = 0;
+        let missedWinCnt = 0;
+        let missedWinSum = 0;
+        for (const r of vetoedSub) {
+            const rv = Number(r.realizedR) || 0;
+            if (rv < 0) {
+                slSavedCnt++;
+                slSavedSum += Math.abs(rv);
+            } else if (rv > 0) {
+                missedWinCnt++;
+                missedWinSum += rv;
+            }
         }
-    }
-
-    const enteredStat = calcRoleBucket('🧠 Kurul: GİR', enteredArr);
-    const vetoedStat = {
-        ...calcRoleBucket('🛑 Kurul: VETO (BEKLE / PAS GEÇ)', vetoedArr),
-        slSavedCount,
-        slSavedR: round2(slSavedR),
-        missedWinCount,
-        missedWinR: round2(missedWinR),
-        netVetoEdgeR: round2(slSavedR - missedWinR)
+        const enteredBucket = calcRoleBucket('🧠 Kurul: GİR', enteredSub);
+        const vetoedBucket = {
+            ...calcRoleBucket('🛑 Kurul: VETO (BEKLE / PAS GEÇ)', vetoedSub),
+            slSavedCount: slSavedCnt,
+            slSavedR: round2(slSavedSum),
+            missedWinCount: missedWinCnt,
+            missedWinR: round2(missedWinSum),
+            netVetoEdgeR: round2(slSavedSum - missedWinSum)
+        };
+        return {
+            closedCount: subset.length,
+            entered: enteredBucket,
+            vetoed: vetoedBucket,
+            byAgent: {
+                technical: [
+                    calcRoleBucket('Teknik Ajan: GÜÇLÜ', subset.filter(r => r.committee.techStance === 'GÜÇLÜ')),
+                    calcRoleBucket('Teknik Ajan: ORTA', subset.filter(r => r.committee.techStance === 'ORTA')),
+                    calcRoleBucket('Teknik Ajan: ZAYIF/BELİRSİZ', subset.filter(r => r.committee.techStance === 'ZAYIF' || r.committee.techStance === 'BELİRSİZ'))
+                ],
+                macro: [
+                    calcRoleBucket('Makro Ajanı: DESTEKLİYOR', subset.filter(r => r.committee.macroStance === 'DESTEKLİYOR')),
+                    calcRoleBucket('Makro Ajanı: NÖTR', subset.filter(r => r.committee.macroStance === 'NÖTR')),
+                    calcRoleBucket('Makro Ajanı: RİSKLİ/TEHLİKELİ', subset.filter(r => r.committee.macroStance === 'RİSKLİ' || r.committee.macroStance === 'TEHLİKELİ'))
+                ],
+                devil: [
+                    calcRoleBucket('Şeytanın Avukatı: DÜŞÜK/ORTA', subset.filter(r => r.committee.devilRisk === 'DÜŞÜK' || r.committee.devilRisk === 'ORTA')),
+                    calcRoleBucket('Şeytanın Avukatı: YÜKSEK/KRİTİK', subset.filter(r => r.committee.devilRisk === 'YÜKSEK' || r.committee.devilRisk === 'KRİTİK')),
+                    calcRoleBucket('Şeytanın Avukatı: Kill-Switch', subset.filter(r => r.committee.killSwitch))
+                ]
+            }
+        };
     };
+
+    const allCommSummary = summarizeCommitteeClosed(commClosed);
+    const aiOnlySummary = summarizeCommitteeClosed(commClosedAi);
+    const deterministicOnlySummary = summarizeCommitteeClosed(commClosedDet);
 
     const committeeAudit = {
         totalEvaluated: commAll.length,
         closedCount: commClosed.length,
         openCount: commOpen.length,
-        entered: enteredStat,
-        vetoed: vetoedStat,
-        liftVsMathR: (enteredStat.count > 0 && closedCount > 0) ? round2(enteredStat.avgR - expectancyR) : null,
-        byAgent: {
-            technical: [
-                calcRoleBucket('Teknik Ajan: GÜÇLÜ', commClosed.filter(r => r.committee.techStance === 'GÜÇLÜ')),
-                calcRoleBucket('Teknik Ajan: ORTA', commClosed.filter(r => r.committee.techStance === 'ORTA')),
-                calcRoleBucket('Teknik Ajan: ZAYIF/BELİRSİZ', commClosed.filter(r => r.committee.techStance === 'ZAYIF' || r.committee.techStance === 'BELİRSİZ'))
-            ],
-            macro: [
-                calcRoleBucket('Makro Ajanı: DESTEKLİYOR', commClosed.filter(r => r.committee.macroStance === 'DESTEKLİYOR')),
-                calcRoleBucket('Makro Ajanı: NÖTR', commClosed.filter(r => r.committee.macroStance === 'NÖTR')),
-                calcRoleBucket('Makro Ajanı: RİSKLİ/TEHLİKELİ', commClosed.filter(r => r.committee.macroStance === 'RİSKLİ' || r.committee.macroStance === 'TEHLİKELİ'))
-            ],
-            devil: [
-                calcRoleBucket('Şeytanın Avukatı: DÜŞÜK/ORTA', commClosed.filter(r => r.committee.devilRisk === 'DÜŞÜK' || r.committee.devilRisk === 'ORTA')),
-                calcRoleBucket('Şeytanın Avukatı: YÜKSEK/KRİTİK', commClosed.filter(r => r.committee.devilRisk === 'YÜKSEK' || r.committee.devilRisk === 'KRİTİK')),
-                calcRoleBucket('Şeytanın Avukatı: Kill-Switch', commClosed.filter(r => r.committee.killSwitch))
-            ]
-        }
+        aiClosedCount: commClosedAi.length,
+        deterministicClosedCount: commClosedDet.length,
+        entered: allCommSummary.entered,
+        vetoed: allCommSummary.vetoed,
+        liftVsMathR: (allCommSummary.entered.count > 0 && closedCount > 0) ? round2(allCommSummary.entered.avgR - expectancyR) : null,
+        byAgent: allCommSummary.byAgent,
+        aiOnly: aiOnlySummary,
+        deterministicOnly: deterministicOnlySummary
     };
 
     return {
@@ -874,47 +900,58 @@ export function computeSelfAuditReport(records = []) {
 
 /**
  * Öz-Denetim Meta-Denetmeninden Baş Portföy Hakemi için geçmiş ajan güvenilirlik brifingi üretir.
- * Anti-overfit koruması: En az COMMITTEE_BRIEF_MIN_CLOSED (15) kapanmış kurul kaydı olmadan
- * Hakem yönlendirmesi yapmaz (ready: false).
+ * Anti-overfit & sızıntı koruması: Yalnızca gerçek AI kurul kararlarını (mode: 'ai' | 'partial_ai') kullanır;
+ * deterministik yedek kayıtlar asla AI isabeti olarak sunulmaz ve ready: true yapmaz.
+ * En az COMMITTEE_BRIEF_MIN_CLOSED (15) kapanmış AI kurul kaydı olmadan Hakem yönlendirmesi yapmaz.
  */
 export function buildCommitteeReliabilityBrief(report) {
     const ca = report && report.committeeAudit ? report.committeeAudit : null;
-    if (!ca || ca.closedCount < COMMITTEE_BRIEF_MIN_CLOSED) {
+    const ai = ca && ca.aiOnly ? ca.aiOnly : null;
+    const aiClosedCount = ai
+        ? Number(ai.closedCount) || 0
+        : (ca && Number.isFinite(ca.aiClosedCount) ? ca.aiClosedCount : 0);
+    const detClosedCount = ca && Number.isFinite(ca.deterministicClosedCount) ? ca.deterministicClosedCount : 0;
+
+    if (!ca || !ai || aiClosedCount < COMMITTEE_BRIEF_MIN_CLOSED) {
         return {
             ready: false,
-            closedCount: ca ? ca.closedCount : 0,
+            closedCount: aiClosedCount,
+            aiClosedCount,
+            deterministicClosedCount: detClosedCount,
             minRequired: COMMITTEE_BRIEF_MIN_CLOSED,
             summaryLines: []
         };
     }
 
     const lines = [];
-    if (ca.entered.count > 0) {
-        lines.push(`Geçmiş ${ca.closedCount} doğrulanmış kurul kaydında GİR kararları (${ca.entered.count} işlem): %${ca.entered.winRate} isabet, PF ${ca.entered.profitFactor}, Net ${ca.entered.netR >= 0 ? '+' : ''}${ca.entered.netR}R.`);
+    if (ai.entered.count > 0) {
+        lines.push(`Geçmiş ${aiClosedCount} doğrulanmış AI kurul kaydında GİR kararları (${ai.entered.count} işlem): %${ai.entered.winRate} isabet, PF ${ai.entered.profitFactor}, Net ${ai.entered.netR >= 0 ? '+' : ''}${ai.entered.netR}R.`);
     }
-    if (ca.vetoed.count > 0) {
-        const edgeTxt = ca.vetoed.netVetoEdgeR >= 0
-            ? `+${ca.vetoed.netVetoEdgeR}R net fayda (vetolar kârlı)`
-            : `${ca.vetoed.netVetoEdgeR}R net fırsat kaybı (vetolar fazla katı olabilir)`;
-        lines.push(`Veto Sınavı (${ca.vetoed.count} BEKLE/PAS GEÇ): ${ca.vetoed.slSavedCount} stop kurtarıldı (+${ca.vetoed.slSavedR}R), ${ca.vetoed.missedWinCount} kâr kaçırıldı (-${ca.vetoed.missedWinR}R) → ${edgeTxt}.`);
+    if (ai.vetoed.count > 0) {
+        const edgeTxt = ai.vetoed.netVetoEdgeR >= 0
+            ? `+${ai.vetoed.netVetoEdgeR}R net fayda (vetolar kârlı)`
+            : `${ai.vetoed.netVetoEdgeR}R net fırsat kaybı (vetolar fazla katı olabilir)`;
+        lines.push(`Veto Sınavı (${ai.vetoed.count} BEKLE/PAS GEÇ): ${ai.vetoed.slSavedCount} stop kurtarıldı (+${ai.vetoed.slSavedR}R), ${ai.vetoed.missedWinCount} kâr kaçırıldı (-${ai.vetoed.missedWinR}R) → ${edgeTxt}.`);
     }
 
-    const techStrong = ca.byAgent.technical.find(x => x.label.includes('GÜÇLÜ'));
+    const techStrong = ai.byAgent.technical.find(x => x.label.includes('GÜÇLÜ'));
     if (techStrong && techStrong.count >= 4) {
         lines.push(`Teknik Ajan "GÜÇLÜ" dediğinde (${techStrong.count} işlem): %${techStrong.winRate} isabet, PF ${techStrong.profitFactor}.`);
     }
-    const macroRisk = ca.byAgent.macro.find(x => x.label.includes('RİSKLİ'));
+    const macroRisk = ai.byAgent.macro.find(x => x.label.includes('RİSKLİ'));
     if (macroRisk && macroRisk.count >= 4) {
         lines.push(`Haber/Makro Ajanı "RİSKLİ/TEHLİKELİ" dediğinde (${macroRisk.count} işlem): %${macroRisk.winRate} isabet, SL oranı %${macroRisk.slRatePct}, Ort ${macroRisk.avgR >= 0 ? '+' : ''}${macroRisk.avgR}R.`);
     }
-    const devilHigh = ca.byAgent.devil.find(x => x.label.includes('YÜKSEK/KRİTİK'));
+    const devilHigh = ai.byAgent.devil.find(x => x.label.includes('YÜKSEK/KRİTİK'));
     if (devilHigh && devilHigh.count >= 4) {
         lines.push(`Şeytanın Avukatı "YÜKSEK/KRİTİK" uyarısı verdiğinde (${devilHigh.count} işlem): SL oranı %${devilHigh.slRatePct}, Ort ${devilHigh.avgR >= 0 ? '+' : ''}${devilHigh.avgR}R.`);
     }
 
     return {
         ready: true,
-        closedCount: ca.closedCount,
+        closedCount: aiClosedCount,
+        aiClosedCount,
+        deterministicClosedCount: detClosedCount,
         minRequired: COMMITTEE_BRIEF_MIN_CLOSED,
         summaryLines: lines.slice(0, 5)
     };

@@ -1,6 +1,18 @@
 // =====================================================================
-// PİYASA TARAMA EVRENLERİ — KÜRESEL STANDART ENDEKSLER (14 EVREN / 5 KATEGORİ)
+// PİYASA TARAMA EVRENLERİ — KÜRESEL STANDART ENDEKSLER + FAZ 4 CANLI KURALLAR
 // =====================================================================
+
+import {
+    DEFAULT_LONG_ONLY,
+    MIN_BREAKOUT_VOL_RATIO,
+    getTfStrategyRule,
+    getTfPriority,
+    normalizeLiveTimeframe
+} from './strategyConfig.js?v=20261208b1';
+import {
+    computeSectorBreadthMap,
+    isSectorBreadthBullish
+} from './sectorRotation.js?v=20261208b1';
 
 // 1) NASDAQ-100 (Resmî NDX — 100 hisse)
 const RAW_NASDAQ_100 = [
@@ -304,7 +316,7 @@ export function getRadarScanThrottle(universe, symbolCount = 0) {
     return { concurrency: 4, delayMs: 25, maxRetries: 1, retryDelayMs: 450 };
 }
 
-const STALE_STATUS_CODES = new Set(['tp1_hit', 'tp2_hit', 'sl_zone', 'late_entry']);
+const STALE_STATUS_CODES = new Set(['tp1_hit', 'tp1_be', 'tp2_hit', 'sl_zone', 'late_entry']);
 
 /**
  * Bir radar sonucunun hâlâ taze ve işleme uygun olup olmadığını denetler.
@@ -471,7 +483,11 @@ export function filterAndSortRadarResults(
         minScore = RADAR_READY_MIN_SCORE,
         preset = null,
         dirFilter = 'all',
-        sortBy = 'score'
+        sortBy = 'score',
+        minVolRatio = 0,
+        sectorBreadthShield = false,
+        sectorReport = null,
+        breadthMap = null
     } = {}
 ) {
     let list = Array.isArray(results) ? [...results] : [];
@@ -495,7 +511,37 @@ export function filterAndSortRadarResults(
         list = list.filter(x => !x.error && x.dir === dirFilter);
     }
 
+    const getVolRatio = item => {
+        if (Number.isFinite(item?.volRatio)) return item.volRatio;
+        if (Number.isFinite(item?.plan?.volRatio)) return item.plan.volRatio;
+        return null;
+    };
+
+    if (Number.isFinite(minVolRatio) && minVolRatio > 0) {
+        list = list.filter(x => {
+            if (x.error) return false;
+            const vr = getVolRatio(x);
+            return vr === null ? true : vr >= minVolRatio;
+        });
+    }
+
+    if (sectorBreadthShield) {
+        const effBreadth = breadthMap || computeSectorBreadthMap(results);
+        list = list.filter(x => {
+            if (x.error) return false;
+            const chk = isSectorBreadthBullish(x.symbol, sectorReport, {
+                breadthMap: effBreadth,
+                yahooSectorName: x.symbolInfo && x.symbolInfo.sector
+            });
+            return chk.pass;
+        });
+    }
+
     const metricOf = item => {
+        if (sortBy === 'volRatio') {
+            const vr = getVolRatio(item);
+            return vr !== null ? vr : -1;
+        }
         if (sortBy === 'smart') return calcRadarSmartPriority(item);
         if (sortBy === 'mcEdge') {
             if (Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct)) {
@@ -528,6 +574,45 @@ export function filterAndSortRadarResults(
     });
 
     return list;
+}
+
+/**
+ * Faz 4 Canlı Radar Süzgeci:
+ * - Varsayılan Long-only (`bull`) ve kırılım hacmi >= 1.2x SMA20(hacim)
+ * - 1W ve 4H (C4): Dinamik sektör breadth (>%50 EMA50) + volRatio sıralaması
+ * - 1D (C2): Sektör engeli olmadan 1.2x hacim
+ */
+export function applyFaz4LiveRadarFilter(
+    results,
+    {
+        tf = '1d',
+        longOnly = DEFAULT_LONG_ONLY,
+        preset = 'ready',
+        sectorReport = null,
+        breadthMap = null,
+        hybridExit4h = false,
+        sortBy = null
+    } = {}
+) {
+    const normTf = normalizeLiveTimeframe(tf, '1d');
+    const rule = getTfStrategyRule(normTf, { hybridExit4h });
+    const effSort = sortBy || (rule.rankByVolume ? 'volRatio' : 'smart');
+    const items = filterAndSortRadarResults(results, {
+        preset,
+        dirFilter: longOnly ? 'bull' : 'all',
+        sortBy: effSort,
+        minVolRatio: rule.minVolRatio ?? MIN_BREAKOUT_VOL_RATIO,
+        sectorBreadthShield: Boolean(rule.sectorBreadthShield),
+        sectorReport,
+        breadthMap
+    });
+    return {
+        tf: normTf,
+        tfPriority: getTfPriority(normTf),
+        rule,
+        sortBy: effSort,
+        items
+    };
 }
 
 /**
@@ -576,7 +661,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
             if (it.plan.trailingRunner && it.plan.trailingRunner.ready) {
                 const tr = it.plan.trailingRunner;
                 const lockTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kilitli)` : ' (Başabaş tabanı)';
-                lines.push(`   • TP1 Sonrası Kalan %50 Takip (Supertrend 10, 3): ${curSym}${fmt(tr.activeStop)}${lockTxt}`);
+                lines.push(`   • TP1 (%20) Sonrası Kalan %80 Takip (Supertrend 10, 3): ${curSym}${fmt(tr.activeStop)}${lockTxt}`);
             }
         }
         if (it.forecastGrade) {

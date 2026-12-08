@@ -29,12 +29,12 @@ import {
     fetchMacroSnapshotCached,
     resolveSymbolInfo,
     parseCsvText
-} from './dataService.js?v=20261207o1';
+} from './dataService.js?v=20261208b1';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261207o1';
+} from './impactEngine.js?v=20261208b1';
 
 import {
     LOCAL_SYMBOLS,
@@ -42,7 +42,7 @@ import {
     preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261207o1';
+} from './autocompleteService.js?v=20261208b1';
 
 import {
     calcEMA,
@@ -57,7 +57,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261207o1';
+} from './indicators.js?v=20261208b1';
 
 import {
     evaluateCandidate,
@@ -69,9 +69,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261207o1';
+} from './patternEngine.js?v=20261208b1';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261207o1';
+import { analyzeRSI } from './rsiEngine.js?v=20261208b1';
 
 import {
     analyzeMtf,
@@ -84,17 +84,17 @@ import {
     calcAdaptiveRiskSuggestion,
     evaluateJournalEntry,
     calcJournalSummary
-} from './tradePlanAndBacktest.js?v=20261207p1';
+} from './tradePlanAndBacktest.js?v=20261208b1';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261207o1';
+} from './chartManager.js?v=20261208b1';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261207o1';
+import { buildForecastReport } from './forecastEngine.js?v=20261208b1';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261207o1';
-import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261207s1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261208b1';
+import { DEFAULT_OPTS } from './cloudSyncUtils.js?v=20261208b1';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -110,14 +110,14 @@ import {
     syncJournalDeleteMany,
     forcePullSync,
     forcePushLocalToCloud
-} from './cloudSync.js?v=20261207s1';
+} from './cloudSync.js?v=20261208b1';
 
 import {
     STORAGE_JOURNAL_SNAPS_KEY,
     buildSignalSnapshot,
     renderTrackedSignalCardHtml,
     renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261207o1';
+} from './journalCardRenderer.js?v=20261208b1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -133,30 +133,40 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261207o1';
+} from './radarUniverses.js?v=20261208b1';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261207o1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261208b1';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimeline,
     buildBenchmarkRegimeTimeline,
     evaluateCurrentBenchmarkRegime,
     evaluateUsTripleRegime,
+    evaluateFlexibleMacroShield,
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261207r1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261207o1';
+} from './portfolioBacktest.js?v=20261208b1';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261208b1';
 import {
     US_SECTOR_ETFS,
     rankUsSectors,
-    getStockSectorBadgeInfo
-} from './sectorRotation.js?v=20261207o1';
+    getStockSectorBadgeInfo,
+    computeSectorBreadthMap
+} from './sectorRotation.js?v=20261208b1';
+import {
+    DEFAULT_LONG_ONLY,
+    DEFAULT_PORTFOLIO_PROFILE,
+    MIN_BREAKOUT_VOL_RATIO,
+    normalizeLiveTimeframe,
+    getTfStrategyRule,
+    getProfileRiskPctForTf
+} from './strategyConfig.js?v=20261208b1';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup,
     runTradeCoachAgent
-} from './tradeCoachAgent.js?v=20261207o1';
+} from './tradeCoachAgent.js?v=20261208b1';
 import {
     STORAGE_AUDIT_KEY,
     buildAuditRecord,
@@ -170,28 +180,28 @@ import {
     exportAuditCsv,
     buildDeterministicAuditAdvice,
     runSelfAuditAdvisor
-} from './selfAuditAgent.js?v=20261207o1';
+} from './selfAuditAgent.js?v=20261208b1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261207o1';
+import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261208b1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
     buildChatExportPrompt,
     fetchAiWorkerStatus,
     requestAiAnalysis
-} from './aiAnalyst.js?v=20261207o1';
+} from './aiAnalyst.js?v=20261208b1';
 import {
     buildCommitteeContext,
     buildCommitteeChatExportPrompt,
     runAgentCommittee
-} from './agentCommittee.js?v=20261207s1';
+} from './agentCommittee.js?v=20261208b1';
 import {
     loadPatternReportStore,
     savePatternReportStore,
     ingestBatchBacktestIntoStore,
     lookupPatternReportCard,
     formatReportCardForCommittee
-} from './patternReportCard.js?v=20261207s1';
+} from './patternReportCard.js?v=20261208b1';
 
 const $ = id => document.getElementById(id);
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
@@ -208,8 +218,11 @@ const state = {
     timeframe: '1d',
     forecastHorizon: 10,
     radarPreset: 'ready',
-    radarDirFilter: 'all',
+    radarDirFilter: DEFAULT_LONG_ONLY ? 'bull' : 'all',
     radarSortBy: 'smart',
+    portfolioProfile: DEFAULT_PORTFOLIO_PROFILE,
+    hybridExit4h: false,
+    flexibleMacroShield: null,
     sourceMode: 'yahoo',
     patternReportStore: loadPatternReportStore(),
     activePatternReportCard: null,
@@ -595,7 +608,7 @@ function runAnalysis() {
     const lastAtr = atrArr[n - 1] || (bars[n - 1].close * 0.02);
     const squeeze = calcVolatilitySqueeze(bars, atrArr);
     const adx = calcADX(bars, 14);
-    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
+    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24, { tf: state.timeframe });
     const obvData = analyzeOBV(bars, 90);
     const supertrend = calcSupertrend(bars, 10, 3.0);
 
@@ -684,7 +697,9 @@ function runAnalysis() {
         scaleMode: state.scaleMode,
         mtfData: state.mtfData,
         useMtfWalls: $('chkMtfWalls').checked,
-        supertrend
+        supertrend,
+        tf: state.timeframe,
+        hybridExitMode: state.timeframe === '4h' && state.hybridExit4h
     });
 
     const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
@@ -793,12 +808,14 @@ function runAnalysis() {
         rawScore,
         scoreCapped: baseCap.scoreCapped,
         capReasons: baseCap.capReasons,
+        capCodes: baseCap.capCodes,
         dir,
         forecast
     });
     const totalScore = fcCap.totalScore;
     const scoreCapped = fcCap.scoreCapped;
     const capReasons = fcCap.capReasons;
+    const capCodes = fcCap.capCodes || [];
     const forecastConflict = fcCap.forecastConflict;
     const mcStopRiskHigh = fcCap.mcStopRiskHigh;
 
@@ -832,6 +849,7 @@ function runAnalysis() {
         rawScore,
         scoreCapped,
         capReasons,
+        capCodes,
         forecastConflict,
         mcStopRiskHigh,
         chopProfile,
@@ -2056,11 +2074,26 @@ function renderUsTripleRegimeBar() {
         }
     }
     if (noteEl) noteEl.textContent = r.optionsNote || r.guidance || '';
+
+    const flexEl = $('flexMacroShieldPill');
+    const flex = state.flexibleMacroShield;
+    if (flexEl && flex) {
+        const fCls = flex.tone === 'emerald'
+            ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/45'
+            : flex.tone === 'rose'
+                ? 'bg-rose-500/20 text-rose-200 border-rose-500/45'
+                : 'bg-card text-slate-300 border-borderc';
+        flexEl.textContent = flex.badge;
+        flexEl.className = `px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${fCls}`;
+        flexEl.dataset.tipTitle = '🛡️ Esnek Makro Kalkan (Faz 4)';
+        flexEl.dataset.tip = flex.summary;
+    }
 }
 
 function renderHudSectorBadge() {
     const hudEl = $('hudSectorBadge');
-    const secInfo = getStockSectorBadgeInfo(state.symbol, state.sectorReport, state.symbolInfo && state.symbolInfo.sector);
+    const activeDir = (state.analysis && state.analysis.dir) || 'bull';
+    const secInfo = getStockSectorBadgeInfo(state.symbol, state.sectorReport, state.symbolInfo && state.symbolInfo.sector, activeDir);
     if (hudEl) {
         if (!secInfo) {
             hudEl.classList.add('hidden');
@@ -2242,6 +2275,7 @@ async function loadUsTripleRegime(forceRefresh = false) {
             fetchOne('^VIX').catch(() => [])
         ]);
         const res = evaluateUsTripleRegime({ spyBars, qqqBars, vixBars });
+        state.flexibleMacroShield = evaluateFlexibleMacroShield({ spyBars, vixBars });
         if (res) {
             state.usTripleRegime = res;
             renderUsTripleRegimeBar();
@@ -2275,7 +2309,7 @@ function renderOptionsPlannerCard() {
         ? Math.max(0, (state.bars.length - 1) - pat.breakoutIdx)
         : null;
     const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
-    const actionable = Boolean(pat && plan && !plan.lowRR && !['tp1_hit', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
+    const actionable = Boolean(pat && plan && !plan.lowRR && !['tp1_hit', 'tp1_be', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
     const earningsDaysAway = a.impactReport && Number.isFinite(a.impactReport.earningsDaysAway)
         ? a.impactReport.earningsDaysAway
         : null;
@@ -3510,7 +3544,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         }
     }
 
-    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24);
+    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24, { tf: state.timeframe });
     const obvData = analyzeOBV(bars, 90);
     const supertrend = calcSupertrend(bars, 10, 3.0);
     const plan = buildTradePlan({
@@ -3522,7 +3556,9 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         scaleMode: state.scaleMode,
         mtfData,
         useMtfWalls,
-        supertrend
+        supertrend,
+        tf: state.timeframe,
+        hybridExitMode: state.timeframe === '4h' && state.hybridExit4h
     });
     const pocVwapAlign = (plan && volProfile.hasVolume)
         ? analyzePocVwapAlignment({
@@ -3560,7 +3596,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     const extraEarningsDays = (extraCtx && Number.isFinite(Number(extraCtx.earningsDaysAway))) ? Number(extraCtx.earningsDaysAway) : null;
 
     const computeScoreInfo = qm => {
-        if (!pat) return { totalScore: 0, rawScore: 0, scoreCapped: false, capReasons: [] };
+        if (!pat) return { totalScore: 0, rawScore: 0, scoreCapped: false, capReasons: [], capCodes: [] };
         const raw = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod + extraImpactMod));
         const capped = applySignalSafetyCaps({
             rawScore: raw,
@@ -3658,6 +3694,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
                 rawScore: scoreInfo.rawScore,
                 scoreCapped: scoreInfo.scoreCapped,
                 capReasons: scoreInfo.capReasons,
+                capCodes: scoreInfo.capCodes || [],
                 dir,
                 forecastDir,
                 forecastTp1Pct,
@@ -3669,7 +3706,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
                 ...scoreInfo,
                 totalScore: fcCap.totalScore,
                 scoreCapped: fcCap.scoreCapped,
-                capReasons: fcCap.capReasons
+                capReasons: fcCap.capReasons,
+                capCodes: fcCap.capCodes || []
             };
         }
     }
@@ -3691,6 +3729,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         adxLast: adx.last,
         dir,
         plan,
+        volRatio: plan && Number.isFinite(plan.volRatio) ? plan.volRatio : 0,
+        aboveEma50: Boolean(Number.isFinite(ema50[n - 1]) && bars[n - 1].close >= ema50[n - 1]),
         slMeta: plan && plan.slMeta ? plan.slMeta : null,
         totalScore,
         scoreBreakdown: {
@@ -3704,6 +3744,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         },
         scoreCapped: Boolean(scoreInfo.scoreCapped),
         capReasons: scoreInfo.capReasons || [],
+        capCodes: scoreInfo.capCodes || [],
         mtfMod,
         benchMod,
         radarVerified: Boolean(extraCtx && extraCtx.radarVerified),
@@ -4520,13 +4561,22 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
 function getCurrentRadarFilteredList() {
     const onlyHigh = $('radarFilterHighOnly') ? $('radarFilterHighOnly').checked : true;
     const onlyFresh = $('radarFilterFreshOnly') ? $('radarFilterFreshOnly').checked : true;
+    const preset = state.radarPreset || 'ready';
+    const tfRule = getTfStrategyRule(state.timeframe, { hybridExit4h: state.hybridExit4h });
+    const enforceFaz4Live = preset === 'ready' || preset === 'double';
+    const breadthMap = tfRule.sectorBreadthShield ? computeSectorBreadthMap(state.radarResults) : null;
+    const effSort = (state.radarSortBy === 'smart' && tfRule.rankByVolume) ? 'volRatio' : (state.radarSortBy || 'smart');
     return filterAndSortRadarResults(state.radarResults, {
         onlyStrong70: onlyHigh,
         onlyActionable: onlyFresh,
         minScore: 70,
-        preset: state.radarPreset || 'ready',
-        dirFilter: state.radarDirFilter || 'all',
-        sortBy: state.radarSortBy || 'smart'
+        preset,
+        dirFilter: state.radarDirFilter || (DEFAULT_LONG_ONLY ? 'bull' : 'all'),
+        sortBy: effSort,
+        minVolRatio: enforceFaz4Live ? (tfRule.minVolRatio ?? MIN_BREAKOUT_VOL_RATIO) : 0,
+        sectorBreadthShield: enforceFaz4Live && Boolean(tfRule.sectorBreadthShield),
+        sectorReport: state.sectorReport,
+        breadthMap
     });
 }
 
@@ -4675,6 +4725,7 @@ function renderRadarResults() {
         awaiting_breakout: { text: '⏳ Kırılım Bekliyor', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/35' },
         late_entry: { text: '⚠ Geç Giriş', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
         tp1_hit: { text: 'TP1 Görüldü', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/35' },
+        tp1_be: { text: 'TP1 Başabaş', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/35' },
         tp2_hit: { text: 'TP2 Görüldü', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/35' },
         sl_zone: { text: '⚠ Stop İhlali', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' }
     };
@@ -5122,6 +5173,7 @@ async function launchRadarPortfolioAgent() {
     const res = await runRadarPortfolioAgent({
         items: pool,
         pulse,
+        sectorReport: state.sectorReport,
         universeLabel: u ? u.label : 'Piyasa Radarı',
         timeframe: state.timeframe,
         workerUrl: state.workerUrl,
@@ -7520,6 +7572,27 @@ function bindEvents() {
         $('radarSortSelect').addEventListener('change', e => {
             state.radarSortBy = e.target.value || 'smart';
             if (state.radarViewMode === 'live') renderRadarResults();
+        });
+    }
+    if ($('portfolioProfileSelect')) {
+        $('portfolioProfileSelect').addEventListener('change', e => {
+            state.portfolioProfile = e.target.value || DEFAULT_PORTFOLIO_PROFILE;
+            const riskPct = getProfileRiskPctForTf(state.portfolioProfile, state.timeframe);
+            if ($('riskPctInput')) {
+                $('riskPctInput').value = String(riskPct);
+                $('riskPctInput').dispatchEvent(new Event('input'));
+            }
+            if (typeof showToast === 'function') {
+                showToast(`Portföy profili: ${state.portfolioProfile} (${normalizeLiveTimeframe(state.timeframe).toUpperCase()} risk %${riskPct})`, 'ok');
+            }
+        });
+    }
+    if ($('hybridExit4hToggle')) {
+        $('hybridExit4hToggle').addEventListener('change', e => {
+            state.hybridExit4h = Boolean(e.target.checked);
+            if (state.timeframe === '4h' && state.bars && state.bars.length) {
+                runAnalysis();
+            }
         });
     }
     if ($('runRadarAgentBtn')) {

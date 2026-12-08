@@ -4,6 +4,9 @@
 // (sıfır lookahead), bileşik bakiye eğrisi, İlk %50 / Son %50 (OOS) ve Yıllık Kırılım
 // =====================================================================
 
+import { FLEXIBLE_MACRO_SHIELD, isFlexibleMacroShieldPass } from './strategyConfig.js?v=20261208a1';
+import { resolveStockSectorEtf } from './sectorRotation.js?v=20261207o1';
+
 function toEpochSec(t) {
     const n = Number(t);
     if (!Number.isFinite(n) || n <= 0) return 0;
@@ -118,6 +121,84 @@ export function lookupVixAtTime(vixTimeline, entryTime) {
         }
     }
     return ans >= 0 ? vixTimeline[ans] : null;
+}
+
+/**
+ * ^VIX mumlarından sıfır lookahead kapanış + EMA20 zaman çizelgesi üretir (Faz 4 Esnek Kalkan).
+ */
+export function buildVixTimelineWithEma20(vixBars = []) {
+    const base = buildVixTimeline(vixBars);
+    if (!base.length) return [];
+    const closes = base.map(b => b.close);
+    const ema20 = calcSimpleEmaSeries(closes, FLEXIBLE_MACRO_SHIELD.vixEmaPeriod);
+    return base.map((b, i) => ({
+        ...b,
+        ema20: Number.isFinite(ema20[i]) ? Number(ema20[i].toFixed(2)) : null
+    }));
+}
+
+/**
+ * Sıfır lookahead ^VIX + EMA20 araması.
+ */
+export function lookupVixEmaAtTime(vixTimeline, entryTime) {
+    return lookupVixAtTime(vixTimeline, entryTime);
+}
+
+/**
+ * Canlı Esnek Makro Kalkan (Faz 4):
+ * SPY > EMA50 VE (VIX < 30 VEYA VIX < VIX_EMA20)
+ */
+export function evaluateFlexibleMacroShield({ spyBars = [], vixBars = [] } = {}) {
+    const spy = evaluateCurrentBenchmarkRegime(spyBars, 'SPY');
+    const vixTl = buildVixTimelineWithEma20(vixBars);
+    const vixLast = vixTl.length ? vixTl[vixTl.length - 1] : null;
+
+    const spyClose = spy && Number.isFinite(spy.close) ? spy.close : null;
+    const spyEma50 = spy && Number.isFinite(spy.ema50) ? spy.ema50 : null;
+    const vixClose = vixLast && Number.isFinite(vixLast.close) ? vixLast.close : null;
+    const vixEma20 = vixLast && Number.isFinite(vixLast.ema20) ? vixLast.ema20 : null;
+
+    const ready = spyClose !== null && spyEma50 !== null && vixClose !== null;
+    const check = ready
+        ? isFlexibleMacroShieldPass({ spyClose, spyEma50, vixClose, vixEma20 })
+        : { pass: false, spyOk: false, vixOk: false, vixUnder30: false, vixUnderEma: false };
+
+    let tone = 'slate';
+    let badge = '⏳ ESNEK KALKAN BEKLENİYOR';
+    let summary = 'SPY veya VIX verisi henüz yüklenmedi.';
+    if (ready) {
+        const spyPart = check.spyOk ? `SPY > EMA50` : `SPY < EMA50`;
+        const vixPart = check.vixUnder30
+            ? `VIX ${vixClose.toFixed(1)} < 30`
+            : check.vixUnderEma
+                ? `VIX ${vixClose.toFixed(1)} < EMA20 (${vixEma20.toFixed(1)})`
+                : `VIX ${vixClose.toFixed(1)} ≥ 30 & EMA20 üstü`;
+        if (check.pass) {
+            tone = 'emerald';
+            badge = '🟢 ESNEK KALKAN AÇIK';
+            summary = `${spyPart} VE ${vixPart} — Long girişler aktif.`;
+        } else {
+            tone = 'rose';
+            badge = '🛑 ESNEK KALKAN KAPALI';
+            summary = `${spyPart} | ${vixPart} — Yeni Long girişler korumada.`;
+        }
+    }
+
+    return {
+        ready,
+        pass: check.pass,
+        spyOk: check.spyOk,
+        vixOk: check.vixOk,
+        vixUnder30: check.vixUnder30,
+        vixUnderEma: check.vixUnderEma,
+        spyClose,
+        spyEma50,
+        vixClose,
+        vixEma20,
+        tone,
+        badge,
+        summary
+    };
 }
 
 /**
@@ -408,6 +489,9 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
     const maxConcurrent = Number.isFinite(Number(options.maxConcurrent))
         ? Math.max(0, Math.floor(Number(options.maxConcurrent)))
         : 5;
+    const maxPerSector = Number.isFinite(Number(options.maxPerSector))
+        ? Math.max(0, Math.floor(Number(options.maxPerSector)))
+        : 0;
     const exitMode = options.exitMode === 'fixed' ? 'fixed' : 'runner';
     const dirFilter = (options.dirFilter === 'bull' || options.dirFilter === 'bear') ? options.dirFilter : 'all';
     const regimeGate = (options.regimeGate === 'ema50' || options.regimeGate === 'strict') ? options.regimeGate : 'off';
@@ -424,13 +508,15 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
     const usedBenchSymbols = new Set();
 
     for (const entry of (entries || [])) {
-        if (!entry || !entry.backtest || !Array.isArray(entry.backtest.trades)) continue;
+        if (!entry || !entry.backtest) continue;
+        const tradeList = Array.isArray(entry.backtest.allTrades) ? entry.backtest.allTrades : entry.backtest.trades;
+        if (!Array.isArray(tradeList)) continue;
         const sym = String(entry.symbol || '').toUpperCase().trim();
         const benchSym = entry.benchSymbol || null;
         const timeline = benchSym && benchmarkTimelines[benchSym] ? benchmarkTimelines[benchSym] : null;
         if (timeline && timeline.length) usedBenchSymbols.add(benchSym);
 
-        for (const tr of entry.backtest.trades) {
+        for (const tr of tradeList) {
             if (!tr || tr.outcome === 'OPEN') continue;
             if (dirFilter !== 'all' && tr.dir !== dirFilter) continue;
             const entryTime = toEpochSec(tr.time);
@@ -468,6 +554,7 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
                 : (Number(tr.rVal) || 0);
             pool.push({
                 symbol: sym,
+                sectorEtf: resolveStockSectorEtf(sym),
                 entryTime,
                 exitTime,
                 dir: tr.dir || 'bull',
@@ -488,6 +575,7 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
     const active = [];
     let skippedByCapacity = 0;
     let skippedBySameSymbol = 0;
+    let skippedBySectorCap = 0;
 
     let equity = initialCapital;
     let peakEquity = initialCapital;
@@ -535,7 +623,14 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             skippedByCapacity++;
             continue;
         }
-        active.push({ symbol: tr.symbol, exitTime: tr.exitTime, pnlR: tr.pnlR });
+        if (maxPerSector > 0 && tr.sectorEtf) {
+            const sameSectorOpen = active.filter(p => p.sectorEtf === tr.sectorEtf).length;
+            if (sameSectorOpen >= maxPerSector) {
+                skippedBySectorCap++;
+                continue;
+            }
+        }
+        active.push({ symbol: tr.symbol, sectorEtf: tr.sectorEtf, exitTime: tr.exitTime, pnlR: tr.pnlR });
         taken.push(tr);
     }
     settleClosedUpTo(Number.MAX_SAFE_INTEGER);
@@ -601,6 +696,74 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             ...computeSegmentStats(list, riskPct)
         }));
 
+    // 5b) 12 Aylık Kayan Pencere Tutarlılığı (Rolling 12-Month Consistency)
+    const rolling12m = (() => {
+        if (!taken.length) {
+            return {
+                ready: false,
+                totalWindows: 0,
+                positiveWindows: 0,
+                positivePct: 0,
+                minWindowNetR: null,
+                maxWindowNetR: null,
+                summary: '12 aylık kayan pencere için yeterli işlem yok.'
+            };
+        }
+        const toMonthIdx = (sec) => {
+            const d = new Date(sec * 1000);
+            return d.getUTCFullYear() * 12 + d.getUTCMonth();
+        };
+        const tradeMonths = taken.map(tr => ({ m: toMonthIdx(tr.entryTime), pnlR: Number(tr.pnlR) || 0 }));
+        const firstM = tradeMonths[0].m;
+        const lastM = tradeMonths[tradeMonths.length - 1].m;
+        const spanMonths = lastM - firstM + 1;
+        if (spanMonths < 12) {
+            return {
+                ready: false,
+                totalWindows: 0,
+                positiveWindows: 0,
+                positivePct: 0,
+                minWindowNetR: null,
+                maxWindowNetR: null,
+                summary: `12 aylık kayan pencere için en az 12 aylık veri gerekir (mevcut ${spanMonths} ay).`
+            };
+        }
+        let totalWindows = 0;
+        let positiveWindows = 0;
+        let minNetR = Infinity;
+        let maxNetR = -Infinity;
+        for (let startM = firstM; startM <= lastM - 11; startM++) {
+            const endM = startM + 11;
+            let count = 0;
+            let netR = 0;
+            for (const tm of tradeMonths) {
+                if (tm.m >= startM && tm.m <= endM) {
+                    count++;
+                    netR += tm.pnlR;
+                }
+            }
+            if (count > 0) {
+                totalWindows++;
+                const rNet = Number(netR.toFixed(2));
+                if (rNet > 0) positiveWindows++;
+                if (rNet < minNetR) minNetR = rNet;
+                if (rNet > maxNetR) maxNetR = rNet;
+            }
+        }
+        const positivePct = totalWindows > 0 ? Math.round((positiveWindows / totalWindows) * 100) : 0;
+        return {
+            ready: totalWindows > 0,
+            totalWindows,
+            positiveWindows,
+            positivePct,
+            minWindowNetR: totalWindows > 0 ? minNetR : null,
+            maxWindowNetR: totalWindows > 0 ? maxNetR : null,
+            summary: totalWindows > 0
+                ? `${positiveWindows}/${totalWindows} 12-aylık kayan pencere pozitif (%${positivePct})`
+                : '12 aylık kayan pencere üretilemedi.'
+        };
+    })();
+
     // 6) Formasyon bazlı performans kırılımı (en kârlıdan en zayıfa sıralı)
     const byPatMap = new Map();
     for (const tr of taken) {
@@ -616,7 +779,7 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         .sort((a, b) => (b.netR - a.netR) || (b.profitFactor - a.profitFactor) || (b.closed - a.closed));
 
     return {
-        config: { initialCapital, riskPct, maxConcurrent, exitMode, dirFilter, regimeGate, minQuality, vixMax },
+        config: { initialCapital, riskPct, maxConcurrent, maxPerSector, exitMode, dirFilter, regimeGate, minQuality, vixMax },
         benchmarkSymbols: Array.from(usedBenchSymbols),
         totalPoolTrades: pool.length,
         takenTrades: taken.length,
@@ -625,6 +788,7 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         skippedByQuality,
         skippedByCapacity,
         skippedBySameSymbol,
+        skippedBySectorCap,
         finalEquity,
         totalReturnPct,
         maxDrawdownPct: Number(maxDrawdownPct.toFixed(1)),
@@ -643,8 +807,10 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             outOfSample,
             stability
         },
+        rolling12m,
         annual,
-        byPattern
+        byPattern,
+        ...(options.includeTrades ? { trades: taken } : {})
     };
 }
 
@@ -718,6 +884,7 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
     if (sim.skippedByRegime > 0) skipParts.push(`${sim.skippedByRegime} rejim kalkanı`);
     if (sim.skippedByVix > 0) skipParts.push(`${sim.skippedByVix} VIX kalkanı`);
     if (sim.skippedByQuality > 0) skipParts.push(`${sim.skippedByQuality} kalite altı`);
+    if (sim.skippedBySectorCap > 0) skipParts.push(`${sim.skippedBySectorCap} sektör kotası`);
     skipParts.push(`${sim.skippedByCapacity} kapasite dolu`);
     skipParts.push(`${sim.skippedBySameSymbol} aynı sembol`);
 
@@ -763,6 +930,12 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
             lines.push(`| ${pt.name} | ${pt.closed} | %${pt.winRate} | ${pfTxt(pt.profitFactor)} | ${sgn(pt.netR)}R | ${expTxt} |`);
         }
     }
+
+    if (sim.rolling12m && sim.rolling12m.ready) {
+        lines.push('', `- **📈 12 Aylık Kayan Pencere Tutarlılığı:** ${sim.rolling12m.summary}`);
+    }
+
+    lines.push('', `> **Metodoloji Notu:** Drawdown değerleri kapanmış işlem bazlıdır (açık pozisyon içi anlık dalgalanmayı yansıtmaz) ve mevcut evren listesi geçmişte borsadan çıkarılan hisseleri içermediğinden hayatta kalma yanlılığı (survivorship bias) barındırabilir.`);
 
     return lines.join('\n');
 }

@@ -44,7 +44,7 @@ export function analyzeRSI(bars, period = 14) {
     // RSI Pivotları (3 bar pencere) + ±2 bar yerel fiyat kapanış/fitil eşlemesi
     const pHighs = [];
     const pLows = [];
-    for (let i = period + 3; i < n - 2; i++) {
+    for (let i = period + 3; i < n - 3; i++) {
         const rv = rsiArr[i];
         if (!Number.isFinite(rv)) continue;
         let isH = true;
