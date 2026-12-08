@@ -4765,11 +4765,11 @@ function renderRadarResults() {
         const doubleConfirmed = isRadarItemDoubleConfirmed(item);
         const tags = [];
         if (doubleConfirmed) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" data-tip-title="🎯 Çifte Onay (En Yüksek Kalite)" data-tip="${RADAR_READY_MIN_SCORE}+ onaylı kırılım ile Tahmin Motoru (A/B) aynı yönde eşleşti. 4.600 piyasa testinde PF 2.43 ve en düşük seri stop (max 3) bu grupta çıktı.">🎯 Çifte Onay</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" data-tip-title="🎯 Çifte Onay (En Yüksek Kalite)" data-tip="${RADAR_READY_MIN_SCORE}+ onaylı kırılım ile bağımsız Tahmin Motoru (A/B) aynı yönde eşleşti — en yüksek seçicilik önceliğine sahip grup.">🎯 Çifte Onay</span>`);
         }
         if (item.hasBreakout && Number.isFinite(item.breakoutAge)) {
             if (item.breakoutAge <= 1) {
-                tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 text-[10px] font-mono font-bold" data-tip-title="⚡ Taze Kırılım (${item.breakoutAge === 0 ? 'Kırılım Mumu' : '1 Mum Önce'})" data-tip="Kırılımın ilk 0–1 mumu! 4.600 piyasa testinde taze kırılımlar 2–3 mum gecikmiş kırılımlara göre işlem başı ~2 kat daha fazla kâr üretti.">⚡ Taze Kırılım (${item.breakoutAge}m)</span>`);
+                tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 text-[10px] font-mono font-bold" data-tip-title="⚡ Taze Kırılım (${item.breakoutAge === 0 ? 'Kırılım Mumu' : '1 Mum Önce'})" data-tip="Kırılımın ilk 0–1 mumu — risk/ödül (R:R) ve ivme açısından en temiz giriş penceresi.">⚡ Taze Kırılım (${item.breakoutAge}m)</span>`);
             } else if (item.breakoutAge <= 3) {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-300 border border-borderc text-[10px] font-mono" data-tip-title="Kırılım Tazeliği (${item.breakoutAge} Mum Önce)" data-tip="Kırılım ${item.breakoutAge} mum önce gerçekleşti. Hâlâ giriş bölgesinde ancak 0–1 mumluk taze kırılımlara göre daha seçici olun.">⏱ ${item.breakoutAge}m önce</span>`);
             }
@@ -4778,10 +4778,10 @@ function renderRadarResults() {
             tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="✓ MTF + Bilanço Doğrulandı" data-tip="Gerçek üst zaman dilimi (MTF) ve yaklaşan bilanço/haber takvimi ana grafikle birebir doğrulandı.">✓ MTF+Bilanço</span>');
         }
         if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && item.earningsDaysAway <= 7) {
-            const eCls = item.earningsDaysAway <= 3
+            const eCls = item.earningsDaysAway <= 4
                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
                 : 'bg-amber-500/15 text-amber-200 border-amber-500/40';
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya 0–3 gün kaldıysa gece boşluğu (gap) riski nedeniyle 65 puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya 0–4 gün kaldıysa gece boşluğu (gap) riski nedeniyle 65 puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
         }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
@@ -8420,7 +8420,7 @@ function bindEvents() {
     let touchTipTimer = null;
 
     const UI_DYNAMIC_LABEL_TIPS = [
-        { re: /^YÜKSEK GÜVEN$/i, title: 'Yüksek Güven (75–100)', body: 'Formasyon, mum/hacim, RSI, MTF ve rejim katmanları güçlü uyum içinde. 4.600 piyasa testinde 80+ bandı sistemin ana kâr motorudur.' },
+        { re: /^YÜKSEK GÜVEN$/i, title: 'Yüksek Güven (75–100)', body: 'Formasyon, mum/hacim, RSI, MTF ve rejim katmanları güçlü uyum içinde. 80+ bandı tüm katmanların güçlü uyum gösterdiği elit kurulum bölgesidir.' },
         { re: /^ORTA GÜVEN/i, title: 'Orta Güven / Ek Onay', body: 'Kurulum geçerli ancak bir kalkan veya eksik teyit nedeniyle temkin gerektirir; 4 Ajanlı Kurul onayı olmadan acele etmeyin.' },
         { re: /^DÜŞÜK GÜVEN/i, title: 'Düşük Güven', body: 'Katmanlar arasında çelişki veya kırılım eksikliği var — bu seviyede işlem açmak önerilmez.' },
         { re: /Squeeze/i, title: 'Volatilite Sıkışması (Squeeze)', body: 'Fiyat dar bir banda sıkışarak yay enerjisi biriktiriyor; kırılım anında sert yönlü hareket potansiyeli artar.' },
@@ -8429,7 +8429,7 @@ function bindEvents() {
         { re: /BOS|CHoCH/i, title: 'Piyasa Yapısı (BOS / CHoCH)', body: 'BOS trend devamı yapı kırılımını, CHoCH ise ana trend karakter değişimini gösterir.' },
         { re: /POC|VWAP/i, title: 'POC / VWAP Hacim Dengesi', body: 'En yoğun işlem bölgesi (POC) ve hacim ağırlıklı ortalama fiyat (VWAP) ile kurulum yönünün uyumu.' },
         { re: /OBV/i, title: 'OBV (Denge Hacmi)', body: 'Fiyat yükselirken hacmin akıllı para tarafından desteklenip desteklenmediğini ölçer.' },
-        { re: /Piyasadan Güçlü|Lider/i, title: 'Göreli Güç (RS) Lideri', body: 'Bu varlık kendi ana endeksinden (SPY / BIST 100 / BTC) daha güçlü performans gösteriyor.' },
+        { re: /Piyasadan Güçlü|Lider/i, title: 'Göreli Güç (RS) Lideri', body: 'Bu varlık kendi ana ABD endeksinden (SPY / QQQ) daha güçlü performans gösteriyor.' },
         { re: /Piyasadan Zayıf/i, title: 'Göreli Güç (RS) Zayıf', body: 'Bu varlık kendi ana endeksinin gerisinde kalıyor; LONG işlemlerde ekstra seçici olun.' },
         { re: /Portföy Yoğunlaşması/i, title: 'Portföy Yoğunlaşması Uyarısı', body: 'Aynı sektör veya aynı yönde birden fazla açık işleminiz var; korelasyon riskini katlamamak için toplam riski sınırlayın.' },
         { re: /Güvenlik Tavanı/i, title: 'Güvenlik Tavanı Aktif', body: 'Yalın-5 güvenlik kalkanlarından biri (bilanço, düşük R:R, yüksek stop riski, ters mum vb.) skoru otomatik olarak sınırlandırdı.' },

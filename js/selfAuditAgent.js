@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı ve sistem iyileştirme raporu üretir
 
-import { calcSupertrend } from './indicators.js?v=20261207o1';
-import { classifyAsset } from './impactEngine.js?v=20261207o1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261207o1';
+import { calcSupertrend } from './indicators.js?v=20261208b1';
+import { classifyAsset } from './impactEngine.js?v=20261208b1';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261208b1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -1048,7 +1048,7 @@ export function buildDeterministicAuditAdvice(report) {
                 'Uygulamayı her açtığınızda "Mumlarla Doğrula" butonu aradaki tüm mumları sırayla kontrol ederek hiçbir stop veya hedefi kaçırmaz.'
             ],
             calibrations: [
-                'Farklı piyasalarda (BIST 100, Nasdaq 200, Kripto 150) düzenli tarama yaparak defteri besleyin.',
+                'Farklı ABD evrenlerinde (Nasdaq 200, S&P 500, Mid/Small 250, Tematik 120) düzenli tarama yaparak defteri besleyin.',
                 '20+ kapalı sinyale ulaşıldığında Çifte Onay, Stop Avı oranı ve Piyasa Rejimi kırılımları netleşecektir.'
             ]
         };

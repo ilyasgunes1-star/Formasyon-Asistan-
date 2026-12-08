@@ -295,8 +295,8 @@ export const CONCEPTS = {
     candle_kicker: {
         title: 'Boğa / Ayı Kicker (Sert Yön Değişimi)',
         category: 'Mum & Hacim',
-        nedir: 'Güçlü bir mumun ardından fiyatın ters yönde önceki açılış seviyesinden (veya boşlukla) açılıp aksi yöne güçlü gövdeyle patladığı 2 mumlu kalıptır.',
-        neSoyler: 'Piyasa psikolojisinin ani ve agresif biçimde tersine döndüğünü gösterir; özellikle hisse/BIST açılışlarında çok etkilidir.',
+        nedir: 'Güçlü bir mumun ardından fiyatın ters yönde önceki açılış seviyesinden (veya gece boşluğuyla) açılıp aksi yöne güçlü gövdeyle patladığı 2 mumlu kalıptır.',
+        neSoyler: 'Piyasa psikolojisinin ani ve agresif biçimde tersine döndüğünü gösterir; özellikle ABD hisse seans açılışlarında çok etkilidir.',
         nasil: '• Yüksek hacim (RVOL) eşlik ettiğinde en sert momentum başlangıçlarından biridir.'
     },
     candle_tweezer: {
@@ -337,8 +337,8 @@ export const CONCEPTS = {
     mtf: {
         title: 'Üst Zaman Dilimi (MTF) Filtresi',
         category: 'RSI & MTF',
-        nedir: 'İncelediğiniz grafiğin bir üst periyodundaki (örn. 1H → 4H, 1D → 1W) ana trendi kontrol eder.',
-        neSoyler: 'Ana akıntıya karşı işlem açma riskini azaltır.',
+        nedir: 'İncelediğiniz grafiğin bir üst periyodundaki (örn. 4H → 1D, 1D → 1W) ana trendi kontrol eder.',
+        neSoyler: 'Ana akıntıya karşı işlem açma riskini azaltır; aynı sembolde çoklu vade çakışmasında 1W > 1D > 4H önceliği uygulanır.',
         nasil: '• Üst periyot yönüyle uyumlu kırılım +12 puan, ters kırılım -18 puan alır.'
     },
     ema_50_200: {
@@ -398,25 +398,25 @@ export const CONCEPTS = {
         nasil: '• 80–100: Elit kurulum; MTF uyumlu veya Çifte Onaylıysa 1.25R ölçekleme değerlendirilebilir.\n• 70–79: İşleme hazır onaylı kırılım; standart 1.0R (MTF tersse 0.65R) işlem planı uygundur.\n• 55–69: Eksik teyit veya izleme/gölge bölgesi; ek onay bekleyin.\n• 0–54: Çelişkili veya zayıf kurulum; pas geçin.'
     },
     market_tailwind: {
-        title: 'Lider Endeks Rüzgarı (BTC / XU100 / SPY)',
+        title: 'Lider Endeks Rüzgarı (SPY / QQQ)',
         category: 'Karar & Skorlama',
-        nedir: 'İncelenen varlığın bağlı olduğu ana piyasa liderinin (Kriptoda BTCUSDT, BIST\'te XU100.IS, ABD/Globalde SPY) trend yönünü kontrol eder.',
-        neSoyler: 'Ana piyasa sert düşerken tekil hissede/coinde çıkan Long tuzaklarını (veya boğa piyasasındaki Short tuzaklarını) erken uyarır.',
+        nedir: 'İncelenen ABD hissesinin veya ETF\'inin bağlı olduğu ana endeks liderinin (S&P 500 — SPY veya Nasdaq-100 — QQQ) trend yönünü kontrol eder.',
+        neSoyler: 'Ana ABD endeksleri düşerken tekil hissede çıkan Long tuzaklarını (veya boğa piyasasındaki Short tuzaklarını) erken uyarır.',
         nasil: '• İşlem yönü lider endeksle aynıysa +5 puan rüzgar desteği eklenir.\n• Lider endeks ters yöndeyse -10 puan kesilir ve kalkan uyarısı çıkar.'
     },
     mini_backtest: {
         title: '1000 Barlık Mini Backtest Karnesi',
         category: 'Karar & Skorlama',
         nedir: 'Ekrandaki 1000 barın geçmişinde aynı formasyon + Kırılan Çizgi ATR Stop + kademeli %20 TP1 / %80 TP2-Runner kurallarının geleceği görmeden (sıfır lookahead) simüle edilmesidir.',
-        neSoyler: 'Algoritmanın bu spesifik hisse/coin ve zaman diliminde tarihsel olarak yüzde kaç başarı ve kaç R getiri ürettiğini rakamla gösterir.',
+        neSoyler: 'Algoritmanın bu spesifik ABD hissesi / ETF\'i ve zaman diliminde tarihsel olarak yüzde kaç başarı ve kaç R getiri ürettiğini rakamla gösterir.',
         nasil: '• TP2: Tam hedefe ulaşan işlem (+R).\n• TP1: %61.8 hedefe ulaşıp kalan %80\'i Breakeven kapanan güvenli kâr.\n• SL: Stop-Loss olan işlem (-1.0R).'
     },
     poc_vwap: {
-        title: 'Hacim Profili (POC) & Kurumsal VWAP',
+        title: 'Hacim Profili (POC) & Anchored VWAP',
         category: 'Mum & Hacim',
-        nedir: 'POC (Point of Control) son 120 barda en yoğun işlemin döndüğü fiyat seviyesini, VWAP ise hacim ağırlıklı kurumsal ortalama maliyeti gösterir.',
-        neSoyler: 'Fiyatın önünde (Giriş ile TP1 arasında) kalın bir POC hacim düğümü varsa o bölge gizli satış/alış duvarı gibi çalışabilir; VWAP üstünde Long, altında Short kurulumlar kurumsal akışla uyumludur.',
-        nasil: '• Kırılım önünde POC duvarı tespit edilirse -6 puan uyarısı çıkar.\n• Fiyat VWAP ile yön uyumluysa +4 puan kurumsal destek eklenir.'
+        nedir: 'POC (Point of Control) son 120 barda en yoğun işlemin döndüğü fiyat seviyesini; Anchored VWAP ise 1D/1W grafiklerde yılbaşı (YTD) veya son 120 barın en düşük/yüksek majör pivotundan (4H\'de son seans/pivot) başlayan kurumsal hacim ağırlıklı ortalama maliyeti gösterir.',
+        neSoyler: 'Fiyatın önünde (Giriş ile TP1 arasında) kalın bir POC hacim düğümü varsa o bölge gizli satış/alış duvarı gibi çalışabilir; Anchored VWAP üstünde Long, altında Short kurulumlar kurumsal akışla uyumludur.',
+        nasil: '• Kırılım önünde POC duvarı tespit edilirse -6 puan uyarısı çıkar.\n• Fiyat Anchored VWAP ile yön uyumluysa Trend Rejimi bütçesi içinde kurumsal destek sağlar.'
     },
     obv_divergence: {
         title: 'OBV (Hacim Akışı) Uyumsuzluğu',
@@ -449,9 +449,9 @@ export const CONCEPTS = {
     potential_impact: {
         title: 'Olumlu / Olumsuz Potansiyel Etki Analizi',
         category: 'Karar & Skorlama',
-        nedir: 'Seçili ürünün sınıfını (Kripto, Emtia, BIST Hisse, ABD/Global Hisse, Döviz/Endeks) otomatik tanıyıp o ürünü etkileyen gerçek makro, fonlama, korelasyon, bilanço, portföy yoğunlaşması ve canlı haber akışını tek bir -10 / +10 etki puanında toplar.',
+        nedir: 'Seçili ABD hissesini veya ETF\'ini etkileyen makro göstergeleri (SPY, QQQ, VIX, ABD 10Y), bilanço takvimini (0–4 gün gap kalkanı), sektör/portföy yoğunlaşmasını ve canlı haber başlıklarını tek bir -10 / +10 etki puanında toplar.',
         neSoyler: 'Her dış etkenin ve her haber başlığının seçili formasyon yönüne göre (Long/Short) fiyatı destekleyip desteklemediğini doğrudan OLUMLU / OLUMSUZ / NÖTR etiketi ve sade Türkçe gerekçeyle gösterir.',
-        nasil: '• Üst araç çubuğundaki "Dış Etki" kutusu açıkken Birleşik Güven Skoruna kontrollü (-10 ile +6 puan) katkı sağlar; kapatıldığında yalnızca bilgi amaçlı görünür.\n• Hisse/emtia haber ve bilanço takvimi için Worker kodunun güncel (/news destekli) olması gerekir; kripto fonlama, korku endeksi ve korelasyon doğrudan tarayıcıda çalışır.'
+        nasil: '• Üst araç çubuğundaki "Dış Etki" kutusu açıkken Birleşik Güven Skoruna kontrollü (-10 ile +6 puan) katkı sağlar; kapatıldığında yalnızca bilgi amaçlı görünür.\n• ABD hisse/ETF haber ve bilanço takvimi için Worker kodunun güncel (/news destekli) olması gerekir.'
     },
     rsi_period: {
         title: 'RSI Periyodu (5–30)',
@@ -519,9 +519,9 @@ export const CONCEPTS = {
     relative_strength: {
         title: 'Piyasayı Yenen Göreceli Güç (William O\'Neil RS)',
         category: 'RSI & MTF',
-        nedir: 'Seçili hissenin veya coinin kendi lider endeksine (BIST 100, S&P 500 veya Bitcoin) göre son 20 ve 50 mumda ne kadar güçlü ya da zayıf performans gösterdiğini ölçer.',
-        neSoyler: 'Genel piyasa yükselirken geride kalan zayıf varlıklarla, piyasadan daha hızlı güçlenen gerçek liderleri birbirinden ayırır.',
-        nasil: '• Piyasa Lideri konumundaki varlıklarda yükseliş kurulumları +5 puan destek alır.\n• Piyasadan Zayıf varlıklarda yükseliş denemeleri -5 puan ile temkinli değerlendirilir.'
+        nedir: 'Seçili ABD hissesinin veya ETF\'inin kendi lider endeksine (SPY / QQQ) göre son 20 ve 50 mumda ne kadar güçlü ya da zayıf performans gösterdiğini ölçer.',
+        neSoyler: 'Genel piyasa yükselirken geride kalan zayıf hisselerle, endeksten daha hızlı güçlenen gerçek sektör liderlerini birbirinden ayırır.',
+        nasil: '• Piyasa Lideri konumundaki hisselerde yükseliş kurulumları Trend Rejimi bütçesi içinde destek alır.\n• Piyasadan Zayıf hisselerde yükseliş denemeleri temkinli değerlendirilir.'
     },
     profit_factor: {
         title: 'Kâr Faktörü, Beklenti & Maksimum Düşüş',
@@ -531,18 +531,18 @@ export const CONCEPTS = {
         nasil: '• Kâr Faktörü 1.6+ ve pozitif beklenti güçlü geçmiş olarak puanlanır; 0.85 altı zayıf geçmiş uyarısı verir.\n• Maksimum düşüş ve ardışık stop sayısı, o üründe psikolojik riskin ne kadar yüksek olduğunu gösterir.'
     },
     forecast_engine: {
-        title: 'Tahmin & Olasılık Motoru (18 Katmanlı Projeksiyon)',
+        title: 'Tahmin & Olasılık Motoru (Bağımsız 2. Görüş)',
         category: 'Karar & Skorlama',
-        nedir: 'Hissenin kendi 1000 mumluk geçmişinden 4 bağımsız modeli (Çift Ölçekli Tarih Tekerrürü, Trend & Liderlik, Aşırılık Freni, Kısa Vadeli Baskı) hisseye özel öğrenen ağırlıklarla birleştirir ve 500 gerçekçi gelecek senaryosu çalıştırır.',
-        neSoyler: 'Kesin fiyat kehaneti yerine önümüzdeki 5, 10 ve 20 mum için Yükseliş/Düşüş olasılığını, Temkinli–Orta–İyimser fiyat koridorunu, Asimetri avantajını, önce TP1\'e mi Stop\'a mı değme şansının yüksek olduğunu ve tahminin bozulacağı İptal Eşiğini gösterir.',
-        nasil: '• Güven A ve B dereceleri 4 modelin uzlaştığını ve üst zaman dilimiyle uyumlu olduğunu gösterir; D derecesi veya %45–%55 aralığı piyasanın kararsız olduğuna işarettir.\n• En verimli vade yanında yıldız (★) ile işaretlenir; üst çubuktaki "Projeksiyon" kutusundan grafik çizimini açıp kapatabilirsiniz.\n• Alt satırdaki Öz Doğruluk Karnesi, motorun o hissedeki geçmiş yön isabetini ve koridor başarısını şeffaf biçimde verir.\n• İptal Eşiği seviyesi kırılırsa senaryonun erken bozulduğunu bilerek temkinli olun.'
+        nedir: 'Formasyon yönünden, birleşik skordan ve dış etkiden tamamen bağımsız olarak yalnızca saf fiyat, oynaklık, analog tarih tekerrürü, trend/yapı ve üst vade verisiyle 4 modeli birleştirir ve 500 gerçekçi gelecek senaryosu çalıştırır.',
+        neSoyler: 'Döngüsel "çifte onay" yanlılığı olmadan önümüzdeki 5, 10 ve 20 mum için Yükseliş/Düşüş olasılığını, Temkinli–Orta–İyimser fiyat koridorunu (1D\'de hafta sonlarını atlayan iş günü zaman damgalarıyla), Asimetri avantajını, önce TP1\'e mi Stop\'a mı değme şansının yüksek olduğunu ve İptal Eşiğini gösterir.',
+        nasil: '• Güven A ve B dereceleri 4 bağımsız modelin uzlaştığını ve üst zaman dilimiyle uyumlu olduğunu gösterir; D derecesi veya %45–%55 aralığı piyasanın kararsız olduğuna işarettir.\n• En verimli vade yanında yıldız (★) ile işaretlenir; üst çubuktaki "Projeksiyon" kutusundan grafik çizimini açıp kapatabilirsiniz.\n• Alt satırdaki Öz Doğruluk Karnesi, motorun o hissedeki geçmiş yön isabetini ve koridor başarısını şeffaf biçimde verir.\n• İptal Eşiği seviyesi kırılırsa senaryonun erken bozulduğunu bilerek temkinli olun.'
     },
     radar_agent: {
         title: 'Radar Portföy Ajanı (Çok Adımlı Araştırma)',
         category: 'Karar & Skorlama',
-        nedir: 'Sinyal Radarında öne çıkan en güçlü 5 fırsatı tek tek inceleyen 4 adımlı yardımcı araştırma ajanıdır. Asla kendi başına emir göndermez; karar vermeden önce kör noktaları tarar.',
-        neSoyler: 'Adaylar için güncel haberleri, yaklaşan bilanço tarihlerini (gap riski), makro ortamı (VIX, Dolar Endeksi, Korku/Açgözlülük) ve aynı piyasa/sektörde aşırı yoğunlaşma riskini kontrol ederek en temiz 1 numaralı fırsatı ve kasa risk dağılımını çıkarır.',
-        nasil: '• Radarda tarama bittikten sonra "🤖 Ajanla Derin İncele" butonuna tıklayın.\n• Ajan sırasıyla: 1) Çifte Onay öncelikli adayları seçer, 2) Her biri için canlı haber/bilanço ve makro veriyi toplar, 3) Korelasyon ve kasa risk bütçesini denetler, 4) Yapay zeka portföy yöneticisiyle kıyaslayıp GİR / BEKLE / PAS GEÇ karar raporu sunar.\n• Yapay zeka anahtarı tanımlı olmasa bile yerel ön-rapor üretir ve tüm araştırmayı tek tıkla Gemini/ChatGPT sohbetine kopyalamanızı sağlar.'
+        nedir: 'Sinyal Radarında öne çıkan en güçlü 5 ABD hissesi / ETF adayını tek tek inceleyen 4 adımlı yardımcı araştırma ajanıdır. Asla kendi başına emir göndermez; karar vermeden önce kör noktaları tarar.',
+        neSoyler: 'Adaylar için güncel haberleri, yaklaşan bilanço tarihlerini (0–4 gün kritik gap riski), ABD makro ortamını (SPY, QQQ, VIX, DXY, ABD 10Y Tahvil Faizi, Altın), sektör ETF yoğunlaşmasını (SMH, XLK, XLF vb.) ve opsiyon özetini kontrol ederek en temiz 1 numaralı fırsatı ve kasa risk dağılımını çıkarır.',
+        nasil: '• Radarda tarama bittikten sonra "🤖 Ajanla Derin İncele" butonuna tıklayın.\n• Ajan sırasıyla: 1) Çifte Onay öncelikli adayları seçer, 2) Her biri için canlı haber/bilanço ve ABD makro verisini toplar, 3) Sektör ETF korelasyonu ve kasa risk bütçesini denetler, 4) Yapay zeka portföy yöneticisiyle kıyaslayıp GİR / BEKLE / PAS GEÇ karar raporu sunar.\n• Yapay zeka anahtarı tanımlı olmasa bile yerel ön-rapor üretir ve tüm araştırmayı tek tıkla Gemini/ChatGPT sohbetine kopyalamanızı sağlar.'
     },
     trade_coach: {
         title: 'Kişisel İşlem Koçu Ajanı (Hafızalı Disiplin)',
@@ -569,7 +569,35 @@ export const CONCEPTS = {
         title: '4 Ajanlı Yatırım Kurulu & Meta-Denetmen',
         category: 'Karar & Skorlama',
         nedir: 'Deterministik çekirdeğin (formasyon, plan, RSI, MTF, backtest, Monte Carlo) üstüne oturan 2 turlu çoklu-ajan karar kuruludur: Tur 1\'de Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel çalışır; Tur 2\'de Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler.',
-        neSoyler: 'Tek bir yapay zekanın onay yanlılığını kırar; Şeytanın Avukatı işleme karşı tez üretir, Öz-Denetim Meta-Denetmeni ise hem GİR hem de VETO (BEKLE/PAS GEÇ) kararlarını gerçek piyasa mumlarıyla ölçüp her ajanın güvenilirlik karnesini çıkarır.',
-        nasil: '• Yapay Zeka Analist kartındaki "🧠 4 Ajanlı Kurul" butonuna basın (AI anahtarı yoksa yerel ön-kurul üretilir ve "Kopyala" ile tüm 4 ajanlı prompt tek tıkla sohbete yapıştırılabilir).\n• Kurulun önerdiği risk çarpanını tek tıkla Pozisyon Boyutuna uygulayabilirsiniz.\n• 15+ kapanmış kurul kaydı biriktiğinde Öz-Denetim Meta-Denetmeni geçmiş ajan karnesini otomatik olarak Baş Hakeme hafıza brifingi olarak aktarır.'
+        neSoyler: 'Tek bir yapay zekanın onay yanlılığını kırar; Şeytanın Avukatı kod tabanlı killSwitch (EARNINGS_GAP, SL_BREACHED, MC_HIGH_STOP_RISK) ile kritik riskleri durdurur, aktif opsiyon planında hisse Supertrend (10,3) yerine opsiyon çıkış planını (TP1 %50 + 21 DTE / Zaman Stopu) esas alır.',
+        nasil: '• Yapay Zeka Analist kartındaki "🧠 4 Ajanlı Kurul" butonuna basın (AI anahtarı yoksa yerel ön-kurul üretilir ve "Kopyala" ile tüm 4 ajanlı prompt tek tıkla sohbete yapıştırılabilir).\n• Kurulun önerdiği risk çarpanını tek tıkla Pozisyon Boyutuna uygulayabilirsiniz.\n• 15+ kapanmış gerçek AI kurul kaydı (deterministik yedekler hariç) biriktiğinde Öz-Denetim Meta-Denetmeni geçmiş ajan karnesini otomatik olarak Baş Hakeme hafıza brifingi olarak aktarır.'
+    },
+    flexible_macro_shield: {
+        title: 'Esnek Makro Kalkan (SPY + VIX)',
+        category: 'Karar & Skorlama',
+        nedir: 'Yeni Long kırılımlara izin vermeden önce ABD ana piyasasının sağlıklı rejimde olduğunu doğrulayan canlı makro filtredir: SPY > EMA50 VE (VIX < 30 VEYA VIX < VIX_EMA20).',
+        neSoyler: 'Endeks düşüş trendindeyken veya volatilite panik seviyesinde yükselmeye devam ederken oluşan sahte Long kırılımlarını ve seri stopları engeller; VIX yüksek olsa bile düşüşe (VIX < VIX_EMA20) geçtiyse toparlanma kırılımlarını kaçırmaz.',
+        nasil: '• Radar üst şeridindeki "Esnek Kalkan" rozeti yeşilken yeni Long girişler aktiftir; kırmızıya döndüğünde yeni Long pozisyon açmak yerine nakitte veya korumada kalın.'
+    },
+    options_planner: {
+        title: 'ABD Opsiyon Kontrat Rehberi',
+        category: 'Karar & Skorlama',
+        nedir: 'ABD hisse/ETF kurulumundan HV20/HV60 volatilite sıkışması, ^VIX korku endeksi, bilanço takvimi ve Tahmin Motoru TP1 medyan süresini (medianBarsToTp1) kullanarak yönlü CALL/PUT veya Debit Spread çerçevesi üreten planlayıcıdır.',
+        neSoyler: 'Bilançoya 0–7 gün kala IV Crush riskini engeller, 8 gün ile vade (DTE) arasında kalan bilançolar için "vade içi bilanço" uyarısı verir ve ucuz primde aracı kurumda IV Rank ile Bid-Ask makası (<%5–8) teyidini hatırlatır.',
+        nasil: '• Hedef süresine göre 21–30 / 30–45 / 45–60 / 60–90 DTE ve Delta bandını seçer.\n• Opsiyonda hisse Supertrend (10,3) yerine Theta korumalı çıkış uygulanır: TP1\'de %50 kâr al + kalan için Zaman Stopu / 21 DTE (veya bilanço öncesi) çıkışı.'
+    },
+    hybrid_exit_4h: {
+        title: '4H Opsiyonel Hibrit Çıkış (C5)',
+        category: 'Karar & Skorlama',
+        nedir: '4H ABD seans hizalı (2 blok/gün) kurulumlar için isteğe bağlı sunulan hibrit kâr alma stratejisidir: fiyat +2R seviyesine ulaştığında pozisyonun %40\'ında kâr realize edilir, kalan %60 ise Başabaş (BE) tabanı ve Supertrend (10, 3) ile taşınır.',
+        neSoyler: '4H vadede orta vadeli dalgalanmalarda +2R kârı cebinize erken kilitleyip kalan büyük parçayla ana trend koşusunu yakalamanızı dengeler.',
+        nasil: '• Varsayılan çıkış standart %20 TP1 / %80 Supertrend (10, 3) kuralıdır; 4H\'de daha erken kâr kilitlemek istediğinizde Hibrit C5 modunu seçebilirsiniz.'
+    },
+    portfolio_profiles: {
+        title: 'Faz 4 Portföy Profilleri (P1 Dengeli & P2 Büyüme)',
+        category: 'Karar & Skorlama',
+        nedir: 'Çoklu zaman diliminde (1W, 1D, 4H) toplam 12 eşzamanlı slot (TF başı maks. 4 slot) ve aynı sembolde üst TF öncelikli (1W > 1D > 4H) tek pozisyon kuralıyla çalışan iki hazır risk profilidir.',
+        neSoyler: 'P1 Dengeli profili tüm vadelerde eşit %0.85R riskle düşük dalgalanma hedefler; P2 Büyüme profili ise haftalık kırılımlara %1.25R, günlük ve 4H kırılımlara %1.0R ağırlık vererek trend getirisini büyütür.',
+        nasil: '• Portföy ve Pozisyon Boyutu hesaplamalarında kendi risk iştahınıza göre P1 Dengeli veya P2 Büyüme profilini temel alın; aynı sektör ETF\'inde aşırı yoğunlaşmadan kaçının.'
     }
 };
