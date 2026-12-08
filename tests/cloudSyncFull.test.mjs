@@ -65,7 +65,8 @@ test('Full Cloud Sync: sanitizes all Faz 4 & UI preferences with strict bounds a
         regimeGate: 'strict',
         vixMax: 25,
         dirFilter: 'bull',
-        minQuality: 80
+        minQuality: 80,
+        minVolRatio: 1.2
     });
 
     // Invalid / out-of-range values fall back safely
@@ -108,10 +109,11 @@ test('Full Cloud Sync: sanitizes all Faz 4 & UI preferences with strict bounds a
         maxPerSector: 0,
         riskPct: 10,
         initialCapital: 100,
-        regimeGate: 'ema50',
+        regimeGate: 'flexible',
         vixMax: 100,
-        dirFilter: 'all',
-        minQuality: 98
+        dirFilter: 'bull',
+        minQuality: 98,
+        minVolRatio: 1.2
     });
 });
 

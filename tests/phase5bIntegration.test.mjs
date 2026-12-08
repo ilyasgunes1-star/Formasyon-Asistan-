@@ -1,29 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildOptionsContractPlan, calcHistoricalVolatility } from '../js/optionsPlanner.js?v=20261207o1';
-import { buildForecastReport } from '../js/forecastEngine.js?v=20261207o1';
-import { buildAnalystContext } from '../js/aiAnalyst.js?v=20261207o1';
+import { buildOptionsContractPlan, calcHistoricalVolatility } from '../js/optionsPlanner.js?v=20261208b1';
+import { buildForecastReport } from '../js/forecastEngine.js?v=20261208b1';
+import { buildAnalystContext } from '../js/aiAnalyst.js?v=20261208b1';
 import {
     buildCommitteeContext,
     buildDeterministicCommitteeReport,
     buildSpecialistPrompts,
     buildJudgePrompt
-} from '../js/agentCommittee.js?v=20261207s1';
+} from '../js/agentCommittee.js?v=20261208b1';
 import {
     AGENT_MACRO_SPECS,
     analyzeRadarConcentration,
     scanHeadlineRisks,
     buildRadarAgentPrompts
-} from '../js/radarAgent.js?v=20261207o1';
+} from '../js/radarAgent.js?v=20261208b1';
 import {
     computeSelfAuditReport,
     buildCommitteeReliabilityBrief
-} from '../js/selfAuditAgent.js?v=20261207o1';
+} from '../js/selfAuditAgent.js?v=20261208b1';
 import {
+    buildBenchmarkRegimeTimeline,
+    buildVixTimelineWithEma20,
     simulatePortfolioWalkForward,
+    buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from '../js/portfolioBacktest.js?v=20261207r1';
+} from '../js/portfolioBacktest.js?v=20261208b1';
 
 function makeDailyBars(count = 260, startPrice = 100, startUnix = 1640995200) {
     // startUnix = 2022-01-01 00:00:00 UTC; advance by business days
@@ -351,4 +354,100 @@ test('Faz 5B (6): portfolioBacktest enforces maxPerSector, computes rolling12m, 
 
     const md = formatPortfolioReportMarkdown(sim, { universeLabel: 'S&P 500', timeframe: '1d' });
     assert.ok(md.includes('Metodoloji Notu') && md.includes('survivorship bias'), 'Markdown report must include honest methodology note');
+});
+
+test('Faz 5B (7): portfolioBacktest supports flexible regimeGate, minVolRatio, hybrid_c5 exit, rankByVolume & Buy-Hold benchmarkComparison', () => {
+    const day = 86400;
+    const tStart = Date.UTC(2024, 0, 2) / 1000;
+
+    // 100 günlük yükselen SPY (100 -> 130, EMA50 üstü) + son 10 günde sert düşüş (EMA50 altı)
+    const spyBars = Array.from({ length: 100 }, (_, i) => {
+        const close = i < 90
+            ? Number((100 + i * 0.35).toFixed(2))
+            : Number((131 - (i - 89) * 3.2).toFixed(2));
+        return { time: tStart + i * day, open: close, high: close * 1.01, low: close * 0.99, close, volume: 5_000_000 };
+    });
+    // VIX: ilk 75 gün ~16 (sakin), 75-84 arası 36 (panik >=30 ve EMA20 üstü), 85+ 18
+    const vixBars = Array.from({ length: 100 }, (_, i) => {
+        const close = (i >= 75 && i <= 84) ? 36 : 16;
+        return { time: tStart + i * day, open: close, high: close, low: close, close, volume: 0 };
+    });
+
+    const spyTl = buildBenchmarkRegimeTimeline(spyBars);
+    const vixTl = buildVixTimelineWithEma20(vixBars);
+
+    const tGood1 = tStart + 60 * day; // SPY > EMA50, VIX 16 -> PASS
+    const tGood2 = tStart + 65 * day; // SPY > EMA50, VIX 16 -> PASS
+    const tPanicVix = tStart + 78 * day; // SPY > EMA50, VIX 36 (>30 & >EMA20) -> BLOCKED by flexible
+    const tBearSpy = tStart + 96 * day; // SPY < EMA50 -> BLOCKED by flexible
+
+    const entries = [
+        {
+            symbol: 'AAPL',
+            benchSymbol: 'SPY',
+            backtest: {
+                allTrades: [
+                    // Geçer: volRatio 1.8, hybridC5R = 3.2
+                    { time: tGood1, exitTime: tGood1 + 4 * day, hybridC5ExitTime: tGood1 + 5 * day, dir: 'bull', name: 'Üçgen', quality: 80, volRatio: 1.8, outcome: 'TP2', rVal: 1.5, runnerR: 2.0, hybridC5R: 3.2 },
+                    // Atlanır (düşük hacim): volRatio 0.9 < 1.2
+                    { time: tGood2, exitTime: tGood2 + 4 * day, hybridC5ExitTime: tGood2 + 5 * day, dir: 'bull', name: 'Üçgen', quality: 92, volRatio: 0.9, outcome: 'TP2', rVal: 2.0, runnerR: 2.2, hybridC5R: 2.5 },
+                    // Atlanır (Esnek Kalkan - VIX panik)
+                    { time: tPanicVix, exitTime: tPanicVix + 4 * day, hybridC5ExitTime: tPanicVix + 5 * day, dir: 'bull', name: 'Üçgen', quality: 88, volRatio: 1.6, outcome: 'SL', rVal: -1.0, runnerR: -1.0, hybridC5R: -1.0 },
+                    // Atlanır (Esnek Kalkan - SPY < EMA50)
+                    { time: tBearSpy, exitTime: tBearSpy + 3 * day, hybridC5ExitTime: tBearSpy + 3 * day, dir: 'bull', name: 'Üçgen', quality: 85, volRatio: 1.9, outcome: 'SL', rVal: -1.0, runnerR: -1.0, hybridC5R: -1.0 }
+                ]
+            }
+        },
+        {
+            symbol: 'MSFT',
+            benchSymbol: 'SPY',
+            backtest: {
+                allTrades: [
+                    // Aynı tGood1 barında AAPL'den daha yüksek kalite (95) ama daha düşük volRatio (1.3) -> rankByVolume=true & maxConcurrent=1 iken AAPL öne geçmeli
+                    { time: tGood1, exitTime: tGood1 + 4 * day, hybridC5ExitTime: tGood1 + 5 * day, dir: 'bull', name: 'Bayrak', quality: 95, volRatio: 1.3, outcome: 'TP2', rVal: 1.2, runnerR: 1.4, hybridC5R: 1.6 },
+                    // tGood2 + 2 gün sonra ikinci geçerli işlem (eğri ve benchmark için >=2 işlem)
+                    { time: tGood2 + 2 * day, exitTime: tGood2 + 12 * day, hybridC5ExitTime: tGood2 + 12 * day, dir: 'bull', name: 'Bayrak', quality: 84, volRatio: 1.7, outcome: 'TP2', rVal: 1.6, runnerR: 2.1, hybridC5R: 2.8 }
+                ]
+            }
+        }
+    ];
+
+    const sim = simulatePortfolioWalkForward(entries, {
+        initialCapital: 10000,
+        riskPct: 2.0,
+        maxConcurrent: 1,
+        regimeGate: 'flexible',
+        minVolRatio: 1.2,
+        exitMode: 'hybrid_c5',
+        rankByVolume: true,
+        benchmarkTimelines: { SPY: spyTl },
+        vixTimeline: vixTl,
+        includeTrades: true
+    });
+
+    assert.equal(sim.skippedByVolume, 1, 'Trade with volRatio 0.9 must be skipped when minVolRatio=1.2');
+    assert.equal(sim.skippedByRegime, 2, 'VIX panic & SPY<EMA50 trades must be skipped by flexible regimeGate');
+    assert.equal(sim.takenTrades, 2, '2 valid trades should be taken');
+    assert.equal(sim.trades[0].symbol, 'AAPL', 'rankByVolume=true must prioritize AAPL (volRatio 1.8) over MSFT (volRatio 1.3) on same bar');
+    assert.equal(sim.trades[0].pnlR, 3.2, 'exitMode hybrid_c5 must use hybridC5R');
+    assert.equal(sim.trades[1].pnlR, 2.8, '2nd trade must also use hybridC5R');
+
+    // Buy & Hold Benchmark Comparison
+    const bc = sim.benchmarkComparison;
+    assert.ok(bc && bc.ready, 'benchmarkComparison must be ready');
+    assert.equal(bc.symbol, 'SPY');
+    assert.ok(bc.returnPct > 0, `SPY Buy-Hold return should be positive, got ${bc.returnPct}`);
+    assert.ok(Number.isFinite(bc.maxDrawdownPct) && bc.maxDrawdownPct >= 0);
+    assert.equal(bc.alphaPct, Number((sim.totalReturnPct - bc.returnPct).toFixed(1)));
+    assert.equal(bc.beatBenchmark, bc.alphaPct > 0);
+    assert.ok(Array.isArray(bc.curve) && bc.curve.length >= 2);
+
+    // Markdown report contains Buy & Hold comparison row
+    const md = formatPortfolioReportMarkdown(sim, { universeLabel: 'US Test', timeframe: '4h' });
+    assert.ok(md.includes('📊 Endeks Al-Tut Kıyaslaması (SPY)'), 'Markdown must include Buy & Hold comparison line');
+    assert.ok(md.includes('4H C5 Hibrit'), 'Markdown must label hybrid_c5 exit mode');
+
+    // SVG chart includes dashed benchmark polyline
+    const svg = buildPortfolioSvgChart(sim.curve, sim.config.initialCapital, bc.curve);
+    assert.ok(svg.includes('stroke="#94a3b8"') && svg.includes('stroke-dasharray="4 3"'), 'SVG chart must draw dashed benchmark polyline');
 });
