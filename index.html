@@ -275,7 +275,7 @@
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkSupertrend" type="checkbox" checked class="accent-emerald-400"><span>Supertrend</span></label>
                             <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend kâr takip açıklaması">?</button>
                         </span>
-                        <span class="inline-flex items-center gap-1" data-tip-title="Lider Endeks Rüzgarı" data-tip="Ana piyasa liderinin (BTCUSDT, XU100.IS veya SPY) trendini kontrol ederek akıntıya ters tuzaklarda skoru dengeler.">
+                        <span class="inline-flex items-center gap-1" data-tip-title="Lider Endeks Rüzgarı" data-tip="Ana piyasa liderinin (SPY / QQQ) trendini kontrol ederek akıntıya ters tuzaklarda skoru dengeler.">
                             <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkBench" type="checkbox" checked class="accent-sky-400"><span>Endeks Rüzgarı</span></label>
                             <button type="button" data-concept="market_tailwind" class="help-dot help-dot-xs" aria-label="Endeks Rüzgarı açıklaması">?</button>
                         </span>
@@ -997,7 +997,7 @@
                     <div class="flex items-center gap-1 flex-wrap min-w-0">
                         <span class="w-5 h-5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono text-[11px] font-bold flex items-center justify-center">🎯</span>
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">Opsiyon Rehberi</h2>
-                        <span class="help-dot" data-tip-title="ABD Opsiyon Kontrat Rehberi" data-tip="Hisse grafiği, HV20/HV60 volatilite sıkışması, ^VIX korku endeksi, bilanço takvimi (IV Crush) ve Tahmin Motoru ETA süresinden yönlü CALL/PUT veya Debit Spread çerçevesi çıkarır.">?</span>
+                        <button type="button" data-concept="options_planner" class="help-dot" data-tip-title="ABD Opsiyon Kontrat Rehberi" data-tip="Hisse grafiği, HV20/HV60 volatilite sıkışması, ^VIX korku endeksi, bilanço takvimi (IV Crush) ve Tahmin Motoru ETA süresinden yönlü CALL/PUT veya Debit Spread çerçevesi çıkarır.">?</button>
                     </div>
                     <span id="optStatusBadge" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc">BEKLENİYOR</span>
                 </div>
@@ -1107,9 +1107,9 @@
                         <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-appbg/80 border border-emerald-500/30 text-emerald-200">4H / 1D / 1W • %20/%80 Runner</span>
                     </div>
                     <ul class="space-y-1 text-[11px] text-slate-200 list-disc pl-4">
-                        <li><b class="text-cyan-300">Öncelik sırası:</b> <b>Esnek Makro Kalkan</b> (SPY &gt; EMA50 ve VIX &lt; 30 veya &lt; VIX EMA20) açıkken, <b>&ge;1.2x kırılım hacmi</b> + <b>🎯 Çifte Onay</b> + <b>80+ puan</b> + taze kırılım (0–1 mum).</li>
-                        <li><b class="text-emerald-300">Kâr motoru:</b> Hissede TP1'de <b>%20</b> kâr alıp stopu başabaşa çekin, kalan <b>%80</b>'i <b>Supertrend (10, 3)</b> ile sürün; opsiyonda TP1'de <b>%50</b> + Zaman Stopu / <b>21 DTE</b> çıkışı uygulayın.</li>
-                        <li><b class="text-amber-300">Kasa koruması:</b> İşlem başı temel risk <b>1R = %0.85–%1.0</b> (maks. 12 slot, TF başı 4 slot, aynı sembolde üst TF öncelikli tek pozisyon).</li>
+                        <li><b class="text-cyan-300">Öncelik sırası:</b> <b>Esnek Makro Kalkan</b> (SPY &gt; EMA50 ve VIX &lt; 30 veya &lt; VIX EMA20) açıkken, varsayılan <b>Long-only</b>, <b>&ge;1.2x kırılım hacmi</b>, <b>1W &gt; 1D &gt; 4H</b> üst TF önceliği ve <b>1W/4H Sektör Breadth (&gt;%50)</b>.</li>
+                        <li><b class="text-emerald-300">Hisse vs Opsiyon Çıkışı:</b> Hissede <b>TP1 %20 + %80 Supertrend (10, 3)</b> (4H'de opsiyonel <b>Hibrit C5: +2R %40 / %60 BE + Supertrend</b>); opsiyonda <b>TP1 %50 + Zaman Stopu / 21 DTE</b>, <b>IV Crush &le;7g</b> engeli, vade içi bilanço uyarısı ve aracı kurumda <b>IV Rank &amp; Bid-Ask (&lt;%5–8)</b> teyidi.</li>
+                        <li><b class="text-amber-300">Portföy Profilleri:</b> <b>P1 Dengeli (%0.85)</b> veya <b>P2 Büyüme (1W %1.25 / 1D %1.0 / 4H %1.0)</b> — toplam 12 slot, TF başı 4 slot, aynı sembolde üst TF öncelikli tek pozisyon.</li>
                     </ul>
                 </div>
 
@@ -1197,7 +1197,7 @@
                         <h4 class="font-bold text-white text-xs">3. Zaman Dilimi &amp; Canlı Filtre İpucu</h4>
                         <p class="text-slate-300"><b class="text-amber-300">1W (Öncelik 1):</b> Esnek Kalkan + &ge;1.2x Hacim + Sektör Genişliği (&gt;%50 EMA50 üstü) + Hacim Sıralaması.</p>
                         <p class="text-slate-300"><b class="text-sky-300">1D (Öncelik 2):</b> Esnek Kalkan + &ge;1.2x Hacim ile ana ABD hisse swing ve 30–60 DTE opsiyon taraması.</p>
-                        <p class="text-slate-300"><b class="text-emerald-300">4H (Öncelik 3):</b> ABD seans hizalı (2 blok/gün) kısa-orta swing; Esnek Kalkan + &ge;1.2x Hacim + Sektör Genişliği + Hacim Sıralaması.</p>
+                        <p class="text-slate-300"><b class="text-emerald-300">4H (Öncelik 3):</b> ABD seans hizalı (2 blok/gün) kısa-orta swing; Esnek Kalkan + &ge;1.2x Hacim + Sektör Breadth (&gt;%50) + opsiyonel <b>Hibrit C5 (+2R %40 / %60 BE + Supertrend)</b>.</p>
                         <p class="text-slate-400"><b class="text-slate-200">Öz-Denetim:</b> 15+ kapalı gerçek AI Kurul kaydı birikince <b>netVetoEdgeR</b> skorundan kurul katkısını ölçün.</p>
                     </div>
                     <div class="bg-card border border-rose-500/30 rounded-xl p-3.5 space-y-1.5 text-[11px]">
@@ -1233,7 +1233,7 @@
             <div class="px-5 py-3.5 bg-card border-b border-borderc flex items-center justify-between">
                 <div>
                     <h3 class="text-sm font-bold text-white">Favori İzleme Listesi Yönetimi</h3>
-                    <p class="text-[11px] text-slate-400 mt-0.5">Takip ettiğiniz hisse, coin ve emtiaları ekleyin, sıralayın veya yedekleyin</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Takip ettiğiniz ABD hisse ve ETF'lerini ekleyin, sıralayın veya yedekleyin</p>
                 </div>
                 <button id="closeFavModalBtn" type="button" aria-label="Favoriler penceresini kapat" class="text-slate-400 hover:text-white px-2 py-1 rounded-lg text-sm">✕</button>
             </div>
