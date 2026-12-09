@@ -33,9 +33,7 @@ import {
 import { analyzeRSI } from './rsiEngine.js?v=20261209a5';
 import {
     analyzeMtf,
-    buildTradePlan,
-    runMiniBacktest,
-    calcBacktestFeedback
+    buildTradePlan
 } from './tradePlanAndBacktest.js?v=20261209a5';
 import { buildForecastReport } from './forecastEngine.js?v=20261209a5';
 import { TF_SECONDS, getUpperTf } from './dataService.js?v=20261209a5';
@@ -53,14 +51,10 @@ export const SIGNAL_SCORE_COMPONENTS = Object.freeze([
     { key: 'mtf', label: 'MTF (+12/−18)', group: 'score' },
     { key: 'bench', label: 'Endeks Rüzgarı (+5/−10)', group: 'score' },
     { key: 'adx', label: 'ADX Rejimi', group: 'score' },
-    { key: 'chopPenalty', label: 'Testere Cezası (−6)', group: 'score' },
     { key: 'liquiditySweep', label: 'Likidite Süpürme', group: 'score' },
     { key: 'clvRvol', label: 'CLV/RVOL Kırılım Kalitesi', group: 'score' },
-    { key: 'exhaustion', label: 'Tükeniş Kırılımı Cezası', group: 'score' },
-    { key: 'postBreakoutCandle', label: 'Kırılım Sonrası Ters Mum Cezası', group: 'score' },
     { key: 'pocVwap', label: 'POC/VWAP', group: 'score' },
     { key: 'obv', label: 'OBV', group: 'score' },
-    { key: 'btFeedback', label: 'Geçmiş Test Geri Bildirimi', group: 'score' },
     { key: 'trendVcp', label: 'Trend Şablonu/VCP', group: 'score' },
     { key: 'ema', label: 'EMA50/200 Uyum & Uzama', group: 'score' },
     { key: 'structure', label: 'BOS/CHoCH', group: 'score' },
@@ -101,7 +95,6 @@ function isAllDefault(comps) {
  *  - useMtf, useMtfWalls, useBench, hybridExit4h
  *  - benchCtx ({ benchData, benchBars }), extraCtx ({ mtfDataOverride, impactMod, earningsDaysAway, radarVerified })
  *  - nowSec (canlı son mum tespiti için; varsayılan Date.now()) veya liveLastBar (doğrudan)
- *  - btFeedbackProvider(ctx) → btFeedback | null (varsayılan: bars üzerinde runMiniBacktest)
  */
 export function prepareSignalContext(bars, opts = {}) {
     const timeframe = opts.timeframe || '1d';
@@ -262,30 +255,15 @@ export function prepareSignalContext(bars, opts = {}) {
         cdlScore: cdlAlign.effectiveScore,
         extraImpactMod: (extraCtx && Number.isFinite(Number(extraCtx.impactMod))) ? Number(extraCtx.impactMod) : 0,
         extraEarningsDays: (extraCtx && Number.isFinite(Number(extraCtx.earningsDaysAway))) ? Number(extraCtx.earningsDaysAway) : null,
-        _btFeedbackDone: false,
-        _btFeedback: null,
         _forecastDone: false,
         _forecast: null
     });
     return ctx;
 }
 
-function getContextBtFeedback(ctx) {
-    if (!ctx._btFeedbackDone) {
-        ctx._btFeedbackDone = true;
-        if (typeof ctx.opts.btFeedbackProvider === 'function') {
-            ctx._btFeedback = ctx.opts.btFeedbackProvider(ctx) || null;
-        } else {
-            const backtest = runMiniBacktest(ctx.bars, ctx.pivotN, ctx.atrArr, ctx.scaleMode, ctx.strictTouches);
-            ctx._btFeedback = calcBacktestFeedback(backtest, ctx.pat.conceptKey);
-        }
-    }
-    return ctx._btFeedback;
-}
-
-// Tahmin motoru totalScore/btFeedback girdilerini kullanmaz (döngüsel onayı önlemek için hariç tutulur);
+// Tahmin motoru totalScore girdisini kullanmaz (döngüsel onayı önlemek için hariç tutulur);
 // bu yüzden aynı bağlamda tek kez hesaplanıp tüm bileşen kombinasyonlarında paylaşılabilir.
-function getContextForecast(ctx, totalScore, btFeedback) {
+function getContextForecast(ctx, totalScore) {
     if (!ctx._forecastDone) {
         ctx._forecastDone = true;
         ctx._forecast = buildForecastReport({
@@ -306,7 +284,7 @@ function getContextForecast(ctx, totalScore, btFeedback) {
             candle: ctx.candle,
             plan: ctx.plan,
             totalScore,
-            btFeedback
+            btFeedback: null
         });
     }
     return ctx._forecast;
@@ -343,7 +321,7 @@ export function scoreSignalContext(ctx, components = null) {
     };
     if (qmComponents) qmBase.components = qmComponents;
 
-    let qualMods = calcSignalQualityModifiers(qmBase);
+    const qualMods = calcSignalQualityModifiers(qmBase);
 
     const computeScoreInfo = qm => {
         const raw = Math.max(0, Math.min(100, ctx.patScore + candlePart + rsiPart + mtfPart + benchPart + qm.totalMod + ctx.extraImpactMod));
@@ -366,17 +344,8 @@ export function scoreSignalContext(ctx, components = null) {
 
     let scoreInfo = computeScoreInfo(qualMods);
     let totalScore = scoreInfo.totalScore;
-    let btFeedback = null;
-
-    // 3) 2. Aşama: Sadece güçlü adaylarda (60+ puan) Mini Backtest geri bildirimi
-    if (pat && totalScore >= 60 && comps.btFeedback) {
-        btFeedback = getContextBtFeedback(ctx);
-        if (btFeedback && btFeedback.mod !== 0) {
-            qualMods = calcSignalQualityModifiers({ ...qmBase, btFeedback });
-            scoreInfo = computeScoreInfo(qualMods);
-            totalScore = scoreInfo.totalScore;
-        }
-    }
+    // Not: Geçmiş test geri bildirimi (Mini Backtest) skora katkı vermediği için radar hattında hesaplanmaz;
+    // bilgi rozeti yalnızca ana grafik analizinde gösterilir.
 
     const fcOut = {
         forecastGrade: null,
@@ -394,7 +363,7 @@ export function scoreSignalContext(ctx, components = null) {
     };
 
     if (pat && totalScore >= 58 && bars.length >= 40) {
-        const fc = getContextForecast(ctx, totalScore, btFeedback);
+        const fc = getContextForecast(ctx, totalScore);
         if (fc && fc.ready) {
             const fh = fc.horizons[fc.bestHorizon] || fc.horizons[10];
             fcOut.forecastGrade = fc.confidenceGrade;
@@ -438,7 +407,6 @@ export function scoreSignalContext(ctx, components = null) {
         totalScore,
         scoreInfo,
         qualMods,
-        btFeedback,
         candlePart,
         rsiPart,
         mtfPart,

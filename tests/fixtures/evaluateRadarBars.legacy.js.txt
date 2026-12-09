@@ -201,32 +201,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
 
     let scoreInfo = computeScoreInfo(qualMods);
     let totalScore = scoreInfo.totalScore;
-    let btFeedback = null;
-
-    // 3) 2. Aşama: Sadece güçlü adaylarda (58+ puan) Mini Backtest + Tahmin & Olasılık Motorunu çalıştır
-    // (100 hissenin tamamında hızı düşürmeden ana grafikle birebir puan ve olasılık uyumu sağlar)
-    if (pat && totalScore >= 60) {
-        const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
-        btFeedback = calcBacktestFeedback(backtest, pat.conceptKey);
-        if (btFeedback && btFeedback.mod !== 0) {
-            qualMods = calcSignalQualityModifiers({
-                pat,
-                dir,
-                adxLast: adx.last,
-                pocVwapAlign,
-                obvData,
-                btFeedback,
-                trendVcp,
-                marketStructure,
-                relStrength,
-                emaStretch,
-                chopProfile,
-                postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
-            });
-            scoreInfo = computeScoreInfo(qualMods);
-            totalScore = scoreInfo.totalScore;
-        }
-    }
+    const btFeedback = null;
 
     let forecastGrade = null;
     let forecastDir = null;

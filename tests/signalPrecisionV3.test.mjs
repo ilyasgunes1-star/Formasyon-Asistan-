@@ -249,5 +249,13 @@ test('Signal Precision v3 (4): RSI extreme-zone/delta filter, 26-bar freshness, 
     assert.equal(qm.isOverextended, true);
     assert.equal(qm.isExhaustionBreakout, true);
     assert.equal(qm.postBreakoutCandleWarning, true);
-    assert.ok(qm.emaMod < 0 && qm.qualityMod < 0);
+    assert.ok(qm.emaMod < 0);
+    // Tükeniş ve ters mum ek puan cezası taşımaz: bu sinyalleri güvenlik tavanları (64 / 60) zaten 70+ altında tutar
+    const qmPlain = calcSignalQualityModifiers({
+        pat: { ...mockPatBreakout, rvol: 1.1 },
+        dir: 'bull',
+        adxLast: { adx: 26, dir: 'bull' },
+        emaStretch: stretch
+    });
+    assert.equal(qm.qualityMod, qmPlain.qualityMod);
 });
