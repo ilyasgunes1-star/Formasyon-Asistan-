@@ -19,7 +19,11 @@ import {
     calcPeriodStats,
     simulateSlotPortfolio,
     clusterBootstrapAvgR,
-    THRESHOLD_SWEEP
+    THRESHOLD_SWEEP,
+    breakdownTradesByKey,
+    candleBreakdownKey,
+    CANDLE_NONE_KEY,
+    CANDLE_CONFLICT_KEY
 } from '../js/signalBacktest.js';
 import {
     parseCliArgs,
@@ -255,6 +259,16 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
         assert.match(markdown, /2023–2026 \(İleri Test\)/);
         assert.match(markdown, /## D\. Slot sınırlı portföy \(4 slot/);
         assert.match(markdown, /## E\. Eşik hassasiyeti/);
+        assert.match(markdown, /## F\. Formasyon ve mum türü kırılımı/);
+        assert.match(markdown, /### F1\. Formasyon türü — tam sistem/);
+        assert.match(markdown, /### F4\. Kırılım mumu türü — yalın formasyon/);
+        assert.equal(report.breakdowns.length, 4);
+        const pb = report.breakdowns.find(b => b.id === 'pattern_base');
+        const baseTrades = base.stats.all.trades;
+        assert.equal(pb.rows.reduce((a, r) => a + r.stats.all.trades, 0), baseTrades, 'tür kırılımı işlemleri eksiksiz paylaştırmalı');
+        const cb = report.breakdowns.find(b => b.id === 'candle_base');
+        assert.equal(cb.rows.reduce((a, r) => a + r.stats.all.trades, 0), baseTrades);
+        for (const r of pb.rows) assert.ok(r.key && r.key !== 'Bilinmeyen', 'her işlemin formasyon adı olmalı');
         const byId = id => report.variants.find(v => v.id === id);
         assert.deepEqual(byId('thr_70').stats, full.stats, 'eşik 70 = tam sistem');
         assert.deepEqual(byId('thr_70_noMc').stats, byId('loo_forecastCap').stats, 'eşik 70 MC tavansız = MC tavanı çıkarılmış');
@@ -263,7 +277,8 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
         assert.ok(report.portfolio.some(r => r.rankBy === 'random' && r.randomBand));
         assert.ok(report.portfolio.some(r => r.rankBy === 'smart' && r.pctVsRandom));
         // Kısa özet: varyant başına tek satır
-        assert.ok(markdown.split('\n').length < report.variants.length + report.portfolio.length + 50);
+        const typeRows = report.breakdowns.reduce((a, b) => a + Math.max(1, b.rows.length), 0);
+        assert.ok(markdown.split('\n').length < report.variants.length + report.portfolio.length + typeRows + 70);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
@@ -337,4 +352,51 @@ test('signalBacktest: eşik hassasiyeti varyantları minimum skoru uygular', () 
     for (const tr of run.trades.thr_55) assert.ok(tr.score >= 55);
     for (const tr of run.trades.thr_80) assert.ok(tr.score >= 80);
     assert.ok(run.trades.thr_55.length >= 1, 'düşük eşikte işlem olmalı');
+});
+
+test('signalBacktest: mum etiketi — teyit adı, ters yönlü mum, teyit yok', () => {
+    assert.equal(candleBreakdownKey(null, 'bull'), CANDLE_NONE_KEY);
+    assert.equal(candleBreakdownKey({ found: false, name: 'X' }, 'bull'), CANDLE_NONE_KEY);
+    assert.equal(candleBreakdownKey({ found: true, dir: 'bear', name: 'Ayı Yutan (Engulfing)' }, 'bull'), CANDLE_CONFLICT_KEY);
+    assert.equal(candleBreakdownKey({ found: true, dir: 'bull', name: 'Boğa Yutan (Engulfing)' }, 'bull'), 'Boğa Yutan (Engulfing)');
+});
+
+test('signalBacktest: tür kırılımı — diğerlerine göre fark, Eğitim/İleri ayrımı ve değerlendirme', () => {
+    const t = y => Math.floor(Date.UTC(y, 5, 1) / 1000);
+    const symbolTrades = [];
+    for (let i = 0; i < 40; i++) {
+        const list = [];
+        for (let k = 0; k < 4; k++) {
+            const noise = ((i * 7 + k * 3) % 5) * 0.1 - 0.2; // -0.2..+0.2
+            // İyi: Eğitimde ve İleride diğerlerinden 1R iyi
+            list.push({ entryTime: t(2015), r: 1 + noise, pattern: 'İyi' });
+            list.push({ entryTime: t(2024), r: 1 + noise, pattern: 'İyi' });
+            // Kötü: Eğitimde kötü, İleride de kötü
+            list.push({ entryTime: t(2012), r: -1 + noise, pattern: 'Kötü' });
+            list.push({ entryTime: t(2025), r: -1 + noise, pattern: 'Kötü' });
+            // Dönen: Eğitimde kötü, İleride iyi
+            list.push({ entryTime: t(2021), r: -1 + noise, pattern: 'Dönen' });
+            list.push({ entryTime: t(2023), r: 1 + noise, pattern: 'Dönen' });
+            list.push({ entryTime: t(2018), r: -1 / 3 + noise, pattern: 'Orta' }); // diğerlerinin Eğitim ortalaması
+        }
+        if (i < 2) list.push({ entryTime: t(2016), r: 5, pattern: 'Nadir' });
+        symbolTrades.push({ symbol: `S${i}`, trades: { full: list } });
+    }
+    const res = breakdownTradesByKey(symbolTrades, 'full', 'pattern', { iterations: 300 });
+    const row = k => res.rows.find(r => r.key === k);
+    assert.equal(res.rows[0].segments.train.trades >= res.rows[res.rows.length - 1].segments.train.trades, true, 'Eğitim işlem sayısına göre sıralı');
+    assert.equal(row('İyi').segments.train.trades, 160);
+    assert.equal(row('İyi').segments.oos.trades, 160);
+    assert.ok(row('İyi').trainDelta > 0.8 && row('İyi').ci.train.deltaLo > 0);
+    assert.equal(row('İyi').verdict, 'güçlü (İleri teyitli)');
+    assert.equal(row('Kötü').verdict, 'zayıf (İleri teyitli)');
+    assert.equal(row('Dönen').verdict, 'zayıf (İleri teyit etmiyor)');
+    assert.equal(row('Orta').verdict, 'fark yok');
+    assert.equal(row('Nadir').verdict, 'yetersiz örnek');
+    const totalTrades = symbolTrades.reduce((a, st) => a + st.trades.full.length, 0);
+    assert.equal(res.rows.reduce((a, r) => a + r.stats.all.trades, 0), totalTrades);
+    // Tek tür varsa "diğerleri" yoktur → fark tanımsız
+    const solo = breakdownTradesByKey([{ symbol: 'A', trades: { full: [{ entryTime: t(2015), r: 1, pattern: 'Tek' }] } }], 'full', 'pattern', { iterations: 20 });
+    assert.equal(solo.rows[0].trainDelta, null);
+    assert.equal(solo.rows[0].verdict, 'yetersiz örnek');
 });

@@ -32,7 +32,11 @@ import {
     runSignalBacktest,
     calcPeriodStats,
     simulateSlotPortfolio,
-    clusterBootstrapAvgR
+    clusterBootstrapAvgR,
+    breakdownTradesByKey,
+    BREAKDOWN_SEGMENTS,
+    BREAKDOWN_MIN_TRAIN_TRADES,
+    BREAKDOWN_MIN_OOS_TRADES
 } from '../js/signalBacktest.js';
 
 const SUPPORTED_TFS = ['1h', '4h', '1d', '1w'];
@@ -894,6 +898,58 @@ export function computePortfolioComparison(entries = [], { slots = 4, seeds = 10
     return out;
 }
 
+/** Formasyon ve mum türü kırılımları: tam sistem ve yalın formasyon işlemleri üzerinde. */
+export const BREAKDOWN_TABLES = Object.freeze([
+    { id: 'pattern_full', variantId: 'full', field: 'pattern', title: 'Formasyon türü — tam sistem (canlı radar)' },
+    { id: 'pattern_base', variantId: 'add_base', field: 'pattern', title: 'Formasyon türü — yalın formasyon kırılımı' },
+    { id: 'candle_full', variantId: 'full', field: 'candle', title: 'Kırılım mumu türü — tam sistem (canlı radar)' },
+    { id: 'candle_base', variantId: 'add_base', field: 'candle', title: 'Kırılım mumu türü — yalın formasyon kırılımı' }
+]);
+
+export function computeTypeBreakdowns(entries = [], { iterations = 1000 } = {}) {
+    return BREAKDOWN_TABLES.map(t => ({ ...t, ...breakdownTradesByKey(entries, t.variantId, t.field, { iterations }) }));
+}
+
+function fmtTypeCell(st) {
+    if (!st || !st.trades) return '—';
+    return `${st.trades} · %${Math.round(st.winRate)} · ${fmtSigned(st.avgR, 2)}`;
+}
+
+function fmtTypeDelta(point, ci) {
+    if (!Number.isFinite(point)) return '—';
+    const sig = ci && Number.isFinite(ci.deltaLo) && Number.isFinite(ci.deltaHi) && (ci.deltaLo > 0 || ci.deltaHi < 0);
+    return `${fmtSigned(point, 2)}${sig ? '✱' : ''}`;
+}
+
+function formatBreakdownSection(breakdowns = []) {
+    const per = ABLATION_PERIODS;
+    const [trainSeg, oosSeg] = BREAKDOWN_SEGMENTS;
+    const lines = [
+        ``,
+        `## F. Formasyon ve mum türü kırılımı`,
+        `Hücre: **işlem · isabet% · R/işlem**. Δ = o türün R/işlemi − aynı listedeki diğer türlerin R/işlemi (sembol kümeli bootstrap; ✱ = %95 GA sıfırı dışlıyor).`,
+        `Karar kuralı: tür **${trainSeg.label}** verisiyle değerlendirilir (en az ${BREAKDOWN_MIN_TRAIN_TRADES} işlem), **${oosSeg.label}** yalnızca doğrular (en az ${BREAKDOWN_MIN_OOS_TRADES} işlem). Yalnız "zayıf (İleri teyitli)" türler kapatma adayıdır.`
+    ];
+    for (const [i, b] of breakdowns.entries()) {
+        lines.push(
+            ``,
+            `### F${i + 1}. ${b.title}`,
+            `| Tür | ${per.map(p => p.label).join(' | ')} | ${trainSeg.label} | Δ Eğitim / İleri | Eğitim Δ %95 GA | Değerlendirme |`,
+            `|---|${per.map(() => '---:').join('|')}|---:|---:|---:|---|`
+        );
+        if (!b.rows.length) {
+            lines.push(`| (işlem yok) | ${per.map(() => '—').join(' | ')} | — | — | — | — |`);
+            continue;
+        }
+        for (const r of b.rows) {
+            const ci = r.ci && r.ci.train;
+            const ciTxt = ci ? fmtCi(ci.deltaLo, ci.deltaHi) : '—';
+            lines.push(`| ${r.key} | ${per.map(p => fmtTypeCell(r.stats[p.id])).join(' | ')} | ${fmtTypeCell(r.segments.train)} | ${fmtTypeDelta(r.trainDelta, ci)} / ${fmtTypeDelta(r.oosDelta, r.ci && r.ci.oos)} | ${ciTxt} | ${r.verdict} |`);
+        }
+    }
+    return lines;
+}
+
 export function formatAblationMarkdown(report) {
     const m = report.meta;
     const rows = report.variants || [];
@@ -966,6 +1022,10 @@ export function formatAblationMarkdown(report) {
             lines.push(`| ${r.label} | ${per.map(p => fmtAblCell(r.stats[p.id])).join(' | ')} | ${pct} | ${band} |`);
         }
         lines.push(``, `Not: Aday işlemler sembol bazında tek pozisyon varsayımıyla üretildi; slot yüzünden atlanan bir işlemin yerine o sembolde sonradan gelebilecek sinyal yeniden değerlendirilmez (yaklaşık).`);
+    }
+
+    if (Array.isArray(report.breakdowns) && report.breakdowns.length) {
+        lines.push(...formatBreakdownSection(report.breakdowns));
     }
     return lines.join('\n') + '\n';
 }
@@ -1045,6 +1105,8 @@ export async function runAblationBenchmark(opts = {}) {
         ? opts.slots
         : (getPortfolioProfile(DEFAULT_PORTFOLIO_PROFILE).maxSlotsByTf[tf] || 4);
     const portfolio = computePortfolioComparison(okEntries, { slots });
+    if (!silent) console.log('  Formasyon ve mum türü kırılımı hesaplanıyor');
+    const breakdowns = computeTypeBreakdowns(okEntries, { iterations: bootstrapIterations });
     const elapsedSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
     const report = {
         meta: {
@@ -1074,7 +1136,8 @@ export async function runAblationBenchmark(opts = {}) {
             elapsedSec
         },
         variants: rows,
-        portfolio
+        portfolio,
+        breakdowns
     };
     const markdown = formatAblationMarkdown(report);
 
@@ -1375,7 +1438,8 @@ Seçenekler:
 
 Ablasyon (Birleşik Güven Skoru bileşenlerinin katkısı):
   --ablation              Her mumda skor hattını çalıştır; tam sistem, tek tek çıkarma ve
-                          kümülatif ekleme varyantlarını 3 dönem için kıyasla
+                          kümülatif ekleme varyantlarını 3 dönem için kıyasla; formasyon ve
+                          kırılım mumu türü kırılımı (Eğitim 2010–2022 / İleri 2023–2026)
   --window <N>            Kayan pencere (bar; varsayılan canlı geçmiş: 1H 1750, 4H 1000, 1D 1260, 1W 1040)
   --warmup <N>            İlk sinyalden önce gereken bar (varsayılan: 200)
   --max-breakout-age <N>  Kırılımdan sonra en fazla kaç bar içinde girilebilir (varsayılan: 5)
