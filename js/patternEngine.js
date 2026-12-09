@@ -109,8 +109,12 @@ export function calcSignalQualityModifiers({
     relStrength = null,
     emaStretch = null,
     chopProfile = null,
-    postBreakoutCandleWarning = false
+    postBreakoutCandleWarning = false,
+    components = null
 }) {
+    // Ablasyon ölçümü için bileşen anahtarları: verilmezse (null) tüm bileşenler açıktır ve davranış birebir aynıdır.
+    // Kapalı bir bileşen yalnızca puan katkısını sıfırlar; bayraklar (güvenlik tavanlarını besleyen) değişmez.
+    const on = key => !components || components[key] !== false;
     if (!pat || !dir) {
         return {
             regimeMod: 0,
@@ -166,7 +170,7 @@ export function calcSignalQualityModifiers({
     let isChoppyMarket = false;
     let regimeAligned = false;
 
-    if (adxLast && Number.isFinite(adxLast.adx)) {
+    if (on('adx') && adxLast && Number.isFinite(adxLast.adx)) {
         if (!isReversalOrRange) {
             if (adxLast.adx >= 25 && adxLast.dir === dir) {
                 regimeMod = 6;
@@ -209,7 +213,7 @@ export function calcSignalQualityModifiers({
     );
     if (chopShieldTriggered) {
         isChoppyMarket = true;
-        if (regimeMod >= 0) regimeMod -= 6;
+        if (on('chopPenalty') && regimeMod >= 0) regimeMod -= 6;
     }
 
     let qualityMod = 0;
@@ -217,23 +221,24 @@ export function calcSignalQualityModifiers({
     const isExhaustionBreakout = Boolean(pat.isExhaustionBreakout);
     const isBreakawayGapEp = Boolean(pat.isBreakawayGapEp);
 
-    if (pat.liquiditySweep && pat.liquiditySweep.dir === dir) {
+    if (on('liquiditySweep') && pat.liquiditySweep && pat.liquiditySweep.dir === dir) {
         qualityMod += 6;
     }
     if (pat.breakoutIdx !== null) {
+        const clvRvolOn = on('clvRvol');
         if (pat.isStrongBreakoutClose) {
-            qualityMod += 6;
+            if (clvRvolOn) qualityMod += 6;
         } else if (pat.isWeakCloseTrap) {
-            qualityMod -= 8;
+            if (clvRvolOn) qualityMod -= 8;
         } else if (pat.rvol > 0 && pat.rvol < 1.05) {
-            qualityMod -= pat.rvol < 0.75 ? 7 : pat.rvol < 0.90 ? 5 : 3;
+            if (clvRvolOn) qualityMod -= pat.rvol < 0.75 ? 7 : pat.rvol < 0.90 ? 5 : 3;
             isLowVolBreakout = true;
         }
-        if (isExhaustionBreakout) {
+        if (isExhaustionBreakout && on('exhaustion')) {
             qualityMod -= 8;
         }
     }
-    if (postBreakoutCandleWarning) {
+    if (postBreakoutCandleWarning && on('postBreakoutCandle')) {
         qualityMod -= 8;
     }
 
@@ -241,13 +246,13 @@ export function calcSignalQualityModifiers({
     const pocWallBlocked = Boolean(pocVwapAlign && pocVwapAlign.pocWallBlocked);
     const vwapAligned = Boolean(pocVwapAlign && pocVwapAlign.vwapAligned);
     const vwapAgainst = Boolean(pocVwapAlign && pocVwapAlign.vwapAgainst);
-    const pocVwapMod = pocVwapAlign && Number.isFinite(pocVwapAlign.mod) ? pocVwapAlign.mod : 0;
+    const pocVwapMod = on('pocVwap') && pocVwapAlign && Number.isFinite(pocVwapAlign.mod) ? pocVwapAlign.mod : 0;
 
     // OBV Gizli Birikim / Dağıtım Uyumsuzluğu
     let obvMod = 0;
     let obvAligned = false;
     let obvOpposed = false;
-    if (obvData && obvData.hasVolume) {
+    if (on('obv') && obvData && obvData.hasVolume) {
         const sameDiv = dir === 'bull' ? obvData.bullDiv : obvData.bearDiv;
         const oppDiv = dir === 'bull' ? obvData.bearDiv : obvData.bullDiv;
         if (sameDiv && !oppDiv) {
@@ -260,7 +265,7 @@ export function calcSignalQualityModifiers({
     }
 
     // Sembole / Formasyona Özel Adaptive Backtest Geri Beslemesi
-    const btMod = btFeedback && Number.isFinite(btFeedback.mod) ? btFeedback.mod : 0;
+    const btMod = on('btFeedback') && btFeedback && Number.isFinite(btFeedback.mod) ? btFeedback.mod : 0;
     const btStatus = (btFeedback && btFeedback.status) || 'neutral';
     const btLabel = (btFeedback && btFeedback.label) || '';
 
@@ -285,6 +290,10 @@ export function calcSignalQualityModifiers({
             vcpMod = patAlreadyHasContractionBonus ? 0 : 4;
         }
     }
+    if (!on('trendVcp')) {
+        trendStageMod = 0;
+        vcpMod = 0;
+    }
     const trendVcpMod = trendStageMod + vcpMod;
 
     // EMA50/200 Ana Trend & Aşırı Uzama (Parabolik Tükeniş) Kontrolü
@@ -301,6 +310,10 @@ export function calcSignalQualityModifiers({
         } else if (emaStretch.againstBoth) {
             emaTrendMod = -5;
         }
+    }
+    if (!on('ema')) {
+        emaTrendMod = 0;
+        emaStretchMod = 0;
     }
     const emaMod = emaTrendMod + emaStretchMod;
 
@@ -319,6 +332,7 @@ export function calcSignalQualityModifiers({
             structureMod = -6;
             structureOpposed = true;
         }
+        if (!on('structure')) structureMod = 0;
     }
     const isReversalOnly = Boolean(pat.chartShape && pat.chartShape.kind === 'reversal');
     const needsStructureConfirm = Boolean(
@@ -341,13 +355,14 @@ export function calcSignalQualityModifiers({
             rsLaggard = true;
             rsMod = dir === 'bull' ? -5 : 4;
         }
+        if (!on('rs')) rsMod = 0;
     }
 
     // Trend Rejimi Bütçesi: Trend yönünü tekrar tekrar puanlayan 6 bileşeni [-10, +10] aralığına sıkıştır
-    const vwapTrendPart = vwapAligned ? 4 : (vwapAgainst ? -4 : 0);
+    const vwapTrendPart = on('pocVwap') ? (vwapAligned ? 4 : (vwapAgainst ? -4 : 0)) : 0;
     const pocNonVwapMod = pocVwapMod - vwapTrendPart;
     const rawTrendBudget = regimeMod + trendStageMod + emaTrendMod + structureMod + vwapTrendPart + rsMod;
-    const trendBudgetMod = Math.max(-10, Math.min(10, rawTrendBudget));
+    const trendBudgetMod = on('trendBudget') ? Math.max(-10, Math.min(10, rawTrendBudget)) : rawTrendBudget;
 
     return {
         regimeMod,
