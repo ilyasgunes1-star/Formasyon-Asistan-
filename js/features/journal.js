@@ -8,7 +8,7 @@ import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../da
 import { renderTradeCoachView } from './tradeCoach.js?v=20261208b1';
 import { classifyAsset } from '../impactEngine.js?v=20261208b1';
 import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261208b1';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry } from '../tradePlanAndBacktest.js?v=20261208b1';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry } from '../tradePlanAndBacktest.js?v=20261208b1';
 import { $, showToast } from '../ui/dom.js?v=20261208b1';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261208b1';
 import { applyingRemoteState, loadSymbol, updateCloudUi } from '../app.js?v=20261208b1';
@@ -240,6 +240,18 @@ export function trackActiveSignal() {
         return;
     }
     const pl = a.plan;
+    const dup = findOpenDuplicateJournalEntry(state.journal, {
+        symbol: state.symbol,
+        tf: state.timeframe,
+        dir: pl.dir,
+        patName: a.pat.name,
+        entry: pl.entry,
+        sl: pl.sl
+    });
+    if (dup) {
+        showToast(`${state.symbol} için bu işlem zaten takipte (${dup.status === 'TP1' ? 'TP1 alındı' : 'açık'}).`, 'warn');
+        return;
+    }
     const sz = calcPositionSizing({
         equity: state.riskEquity,
         riskPct: state.riskPct,

@@ -1819,6 +1819,32 @@ export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPri
 /**
  * Sinyal Günlüğü özet performans karnesi
  */
+/**
+ * Aynı işlem kurulumunun hâlâ açık (OPEN / TP1) bir günlük kaydı var mı?
+ * Sembol, vade, yön ve formasyon aynı; giriş ve stop seviyeleri %0,1 tolerans içinde
+ * eşitse aynı kurulum sayılır. Kapanmış (TP2 / SL / CLOSED) kayıtlar yeniden takibe
+ * almayı engellemez.
+ * @returns {object|null} Eşleşen açık kayıt veya null
+ */
+export function findOpenDuplicateJournalEntry(journal, candidate, tolerancePct = 0.001) {
+    if (!Array.isArray(journal) || !candidate) return null;
+    const norm = v => String(v == null ? '' : v).toUpperCase().trim();
+    const near = (a, b) => {
+        const x = Number(a);
+        const y = Number(b);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        return Math.abs(x - y) <= Math.max(Math.abs(x), Math.abs(y)) * tolerancePct;
+    };
+    return journal.find(item => item
+        && (item.status === 'OPEN' || item.status === 'TP1')
+        && norm(item.symbol) === norm(candidate.symbol)
+        && norm(item.tf) === norm(candidate.tf)
+        && item.dir === candidate.dir
+        && norm(item.patName) === norm(candidate.patName)
+        && near(item.entry, candidate.entry)
+        && near(item.sl, candidate.sl)) || null;
+}
+
 export function calcJournalSummary(entries) {
     const list = Array.isArray(entries) ? entries : [];
     let open = 0;
