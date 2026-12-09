@@ -485,6 +485,13 @@ export function renderAuditModal() {
         const briefStatus = ca.closedCount >= 15
             ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9.5px] font-bold">✓ Hakem Hafızası Aktif (${ca.closedCount})</span>`
             : `<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[9.5px]">Hafıza için ${ca.closedCount}/15 kapalı kayıt</span>`;
+        const comp = ca.byComposition;
+        const compCell = (label, x) => x && x.closedCount > 0
+            ? `${label} (${x.closedCount}): GİR PF <b>${x.entered.profitFactor}</b> • Veto net <b class="${x.vetoed.netVetoEdgeR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${x.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${x.vetoed.netVetoEdgeR}R</b>`
+            : `${label}: henüz kapalı kayıt yok`;
+        const compositionHtml = comp && ((comp.mixed && comp.mixed.closedCount > 0) || (comp.single && comp.single.closedCount > 0))
+            ? `<div class="text-[10px] text-slate-300 font-mono tabular-nums bg-card/60 border border-borderc/60 rounded-lg px-2 py-1">🔀 ${compCell('Karma Kurul', comp.mixed)} &nbsp;|&nbsp; ${compCell('Tek Model', comp.single)}</div>`
+            : '';
         committeeExamHtml = `
             <div class="rounded-xl bg-appbg/85 border border-purple-500/35 overflow-hidden">
                 <div class="px-3 py-2 bg-purple-500/10 border-b border-purple-500/25 flex items-center justify-between gap-2 flex-wrap">
@@ -502,6 +509,7 @@ export function renderAuditModal() {
                             <div class="mt-0.5 text-slate-200">Kurtarılan SL: <b class="text-emerald-300">${ca.vetoed.slSavedCount} (+${ca.vetoed.slSavedR}R)</b> • Kaçırılan: <b class="text-rose-300">${ca.vetoed.missedWinCount} (-${ca.vetoed.missedWinR}R)</b> → Net: <b class="${vetoEdgeCls}">${ca.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${ca.vetoed.netVetoEdgeR}R</b></div>
                         </div>
                     </div>
+                    ${compositionHtml}
                     ${agentRows.length ? `
                     <div class="overflow-x-auto">
                         <table class="w-full text-[10.5px]">

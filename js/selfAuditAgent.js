@@ -299,6 +299,16 @@ export function attachCommitteeVerdictToAudit(records = [], {
         killSwitch: Boolean(committeeResult.devil && committeeResult.devil.killSwitch),
         evaluatedAt: Number(committeeResult.generatedAt) || Date.now()
     };
+    // Rol başına sağlayıcı (kısa anahtarlar bulut yükünü küçük tutar): t=Teknik, m=Makro, d=Avukat, j=Hakem
+    const rm = committeeResult.roleModels;
+    if (rm && typeof rm === 'object') {
+        const pv = x => {
+            const v = x && typeof x.provider === 'string' ? x.provider : '';
+            return ['gemini', 'openai'].includes(v) ? v : 'local';
+        };
+        stamp.prov = { t: pv(rm.technical), m: pv(rm.macro), d: pv(rm.devil), j: pv(rm.judge) };
+        stamp.mixed = Boolean(committeeResult.mixedCommittee);
+    }
 
     // 1) Aynı sembol + vade için açık veya son 10 mumdaki eşleşen kaydı bul
     let idx = list.findIndex(r => {
@@ -848,6 +858,17 @@ export function computeSelfAuditReport(records = []) {
     const aiOnlySummary = summarizeCommitteeClosed(commClosedAi);
     const deterministicOnlySummary = summarizeCommitteeClosed(commClosedDet);
 
+    // Karma (farklı modeller) vs Tek Model kurul karşılaştırması — yalnız rol sağlayıcısı kayıtlı AI kayıtları
+    const withProv = commClosedAi.filter(r => r.committee.prov && typeof r.committee.prov === 'object');
+    const compSummary = arr => {
+        const sm = summarizeCommitteeClosed(arr);
+        return { closedCount: sm.closedCount, entered: sm.entered, vetoed: sm.vetoed };
+    };
+    const byComposition = {
+        mixed: compSummary(withProv.filter(r => r.committee.mixed === true)),
+        single: compSummary(withProv.filter(r => r.committee.mixed !== true))
+    };
+
     const committeeAudit = {
         totalEvaluated: commAll.length,
         closedCount: commClosed.length,
@@ -859,7 +880,8 @@ export function computeSelfAuditReport(records = []) {
         liftVsMathR: (allCommSummary.entered.count > 0 && closedCount > 0) ? round2(allCommSummary.entered.avgR - expectancyR) : null,
         byAgent: allCommSummary.byAgent,
         aiOnly: aiOnlySummary,
-        deterministicOnly: deterministicOnlySummary
+        deterministicOnly: deterministicOnlySummary,
+        byComposition
     };
 
     return {
@@ -905,6 +927,8 @@ export function computeSelfAuditReport(records = []) {
  * deterministik yedek kayıtlar asla AI isabeti olarak sunulmaz ve ready: true yapmaz.
  * En az COMMITTEE_BRIEF_MIN_CLOSED (15) kapanmış AI kurul kaydı olmadan Hakem yönlendirmesi yapmaz.
  */
+export const COMMITTEE_COMPOSITION_MIN_CLOSED = 8;
+
 export function buildCommitteeReliabilityBrief(report) {
     const ca = report && report.committeeAudit ? report.committeeAudit : null;
     const ai = ca && ca.aiOnly ? ca.aiOnly : null;
@@ -948,13 +972,21 @@ export function buildCommitteeReliabilityBrief(report) {
         lines.push(`Şeytanın Avukatı "YÜKSEK/KRİTİK" uyarısı verdiğinde (${devilHigh.count} işlem): SL oranı %${devilHigh.slRatePct}, Ort ${devilHigh.avgR >= 0 ? '+' : ''}${devilHigh.avgR}R.`);
     }
 
+    const comp = ca.byComposition;
+    if (comp && comp.mixed && comp.single
+        && comp.mixed.closedCount >= COMMITTEE_COMPOSITION_MIN_CLOSED
+        && comp.single.closedCount >= COMMITTEE_COMPOSITION_MIN_CLOSED) {
+        const fmt = (label, x) => `${label} (${x.closedCount} kayıt): GİR PF ${x.entered.profitFactor}, veto net ${x.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${x.vetoed.netVetoEdgeR}R`;
+        lines.push(`Model Karşılaştırması → ${fmt('Karma Kurul', comp.mixed)} • ${fmt('Tek Model', comp.single)}.`);
+    }
+
     return {
         ready: true,
         closedCount: aiClosedCount,
         aiClosedCount,
         deterministicClosedCount: detClosedCount,
         minRequired: COMMITTEE_BRIEF_MIN_CLOSED,
-        summaryLines: lines.slice(0, 5)
+        summaryLines: lines.slice(0, 6)
     };
 }
 
