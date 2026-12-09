@@ -21,3 +21,22 @@ jobs:
       # Testler yalnızca Node yerleşik modüllerini kullanır; bağımlılık kurulumu gerekmez.
       - name: Testleri çalıştır
         run: node --test tests/*.test.mjs
+
+  e2e:
+    name: Tarayıcı testleri (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: Playwright kurulumu
+        working-directory: tests/e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Tarayıcı testlerini çalıştır
+        run: node --test --test-concurrency=1 tests/e2e/*.e2e.test.mjs

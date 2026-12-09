@@ -7,7 +7,7 @@ import { STORAGE_RISK_KEY } from '../dataService.js?v=20261208b1';
 import { calcPositionSizing } from '../tradePlanAndBacktest.js?v=20261208b1';
 import { $ } from '../ui/dom.js?v=20261208b1';
 import { fmtMoney, fmtQty } from '../ui/format.js?v=20261208b1';
-import { applyingRemoteState, triggerSettingsCloudSync } from '../app.js?v=20261208b1';
+import { applyingRemoteState, triggerSettingsCloudSync } from './cloudBridge.js?v=20261208b1';
 
 export function updateRiskModeUI() {
     const isBudget = state.riskSizingMode !== 'equity';
