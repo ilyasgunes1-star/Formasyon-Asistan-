@@ -77,6 +77,11 @@ function renderCommitteeResultHtml(res) {
         ? `<div class="text-[10px] text-amber-200 bg-amber-500/10 border border-amber-500/35 rounded-lg px-2 py-1">ℹ ${escHtml(res.fallbackReason)}</div>`
         : '';
 
+    const guardrails = Array.isArray(res.guardrails) ? res.guardrails : [];
+    const guardrailNote = guardrails.length
+        ? `<div class="text-[10px] text-rose-200/90 bg-rose-500/15 border border-rose-500/40 rounded-lg px-2 py-1 space-y-0.5"><div><b>🛡️ Güvenlik Rayı Devrede${j.guardrailOverride ? ` (AI kararı: ${escHtml(j.originalVerdict || '-')})` : ''}:</b></div><ul class="space-y-0.5">${guardrails.map(g => `<li>• ${escHtml(g.text)}</li>`).join('')}</ul></div>`
+        : '';
+
     return `
         <div class="space-y-2.5">
             <!-- ⚖️ BAŞ PORTFÖY HAKEMİ KARAR KARTI -->
@@ -96,6 +101,7 @@ function renderCommitteeResultHtml(res) {
                 ${j.invalidation ? `<div class="text-[10px] text-rose-200/90"><b>✖ Geçersizlik:</b> ${escHtml(j.invalidation)}</div>` : ''}
             </div>
 
+            ${guardrailNote}
             ${fallbackWarn}
             ${briefNote}
 

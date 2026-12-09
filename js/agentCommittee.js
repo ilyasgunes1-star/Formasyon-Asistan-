@@ -25,6 +25,18 @@ function cleanList(arr, maxLen = 4) {
         .slice(0, maxLen);
 }
 
+// Kod tabanlı (makine-okunur) kritik kalkanlar: AI kararı bunları geçersiz kılamaz.
+export const HARD_KILL_CAP_CODES = ['EARNINGS_GAP', 'SL_BREACHED', 'MC_HIGH_STOP_RISK'];
+// Hakemin seçebileceği risk çarpanları (0.81 = MTF freni 0.65 × elit artış 1.25).
+export const RISK_MULTIPLIER_STEPS = [0.5, 0.65, 0.81, 1.0, 1.25];
+
+function parseLooseBool(v) {
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'number') return v !== 0;
+    const s = String(v ?? '').toLocaleLowerCase('tr-TR').trim();
+    return ['true', 'evet', 'yes', '1', 'doğru'].includes(s);
+}
+
 function extractJsonObject(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return null;
@@ -363,11 +375,13 @@ export function buildJudgePrompt(committeeContext, specialistReports, reliabilit
 
     const systemPrompt = [
         'Sen 4 Ajanlı Yatırım Kurulunun "Baş Portföy Hakemi"sin.',
-        'Görevin: Birbirinden bağımsız çalışan Teknik Ajan, Haber & Makro Ajanı ve Şeytanın Avukatı raporlarını okuyup çelişkileri çözmek ve tek bir net, uygulanabilir karar (GİR / BEKLE / PAS GEÇ) ile risk çarpanı (0.5 / 0.65 / 1.0 / 1.25) mühürlemektir.',
+        `Görevin: Birbirinden bağımsız çalışan Teknik Ajan, Haber & Makro Ajanı ve Şeytanın Avukatı raporlarını okuyup çelişkileri çözmek ve tek bir net, uygulanabilir karar (GİR / BEKLE / PAS GEÇ) ile risk çarpanı (${RISK_MULTIPLIER_STEPS.join(' / ')}) mühürlemektir.`,
         'KURALLAR:',
         '- Öz-Denetim Meta-Denetmeninin geçmiş güvenilirlik brifingini mutlaka dikkate al.',
         '- patternReportCard (Tarihsel Karne) varsa: A/B Kalite güveni destekler; D Kalite (istatistiksel olarak güvenilir n>=15 iken) temkin, risk çarpanı küçültme veya PAS GEÇ yönünde ağırlık taşır; Veri Az (LOW_DATA) ise nötr kal.',
-        '- Şeytanın Avukatı killSwitch=true dediyse bunu açıkça değerlendir (kabul veya somut gerekçeyle reddet).',
+        '- Şeytanın Avukatı killSwitch=true dediyse bunu açıkça değerlendir (kabul veya somut gerekçeyle reddet); gerekçesiz GİR kararı otomatik olarak BEKLE\'ye çekilir.',
+        `- capCodes içinde ${HARD_KILL_CAP_CODES.join(' / ')} varsa GİR veremezsin (kod tabanlı güvenlik rayı kararı PAS GEÇ'e çeker).`,
+        '- Formasyon veya işlem planı yoksa GİR veremezsin. adaptiveRiskSuggestion çarpanı 1\'in altındaysa onu aşan çarpan verme.',
         '- Uzman raporlarında çelişki varken mathScore değerini geçersiz kılıyorsan veya onaylıyorsan bunu consensusSummary içinde somut gerekçeyle açıkla (skora körce çapalanma).',
         '- Uygulama planında hisse işlemleri için sistemin doğrulanmış %20 TP1 / %80 Supertrend (10, 3) Runner stratejisini koru; ancak aktif kurulum opsiyon planı içeriyorsa hisse Supertrend (10,3) kuralı yerine opsiyon çıkış planını (TP1 %50 + 21 DTE / Zaman Stopu) esneterek uygula; hayali fiyat üretme.',
         '- Sade Türkçe kullan, yazılım/kod terimi yazma.',
@@ -459,7 +473,7 @@ export function parseDevilPayload(rawText) {
     return {
         mode: 'ai',
         riskLevel,
-        killSwitch: Boolean(obj.killSwitch),
+        killSwitch: parseLooseBool(obj.killSwitch),
         killReason: String(obj.killReason || '').trim(),
         objections: cleanList(obj.objections, 4),
         failureScenario: String(obj.failureScenario || '').trim() || 'Stop seviyesi altında kapanışta tez geçersiz olur.'
@@ -478,10 +492,9 @@ export function parseJudgePayload(rawText) {
         : rawC.includes('DÜŞÜK') ? 'DÜŞÜK'
         : 'ORTA';
     const rm = Number(obj.riskMultiplier);
-    const allowedMults = [0.5, 0.65, 0.81, 1.0, 1.25];
     let riskMultiplier = 1.0;
     if (Number.isFinite(rm) && rm > 0) {
-        riskMultiplier = allowedMults.reduce((best, cur) => (Math.abs(cur - rm) < Math.abs(best - rm) ? cur : best), 1.0);
+        riskMultiplier = RISK_MULTIPLIER_STEPS.reduce((best, cur) => (Math.abs(cur - rm) < Math.abs(best - rm) ? cur : best), 1.0);
     }
     return {
         mode: 'ai',
@@ -584,8 +597,7 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
     let killSwitch = false;
     let killReason = '';
     const capCodes = Array.isArray(sig.capCodes) ? sig.capCodes : [];
-    const KILL_CAP_CODES = ['EARNINGS_GAP', 'SL_BREACHED', 'MC_HIGH_STOP_RISK'];
-    const matchedKillCode = capCodes.find(code => KILL_CAP_CODES.includes(code));
+    const matchedKillCode = capCodes.find(code => HARD_KILL_CAP_CODES.includes(code));
     if (matchedKillCode) {
         killSwitch = true;
         killReason = caps[0] || `Kritik güvenlik kalkanı aktif (${matchedKillCode})`;
@@ -705,13 +717,103 @@ export function buildCommitteeChatExportPrompt(committeeContext, reliabilityBrie
         '1) 📊 TEKNİK & YAPI AJANI (Savcı + 2. Göz): Formasyonu, planı, mum şeridini ve ham swing pivotlarını yorumla.',
         '2) 📰 HABER & MAKRO AJANI: Canlı haber başlıklarını (varsa), bilanço riskini ve makro rüzgarı değerlendir.',
         '3) 😈 ŞEYTANIN AVUKATI (Risk Ajanı): İşlemi övme! Yalnızca neden stop olabileceğini ve en tehlikeli tuzakları yaz.',
-        '4) ⚖️ BAŞ PORTFÖY HAKEMİ: 3 raporu + Öz-Denetim hafızasını tartıp tek bir net karar (GİR / BEKLE / PAS GEÇ), risk çarpanı (0.65R / 1.0R / 1.25R) ve %20 TP1 / %80 Supertrend (10, 3) uygulama planı ver.',
+        `4) ⚖️ BAŞ PORTFÖY HAKEMİ: 3 raporu + Öz-Denetim hafızasını tartıp tek bir net karar (GİR / BEKLE / PAS GEÇ), risk çarpanı (${RISK_MULTIPLIER_STEPS.map(m => `${m}R`).join(' / ')}) ve %20 TP1 / %80 Supertrend (10, 3) uygulama planı ver.`,
+        `   Kesin kural: capCodes içinde ${HARD_KILL_CAP_CODES.join(' / ')} varsa veya formasyon/işlem planı yoksa GİR verme.`,
         '',
         `=== ÖZ-DENETİM HAFIZASI ===\n- ${rLines}`,
         '',
         '=== TAM VERİ PAKETİ ===',
         JSON.stringify(c, null, 2)
     ].join('\n');
+}
+
+/**
+ * Kurul raporunu kod tabanlı güvenlik raylarından geçirir (saf fonksiyon).
+ * AI Hakemi deterministik kritik kalkanları, eksik kurulumu veya risk tavanlarını aşamaz.
+ * Her müdahale `guardrails` listesine { code, text } olarak yazılır; orijinal karar `judge.originalVerdict`te saklanır.
+ */
+export function applyCommitteeGuardrails(report, committeeContext, localReport = null) {
+    if (!report || !report.judge) return report;
+    const c = committeeContext || {};
+    const local = localReport || buildDeterministicCommitteeReport(c);
+    const guardrails = [];
+    const judge = { ...report.judge };
+    let devil = report.devil ? { ...report.devil } : { ...local.devil };
+    const originalVerdict = judge.verdict;
+    const originalMult = Number.isFinite(Number(judge.riskMultiplier)) ? Number(judge.riskMultiplier) : 1.0;
+
+    // 1) Kod tabanlı kritik kalkan: AI Avukat kaçırdıysa rapora işle, GİR'i PAS GEÇ'e çek.
+    const hardKill = Boolean(local.devil && local.devil.killSwitch);
+    const hardReason = (local.devil && local.devil.killReason) || 'Kritik güvenlik kalkanı aktif';
+    if (hardKill && !devil.killSwitch) {
+        devil = {
+            ...devil,
+            killSwitch: true,
+            killReason: devil.killReason || hardReason,
+            riskLevel: 'KRİTİK'
+        };
+        guardrails.push({ code: 'DEVIL_HARD_KILL', text: `Kod tabanlı kritik kalkan Şeytanın Avukatı raporuna eklendi: ${hardReason}` });
+    }
+    if (hardKill && judge.verdict === 'GİR') {
+        judge.verdict = 'PAS GEÇ';
+        guardrails.push({ code: 'HARD_KILL_VETO', text: `Hakemin GİR kararı kritik kalkan nedeniyle PAS GEÇ'e çekildi: ${hardReason}` });
+    } else if (devil.killSwitch && judge.verdict === 'GİR' && !String(judge.devilRuling || '').trim()) {
+        // 2) AI Avukatın iptal talebi gerekçesiz yok sayılamaz.
+        judge.verdict = 'BEKLE';
+        guardrails.push({ code: 'DEVIL_UNANSWERED', text: 'Şeytanın Avukatının iptal talebi gerekçesiz reddedildiği için karar BEKLE\'ye çekildi.' });
+    }
+
+    // 3) Uygulanabilir kurulum yoksa GİR verilemez.
+    const pat = c.pattern || {};
+    if (judge.verdict === 'GİR' && (!pat.found || !c.tradePlan)) {
+        judge.verdict = 'BEKLE';
+        guardrails.push({
+            code: 'NO_SETUP',
+            text: !pat.found
+                ? 'Doğrulanmış formasyon olmadığı için GİR kararı BEKLE\'ye çekildi.'
+                : 'İşlem planı (giriş/stop/hedef) olmadığı için GİR kararı BEKLE\'ye çekildi.'
+        });
+    }
+
+    // 4) Risk çarpanı tavanları.
+    let cap = Infinity;
+    const capNotes = [];
+    if (judge.verdict === 'PAS GEÇ') {
+        cap = 0.5;
+    } else {
+        if (hardKill) { cap = Math.min(cap, 0.65); capNotes.push('kritik kalkan'); }
+        if (judge.conviction === 'DÜŞÜK') { cap = Math.min(cap, 1.0); capNotes.push('düşük inanç'); }
+        const arMult = c.adaptiveRisk ? Number(c.adaptiveRisk.multiplier) : NaN;
+        if (Number.isFinite(arMult) && arMult < 1) {
+            cap = Math.min(cap, arMult);
+            capNotes.push(`uyarlanır risk freni ${arMult}R`);
+        }
+        const prc = c.patternReportCard;
+        if (prc && prc.grade === 'D' && prc.marketStats && prc.marketStats.statisticallyReliable) {
+            cap = Math.min(cap, 0.65);
+            capNotes.push('güvenilir D Kalite karne');
+        }
+    }
+    let riskMultiplier = originalMult;
+    if (riskMultiplier > cap + 1e-9) {
+        const allowed = RISK_MULTIPLIER_STEPS.filter(m => m <= cap + 1e-9);
+        riskMultiplier = allowed.length ? allowed[allowed.length - 1] : RISK_MULTIPLIER_STEPS[0];
+        if (judge.verdict !== 'PAS GEÇ') {
+            guardrails.push({ code: 'RISK_CAP', text: `Risk çarpanı ${originalMult}R → ${riskMultiplier}R sınırlandı (${capNotes.join(', ')}).` });
+        }
+    }
+
+    return {
+        ...report,
+        devil,
+        judge: {
+            ...judge,
+            riskMultiplier,
+            originalVerdict,
+            guardrailOverride: judge.verdict !== originalVerdict
+        },
+        guardrails
+    };
 }
 
 async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, fetchFn = fetch, timeoutMs = 45000 }) {
@@ -776,10 +878,10 @@ export async function runAgentCommittee({
     const fallback = buildDeterministicCommitteeReport(committeeContext, reliabilityBrief);
     const base = String(workerUrl || '').trim();
     if (!base) {
-        return {
+        return applyCommitteeGuardrails({
             ...fallback,
             fallbackReason: 'Cloudflare Worker adresi tanımlı değil — yerel ön-kurul raporu üretildi.'
-        };
+        }, committeeContext, fallback);
     }
 
     const notify = (step, text) => {
@@ -822,10 +924,10 @@ export async function runAgentCommittee({
 
     // Eğer Tur 1'deki 3 ajanın tamamı başarısız olduysa Tur 2'yi boşuna bekletme
     if (degradedRoles.length === 3) {
-        return {
+        return applyCommitteeGuardrails({
             ...fallback,
             fallbackReason: firstErrorMsg || 'Yapay zeka servisi yanıt vermedi — yerel ön-kurul gösteriliyor.'
-        };
+        }, committeeContext, fallback);
     }
 
     notify(2, 'Tur 2/2: Baş Portföy Hakemi 3 uzman raporunu ve Öz-Denetim hafızasını tartıyor...');
@@ -842,7 +944,7 @@ export async function runAgentCommittee({
         degradedRoles.push('judge');
     }
 
-    return {
+    return applyCommitteeGuardrails({
         ok: true,
         mode: judge.mode === 'ai' ? 'ai' : 'partial_ai',
         provider: activeProvider,
@@ -857,5 +959,5 @@ export async function runAgentCommittee({
         judge,
         reliabilityBrief: reliabilityBrief || null,
         generatedAt: Date.now()
-    };
+    }, committeeContext, fallback);
 }
