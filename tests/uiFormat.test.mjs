@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from '../js/ui/format.js';
+import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo, fmtMoney, fmtQty } from '../js/ui/format.js';
 
 test('escHtml: HTML özel karakterlerini kaçışlar, null/undefined boş döner', () => {
     assert.equal(escHtml(`<img src=x onerror="a('b')">&`), '&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt;&amp;');
@@ -46,4 +46,13 @@ test('fmtTimeAgo: dakika/saat/gün', () => {
     assert.equal(fmtTimeAgo(now - 3 * 3600), '3sa önce');
     assert.equal(fmtTimeAgo(now - 2 * 86400), '2g önce');
     assert.equal(fmtTimeAgo(0), '');
+});
+
+test('fmtMoney / fmtQty: para ve adet biçimleri', () => {
+    assert.equal(fmtMoney(1234.5), '1,234.50');
+    assert.equal(fmtMoney(NaN), '-');
+    assert.equal(fmtQty(1234.567), '1,234.57');
+    assert.equal(fmtQty(15.8254), '15.825');
+    assert.equal(fmtQty(0.123456), '0.12346');
+    assert.equal(fmtQty(Infinity), '-');
 });

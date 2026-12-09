@@ -55,3 +55,15 @@ export function fmtTimeAgo(epochSec) {
     const diffD = Math.floor(diffH / 24);
     return `${diffD}g önce`;
 }
+
+export function fmtMoney(v) {
+    if (!Number.isFinite(v)) return '-';
+    return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function fmtQty(q) {
+    if (!Number.isFinite(q)) return '-';
+    if (q >= 100) return q.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    if (q >= 1) return q.toFixed(3);
+    return q.toFixed(5);
+}
