@@ -3,6 +3,7 @@
   "private": true,
   "description": "Tarayıcı (uçtan uca) testleri için ayrı bağımlılıklar; ana uygulama bu paketi kullanmaz.",
   "dependencies": {
+    "lightweight-charts": "4.1.3",
     "playwright": "1.63.0"
   }
 }
