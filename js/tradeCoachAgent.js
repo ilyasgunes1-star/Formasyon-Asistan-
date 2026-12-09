@@ -9,6 +9,7 @@
 
 import { classifyAsset } from './impactEngine.js?v=20261208b1';
 import { calcJournalSummary, aggregateBatchBacktest } from './tradePlanAndBacktest.js?v=20261208b1';
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261208b1';
 
 function round2(v) {
     return Number((Number(v) || 0).toFixed(2));
@@ -570,7 +571,8 @@ async function requestWorkerCoachRaw({ workerUrl, provider = 'auto', systemPromp
             body: JSON.stringify({
                 provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
                 systemPrompt,
-                userPrompt
+                userPrompt,
+                ...(await getAiAuthBodyFields())
             }),
             signal: ctrl.signal
         });

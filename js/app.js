@@ -98,7 +98,8 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync,
-    forcePushLocalToCloud
+    forcePushLocalToCloud,
+    getCloudIdToken
 } from './cloudSync.js?v=20261208b1';
 
 
@@ -231,6 +232,7 @@ import {
     triggerSettingsCloudSync,
     updateCloudUi
 } from './features/cloudBridge.js?v=20261208b1';
+import { setAiAuthTokenProvider, AI_AUTH_ERROR_CODES } from './aiAuth.js?v=20261208b1';
 
 
 // =====================================================================
@@ -2416,12 +2418,17 @@ export function renderAiAnalystCard() {
     if (state.aiLastError && state.aiLastError.key === key) {
         const err = state.aiLastError;
         const needsSetup = err.code === 'NO_WORKER' || err.code === 'WORKER_UPGRADE_NEEDED' || err.code === 'NO_API_KEY';
+        const needsCloudSignIn = AI_AUTH_ERROR_CODES.includes(err.code);
         out.innerHTML = `
             <div class="space-y-2 text-[11px]">
                 <div class="text-rose-300 font-semibold">⚠ ${escHtml(err.message)}</div>
                 ${needsSetup ? `
                 <button type="button" data-open-worker="1" class="px-2.5 py-1.5 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200 font-bold transition">
                     ⚙ Worker &amp; YZ Kurulumunu Aç
+                </button>` : ''}
+                ${needsCloudSignIn ? `
+                <button type="button" data-open-cloud="1" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 font-bold transition">
+                    ☁ Bulut Girişini Aç
                 </button>` : ''}
             </div>`;
         return;
@@ -6330,6 +6337,11 @@ function bindEvents() {
                 updateWorkerUi();
                 $('workerTestStatus').classList.add('hidden');
                 $('workerModal').classList.remove('hidden');
+                return;
+            }
+            if (e.target.closest('[data-open-cloud]')) {
+                updateCloudUi();
+                $('cloudSyncModal').classList.remove('hidden');
             }
         });
     }
@@ -6791,6 +6803,9 @@ async function bootApp() {
         initCollapsibleAsideCards();
         setScaleMode(state.scaleMode, true);
         updateCloudUi();
+
+        // YZ istekleri Worker'da Firebase kimliğiyle doğrulanır
+        setAiAuthTokenProvider(getCloudIdToken);
 
         // Bulut senkronizasyonunu arka planda başlat (yerel yüklemeyi bloklamaz)
         initCloudSync({

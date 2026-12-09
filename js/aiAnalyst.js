@@ -3,6 +3,8 @@
 // SEZGİSEL PİYASA OKUMA + GİZLİ FIRSAT & KÖR NOKTA RADARI
 // =====================================================================
 
+
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261208b1';
 export const STORAGE_AI_PROVIDER_KEY = 'fta_ai_provider_v1';
 
 function fmtNum(v, maxDec = 4) {
@@ -866,7 +868,8 @@ export async function requestAiAnalysis({ workerUrl, provider = 'auto', context 
             body: JSON.stringify({
                 provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
                 systemPrompt,
-                userPrompt
+                userPrompt,
+                ...(await getAiAuthBodyFields())
             }),
             signal: ctrl.signal
         });

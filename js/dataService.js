@@ -87,6 +87,111 @@ function checkAiRateLimit(request, env) {
   return { allowed: entry.count <= maxPerMin, remaining: Math.max(0, maxPerMin - entry.count), resetAt: entry.resetAt };
 }
 
+const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+const DEFAULT_FIREBASE_PROJECT_ID = "nodal-affinity-z6vp2";
+const DEFAULT_OWNER_EMAIL = "ilyasgunes1@gmail.com";
+const FIREBASE_JWKS_TTL_MS = 60 * 60 * 1000;
+const AUTH_CLOCK_SKEW_SEC = 60;
+let firebaseJwksCache = { keys: null, ts: 0 };
+
+function b64urlToBytes(str) {
+  let s = String(str || "").split("-").join("+").split("_").join("/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function b64urlToJson(str) {
+  return JSON.parse(new TextDecoder().decode(b64urlToBytes(str)));
+}
+
+async function getFirebaseJwks(forceRefresh) {
+  const now = Date.now();
+  if (!forceRefresh && firebaseJwksCache.keys && (now - firebaseJwksCache.ts) < FIREBASE_JWKS_TTL_MS) {
+    return firebaseJwksCache.keys;
+  }
+  const res = await fetch(FIREBASE_JWKS_URL);
+  if (!res.ok) throw new Error("JWKS HTTP " + res.status);
+  const data = await res.json();
+  const keys = Array.isArray(data && data.keys) ? data.keys : [];
+  firebaseJwksCache = { keys, ts: now };
+  return keys;
+}
+
+function aiAuthFail(status, code, error) {
+  return { ok: false, status, code, error };
+}
+
+async function verifyFirebaseIdToken(idToken, env) {
+  const projectId = (env && env.FIREBASE_PROJECT_ID ? String(env.FIREBASE_PROJECT_ID).trim() : "") || DEFAULT_FIREBASE_PROJECT_ID;
+  const ownerEmail = ((env && env.OWNER_EMAIL ? String(env.OWNER_EMAIL).trim() : "") || DEFAULT_OWNER_EMAIL).toLowerCase();
+  const token = typeof idToken === "string" ? idToken.trim() : "";
+  if (!token) {
+    return aiAuthFail(401, "AUTH_REQUIRED", "Yapay zeka icin bulut girisi gerekli. Bulut menusunden Google hesabinizla giris yapin.");
+  }
+  const invalid = aiAuthFail(401, "AUTH_INVALID", "Oturum dogrulanamadi veya suresi doldu. Bulut menusunden yeniden giris yapin.");
+  const parts = token.split(".");
+  if (token.length > 8192 || parts.length !== 3) return invalid;
+  let header;
+  let payload;
+  try {
+    header = b64urlToJson(parts[0]);
+    payload = b64urlToJson(parts[1]);
+  } catch (e) {
+    return invalid;
+  }
+  if (!header || header.alg !== "RS256" || !header.kid || !payload || typeof payload !== "object") return invalid;
+
+  let jwk = null;
+  try {
+    let keys = await getFirebaseJwks(false);
+    jwk = keys.find(k => k && k.kid === header.kid) || null;
+    if (!jwk) {
+      keys = await getFirebaseJwks(true);
+      jwk = keys.find(k => k && k.kid === header.kid) || null;
+    }
+  } catch (e) {
+    return aiAuthFail(503, "AUTH_UNAVAILABLE", "Kimlik dogrulama anahtarlari su an alinamadi. Biraz sonra tekrar deneyin.");
+  }
+  if (!jwk) return invalid;
+
+  let signatureOk = false;
+  try {
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    signatureOk = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      b64urlToBytes(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+  } catch (e) {
+    signatureOk = false;
+  }
+  if (!signatureOk) return invalid;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) return invalid;
+  if (payload.iss !== "https://securetoken.google.com/" + projectId) return invalid;
+  if (typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 128) return invalid;
+  if (!(Number(payload.exp) > nowSec - AUTH_CLOCK_SKEW_SEC)) return invalid;
+  if (!(Number(payload.iat) <= nowSec + AUTH_CLOCK_SKEW_SEC)) return invalid;
+  if (payload.auth_time !== undefined && !(Number(payload.auth_time) <= nowSec + AUTH_CLOCK_SKEW_SEC)) return invalid;
+
+  const email = String(payload.email || "").toLowerCase();
+  if (payload.email_verified !== true || !email || email !== ownerEmail) {
+    return aiAuthFail(403, "AUTH_FORBIDDEN", "Bu hesabin yapay zeka kullanma yetkisi yok.");
+  }
+  return { ok: true, uid: payload.sub, email };
+}
+
 export default {
   async fetch(request, env) {
     const reqOrigin = (request.headers.get("Origin") || "").trim();
@@ -165,6 +270,13 @@ export default {
         body = await request.json();
       } catch (e) {
         return new Response(JSON.stringify({ ok: false, error: "Gecersiz JSON istegi." }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+      const authCheck = await verifyFirebaseIdToken(body && body.idToken, env);
+      if (!authCheck.ok) {
+        return new Response(JSON.stringify({ ok: false, errorCode: authCheck.code, error: authCheck.error }), {
+          status: authCheck.status,
+          headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+        });
       }
       const reqProv = (body && body.provider) || "auto";
       const systemPrompt = String((body && body.systemPrompt) || "").slice(0, 6000);

@@ -5,6 +5,7 @@
 // =====================================================================
 
 import { findPivots } from './indicators.js?v=20261208b1';
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261208b1';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;
@@ -730,7 +731,8 @@ async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, f
             body: JSON.stringify({
                 provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
                 systemPrompt,
-                userPrompt
+                userPrompt,
+                ...(await getAiAuthBodyFields())
             }),
             signal: ctrl.signal
         });
