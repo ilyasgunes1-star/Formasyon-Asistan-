@@ -666,6 +666,258 @@ export function buildTradePlan({
     };
 }
 
+/**
+ * Kırılım işleminin çıkış simülasyonu (runMiniBacktest kuralları):
+ * - Giriş mumu (entryIdx) dahil ileri tarama, en fazla 45 bar; TP1 sonrası stop başabaşa çekilir.
+ * - rVal: TP1'de %20 kâr al + %80 TP2 (sabit hedef); runnerR: TP1'de %20 + %80 Supertrend(10,3) takibi (60 bar).
+ * - Aynı mumda hem başabaş hem TP2 değerse muhafazakâr olarak TP1 (başabaş) yazılır.
+ * - Gap'li stoplarda kayıp en fazla 2.5R; gidiş-dönüş komisyon (feePct) R olarak düşülür.
+ * Geçmiş testi motoru (scripts/archiveBenchmark.mjs --ablation) aynı kuralları buradan kullanır.
+ */
+export function simulateBreakoutTradeExits({ bars, entryIdx, dir, entry, sl, tp1, tp2, feePct = 0.0015, stData = null }) {
+    const n = bars.length;
+    const risk = Math.max(Math.abs(entry - sl), 1e-9);
+    const rr1 = Math.abs(tp1 - entry) / risk;
+    const rr2 = Math.abs(tp2 - entry) / risk;
+
+    let outcome = 'OPEN';
+    let rVal = 0;
+    let hitTp1 = false;
+    const maxFwd = Math.min(n - 1, entryIdx + 45);
+    const reachedTimeoutWindow = (entryIdx + 45) <= (n - 1);
+
+    // İleri tarama giriş mumu (t+1) üzerinden başlar
+    let exitIdx = maxFwd;
+    for (let f = entryIdx; f <= maxFwd; f++) {
+        const fb = bars[f];
+        if (dir === 'bull') {
+            if (!hitTp1) {
+                if (fb.low <= sl) {
+                    const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
+                    outcome = 'SL';
+                    rVal = -gapLoss;
+                    exitIdx = f;
+                    break;
+                }
+                if (fb.high >= tp2) {
+                    hitTp1 = true;
+                    outcome = 'TP2';
+                    rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2;
+                    exitIdx = f;
+                    break;
+                }
+                if (fb.high >= tp1) {
+                    // TP1 ilk kez bu mumda görüldü; giriş fitili yüzünden aynı mumda BE tetikleme
+                    hitTp1 = true;
+                }
+            } else {
+                // TP1 sonrası muhafazakâr kural: aynı mumda hem BE hem TP2 değerse TP1 (BE) yazılır
+                if (fb.low <= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; exitIdx = f; break; }
+                if (fb.high >= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; exitIdx = f; break; }
+            }
+        } else {
+            if (!hitTp1) {
+                if (fb.high >= sl) {
+                    const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
+                    outcome = 'SL';
+                    rVal = -gapLoss;
+                    exitIdx = f;
+                    break;
+                }
+                if (fb.low <= tp2) {
+                    hitTp1 = true;
+                    outcome = 'TP2';
+                    rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2;
+                    exitIdx = f;
+                    break;
+                }
+                if (fb.low <= tp1) {
+                    hitTp1 = true;
+                }
+            } else {
+                if (fb.high >= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; exitIdx = f; break; }
+                if (fb.low <= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; exitIdx = f; break; }
+            }
+        }
+    }
+    if (outcome === 'OPEN' && hitTp1) {
+        outcome = 'TP1';
+        rVal = TP1_TAKE_PROFIT_WEIGHT * rr1;
+        exitIdx = maxFwd;
+    } else if (outcome === 'OPEN' && reachedTimeoutWindow) {
+        // 45 bar dolmasına rağmen ne hedefe ne stopa ulaşan işlem son bar kapanışından TIMEOUT olarak kapatılır
+        outcome = 'TIMEOUT';
+        const closePx = bars[maxFwd].close;
+        rVal = dir === 'bull' ? (closePx - entry) / risk : (entry - closePx) / risk;
+        exitIdx = maxFwd;
+    }
+
+    // F) Gerçekçi gidiş-dönüş komisyon ve kayma payı (kırpma olmadan gerçek R maliyeti düşülür)
+    const feeR = (outcome !== 'OPEN' && feePct > 0) ? ((entry * feePct) / risk) : 0;
+    if (outcome !== 'OPEN' && feeR > 0) {
+        rVal -= feeR;
+    }
+
+    // G) Paralel Hibrit Supertrend(10,3) Koşucu Kıyaslaması (TP1'de %20 kâr al + kalan %80 trend takibi)
+    let runnerR = rVal;
+    let runnerExitIdx = exitIdx;
+    if (hitTp1 && stData && stData.ready) {
+        let trailStop = entry;
+        let runnerHit = false;
+        const maxRunFwd = Math.min(n - 1, entryIdx + 60);
+        let tp1SeenRun = false;
+        for (let f = entryIdx; f <= maxRunFwd; f++) {
+            const fb = bars[f];
+            if (!tp1SeenRun) {
+                if (dir === 'bull' ? fb.high >= tp1 : fb.low <= tp1) tp1SeenRun = true;
+                continue;
+            }
+            const prevStDir = stData.dir[f - 1];
+            const prevStLine = stData.line[f - 1];
+            if (Number.isFinite(prevStLine)) {
+                if (dir === 'bull' && prevStDir === 1) trailStop = Math.max(entry, trailStop, prevStLine);
+                else if (dir === 'bear' && prevStDir === -1) trailStop = Math.min(entry, trailStop, prevStLine);
+            }
+            const hitTrail = dir === 'bull' ? (fb.low <= trailStop) : (fb.high >= trailStop);
+            if (hitTrail) {
+                const fillPx = dir === 'bull'
+                    ? (Number.isFinite(fb.open) && fb.open < trailStop ? fb.open : trailStop)
+                    : (Number.isFinite(fb.open) && fb.open > trailStop ? fb.open : trailStop);
+                const rawPart2R = dir === 'bull' ? (fillPx - entry) / risk : (entry - fillPx) / risk;
+                const part2R = Math.max(-2.5, rawPart2R);
+                runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
+                runnerExitIdx = f;
+                runnerHit = true;
+                break;
+            }
+            if ((dir === 'bull' && stData.dir[f] === -1) || (dir === 'bear' && stData.dir[f] === 1)) {
+                const rawPart2R = dir === 'bull' ? (fb.close - entry) / risk : (entry - fb.close) / risk;
+                const part2R = Math.max(-2.5, rawPart2R);
+                runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
+                runnerExitIdx = f;
+                runnerHit = true;
+                break;
+            }
+        }
+        if (!runnerHit && tp1SeenRun) {
+            const lastFb = bars[maxRunFwd];
+            const rawPart2R = dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk;
+            const part2R = Math.max(-2.5, rawPart2R);
+            runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
+            runnerExitIdx = maxRunFwd;
+        }
+    }
+
+    return { outcome, rVal, runnerR, exitIdx, runnerExitIdx, hitTp1, risk, rr1, rr2, feeR, maxFwd, reachedTimeoutWindow };
+}
+
+/**
+ * runMiniBacktest işlem listesinden karne özetini (isabet, KF, Net R, formasyon kırılımı…) üretir.
+ * Geçmiş testi motoru, yalnızca o ana kadar kapanmış işlemlerle nedensel geri bildirim için de kullanır.
+ */
+export function summarizeMiniBacktestTrades(trades = [], feePct = 0.0015) {
+    const byPattern = {};
+    let grossWinR = 0;
+    let grossLossR = 0;
+    let runnerGrossWinR = 0;
+    let runnerGrossLossR = 0;
+    let curLossStreak = 0;
+    let maxConsecLoss = 0;
+    let equityR = 0;
+    let peakR = 0;
+    let maxDrawdownR = 0;
+
+    for (const tr of trades) {
+        const key = tr.conceptKey || 'unknown';
+        if (!byPattern[key]) {
+            byPattern[key] = { name: tr.name, total: 0, closed: 0, wins: 0, sl: 0, timeout: 0, winRate: 0, netR: 0, grossWinR: 0, grossLossR: 0, profitFactor: 0, expectancyR: 0 };
+        }
+        const bucket = byPattern[key];
+        bucket.total++;
+        if (tr.outcome === 'TP2' || tr.outcome === 'TP1') {
+            bucket.closed++;
+            bucket.wins++;
+        } else if (tr.outcome === 'SL') {
+            bucket.closed++;
+            bucket.sl++;
+        } else if (tr.outcome === 'TIMEOUT') {
+            bucket.closed++;
+            bucket.timeout++;
+            if (tr.rVal > 0) bucket.wins++;
+        }
+        if (tr.outcome !== 'OPEN') {
+            if (tr.rVal > 0) {
+                grossWinR += tr.rVal;
+                bucket.grossWinR += tr.rVal;
+                curLossStreak = 0;
+            } else if (tr.rVal < 0) {
+                grossLossR += Math.abs(tr.rVal);
+                bucket.grossLossR += Math.abs(tr.rVal);
+                curLossStreak++;
+                if (curLossStreak > maxConsecLoss) maxConsecLoss = curLossStreak;
+            }
+            if (tr.runnerR > 0) runnerGrossWinR += tr.runnerR;
+            else if (tr.runnerR < 0) runnerGrossLossR += Math.abs(tr.runnerR);
+            equityR += tr.rVal;
+            if (equityR > peakR) peakR = equityR;
+            const dd = peakR - equityR;
+            if (dd > maxDrawdownR) maxDrawdownR = dd;
+        }
+        bucket.netR = Number((bucket.netR + tr.rVal).toFixed(2));
+    }
+    Object.values(byPattern).forEach(b => {
+        b.winRate = b.closed > 0 ? Math.round((b.wins / b.closed) * 100) : 0;
+        b.profitFactor = b.grossLossR > 0
+            ? Number((b.grossWinR / b.grossLossR).toFixed(2))
+            : (b.grossWinR > 0 ? 9.99 : 0);
+        b.expectancyR = b.closed > 0 ? Number((b.netR / b.closed).toFixed(2)) : 0;
+    });
+
+    const tp2 = trades.filter(x => x.outcome === 'TP2').length;
+    const tp1 = trades.filter(x => x.outcome === 'TP1').length;
+    const sl = trades.filter(x => x.outcome === 'SL').length;
+    const timeout = trades.filter(x => x.outcome === 'TIMEOUT').length;
+    const timeoutWins = trades.filter(x => x.outcome === 'TIMEOUT' && x.rVal > 0).length;
+    const open = trades.filter(x => x.outcome === 'OPEN').length;
+    const closed = tp2 + tp1 + sl + timeout;
+    const winRate = closed > 0 ? Math.round(((tp2 + tp1 + timeoutWins) / closed) * 100) : 0;
+    const netR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.rVal : 0), 0).toFixed(2));
+    const profitFactor = grossLossR > 0
+        ? Number((grossWinR / grossLossR).toFixed(2))
+        : (grossWinR > 0 ? 9.99 : 0);
+    const expectancyR = closed > 0 ? Number((netR / closed).toFixed(2)) : 0;
+    const runnerNetR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.runnerR : 0), 0).toFixed(2));
+    const runnerProfitFactor = runnerGrossLossR > 0
+        ? Number((runnerGrossWinR / runnerGrossLossR).toFixed(2))
+        : (runnerGrossWinR > 0 ? 9.99 : 0);
+    const earlyProtectNetR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.earlyProtectR : 0), 0).toFixed(2));
+
+    const out = {
+        total: trades.length,
+        closed,
+        tp2,
+        tp1,
+        sl,
+        timeout,
+        open,
+        sampleWarning: closed < MIN_RELIABLE_SAMPLE_CLOSED,
+        winRate,
+        netR,
+        profitFactor,
+        expectancyR,
+        runnerNetR,
+        runnerProfitFactor,
+        earlyProtectNetR,
+        maxConsecLoss,
+        maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
+        feePct,
+        byPattern,
+        trades: trades.slice(-6).reverse(),
+        allTrades: trades
+    };
+    return out;
+}
+
 const MINI_BACKTEST_CACHE = new Map();
 const MINI_BACKTEST_CACHE_MAX = 160;
 const MIN_RELIABLE_SAMPLE_CLOSED = 20;
@@ -880,133 +1132,16 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         const rr2 = Math.abs(tp2 - entry) / risk;
         if (rr2 < 1.50 || rr1 < 1.05) continue;
 
-        let outcome = 'OPEN';
-        let rVal = 0;
-        let hitTp1 = false;
-        const maxFwd = Math.min(n - 1, entryIdx + 45);
-        const reachedTimeoutWindow = (entryIdx + 45) <= (n - 1);
-
-        // İleri tarama giriş mumu (t+1) üzerinden başlar
-        let exitIdx = maxFwd;
-        for (let f = entryIdx; f <= maxFwd; f++) {
-            const fb = bars[f];
-            if (dir === 'bull') {
-                if (!hitTp1) {
-                    if (fb.low <= sl) {
-                        const gapLoss = (f > entryIdx && fb.open < sl) ? Math.min(2.5, Math.abs(entry - fb.open) / risk) : 1.0;
-                        outcome = 'SL';
-                        rVal = -gapLoss;
-                        exitIdx = f;
-                        break;
-                    }
-                    if (fb.high >= tp2) {
-                        hitTp1 = true;
-                        outcome = 'TP2';
-                        rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2;
-                        exitIdx = f;
-                        break;
-                    }
-                    if (fb.high >= tp1) {
-                        // TP1 ilk kez bu mumda görüldü; giriş fitili yüzünden aynı mumda BE tetikleme
-                        hitTp1 = true;
-                    }
-                } else {
-                    // TP1 sonrası muhafazakâr kural: aynı mumda hem BE hem TP2 değerse TP1 (BE) yazılır
-                    if (fb.low <= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; exitIdx = f; break; }
-                    if (fb.high >= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; exitIdx = f; break; }
-                }
-            } else {
-                if (!hitTp1) {
-                    if (fb.high >= sl) {
-                        const gapLoss = (f > entryIdx && fb.open > sl) ? Math.min(2.5, Math.abs(fb.open - entry) / risk) : 1.0;
-                        outcome = 'SL';
-                        rVal = -gapLoss;
-                        exitIdx = f;
-                        break;
-                    }
-                    if (fb.low <= tp2) {
-                        hitTp1 = true;
-                        outcome = 'TP2';
-                        rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2;
-                        exitIdx = f;
-                        break;
-                    }
-                    if (fb.low <= tp1) {
-                        hitTp1 = true;
-                    }
-                } else {
-                    if (fb.high >= entry) { outcome = 'TP1'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1; exitIdx = f; break; }
-                    if (fb.low <= tp2) { outcome = 'TP2'; rVal = TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * rr2; exitIdx = f; break; }
-                }
-            }
-        }
-        if (outcome === 'OPEN' && hitTp1) {
-            outcome = 'TP1';
-            rVal = TP1_TAKE_PROFIT_WEIGHT * rr1;
-            exitIdx = maxFwd;
-        } else if (outcome === 'OPEN' && reachedTimeoutWindow) {
-            // 45 bar dolmasına rağmen ne hedefe ne stopa ulaşan işlem son bar kapanışından TIMEOUT olarak kapatılır
-            outcome = 'TIMEOUT';
-            const closePx = bars[maxFwd].close;
-            rVal = dir === 'bull' ? (closePx - entry) / risk : (entry - closePx) / risk;
-            exitIdx = maxFwd;
-        }
-
-        // F) Gerçekçi gidiş-dönüş komisyon ve kayma payı (kırpma olmadan gerçek R maliyeti düşülür)
-        const feeR = (outcome !== 'OPEN' && feePct > 0) ? ((entry * feePct) / risk) : 0;
-        if (outcome !== 'OPEN' && feeR > 0) {
-            rVal -= feeR;
-        }
-
-        // G) Paralel Hibrit Supertrend(10,3) Koşucu Kıyaslaması (TP1'de %20 kâr al + kalan %80 trend takibi)
-        let runnerR = rVal;
-        let runnerExitIdx = exitIdx;
-        if (hitTp1 && stData && stData.ready) {
-            let trailStop = entry;
-            let runnerHit = false;
-            const maxRunFwd = Math.min(n - 1, entryIdx + 60);
-            let tp1SeenRun = false;
-            for (let f = entryIdx; f <= maxRunFwd; f++) {
-                const fb = bars[f];
-                if (!tp1SeenRun) {
-                    if (dir === 'bull' ? fb.high >= tp1 : fb.low <= tp1) tp1SeenRun = true;
-                    continue;
-                }
-                const prevStDir = stData.dir[f - 1];
-                const prevStLine = stData.line[f - 1];
-                if (Number.isFinite(prevStLine)) {
-                    if (dir === 'bull' && prevStDir === 1) trailStop = Math.max(entry, trailStop, prevStLine);
-                    else if (dir === 'bear' && prevStDir === -1) trailStop = Math.min(entry, trailStop, prevStLine);
-                }
-                const hitTrail = dir === 'bull' ? (fb.low <= trailStop) : (fb.high >= trailStop);
-                if (hitTrail) {
-                    const fillPx = dir === 'bull'
-                        ? (Number.isFinite(fb.open) && fb.open < trailStop ? fb.open : trailStop)
-                        : (Number.isFinite(fb.open) && fb.open > trailStop ? fb.open : trailStop);
-                    const rawPart2R = dir === 'bull' ? (fillPx - entry) / risk : (entry - fillPx) / risk;
-                    const part2R = Math.max(-2.5, rawPart2R);
-                    runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
-                    runnerExitIdx = f;
-                    runnerHit = true;
-                    break;
-                }
-                if ((dir === 'bull' && stData.dir[f] === -1) || (dir === 'bear' && stData.dir[f] === 1)) {
-                    const rawPart2R = dir === 'bull' ? (fb.close - entry) / risk : (entry - fb.close) / risk;
-                    const part2R = Math.max(-2.5, rawPart2R);
-                    runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
-                    runnerExitIdx = f;
-                    runnerHit = true;
-                    break;
-                }
-            }
-            if (!runnerHit && tp1SeenRun) {
-                const lastFb = bars[maxRunFwd];
-                const rawPart2R = dir === 'bull' ? (lastFb.close - entry) / risk : (entry - lastFb.close) / risk;
-                const part2R = Math.max(-2.5, rawPart2R);
-                runnerR = (TP1_TAKE_PROFIT_WEIGHT * rr1 + RUNNER_POSITION_WEIGHT * part2R) - feeR;
-                runnerExitIdx = maxRunFwd;
-            }
-        }
+        const {
+            outcome,
+            rVal,
+            runnerR,
+            exitIdx,
+            runnerExitIdx,
+            feeR,
+            maxFwd,
+            reachedTimeoutWindow
+        } = simulateBreakoutTradeExits({ bars, entryIdx, dir, entry, sl, tp1, tp2, feePct, stData });
 
         // H) Paralel Erken Koruma A/B Ölçümü (TP1 mesafesinin %75'ine ulaşınca stopu -0.25R'ye çek)
         let earlyProtectR = rVal;
@@ -1180,105 +1315,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         });
     }
 
-    const byPattern = {};
-    let grossWinR = 0;
-    let grossLossR = 0;
-    let runnerGrossWinR = 0;
-    let runnerGrossLossR = 0;
-    let curLossStreak = 0;
-    let maxConsecLoss = 0;
-    let equityR = 0;
-    let peakR = 0;
-    let maxDrawdownR = 0;
-
-    for (const tr of trades) {
-        const key = tr.conceptKey || 'unknown';
-        if (!byPattern[key]) {
-            byPattern[key] = { name: tr.name, total: 0, closed: 0, wins: 0, sl: 0, timeout: 0, winRate: 0, netR: 0, grossWinR: 0, grossLossR: 0, profitFactor: 0, expectancyR: 0 };
-        }
-        const bucket = byPattern[key];
-        bucket.total++;
-        if (tr.outcome === 'TP2' || tr.outcome === 'TP1') {
-            bucket.closed++;
-            bucket.wins++;
-        } else if (tr.outcome === 'SL') {
-            bucket.closed++;
-            bucket.sl++;
-        } else if (tr.outcome === 'TIMEOUT') {
-            bucket.closed++;
-            bucket.timeout++;
-            if (tr.rVal > 0) bucket.wins++;
-        }
-        if (tr.outcome !== 'OPEN') {
-            if (tr.rVal > 0) {
-                grossWinR += tr.rVal;
-                bucket.grossWinR += tr.rVal;
-                curLossStreak = 0;
-            } else if (tr.rVal < 0) {
-                grossLossR += Math.abs(tr.rVal);
-                bucket.grossLossR += Math.abs(tr.rVal);
-                curLossStreak++;
-                if (curLossStreak > maxConsecLoss) maxConsecLoss = curLossStreak;
-            }
-            if (tr.runnerR > 0) runnerGrossWinR += tr.runnerR;
-            else if (tr.runnerR < 0) runnerGrossLossR += Math.abs(tr.runnerR);
-            equityR += tr.rVal;
-            if (equityR > peakR) peakR = equityR;
-            const dd = peakR - equityR;
-            if (dd > maxDrawdownR) maxDrawdownR = dd;
-        }
-        bucket.netR = Number((bucket.netR + tr.rVal).toFixed(2));
-    }
-    Object.values(byPattern).forEach(b => {
-        b.winRate = b.closed > 0 ? Math.round((b.wins / b.closed) * 100) : 0;
-        b.profitFactor = b.grossLossR > 0
-            ? Number((b.grossWinR / b.grossLossR).toFixed(2))
-            : (b.grossWinR > 0 ? 9.99 : 0);
-        b.expectancyR = b.closed > 0 ? Number((b.netR / b.closed).toFixed(2)) : 0;
-    });
-
-    const tp2 = trades.filter(x => x.outcome === 'TP2').length;
-    const tp1 = trades.filter(x => x.outcome === 'TP1').length;
-    const sl = trades.filter(x => x.outcome === 'SL').length;
-    const timeout = trades.filter(x => x.outcome === 'TIMEOUT').length;
-    const timeoutWins = trades.filter(x => x.outcome === 'TIMEOUT' && x.rVal > 0).length;
-    const open = trades.filter(x => x.outcome === 'OPEN').length;
-    const closed = tp2 + tp1 + sl + timeout;
-    const winRate = closed > 0 ? Math.round(((tp2 + tp1 + timeoutWins) / closed) * 100) : 0;
-    const netR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.rVal : 0), 0).toFixed(2));
-    const profitFactor = grossLossR > 0
-        ? Number((grossWinR / grossLossR).toFixed(2))
-        : (grossWinR > 0 ? 9.99 : 0);
-    const expectancyR = closed > 0 ? Number((netR / closed).toFixed(2)) : 0;
-    const runnerNetR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.runnerR : 0), 0).toFixed(2));
-    const runnerProfitFactor = runnerGrossLossR > 0
-        ? Number((runnerGrossWinR / runnerGrossLossR).toFixed(2))
-        : (runnerGrossWinR > 0 ? 9.99 : 0);
-    const earlyProtectNetR = Number(trades.reduce((acc, x) => acc + (x.outcome !== 'OPEN' ? x.earlyProtectR : 0), 0).toFixed(2));
-
-    const out = {
-        total: trades.length,
-        closed,
-        tp2,
-        tp1,
-        sl,
-        timeout,
-        open,
-        sampleWarning: closed < MIN_RELIABLE_SAMPLE_CLOSED,
-        winRate,
-        netR,
-        profitFactor,
-        expectancyR,
-        runnerNetR,
-        runnerProfitFactor,
-        earlyProtectNetR,
-        maxConsecLoss,
-        maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
-        feePct,
-        byPattern,
-        trades: trades.slice(-6).reverse(),
-        allTrades: trades
-    };
+    const out = summarizeMiniBacktestTrades(trades, feePct);
 
     if (MINI_BACKTEST_CACHE.size >= MINI_BACKTEST_CACHE_MAX) {
         const oldestKey = MINI_BACKTEST_CACHE.keys().next().value;

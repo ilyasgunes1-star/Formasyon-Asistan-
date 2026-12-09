@@ -11,14 +11,25 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-import { calcATR } from '../js/indicators.js';
+import { calcATR, calcEMA } from '../js/indicators.js';
 import { runMiniBacktest } from '../js/tradePlanAndBacktest.js';
 import {
     simulatePortfolioWalkForward,
     buildBenchmarkRegimeTimeline,
-    buildVixTimeline
+    buildVixTimeline,
+    buildVixTimelineWithEma20,
+    lookupRegimeAtTime,
+    lookupVixEmaAtTime
 } from '../js/portfolioBacktest.js';
 import { resolveStockSectorEtf, getSectorEtfMeta } from '../js/sectorRotation.js';
+import { isFlexibleMacroShieldPass } from '../js/strategyConfig.js';
+import {
+    ABLATION_PERIODS,
+    DEFAULT_BACKTEST_WINDOW,
+    buildAblationVariants,
+    runSignalBacktest,
+    calcPeriodStats
+} from '../js/signalBacktest.js';
 
 const SUPPORTED_TFS = ['1h', '4h', '1d', '1w'];
 const BENCHMARK_SYMBOLS = new Set(['SPY', 'QQQ']);
@@ -47,6 +58,11 @@ export function parseCliArgs(argv = []) {
         compare: '',
         pivotN: 4,
         feePct: 0.0015,
+        ablation: false,
+        window: 0,
+        warmup: 200,
+        maxBreakoutAge: 5,
+        allDirs: false,
         help: false
     };
 
@@ -68,6 +84,11 @@ export function parseCliArgs(argv = []) {
         else if (a === '--compare') out.compare = next();
         else if (a === '--pivot-n') out.pivotN = Math.max(2, Math.min(8, Math.floor(Number(next()) || 4)));
         else if (a === '--fee-pct') out.feePct = Math.max(0, Number(next()) || 0.0015);
+        else if (a === '--ablation') out.ablation = true;
+        else if (a === '--window') out.window = Math.max(0, Math.floor(Number(next()) || 0));
+        else if (a === '--warmup') out.warmup = Math.max(80, Math.floor(Number(next()) || 200));
+        else if (a === '--max-breakout-age') out.maxBreakoutAge = Math.max(0, Math.floor(Number(next()) || 0));
+        else if (a === '--all-dirs') out.allDirs = true;
     }
 
     return out;
@@ -641,17 +662,321 @@ function processSingleStockFile(fileInfo, { pivotN = 4, maxBars = 0, feePct = 0.
 }
 
 // ---------------------------------------------------------------------
+// 6b. ABLASYON: BİRLEŞİK GÜVEN SKORU BİLEŞENLERİNİN GERÇEK KATKISI
+// Her mumda yalnızca o ana kadarki veriyle skor hesaplanır (js/signalBacktest.js).
+// Sektör genişliği kesitsel olduğundan önce tüm evrende zaman bazlı EMA50 üstü oranı çıkarılır.
+// ---------------------------------------------------------------------
+function processBreadthFile(fileInfo, { maxBars = 0 } = {}) {
+    try {
+        const etf = resolveStockSectorEtf(fileInfo.symbol);
+        if (!etf) return { symbol: fileInfo.symbol, etf: null, times: [], above: [], error: null };
+        const bars = loadArchiveBars(fileInfo.filePath, maxBars);
+        const ema50 = calcEMA(bars, 50);
+        const times = [];
+        const above = [];
+        for (let i = 0; i < bars.length; i++) {
+            if (!Number.isFinite(ema50[i])) continue;
+            times.push(bars[i].time);
+            above.push(bars[i].close >= ema50[i] ? 1 : 0);
+        }
+        return { symbol: fileInfo.symbol, etf, times, above, error: null };
+    } catch (err) {
+        return { symbol: fileInfo.symbol, etf: null, times: [], above: [], error: (err && err.message) || String(err) };
+    }
+}
+
+/** Sembol bazlı EMA50 üstü serilerinden sektör → zaman sıralı { times, above, total } indeksi üretir. */
+export function buildSectorBreadthIndex(breadthRows = []) {
+    const bySector = new Map();
+    for (const row of breadthRows) {
+        if (!row || !row.etf || !Array.isArray(row.times)) continue;
+        if (!bySector.has(row.etf)) bySector.set(row.etf, new Map());
+        const m = bySector.get(row.etf);
+        for (let i = 0; i < row.times.length; i++) {
+            const t = row.times[i];
+            const cur = m.get(t) || [0, 0];
+            cur[0] += row.above[i] ? 1 : 0;
+            cur[1] += 1;
+            m.set(t, cur);
+        }
+    }
+    const out = {};
+    for (const [etf, m] of bySector.entries()) {
+        const times = Array.from(m.keys()).sort((a, b) => a - b);
+        out[etf] = {
+            times,
+            above: times.map(t => m.get(t)[0]),
+            total: times.map(t => m.get(t)[1])
+        };
+    }
+    return out;
+}
+
+/** Canlı isSectorBreadthBullish kuralı: en az 2 hisse ölçüldüyse EMA50 üstü oranı > %50; aksi halde engellemez. */
+export function isSectorBreadthPassAt(breadthIndex, symbol, time, minPct = 50) {
+    const etf = resolveStockSectorEtf(symbol);
+    if (!etf || !breadthIndex || !breadthIndex[etf]) return true;
+    const { times, above, total } = breadthIndex[etf];
+    let lo = 0;
+    let hi = times.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (times[mid] <= time) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if (ans < 0 || total[ans] < 2) return true;
+    return (above[ans] / total[ans]) * 100 > minPct;
+}
+
+/**
+ * Esnek Makro Kalkan (günlük SPY & ^VIX, sıfır lookahead): LONG için SPY > EMA50 VE (VIX < 30 VEYA VIX < EMA20);
+ * VIX yoksa yalnız SPY > EMA50. SHORT için SPY < EMA50. Rejim verisi yoksa engellemez.
+ */
+export function isFlexibleShieldPassAt(spyTimeline, vixTimeline, dir, entryTime) {
+    const regPt = lookupRegimeAtTime(spyTimeline, entryTime);
+    if (!regPt) return true;
+    if (dir === 'bear') return regPt.above50 === false;
+    const vixPt = Array.isArray(vixTimeline) && vixTimeline.length ? lookupVixEmaAtTime(vixTimeline, entryTime) : null;
+    if (vixPt && Number.isFinite(vixPt.close)) {
+        return isFlexibleMacroShieldPass({
+            spyClose: regPt.close,
+            spyEma50: regPt.ema50,
+            vixClose: vixPt.close,
+            vixEma20: Number.isFinite(vixPt.ema20) ? vixPt.ema20 : null
+        }).pass;
+    }
+    return regPt.above50 === true;
+}
+
+function createAblationEnv(wd = {}) {
+    const tf = wd.tf || '1d';
+    let benchBars = null;
+    if (wd.benchFilePath) {
+        try {
+            benchBars = loadArchiveBars(wd.benchFilePath, wd.maxBars || 0);
+        } catch (e) {
+            benchBars = null;
+        }
+    }
+    const spyTl = wd.spyDailyTimeline || [];
+    const vixTl = wd.vixDailyTimeline || [];
+    const breadthIndex = wd.breadthIndex || null;
+    return {
+        maxBars: wd.maxBars || 0,
+        runOpts: {
+            timeframe: tf,
+            pivotN: wd.pivotN || 4,
+            feePct: wd.feePct ?? 0.0015,
+            window: wd.window || DEFAULT_BACKTEST_WINDOW[tf] || 1260,
+            warmup: wd.warmup || 200,
+            maxBreakoutAge: Number.isFinite(wd.maxBreakoutAge) ? wd.maxBreakoutAge : 5,
+            longOnly: wd.longOnly !== false,
+            benchBars,
+            shieldAt: spyTl.length ? (dir, time) => isFlexibleShieldPassAt(spyTl, vixTl, dir, time) : null,
+            breadthAt: breadthIndex ? (sym, time) => isSectorBreadthPassAt(breadthIndex, sym, time) : null,
+            variants: buildAblationVariants(tf)
+        }
+    };
+}
+
+function processAblationFile(fileInfo, env) {
+    try {
+        const bars = loadArchiveBars(fileInfo.filePath, env.maxBars);
+        const res = runSignalBacktest(bars, { ...env.runOpts, symbol: fileInfo.symbol });
+        return { ...res, error: null };
+    } catch (err) {
+        return { symbol: fileInfo.symbol, barCount: 0, evaluatedBars: 0, contextBars: 0, trades: {}, error: (err && err.message) || String(err) };
+    }
+}
+
+/** Sembol sonuçlarını varyant bazında birleştirip üç dönem + toplam istatistiğini üretir. */
+export function aggregateAblationResults(entries = [], variants = []) {
+    return variants.map(v => {
+        const all = [];
+        for (const e of entries) {
+            const list = e && e.trades && e.trades[v.id];
+            if (Array.isArray(list)) all.push(...list);
+        }
+        return { id: v.id, group: v.group, label: v.label, stats: calcPeriodStats(all) };
+    });
+}
+
+function fmtAblCell(st) {
+    if (!st || !st.trades) return '—';
+    return `${st.trades} · %${Math.round(st.winRate)} · ${fmtPf(st.profitFactor)} · ${fmtSigned(st.avgR, 2)} · ${fmtSigned(st.netR, 1)} · ${st.maxDrawdownR.toFixed(1)}`;
+}
+
+export function formatAblationMarkdown(report) {
+    const m = report.meta;
+    const rows = report.variants || [];
+    const full = rows.find(r => r.id === 'full');
+    const fullOos = full ? full.stats.oos : null;
+    const head = `| Varyant | ${ABLATION_PERIODS.map(p => p.label).join(' | ')} | Δ R/İşlem (İleri) | Δ Net R (İleri) |`;
+    const sep = `|---|${ABLATION_PERIODS.map(() => '---:').join('|')}|---:|---:|`;
+    const line = r => {
+        const oos = r.stats.oos;
+        const dAvg = fullOos && r.id !== 'full' ? fmtSigned(oos.avgR - fullOos.avgR, 2) : '';
+        const dNet = fullOos && r.id !== 'full' ? fmtSigned(oos.netR - fullOos.netR, 1) : '';
+        return `| ${r.label} | ${ABLATION_PERIODS.map(p => fmtAblCell(r.stats[p.id])).join(' | ')} | ${dAvg} | ${dNet} |`;
+    };
+    const lines = [
+        `# Ablasyon Raporu — ${String(m.tf).toUpperCase()} (Birleşik Güven Skoru Bileşenleri)`,
+        ``,
+        `- ${m.generatedAt} · ${m.symbolsTested} hisse (${m.errorsCount} hata) · ${m.elapsedSec}s · pencere ${m.window} bar · ısınma ${m.warmup} · kırılım yaşı ≤${m.maxBreakoutAge} · ${m.longOnly ? 'yalnız LONG' : 'LONG+SHORT'} · komisyon %${(m.feePct * 100).toFixed(2)}`,
+        `- Endeks: ${m.benchSymbol || 'yok'} · Esnek Kalkan verisi: ${m.hasShieldData ? 'var' : 'yok (filtre etkisiz)'} · Sektör genişliği: ${m.breadthSectors} sektör`,
+        `- Hücre: **işlem · isabet% · KF · R/işlem · net R · maks DD(R)**. R = TP1 %20 + Supertrend runner, komisyon dahil. Δ sütunları tam sisteme göre, yalnız İleri Test (2023–2026).`,
+        `- Karar yalnız İleri Test sütununa göre verilmeli; evren bugünkü endeks bileşenleri (hayatta kalma yanlılığı) → rakamlar mutlak değil, satırlar arası kıyas içindir.`,
+        ``,
+        `## A. Tam sistem & ek filtreler`,
+        head,
+        sep,
+        ...rows.filter(r => r.group === 'full' || r.group === 'extra').map(line),
+        ``,
+        `## B. Tek tek çıkarma (leave-one-out)`,
+        head,
+        sep,
+        ...rows.filter(r => r.group === 'loo').map(line),
+        ``,
+        `## C. Kümülatif ekleme (yalın formasyondan tam sisteme)`,
+        `Her satır bir öncekine o bileşeni ekler; son satır tam sistemdir. Skor bileşenleri yalnız eşik/tavanlar üzerinden etkilidir.`,
+        ``,
+        head,
+        sep,
+        ...rows.filter(r => r.group === 'add').map(line)
+    ];
+    return lines.join('\n') + '\n';
+}
+
+export async function runAblationBenchmark(opts = {}) {
+    const startMs = Date.now();
+    const tf = normalizeTfTag(opts.tf) || '1d';
+    const discovered = discoverArchiveFiles(opts.dir, tf);
+    let stockFiles = discovered.stockFiles;
+    if (opts.limit && opts.limit > 0) stockFiles = stockFiles.slice(0, opts.limit);
+    const workers = opts.workers || 1;
+    const maxBars = opts.maxBars || 0;
+    const silent = Boolean(opts.silent);
+
+    // Esnek Kalkan canlıda günlük SPY & ^VIX ile hesaplanır
+    let dailyFiles = discovered;
+    if (tf !== '1d') {
+        try {
+            dailyFiles = discoverArchiveFiles(opts.dir, '1d');
+        } catch (e) {
+            dailyFiles = discovered;
+        }
+    }
+    let spyDailyTimeline = [];
+    let vixDailyTimeline = [];
+    const spyDailyFile = dailyFiles.benchmarkFiles.SPY || discovered.benchmarkFiles.SPY || null;
+    const vixDailyFile = dailyFiles.vixFile || discovered.vixFile || null;
+    try {
+        if (spyDailyFile) spyDailyTimeline = buildBenchmarkRegimeTimeline(loadArchiveBars(spyDailyFile.filePath, 0));
+    } catch (e) { spyDailyTimeline = []; }
+    try {
+        if (vixDailyFile) vixDailyTimeline = buildVixTimelineWithEma20(loadArchiveBars(vixDailyFile.filePath, 0));
+    } catch (e) { vixDailyTimeline = []; }
+
+    const benchFile = discovered.benchmarkFiles.SPY || discovered.benchmarkFiles.QQQ || null;
+
+    if (!silent) console.log(`  1/2 Sektör genişliği (EMA50) çıkarılıyor: ${stockFiles.length} hisse`);
+    const breadthRows = await runPoolWithWorkers(stockFiles, { workers, maxBars, silent, mode: 'breadth' });
+    const breadthIndex = buildSectorBreadthIndex(breadthRows);
+
+    const extraWorkerData = {
+        tf,
+        window: opts.window || DEFAULT_BACKTEST_WINDOW[tf],
+        warmup: opts.warmup || 200,
+        maxBreakoutAge: Number.isFinite(opts.maxBreakoutAge) ? opts.maxBreakoutAge : 5,
+        longOnly: !opts.allDirs,
+        benchFilePath: benchFile ? benchFile.filePath : null,
+        spyDailyTimeline,
+        vixDailyTimeline,
+        breadthIndex
+    };
+    if (!silent) console.log(`  2/2 Sinyal hattı her mumda çalıştırılıyor (${buildAblationVariants(tf).length} varyant)`);
+    const entries = await runPoolWithWorkers(stockFiles, {
+        workers,
+        pivotN: opts.pivotN || 4,
+        maxBars,
+        feePct: opts.feePct ?? 0.0015,
+        silent,
+        mode: 'ablation',
+        extraWorkerData
+    });
+
+    const variants = buildAblationVariants(tf);
+    const rows = aggregateAblationResults(entries, variants);
+    const elapsedSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
+    const report = {
+        meta: {
+            mode: 'ablation',
+            generatedAt: new Date().toISOString(),
+            dir: path.resolve(opts.dir),
+            tf,
+            symbolsProcessed: entries.length,
+            symbolsTested: entries.filter(e => !e.error).length,
+            errorsCount: entries.filter(e => Boolean(e.error)).length,
+            evaluatedBars: entries.reduce((a, e) => a + (e.evaluatedBars || 0), 0),
+            contextBars: entries.reduce((a, e) => a + (e.contextBars || 0), 0),
+            window: extraWorkerData.window,
+            warmup: extraWorkerData.warmup,
+            maxBreakoutAge: extraWorkerData.maxBreakoutAge,
+            longOnly: extraWorkerData.longOnly,
+            pivotN: opts.pivotN || 4,
+            feePct: opts.feePct ?? 0.0015,
+            maxBars,
+            benchSymbol: benchFile ? benchFile.symbol : null,
+            hasShieldData: spyDailyTimeline.length > 0,
+            hasVix: vixDailyTimeline.length > 0,
+            breadthSectors: Object.keys(breadthIndex).length,
+            elapsedSec
+        },
+        variants: rows
+    };
+    const markdown = formatAblationMarkdown(report);
+
+    let outJsonPath = null;
+    let outMdPath = null;
+    if (opts.writeFiles !== false) {
+        const today = new Date().toISOString().slice(0, 10);
+        const prefix = opts.out || path.join('benchmarks', `ablation_${tf}_${today}`);
+        const dirName = path.dirname(prefix);
+        if (dirName && dirName !== '.') fs.mkdirSync(dirName, { recursive: true });
+        outJsonPath = `${prefix}.json`;
+        outMdPath = `${prefix}.md`;
+        fs.writeFileSync(outJsonPath, JSON.stringify(report, null, 2), 'utf8');
+        fs.writeFileSync(outMdPath, markdown, 'utf8');
+    }
+    return { report, markdown, outJsonPath, outMdPath };
+}
+
+// ---------------------------------------------------------------------
 // 7. WORKER THREAD GİRİŞ NOKTASI
 // ---------------------------------------------------------------------
 if (!isMainThread && parentPort) {
-    const { pivotN, maxBars, feePct, benchSymbol } = workerData || {};
+    const { pivotN, maxBars, feePct, benchSymbol, mode } = workerData || {};
+    let ablationEnv = null;
     parentPort.on('message', (msg) => {
         if (!msg || msg.type === 'exit') {
             parentPort.close();
             return;
         }
         if (msg.type === 'task' && msg.fileInfo) {
-            const res = processSingleStockFile(msg.fileInfo, { pivotN, maxBars, feePct, benchSymbol });
+            let res;
+            if (mode === 'breadth') {
+                res = processBreadthFile(msg.fileInfo, { maxBars });
+            } else if (mode === 'ablation') {
+                if (!ablationEnv) ablationEnv = createAblationEnv(workerData);
+                res = processAblationFile(msg.fileInfo, ablationEnv);
+            } else {
+                res = processSingleStockFile(msg.fileInfo, { pivotN, maxBars, feePct, benchSymbol });
+            }
             parentPort.postMessage({ type: 'result', data: res });
         }
     });
@@ -671,7 +996,7 @@ function renderProgress(done, total, startMs, silent = false) {
     if (done >= total) process.stdout.write('\n');
 }
 
-export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars, feePct, benchSymbol, silent = false }) {
+export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars, feePct, benchSymbol, silent = false, mode = 'baseline', extraWorkerData = null }) {
     const startMs = Date.now();
     const total = stockFiles.length;
     if (!total) return [];
@@ -680,8 +1005,11 @@ export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars,
     const numWorkers = Math.min(Math.max(1, workers), total);
     if (numWorkers <= 1 || total <= 2) {
         const results = [];
+        const env = mode === 'ablation' ? createAblationEnv({ pivotN, maxBars, feePct, ...(extraWorkerData || {}) }) : null;
         for (let i = 0; i < total; i++) {
-            results.push(processSingleStockFile(stockFiles[i], { pivotN, maxBars, feePct, benchSymbol }));
+            if (mode === 'breadth') results.push(processBreadthFile(stockFiles[i], { maxBars }));
+            else if (mode === 'ablation') results.push(processAblationFile(stockFiles[i], env));
+            else results.push(processSingleStockFile(stockFiles[i], { pivotN, maxBars, feePct, benchSymbol }));
             renderProgress(i + 1, total, startMs, silent);
         }
         return results;
@@ -706,7 +1034,7 @@ export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars,
 
         for (let i = 0; i < numWorkers; i++) {
             const w = new Worker(scriptUrl, {
-                workerData: { pivotN, maxBars, feePct, benchSymbol }
+                workerData: { pivotN, maxBars, feePct, benchSymbol, mode, ...(extraWorkerData || {}) }
             });
             workerList.push(w);
 
@@ -907,6 +1235,14 @@ Seçenekler:
   --max-concurrent <N>    Eşzamanlı maks pozisyon (varsayılan: 5)
   --out <dosya_önek>      Çıktı önek yolu (varsayılan: benchmarks/report_<tf>_<tarih>)
   --compare <eski.json>   Önceki JSON raporuyla A/B fark (Δ) tablosu ekle
+
+Ablasyon (Birleşik Güven Skoru bileşenlerinin katkısı):
+  --ablation              Her mumda skor hattını çalıştır; tam sistem, tek tek çıkarma ve
+                          kümülatif ekleme varyantlarını 3 dönem için kıyasla
+  --window <N>            Kayan pencere (bar; varsayılan canlı geçmiş: 1H 1750, 4H 1000, 1D 1260, 1W 1040)
+  --warmup <N>            İlk sinyalden önce gereken bar (varsayılan: 200)
+  --max-breakout-age <N>  Kırılımdan sonra en fazla kaç bar içinde girilebilir (varsayılan: 5)
+  --all-dirs              LONG+SHORT (varsayılan: canlı gibi yalnız LONG)
 `);
 }
 
@@ -926,6 +1262,15 @@ async function main() {
         const outPrefix = args.out
             ? (tfList.length > 1 ? `${args.out}_${tf}` : args.out)
             : '';
+        if (args.ablation) {
+            console.log(`\n▶ Ablasyon başlatılıyor: TF=${tf.toUpperCase()} | Workers=${args.workers}`);
+            const { report, outJsonPath, outMdPath } = await runAblationBenchmark({ ...args, tf, out: outPrefix });
+            const full = report.variants.find(v => v.id === 'full');
+            const o = full ? full.stats.oos : null;
+            console.log(`✓ Tamamlandı (${report.meta.elapsedSec}s): ${report.meta.symbolsTested} hisse` + (o ? ` | Tam sistem İleri Test: ${o.trades} işlem, KF ${fmtPf(o.profitFactor)}, ${fmtSigned(o.avgR, 2)}R/işlem` : ''));
+            console.log(`  Raporlar yazıldı: ${outMdPath} & ${outJsonPath}`);
+            continue;
+        }
         console.log(`\n▶ Yerel Arşiv Benchmark başlatılıyor: TF=${tf.toUpperCase()} | Workers=${args.workers}`);
         const { report, outJsonPath, outMdPath } = await runArchiveBenchmark({
             ...args,

@@ -1,0 +1,391 @@
+function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = null) {
+    const n = bars.length;
+    const atrArr = calcATR(bars, 14);
+    const lastAtr = atrArr[n - 1] || (bars[n - 1].close * 0.02);
+    const squeeze = calcVolatilitySqueeze(bars, atrArr);
+    const adx = calcADX(bars, 14);
+
+    const tfSec = TF_SECONDS[state.timeframe] || 86400;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const liveLastBar = (nowSec - bars[n - 1].time) < tfSec;
+
+    const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
+    const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
+
+    const ema50 = calcEMA(bars, 50);
+    const aboveEma50 = Number.isFinite(ema50[n - 1]) ? (bars[n - 1].close >= ema50[n - 1]) : null;
+
+    // Hızlı Erken Çıkış: Formasyon yoksa ağır göstergeleri (RSI, MTF, Hacim Profili, OBV, Trend/VCP,
+    // Piyasa Yapısı, EMA200, Testere, İşlem Planı) hiç hesaplamadan "formasyon yok" sonucunu döndür.
+    // Gerçek evren sektör genişliği (breadth) için aboveEma50 yine de hesaplanıp taşınır.
+    if (!pat) {
+        return {
+            symbol: sym,
+            symbolInfo: resolveSymbolInfo(sym, sourceLabel === 'Binance' ? 'binance' : 'yahoo', LOCAL_SYMBOLS),
+            source: sourceLabel,
+            error: null,
+            price: bars[n - 1].close,
+            aboveEma50,
+            pat: null,
+            candle: { found: false },
+            adxLast: adx.last,
+            dir: null,
+            plan: null,
+            slMeta: null,
+            totalScore: 0,
+            scoreCapped: false,
+            capReasons: [],
+            mtfMod: 0,
+            benchMod: 0,
+            isPreliminary: false,
+            statusCode: null,
+            statusText: '',
+            statusTone: 'slate',
+            structureAligned: false,
+            structureEventLabel: '',
+            hasBreakout: false,
+            retestConfirmed: false,
+            liquiditySweep: false,
+            isStrongBreakoutClose: false,
+            isExhaustionBreakout: false,
+            postBreakoutWarning: null,
+            rsiMomentumShift: null,
+            forecastGrade: null,
+            forecastDir: null,
+            forecastUpPct: null,
+            forecastDownPct: null,
+            forecastTp1Pct: null,
+            forecastSlPct: null,
+            forecastAsymmetry: null,
+            forecastEta: null,
+            forecastInvalidation: null,
+            forecastHorizon: null,
+            forecastMemoryLabel: '',
+            forecastAligned: false,
+            forecastConflict: false,
+            mcStopRiskHigh: false,
+            actionable: false
+        };
+    }
+
+    const candle = detectCandleConfirm(bars, pat);
+    const rsi = analyzeRSI(bars, state.rsiPeriod);
+
+    let dir = null;
+    if (pat) {
+        if (pat.breakoutDir) dir = pat.breakoutDir;
+        else if (pat.bias === 'BOĞA') dir = 'bull';
+        else if (pat.bias === 'AYI') dir = 'bear';
+        else if (candle.dir) dir = candle.dir;
+    }
+
+    const ema200 = calcEMA(bars, 200);
+    const emaStretch = calcEmaStretch({
+        lastClose: bars[n - 1].close,
+        e50: ema50[n - 1],
+        e200: ema200[n - 1],
+        lastAtr,
+        dir
+    });
+
+    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir, emaStretch);
+
+    // 1) Üst zaman dilimi (MTF) hesabı — 2. adım doğrulamada gerçek üst vade verisi varsa onu kullanır
+    let mtfData = null;
+    let mtfMod = 0;
+    const useMtf = Boolean($('chkMtf') && $('chkMtf').checked);
+    const useMtfWalls = Boolean($('chkMtfWalls') && $('chkMtfWalls').checked);
+    if ((useMtf || useMtfWalls) && pat) {
+        if (extraCtx && extraCtx.mtfDataOverride) {
+            mtfData = extraCtx.mtfDataOverride;
+        } else {
+            const upTf = getUpperTf(state.timeframe);
+            const upBars = resampleToUpperTf(bars, state.timeframe);
+            if (upBars.length >= 25) {
+                mtfData = analyzeMtf(upBars, bars[n - 1].close, upTf);
+            }
+        }
+    }
+    if (useMtf && mtfData && dir) {
+        if ((dir === 'bull' && mtfData.trend === 'BOĞA') || (dir === 'bear' && mtfData.trend === 'AYI')) {
+            mtfMod = 12;
+        } else if ((dir === 'bull' && mtfData.trend === 'AYI') || (dir === 'bear' && mtfData.trend === 'BOĞA')) {
+            mtfMod = -18;
+        }
+    }
+
+    // 2) Lider Endeks Rüzgarı + Göreceli Güç (RS) — piyasa başına tek önbellekli lider verisiyle
+    const useBench = Boolean($('chkBench') && $('chkBench').checked);
+    let benchMod = 0;
+    let relStrength = null;
+    if (useBench && benchCtx && benchCtx.benchData && !benchCtx.benchData.isSelf && !benchCtx.benchData.exempt) {
+        if (dir) {
+            if ((dir === 'bull' && benchCtx.benchData.trend === 'BOĞA') || (dir === 'bear' && benchCtx.benchData.trend === 'AYI')) {
+                benchMod = 5;
+            } else if ((dir === 'bull' && benchCtx.benchData.trend === 'AYI') || (dir === 'bear' && benchCtx.benchData.trend === 'BOĞA')) {
+                benchMod = -10;
+            }
+        }
+        if (benchCtx.benchBars && benchCtx.benchBars.length >= 25) {
+            relStrength = calcRelativeStrength(bars, benchCtx.benchBars, 50);
+        }
+    }
+
+    const volProfile = calcVolumeProfileAndVWAP(bars, 120, 24, { tf: state.timeframe });
+    const obvData = analyzeOBV(bars, 90);
+    const supertrend = calcSupertrend(bars, 10, 3.0);
+    const plan = buildTradePlan({
+        bars,
+        pat,
+        dir,
+        atrArr,
+        lastAtr,
+        scaleMode: state.scaleMode,
+        mtfData,
+        useMtfWalls,
+        supertrend,
+        tf: state.timeframe,
+        hybridExitMode: state.timeframe === '4h' && state.hybridExit4h
+    });
+    const pocVwapAlign = (plan && volProfile.hasVolume)
+        ? analyzePocVwapAlignment({
+            dir,
+            entry: plan.entry,
+            tp1: plan.tp1,
+            lastClose: bars[n - 1].close,
+            poc: volProfile.poc,
+            vwap: volProfile.lastVwap
+        })
+        : null;
+    const trendVcp = analyzeTrendTemplateAndVCP(bars);
+    const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
+
+    const chopProfile = pat ? calcMarketChopProfile(bars) : null;
+
+    let qualMods = calcSignalQualityModifiers({
+        pat,
+        dir,
+        adxLast: adx.last,
+        pocVwapAlign,
+        obvData,
+        trendVcp,
+        marketStructure,
+        relStrength,
+        emaStretch,
+        chopProfile,
+        postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
+    });
+
+    const patScore = pat ? pat.score : 0;
+    const cdlAlign = evaluateCandleAlignment(candle, dir);
+    const cdlScore = cdlAlign.effectiveScore;
+    const extraImpactMod = (extraCtx && Number.isFinite(Number(extraCtx.impactMod))) ? Number(extraCtx.impactMod) : 0;
+    const extraEarningsDays = (extraCtx && Number.isFinite(Number(extraCtx.earningsDaysAway))) ? Number(extraCtx.earningsDaysAway) : null;
+
+    const computeScoreInfo = qm => {
+        if (!pat) return { totalScore: 0, rawScore: 0, scoreCapped: false, capReasons: [], capCodes: [] };
+        const raw = Math.max(0, Math.min(100, patScore + cdlScore + cdlAlign.mod + rsiScore + mtfMod + benchMod + qm.totalMod + extraImpactMod));
+        const capped = applySignalSafetyCaps({
+            rawScore: raw,
+            pat,
+            plan,
+            qualMods: qm,
+            cdlAlign,
+            candle,
+            conflict,
+            mtfMod,
+            earningsDaysAway: extraEarningsDays
+        });
+        return { ...capped, rawScore: raw };
+    };
+
+    let scoreInfo = computeScoreInfo(qualMods);
+    let totalScore = scoreInfo.totalScore;
+    let btFeedback = null;
+
+    // 3) 2. Aşama: Sadece güçlü adaylarda (58+ puan) Mini Backtest + Tahmin & Olasılık Motorunu çalıştır
+    // (100 hissenin tamamında hızı düşürmeden ana grafikle birebir puan ve olasılık uyumu sağlar)
+    if (pat && totalScore >= 60) {
+        const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
+        btFeedback = calcBacktestFeedback(backtest, pat.conceptKey);
+        if (btFeedback && btFeedback.mod !== 0) {
+            qualMods = calcSignalQualityModifiers({
+                pat,
+                dir,
+                adxLast: adx.last,
+                pocVwapAlign,
+                obvData,
+                btFeedback,
+                trendVcp,
+                marketStructure,
+                relStrength,
+                emaStretch,
+                chopProfile,
+                postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
+            });
+            scoreInfo = computeScoreInfo(qualMods);
+            totalScore = scoreInfo.totalScore;
+        }
+    }
+
+    let forecastGrade = null;
+    let forecastDir = null;
+    let forecastUpPct = null;
+    let forecastDownPct = null;
+    let forecastTp1Pct = null;
+    let forecastSlPct = null;
+    let forecastAsymmetry = null;
+    let forecastEta = null;
+    let forecastInvalidation = null;
+    let forecastHorizon = null;
+    let forecastMemoryLabel = '';
+    let mcStopRiskHigh = false;
+
+    if (pat && totalScore >= 58 && bars.length >= 40) {
+        const fc = buildForecastReport({
+            bars,
+            timeframe: state.timeframe,
+            ema50,
+            ema200,
+            atrArr,
+            lastAtr,
+            rsi,
+            adx,
+            squeeze,
+            volProfile,
+            mtfData,
+            marketStructure,
+            relStrength,
+            pat,
+            candle,
+            plan,
+            totalScore,
+            btFeedback
+        });
+        if (fc && fc.ready) {
+            const fh = fc.horizons[fc.bestHorizon] || fc.horizons[10];
+            forecastGrade = fc.confidenceGrade;
+            forecastHorizon = fh ? fh.horizon : fc.bestHorizon;
+            forecastDir = fh ? fh.direction : 'neutral';
+            forecastUpPct = fh ? fh.upPct : null;
+            forecastDownPct = fh ? fh.downPct : null;
+            forecastAsymmetry = fh ? fh.asymmetryRatio : null;
+            forecastTp1Pct = fh && fh.planOutcome ? fh.planOutcome.tp1Pct : null;
+            forecastSlPct = fh && fh.planOutcome ? fh.planOutcome.slPct : null;
+            forecastEta = fh && fh.planOutcome ? fh.planOutcome.medianBarsToTp1 : null;
+            forecastInvalidation = fc.invalidationPrice;
+            forecastMemoryLabel = fc.memory ? fc.memory.label : '';
+
+            const fcCap = applyForecastSafetyCap({
+                totalScore,
+                rawScore: scoreInfo.rawScore,
+                scoreCapped: scoreInfo.scoreCapped,
+                capReasons: scoreInfo.capReasons,
+                capCodes: scoreInfo.capCodes || [],
+                dir,
+                forecastDir,
+                forecastTp1Pct,
+                forecastSlPct
+            });
+            totalScore = fcCap.totalScore;
+            mcStopRiskHigh = Boolean(fcCap.mcStopRiskHigh);
+            scoreInfo = {
+                ...scoreInfo,
+                totalScore: fcCap.totalScore,
+                scoreCapped: fcCap.scoreCapped,
+                capReasons: fcCap.capReasons,
+                capCodes: fcCap.capCodes || []
+            };
+        }
+    }
+
+    const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
+    const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
+    const statusText = plan && plan.priceStatus ? plan.priceStatus.text : '';
+    const statusTone = plan && plan.priceStatus ? plan.priceStatus.tone : 'slate';
+    const symbolInfo = resolveSymbolInfo(sym, sourceLabel === 'Binance' ? 'binance' : 'yahoo', LOCAL_SYMBOLS);
+
+    const result = {
+        symbol: sym,
+        symbolInfo,
+        source: sourceLabel,
+        error: null,
+        price: bars[n - 1].close,
+        pat,
+        candle,
+        adxLast: adx.last,
+        dir,
+        plan,
+        volRatio: plan && Number.isFinite(plan.volRatio) ? plan.volRatio : 0,
+        aboveEma50: Boolean(Number.isFinite(ema50[n - 1]) && bars[n - 1].close >= ema50[n - 1]),
+        slMeta: plan && plan.slMeta ? plan.slMeta : null,
+        totalScore,
+        scoreBreakdown: {
+            form: patScore,
+            candle: cdlScore + cdlAlign.mod,
+            rsi: rsiScore,
+            mtf: mtfMod,
+            bench: benchMod,
+            impact: extraImpactMod,
+            qualTotal: qualMods ? qualMods.totalMod : 0
+        },
+        scoreCapped: Boolean(scoreInfo.scoreCapped),
+        capReasons: scoreInfo.capReasons || [],
+        capCodes: scoreInfo.capCodes || [],
+        mtfMod,
+        benchMod,
+        radarVerified: Boolean(extraCtx && extraCtx.radarVerified),
+        earningsDaysAway: extraEarningsDays,
+        isPreliminary,
+        statusCode,
+        statusText,
+        statusTone,
+        pocWallBlocked: Boolean(qualMods.pocWallBlocked),
+        obvAligned: Boolean(qualMods.obvAligned),
+        trendAligned: Boolean(qualMods.trendAligned),
+        vcpConfirmed: Boolean(qualMods.vcpConfirmed),
+        structureAligned: Boolean(qualMods.structureAligned),
+        structureEventLabel: qualMods.structureEventLabel || '',
+        hasBreakout: Boolean(pat && pat.breakoutDir),
+        breakoutAge: (pat && pat.breakoutIdx !== null && Number.isFinite(pat.breakoutIdx)) ? Math.max(0, (bars.length - 1) - pat.breakoutIdx) : null,
+        retestConfirmed: Boolean(pat && pat.retestConfirmed),
+        liquiditySweep: Boolean(pat && pat.liquiditySweep && dir && pat.liquiditySweep.dir === dir),
+        isStrongBreakoutClose: Boolean(pat && pat.isStrongBreakoutClose),
+        isOverextended: Boolean(qualMods.isOverextended),
+        isExhaustionBreakout: Boolean(pat && pat.isExhaustionBreakout),
+        postBreakoutWarning: candle && candle.postBreakoutWarning ? candle.postBreakoutWarning : null,
+        rsiMomentumShift: rsi && rsi.momentumShift ? rsi.momentumShift : null,
+        forecastGrade,
+        forecastDir,
+        forecastUpPct,
+        forecastDownPct,
+        forecastTp1Pct,
+        forecastSlPct,
+        forecastAsymmetry,
+        forecastEta,
+        forecastInvalidation,
+        forecastHorizon,
+        forecastMemoryLabel,
+        forecastAligned: Boolean(forecastDir && dir && forecastDir === dir && (forecastGrade === 'A' || forecastGrade === 'B')),
+        forecastConflict: Boolean(forecastDir && forecastDir !== 'neutral' && dir && forecastDir !== dir),
+        mcStopRiskHigh,
+        squeeze
+    };
+    result.actionable = isRadarItemActionable(result);
+    result.optionsPlan = buildOptionsContractPlan({
+        symbol: sym,
+        bars,
+        tf: state.timeframe,
+        dir,
+        totalScore,
+        actionable: result.actionable,
+        doubleConfirmed: isRadarItemDoubleConfirmed(result),
+        breakoutAge: result.breakoutAge,
+        squeeze,
+        plan,
+        forecast: forecastEta ? { etaBars: forecastEta } : null,
+        earningsDaysAway: extraEarningsDays,
+        tripleRegime: state.usTripleRegime
+    });
+    return result;
+}

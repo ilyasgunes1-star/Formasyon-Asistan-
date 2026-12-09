@@ -13,6 +13,12 @@ GitHub Pages'te `main` dalından doğrudan yayınlanır. Bundler, TypeScript, fr
 - `js/*Engine.js`, `indicators.js`, `patternEngine.js` vb. — saf hesaplama modülleri (DOM'a dokunmaz, birim testli).
 - `js/appState.js` — paylaşılan durum (`state`). `js/ui/dom.js` (`$`), `js/ui/format.js` (`escHtml`, `fmtPrice`…).
 - `js/dataService.js` — veri çekme + **Cloudflare Worker kaynak kodu** (`WORKER_CODE`, bkz. aşağıda).
+- `js/signalPipeline.js` — Birleşik Güven Skoru hattı (saf); `evaluateRadarBars` bunu çağırır. Bileşenler `components`
+  ile kapatılabilir (varsayılan = canlı davranış). `tests/signalPipelineLock.test.mjs` taşıma öncesi fonksiyon metnini
+  (`tests/fixtures/evaluateRadarBars.legacy.js.txt`) app.js'teki güncel fonksiyonla karşılaştırır; skor davranışını
+  bilerek değiştiriyorsan bu eski metni de aynı değişiklikle güncelle.
+- `js/signalBacktest.js` — skor hattının sıfır-lookahead geçmiş testi + ablasyon varyantları;
+  `node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation` ile yerel arşivde çalışır.
 - `js/symbolReport.js` — açık sembolün tüm verilerini "Raporu Kopyala" için talimat + okunur metin + JSON'a döker (saf modül).
 - `js/cloudSync.js`, `cloudSyncUtils.js` — Firebase Auth + Firestore senkronizasyonu; `firestore.rules` kuralları.
 - `css/tailwind.input.css` → `css/tailwind.css` (derlenmiş, repoda tutulur), `tailwind.config.js`.
