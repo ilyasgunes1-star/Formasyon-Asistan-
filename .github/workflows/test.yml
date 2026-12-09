@@ -19,6 +19,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: ESLint
         run: npx eslint . --max-warnings 0
+      - name: Sürüm etiketleri tutarlı mı?
+        run: node scripts/bumpVersion.mjs --check
       - name: Derlenmiş Tailwind CSS güncel mi?
         run: |
           npm run build:css
