@@ -5,8 +5,8 @@
 // Karma Kurul: Teknik + Makro Gemini, Şeytanın Avukatı ChatGPT, Baş Hakem Claude.
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261209a1';
-import { getAiAuthBodyFields } from './aiAuth.js?v=20261209a1';
+import { findPivots } from './indicators.js?v=20261209a2';
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261209a2';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;

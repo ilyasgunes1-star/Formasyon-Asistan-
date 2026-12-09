@@ -2,11 +2,11 @@
 // İŞLEM KOÇU AJANI (GÜNLÜK ÜZERİNDE DAVRANIŞ ANALİZİ)
 // =====================================================================
 
-import { state } from '../appState.js?v=20261209a1';
-import { getRadarUniverse } from '../radarUniverses.js?v=20261209a1';
-import { runTradeCoachAgent } from '../tradeCoachAgent.js?v=20261209a1';
-import { $ } from '../ui/dom.js?v=20261209a1';
-import { escHtml } from '../ui/format.js?v=20261209a1';
+import { state } from '../appState.js?v=20261209a2';
+import { getRadarUniverse } from '../radarUniverses.js?v=20261209a2';
+import { runTradeCoachAgent } from '../tradeCoachAgent.js?v=20261209a2';
+import { $ } from '../ui/dom.js?v=20261209a2';
+import { escHtml } from '../ui/format.js?v=20261209a2';
 
 export function renderTradeCoachView() {
     const box = $('journalListContainer');

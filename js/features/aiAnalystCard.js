@@ -2,17 +2,17 @@
 // YAPAY ZEKA ANALİST KARTI (CLOUDFLARE WORKER -> GEMINI / CHATGPT) & 4 AJANLI KURUL
 // =====================================================================
 
-import { buildCommitteeChatExportPrompt, buildCommitteeContext, runAgentCommittee } from '../agentCommittee.js?v=20261209a1';
-import { buildAnalystContext, buildChatExportPrompt, requestAiAnalysis } from '../aiAnalyst.js?v=20261209a1';
-import { AI_AUTH_ERROR_CODES } from '../aiAuth.js?v=20261209a1';
-import { state } from '../appState.js?v=20261209a1';
-import { triggerSettingsCloudSync } from '../features/cloudBridge.js?v=20261209a1';
-import { saveAuditRecords } from '../features/selfAudit.js?v=20261209a1';
-import { formatReportCardForCommittee } from '../patternReportCard.js?v=20261209a1';
-import { attachCommitteeVerdictToAudit, buildCommitteeReliabilityBrief, computeSelfAuditReport } from '../selfAuditAgent.js?v=20261209a1';
-import { getCoachEdgeHintForSetup } from '../tradeCoachAgent.js?v=20261209a1';
-import { $, copyText, showToast } from '../ui/dom.js?v=20261209a1';
-import { escHtml } from '../ui/format.js?v=20261209a1';
+import { buildCommitteeChatExportPrompt, buildCommitteeContext, runAgentCommittee } from '../agentCommittee.js?v=20261209a2';
+import { buildAnalystContext, buildChatExportPrompt, requestAiAnalysis } from '../aiAnalyst.js?v=20261209a2';
+import { AI_AUTH_ERROR_CODES } from '../aiAuth.js?v=20261209a2';
+import { state } from '../appState.js?v=20261209a2';
+import { triggerSettingsCloudSync } from '../features/cloudBridge.js?v=20261209a2';
+import { saveAuditRecords } from '../features/selfAudit.js?v=20261209a2';
+import { formatReportCardForCommittee } from '../patternReportCard.js?v=20261209a2';
+import { attachCommitteeVerdictToAudit, buildCommitteeReliabilityBrief, computeSelfAuditReport } from '../selfAuditAgent.js?v=20261209a2';
+import { getCoachEdgeHintForSetup } from '../tradeCoachAgent.js?v=20261209a2';
+import { $, copyText, showToast } from '../ui/dom.js?v=20261209a2';
+import { escHtml } from '../ui/format.js?v=20261209a2';
 
 function getAiCacheKey() {
     const lastTime = state.bars && state.bars.length ? state.bars[state.bars.length - 1].time : 0;

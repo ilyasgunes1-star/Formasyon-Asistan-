@@ -26,19 +26,19 @@ import {
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
     resolveSymbolInfo
-} from './dataService.js?v=20261209a1';
+} from './dataService.js?v=20261209a2';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261209a1';
+} from './impactEngine.js?v=20261209a2';
 
 import {
     LOCAL_SYMBOLS,
     normTr,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261209a1';
+} from './autocompleteService.js?v=20261209a2';
 
 import {
     calcEMA,
@@ -53,7 +53,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261209a1';
+} from './indicators.js?v=20261209a2';
 
 import {
     evaluateCandidate,
@@ -65,9 +65,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261209a1';
+} from './patternEngine.js?v=20261209a2';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261209a1';
+import { analyzeRSI } from './rsiEngine.js?v=20261209a2';
 
 import {
     analyzeMtf,
@@ -77,16 +77,16 @@ import {
     aggregateBatchBacktest,
     calcBacktestFeedback,
     calcAdaptiveRiskSuggestion
-} from './tradePlanAndBacktest.js?v=20261209a1';
+} from './tradePlanAndBacktest.js?v=20261209a2';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261209a1';
+} from './chartManager.js?v=20261209a2';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261209a1';
+import { buildForecastReport } from './forecastEngine.js?v=20261209a2';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261209a1';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261209a2';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -99,7 +99,7 @@ import {
     forcePullSync,
     forcePushLocalToCloud,
     getCloudIdToken
-} from './cloudSync.js?v=20261209a1';
+} from './cloudSync.js?v=20261209a2';
 
 
 import {
@@ -114,9 +114,9 @@ import {
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261209a1';
+} from './radarUniverses.js?v=20261209a2';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261209a1';
+import { runRadarPortfolioAgent } from './radarAgent.js?v=20261209a2';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimelineWithEma20,
@@ -125,12 +125,12 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261209a1';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261209a1';
+} from './portfolioBacktest.js?v=20261209a2';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261209a2';
 import {
     getStockSectorBadgeInfo,
     computeSectorBreadthMap
-} from './sectorRotation.js?v=20261209a1';
+} from './sectorRotation.js?v=20261209a2';
 import {
     DEFAULT_LONG_ONLY,
     DEFAULT_PORTFOLIO_PROFILE,
@@ -138,32 +138,32 @@ import {
     normalizeLiveTimeframe,
     getTfStrategyRule,
     getProfileRiskPctForTf
-} from './strategyConfig.js?v=20261209a1';
+} from './strategyConfig.js?v=20261209a2';
 import {
     analyzeTradingHistory,
     getCoachEdgeHintForSetup
-} from './tradeCoachAgent.js?v=20261209a1';
+} from './tradeCoachAgent.js?v=20261209a2';
 import {
     exportAuditJson,
     importAuditJson,
     exportAuditCsv
-} from './selfAuditAgent.js?v=20261209a1';
+} from './selfAuditAgent.js?v=20261209a2';
 
-import { createDrawingOverlay } from './chartDrawings.js?v=20261209a1';
-import { fetchAiWorkerStatus } from './aiAnalyst.js?v=20261209a1';
+import { createDrawingOverlay } from './chartDrawings.js?v=20261209a2';
+import { fetchAiWorkerStatus } from './aiAnalyst.js?v=20261209a2';
 import {
     savePatternReportStore,
     ingestBatchBacktestIntoStore,
     lookupPatternReportCard
-} from './patternReportCard.js?v=20261209a1';
+} from './patternReportCard.js?v=20261209a2';
 
-import { state } from './appState.js?v=20261209a1';
-import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from './ui/format.js?v=20261209a1';
-import { $, showToast, copyText, downloadTextFile } from './ui/dom.js?v=20261209a1';
-import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261209a1';
-import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261209a1';
-import { handleCsvUpload } from './features/csvUpload.js?v=20261209a1';
-import { launchTradeCoachAgent } from './features/tradeCoach.js?v=20261209a1';
+import { state } from './appState.js?v=20261209a2';
+import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from './ui/format.js?v=20261209a2';
+import { $, showToast, copyText, downloadTextFile } from './ui/dom.js?v=20261209a2';
+import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261209a2';
+import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261209a2';
+import { handleCsvUpload } from './features/csvUpload.js?v=20261209a2';
+import { launchTradeCoachAgent } from './features/tradeCoach.js?v=20261209a2';
 import {
     bindExpandedModalEvents,
     closeExpandedCardModal,
@@ -175,7 +175,7 @@ import {
     saveJournal,
     syncJournalForActiveSymbol,
     trackActiveSignal
-} from './features/journal.js?v=20261209a1';
+} from './features/journal.js?v=20261209a2';
 import {
     autoRecordChartSignalToAudit,
     autoRecordRadarSignalToAudit,
@@ -185,17 +185,17 @@ import {
     saveAuditRecords,
     verifyAllOpenAuditRecords,
     verifyAuditRecordsForSymbol
-} from './features/selfAudit.js?v=20261209a1';
+} from './features/selfAudit.js?v=20261209a2';
 import {
     loadLocalOpts,
     saveLocalOpts,
     saveLocalSupertrendOpt
-} from './features/toolbarOptions.js?v=20261209a1';
+} from './features/toolbarOptions.js?v=20261209a2';
 import {
     buildPatternReportTooltip,
     closePatternReportModal,
     openPatternReportModal
-} from './features/patternReportModal.js?v=20261209a1';
+} from './features/patternReportModal.js?v=20261209a2';
 import {
     applyCloudAuditToApp,
     applyCloudDrawingsToApp,
@@ -208,21 +208,21 @@ import {
     setCloudUiState,
     triggerSettingsCloudSync,
     updateCloudUi
-} from './features/cloudBridge.js?v=20261209a1';
-import { setAiAuthTokenProvider } from './aiAuth.js?v=20261209a1';
+} from './features/cloudBridge.js?v=20261209a2';
+import { setAiAuthTokenProvider } from './aiAuth.js?v=20261209a2';
 import {
     loadUsSectorRotation,
     loadUsTripleRegime,
     renderHudSectorBadge,
     renderOptionsPlannerCard,
     toggleSectorCompassDrawer
-} from './features/usRegime.js?v=20261209a1';
+} from './features/usRegime.js?v=20261209a2';
 import {
     copyAiPromptForChat,
     renderAiAnalystCard,
     runAiAnalyst,
     runCommitteeAnalysis
-} from './features/aiAnalystCard.js?v=20261209a1';
+} from './features/aiAnalystCard.js?v=20261209a2';
 
 
 // =====================================================================
