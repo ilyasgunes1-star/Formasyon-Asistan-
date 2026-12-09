@@ -8,7 +8,7 @@ import { fetchBars, resolveSource } from '../dataService.js?v=20261208b1';
 import { STORAGE_AUDIT_KEY, appendAuditRecordIfNew, buildAuditRecord, buildDeterministicAuditAdvice, computeSelfAuditReport, runSelfAuditAdvisor, verifyAuditRecordWithBars } from '../selfAuditAgent.js?v=20261208b1';
 import { $, showToast } from '../ui/dom.js?v=20261208b1';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261208b1';
-import { applyingRemoteState, updateCloudUi } from '../app.js?v=20261208b1';
+import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261208b1';
 
 export function updateAuditCountBadge() {
     const el = $('auditCountBadge');
