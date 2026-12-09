@@ -11,7 +11,8 @@ import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalMod
 import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry } from '../tradePlanAndBacktest.js?v=20261208b1';
 import { $, showToast } from '../ui/dom.js?v=20261208b1';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261208b1';
-import { applyingRemoteState, loadSymbol, updateCloudUi } from '../app.js?v=20261208b1';
+import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261208b1';
+import { loadSymbol } from '../app.js?v=20261208b1';
 
 function loadJournalSnapshots() {
     try {
