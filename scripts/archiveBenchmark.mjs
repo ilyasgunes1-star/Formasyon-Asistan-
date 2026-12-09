@@ -22,6 +22,7 @@ import {
     lookupVixEmaAtTime
 } from '../js/portfolioBacktest.js';
 import { resolveStockSectorEtf, getSectorEtfMeta } from '../js/sectorRotation.js';
+import { RADAR_READY_MIN_SCORE } from '../js/radarUniverses.js';
 import { isFlexibleMacroShieldPass, getPortfolioProfile, DEFAULT_PORTFOLIO_PROFILE } from '../js/strategyConfig.js';
 import {
     ABLATION_PERIODS,
@@ -913,7 +914,7 @@ export function formatAblationMarkdown(report) {
         `# Ablasyon Raporu — ${String(m.tf).toUpperCase()} (Birleşik Güven Skoru Bileşenleri)`,
         ``,
         `- ${m.generatedAt} · ${m.symbolsTested} hisse (${m.errorsCount} hata) · ${m.elapsedSec}s · pencere ${m.window} bar · ısınma ${m.warmup} · kırılım yaşı ≤${m.maxBreakoutAge} · ${m.longOnly ? 'yalnız LONG' : 'LONG+SHORT'} · komisyon %${(m.feePct * 100).toFixed(2)}`,
-        `- Endeks: ${m.benchSymbol || 'yok'} · Esnek Kalkan verisi: ${m.hasShieldData ? 'var' : 'yok (filtre etkisiz)'} · Sektör genişliği: ${m.breadthSectors} sektör`,
+        `- Endeks: ${m.benchSymbol || 'yok'} · Esnek Kalkan verisi: ${m.hasShieldData ? (m.shieldIsDaily === false ? 'var (günlük bulunamadı, aynı TF SPY ile yaklaşık)' : 'var') : 'yok (filtre etkisiz)'}${m.hasShieldData && !m.hasVix ? ' · VIX yok' : ''} · Sektör genişliği: ${m.breadthSectors} sektör`,
         `- Hücre: **işlem · isabet% · KF · R/işlem · net R · maks DD(R)**. R = TP1 %20 + Supertrend runner, komisyon dahil.`,
         `- GA: sembol kümeli bootstrap (${m.bootstrapIterations || 0} örnek), R/işlem için %95 güven aralığı. Δ = tam sisteme göre R/işlem farkı; **✱ = fark %95 GA'da sıfırdan ayrışıyor** (gürültü değil).`,
         `- Karar İleri Test'e göre verilmeli, üç dönemde tutarlı farklara güvenilmeli; evren bugünkü endeks bileşenleri (hayatta kalma yanlılığı) → rakamlar satırlar arası kıyas içindir.`,
@@ -935,6 +936,19 @@ export function formatAblationMarkdown(report) {
         sep,
         ...rows.filter(r => r.group === 'add').map(line)
     ];
+
+    const thrRows = rows.filter(r => r.group === 'thr');
+    if (thrRows.length) {
+        lines.push(
+            ``,
+            `## E. Eşik hassasiyeti (canlı filtrelerle, farklı minimum skor)`,
+            `Δ ve GA tam sisteme (canlı ${RADAR_READY_MIN_SCORE}+ eşiği, MC tavanlı) göredir. Güvenlik tavanları 58–68 aralığında olduğundan eşik düştükçe tavana takılmış sinyaller de listeye girer.`,
+            ``,
+            head,
+            sep,
+            ...thrRows.map(line)
+        );
+    }
 
     const pf = report.portfolio || [];
     if (pf.length) {
@@ -966,11 +980,13 @@ export async function runAblationBenchmark(opts = {}) {
     const maxBars = opts.maxBars || 0;
     const silent = Boolean(opts.silent);
 
-    // Esnek Kalkan canlıda günlük SPY & ^VIX ile hesaplanır
+    // Esnek Kalkan canlıda günlük SPY & ^VIX ile hesaplanır. --dir doğrudan bir zaman dilimi alt klasörünü
+    // (ör. arsiv/4H) gösteriyorsa günlük veriler üst klasördeki 1D klasöründe aranır.
     let dailyFiles = discovered;
     if (tf !== '1d') {
+        const dailyRoot = normalizeTfTag(path.basename(path.resolve(opts.dir))) === tf ? path.dirname(path.resolve(opts.dir)) : opts.dir;
         try {
-            dailyFiles = discoverArchiveFiles(opts.dir, '1d');
+            dailyFiles = discoverArchiveFiles(dailyRoot, '1d');
         } catch (e) {
             dailyFiles = discovered;
         }
@@ -978,6 +994,8 @@ export async function runAblationBenchmark(opts = {}) {
     let spyDailyTimeline = [];
     let vixDailyTimeline = [];
     const spyDailyFile = dailyFiles.benchmarkFiles.SPY || discovered.benchmarkFiles.SPY || null;
+    // Günlük SPY yalnızca ayrı bir günlük taramadan geldiyse (veya TF zaten 1D ise) canlıyla birebir
+    const shieldIsDaily = tf === '1d' || Boolean(dailyFiles !== discovered && dailyFiles.benchmarkFiles.SPY);
     const vixDailyFile = dailyFiles.vixFile || discovered.vixFile || null;
     try {
         if (spyDailyFile) spyDailyTimeline = buildBenchmarkRegimeTimeline(loadArchiveBars(spyDailyFile.filePath, 0));
@@ -1048,6 +1066,7 @@ export async function runAblationBenchmark(opts = {}) {
             maxBars,
             benchSymbol: benchFile ? benchFile.symbol : null,
             hasShieldData: spyDailyTimeline.length > 0,
+            shieldIsDaily,
             hasVix: vixDailyTimeline.length > 0,
             breadthSectors: Object.keys(breadthIndex).length,
             bootstrapIterations,
