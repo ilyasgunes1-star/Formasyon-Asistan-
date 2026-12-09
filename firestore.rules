@@ -58,7 +58,7 @@ service cloud.firestore {
         && opts.keys().hasOnly([
           'trend', 'candle', 'rsiDiv', 'plan', 'mtf',
           'mtfWalls', 'ema', 'pocVwap', 'bench', 'impact', 'strictTouches',
-          'forecastCone'
+          'forecastCone', 'supertrend'
         ])
         && opts.trend is bool
         && opts.candle is bool
@@ -71,7 +71,8 @@ service cloud.firestore {
         && opts.bench is bool
         && opts.impact is bool
         && opts.strictTouches is bool
-        && (!('forecastCone' in opts) || opts.forecastCone is bool);
+        && (!('forecastCone' in opts) || opts.forecastCone is bool)
+        && (!('supertrend' in opts) || opts.supertrend is bool);
     }
 
     function isValidFavoritesList(favs) {
@@ -89,9 +90,18 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'favorites', 'workerUrl', 'scaleMode',
           'riskEquity', 'riskPct', 'pivotN', 'rsiPeriod',
-          'opts', 'aiProvider', 'createdAt', 'updatedAt'
+          'opts', 'aiProvider', 'portfolioProfile', 'hybridExit4h',
+          'riskSizingMode', 'aiMode', 'forecastHorizon',
+          'radarPrefs', 'portfolioBtCfg', 'createdAt', 'updatedAt'
         ])
         && (!('aiProvider' in data) || (data.aiProvider is string && data.aiProvider in ['auto', 'gemini', 'openai']))
+        && (!('portfolioProfile' in data) || (data.portfolioProfile is string && data.portfolioProfile.size() <= 32))
+        && (!('hybridExit4h' in data) || data.hybridExit4h is bool)
+        && (!('riskSizingMode' in data) || (data.riskSizingMode is string && data.riskSizingMode in ['budget', 'equity']))
+        && (!('aiMode' in data) || (data.aiMode is string && data.aiMode in ['committee', 'fast']))
+        && (!('forecastHorizon' in data) || (data.forecastHorizon is number && data.forecastHorizon >= 1 && data.forecastHorizon <= 60))
+        && (!('radarPrefs' in data) || data.radarPrefs is map)
+        && (!('portfolioBtCfg' in data) || data.portfolioBtCfg is map)
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.ownerId == userId
@@ -190,7 +200,7 @@ service cloud.firestore {
     }
 
     function isValidAppDataDoc(data, userId, docKey) {
-      return docKey in ['self_audit', 'drawings']
+      return docKey in ['self_audit', 'drawings', 'pattern_report']
         && data.keys().hasAll(['ownerId', 'docKey', 'payloadJson', 'itemCount', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'docKey', 'payloadJson', 'itemCount', 'updatedAt'])
         && isValidId(data.ownerId)
@@ -232,7 +242,10 @@ service cloud.firestore {
           // Action: Update workspace settings
           incoming().diff(existing()).affectedKeys().hasOnly([
             'favorites', 'workerUrl', 'scaleMode', 'riskEquity',
-            'riskPct', 'pivotN', 'rsiPeriod', 'opts', 'aiProvider', 'updatedAt'
+            'riskPct', 'pivotN', 'rsiPeriod', 'opts', 'aiProvider',
+            'portfolioProfile', 'hybridExit4h', 'riskSizingMode',
+            'aiMode', 'forecastHorizon', 'radarPrefs', 'portfolioBtCfg',
+            'updatedAt'
           ])
         );
 
@@ -300,12 +313,12 @@ service cloud.firestore {
 
       // =========================================================
       // SUBCOLLECTION: /users/{userId}/appdata/{docKey}
-      // (self_audit: Sistem Öz-Denetim Defteri, drawings: Grafik Çizimleri)
+      // (self_audit: Sistem Öz-Denetim Defteri, drawings: Grafik Çizimleri, pattern_report: Tarihsel Karne)
       // =========================================================
       match /appdata/{docKey} {
         allow get: if isAuthorizedOwner(userId)
           && isValidId(userId)
-          && docKey in ['self_audit', 'drawings']
+          && docKey in ['self_audit', 'drawings', 'pattern_report']
           && hasValidParentWorkspace(userId);
 
         allow list: if false;
@@ -318,7 +331,7 @@ service cloud.firestore {
 
         allow delete: if isAuthorizedOwner(userId)
           && isValidId(userId)
-          && docKey in ['self_audit', 'drawings']
+          && docKey in ['self_audit', 'drawings', 'pattern_report']
           && hasValidParentWorkspace(userId);
       }
     }
