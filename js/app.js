@@ -36,7 +36,6 @@ import {
 import {
     LOCAL_SYMBOLS,
     normTr,
-    preloadBinanceCatalog,
     rankSuggestions,
     searchRemoteYahoo
 } from './autocompleteService.js?v=20261208b1';
@@ -105,14 +104,12 @@ import {
 
 import {
     RADAR_READY_MIN_SCORE,
-    RADAR_CATEGORIES,
     getRadarUniverse,
     getRadarUniversesByCategory,
     getRadarUniverseSymbols,
     getRadarScanThrottle,
     isRadarItemActionable,
     isRadarItemDoubleConfirmed,
-    isRadarItemWatchlist,
     calcRadarMarketPulse,
     resampleToUpperTf,
     filterAndSortRadarResults,
@@ -122,7 +119,6 @@ import {
 import { runRadarPortfolioAgent } from './radarAgent.js?v=20261208b1';
 import {
     getUniverseRegimeBenchmark,
-    buildVixTimeline,
     buildVixTimelineWithEma20,
     buildBenchmarkRegimeTimeline,
     evaluateCurrentBenchmarkRegime,
