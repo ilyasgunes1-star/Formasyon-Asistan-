@@ -164,7 +164,7 @@ export function evaluateFlexibleMacroShield({ spyBars = [], vixBars = [] } = {})
         : { pass: false, spyOk: false, vixOk: false, vixUnder30: false, vixUnderEma: false };
 
     let tone = 'slate';
-    let badge = '⏳ ESNEK KALKAN BEKLENİYOR';
+    let badge = '⏳ ESNEK KALKAN: VERİ BEKLENİYOR';
     let summary = 'SPY veya VIX verisi henüz yüklenmedi.';
     if (ready) {
         const spyPart = check.spyOk ? `SPY > EMA50` : `SPY < EMA50`;
@@ -175,11 +175,11 @@ export function evaluateFlexibleMacroShield({ spyBars = [], vixBars = [] } = {})
                 : `VIX ${vixClose.toFixed(1)} ≥ 30 & EMA20 üstü`;
         if (check.pass) {
             tone = 'emerald';
-            badge = '🟢 ESNEK KALKAN AÇIK';
+            badge = '🟢 ESNEK KALKAN: LONG AÇIK';
             summary = `${spyPart} VE ${vixPart} — Long girişler aktif.`;
         } else {
             tone = 'rose';
-            badge = '🛑 ESNEK KALKAN KAPALI';
+            badge = '🛑 ESNEK KALKAN: LONG KAPALI';
             summary = `${spyPart} | ${vixPart} — Yeni Long girişler korumada.`;
         }
     }
@@ -292,7 +292,7 @@ export function evaluateCurrentBenchmarkRegime(benchBars = [], symbolLabel = '')
     if (!last.above50) {
         regime = 'bear';
         tone = 'rose';
-        label = `🛑 ${symbolLabel || 'Endeks'} AYI KALKANI (${dist50Pct}% EMA50)`;
+        label = `🛑 ${symbolLabel || 'Endeks'} AYI REJİMİ (${dist50Pct}% EMA50)`;
         guidance = 'Endeks EMA50 altında — Long kırılımlar yüksek sahte kırılım riski taşır (rejim kalkanı Long freni önerir), Short kurulumlar rejimle uyumlu.';
     } else if (last.above200 === false) {
         regime = 'caution';
@@ -360,7 +360,7 @@ export function evaluateUsTripleRegime({ spyBars = [], qqqBars = [], vixBars = [
     if (bothBear) {
         regime = 'bear';
         tone = 'rose';
-        badge = '🛑 ABD AYI KALKANI';
+        badge = '🛑 ABD AYI REJİMİ: KALKAN DEVREDE';
         guidance = 'SPY ve QQQ EMA50 altında — Long kırılımlar ve Call opsiyonlarında yüksek tuzak riski; nakitte kalın veya seçici Put/Spread değerlendirin.';
     } else if (bothBull && vixBand !== 'high') {
         regime = 'bull';
