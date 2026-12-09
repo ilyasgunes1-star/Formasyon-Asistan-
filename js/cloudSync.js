@@ -1171,3 +1171,18 @@ export async function forcePushLocalToCloud() {
         return { ok: false, error: lastSyncError };
     }
 }
+
+/**
+ * Oturum açmış sahip hesabın Firebase kimlik jetonu (yapay zeka Worker'ı doğrular).
+ * Oturum yoksa veya hesap sahip değilse null döner. Firebase jetonu gerekirse yeniler.
+ */
+export async function getCloudIdToken() {
+    const u = currentUser;
+    if (!u || typeof u.getIdToken !== 'function') return null;
+    if (!u.emailVerified || String(u.email || '').toLowerCase() !== OWNER_EMAIL.toLowerCase()) return null;
+    try {
+        return await u.getIdToken();
+    } catch (e) {
+        return null;
+    }
+}

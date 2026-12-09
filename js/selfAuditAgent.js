@@ -12,6 +12,7 @@
 import { calcSupertrend } from './indicators.js?v=20261208b1';
 import { classifyAsset } from './impactEngine.js?v=20261208b1';
 import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261208b1';
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261208b1';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -1241,7 +1242,8 @@ export async function runSelfAuditAdvisor({ report, workerUrl = '', provider = '
             body: JSON.stringify({
                 provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
                 systemPrompt,
-                userPrompt
+                userPrompt,
+                ...(await getAiAuthBodyFields())
             }),
             signal: ctrl.signal
         });

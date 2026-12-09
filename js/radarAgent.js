@@ -27,6 +27,7 @@ import {
     isRadarItemDoubleConfirmed,
     calcRadarSmartPriority
 } from './radarUniverses.js?v=20261208b1';
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261208b1';
 
 export const AGENT_MACRO_SPECS = [
     { key: 'vix', symbol: '^VIX', label: 'VIX (Korku Endeksi)' },
@@ -657,7 +658,8 @@ async function requestWorkerAgentRaw({ workerUrl, provider = 'auto', systemPromp
             body: JSON.stringify({
                 provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
                 systemPrompt,
-                userPrompt
+                userPrompt,
+                ...(await getAiAuthBodyFields())
             }),
             signal: ctrl.signal
         });
