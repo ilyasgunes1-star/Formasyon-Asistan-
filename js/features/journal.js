@@ -2,16 +2,16 @@
 // SİNYAL GÜNLÜĞÜ (TRADE JOURNAL — localStorage)
 // =====================================================================
 
-import { state } from '../appState.js?v=20261209a3';
-import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261209a3';
-import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a3';
-import { classifyAsset } from '../impactEngine.js?v=20261209a3';
-import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a3';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a3';
-import { $, showToast } from '../ui/dom.js?v=20261209a3';
-import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a3';
-import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a3';
-import { loadSymbol } from '../app.js?v=20261209a3';
+import { state } from '../appState.js?v=20261209a4';
+import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261209a4';
+import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a4';
+import { classifyAsset } from '../impactEngine.js?v=20261209a4';
+import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a4';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a4';
+import { $, showToast } from '../ui/dom.js?v=20261209a4';
+import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a4';
+import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a4';
+import { loadSymbol } from '../app.js?v=20261209a4';
 
 function loadJournalSnapshots() {
     try {

@@ -4,8 +4,8 @@
 // (sıfır lookahead), bileşik bakiye eğrisi, İlk %50 / Son %50 (OOS) ve Yıllık Kırılım
 // =====================================================================
 
-import { FLEXIBLE_MACRO_SHIELD, isFlexibleMacroShieldPass } from './strategyConfig.js?v=20261209a3';
-import { resolveStockSectorEtf } from './sectorRotation.js?v=20261209a3';
+import { FLEXIBLE_MACRO_SHIELD, isFlexibleMacroShieldPass } from './strategyConfig.js?v=20261209a4';
+import { resolveStockSectorEtf } from './sectorRotation.js?v=20261209a4';
 
 function toEpochSec(t) {
     const n = Number(t);
