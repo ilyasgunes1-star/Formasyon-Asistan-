@@ -192,6 +192,36 @@ async function verifyFirebaseIdToken(idToken, env) {
   return { ok: true, uid: payload.sub, email };
 }
 
+const dataCache = new Map();
+const DATA_CACHE_MAX_ENTRIES = 300;
+const DATA_CACHE_MAX_BODY = 2000000;
+const INTRADAY_INTERVALS = ["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "4h"];
+
+function dataCacheGet(key) {
+  const hit = dataCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    dataCache.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function dataCacheSet(key, body, ttlMs) {
+  if (typeof body !== "string" || body.length > DATA_CACHE_MAX_BODY || !(ttlMs > 0)) return;
+  dataCache.delete(key);
+  while (dataCache.size >= DATA_CACHE_MAX_ENTRIES) {
+    dataCache.delete(dataCache.keys().next().value);
+  }
+  dataCache.set(key, { body, expiresAt: Date.now() + ttlMs });
+}
+
+function cachedJsonResponse(hit, cors, maxAgeSec) {
+  return new Response(hit.body, {
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=" + maxAgeSec, "X-Worker-Cache": "HIT" }
+  });
+}
+
 export default {
   async fetch(request, env) {
     const reqOrigin = (request.headers.get("Origin") || "").trim();
@@ -217,13 +247,22 @@ export default {
     const url = new URL(request.url);
     const isAiEndpoint = url.pathname === "/ai-analyze" || url.pathname === "/ai-status";
     const cors = {
-      "Access-Control-Allow-Origin": isAiEndpoint ? (isOriginAllowed ? allowedOriginVal : "https://ilyasgunes1-star.github.io") : "*",
+      "Access-Control-Allow-Origin": isOriginAllowed ? allowedOriginVal : "https://ilyasgunes1-star.github.io",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-App-Token",
-      ...(isAiEndpoint ? { "Vary": "Origin" } : {})
+      "Vary": "Origin"
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (isAiEndpoint && !isOriginAllowed) {
+      return new Response(JSON.stringify({ ok: false, error: "Yetkisiz kaynak (Origin engellendi)." }), {
+        status: 403,
+        headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
+      });
+    }
+    // Veri uclari: baska sitelerin tarayicidan kullanmasini engelle.
+    // Origin basligi olmayan istekler (adres cubugu, sunucu) izinli; tarayici
+    // capraz kaynakli isteklerde Origin'i her zaman gonderir.
+    if (!isAiEndpoint && reqOrigin && !isOriginAllowed) {
       return new Response(JSON.stringify({ ok: false, error: "Yetkisiz kaynak (Origin engellendi)." }), {
         status: 403,
         headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
@@ -421,12 +460,19 @@ export default {
     if (url.pathname === "/search") {
       const q = (url.searchParams.get("q") || "").trim();
       if (!q) return new Response(JSON.stringify({ quotes: [] }), { headers: { ...cors, "Content-Type": "application/json" } });
+      const searchKey = "search|" + q.toLowerCase();
+      const searchHit = dataCacheGet(searchKey);
+      if (searchHit) return cachedJsonResponse(searchHit, cors, 300);
       for (const h of hosts) {
         try {
           const r = await fetch(\`https://\${h}/v1/finance/search?q=\${encodeURIComponent(q)}&quotesCount=14&newsCount=0&enableFuzzyQuery=true\`, {
             headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
           });
-          if (r.ok) return new Response(await r.text(), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
+          if (r.ok) {
+            const text = await r.text();
+            dataCacheSet(searchKey, text, 300 * 1000);
+            return new Response(text, { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
+          }
         } catch (e) {}
       }
       return new Response(JSON.stringify({ quotes: [] }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });
@@ -435,6 +481,9 @@ export default {
     if (url.pathname === "/news") {
       const sym = (url.searchParams.get("symbol") || "").trim().toUpperCase();
       if (!sym) return new Response(JSON.stringify({ ok: false, news: [], earningsDate: null, earningsStatus: "unavailable" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      const newsKey = "news|" + sym;
+      const newsHit = dataCacheGet(newsKey);
+      if (newsHit) return cachedJsonResponse(newsHit, cors, 600);
       let news = [];
       let earningsDate = null;
       let earningsStatus = "unavailable";
@@ -591,7 +640,9 @@ export default {
         ? "ok"
         : (earningsVerified ? "none" : "unavailable");
 
-      return new Response(JSON.stringify({ ok: true, symbol: sym, news, earningsDate, earningsStatus }), {
+      const newsBody = JSON.stringify({ ok: true, symbol: sym, news, earningsDate, earningsStatus });
+      if (news.length || earningsStatus !== "unavailable") dataCacheSet(newsKey, newsBody, 600 * 1000);
+      return new Response(newsBody, {
         headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=600" }
       });
     }
@@ -600,13 +651,21 @@ export default {
     const interval = url.searchParams.get("interval") || "1d";
     const range = url.searchParams.get("range") || "1y";
     if (!sym) return new Response(JSON.stringify({ error: "symbol gerekli" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+    const chartTtlSec = INTRADAY_INTERVALS.includes(interval) ? 20 : 60;
+    const chartKey = "chart|" + sym + "|" + interval + "|" + range;
+    const chartHit = dataCacheGet(chartKey);
+    if (chartHit) return cachedJsonResponse(chartHit, cors, 20);
 
     for (const h of hosts) {
       try {
         const r = await fetch(\`https://\${h}/v8/finance/chart/\${encodeURIComponent(sym)}?interval=\${encodeURIComponent(interval)}&range=\${encodeURIComponent(range)}\`, {
           headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
         });
-        if (r.ok) return new Response(await r.text(), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=20" } });
+        if (r.ok) {
+          const text = await r.text();
+          dataCacheSet(chartKey, text, chartTtlSec * 1000);
+          return new Response(text, { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=20" } });
+        }
       } catch (e) {}
     }
     return new Response(JSON.stringify({ error: "Yahoo Finance erisilemedi" }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });
