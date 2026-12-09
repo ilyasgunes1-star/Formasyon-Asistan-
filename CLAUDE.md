@@ -9,10 +9,11 @@ GitHub Pages'te `main` dalından doğrudan yayınlanır. Bundler, TypeScript, fr
 
 - `index.html` — tek sayfa; `js/app.js`'i modül olarak yükler.
 - `js/app.js` — uygulama iskeleti ve olay bağlama (~6.000 satır, parça parça küçültülüyor).
-- `js/features/*.js` — app.js'ten ayrılmış UI özellikleri (rejim barı, AI analist kartı, günlük, radar alarmı, öz-denetim, bulut köprüsü…).
+- `js/features/*.js` — app.js'ten ayrılmış UI özellikleri (rejim barı, sembol raporu kartı, günlük, radar alarmı, öz-denetim, bulut köprüsü…).
 - `js/*Engine.js`, `indicators.js`, `patternEngine.js` vb. — saf hesaplama modülleri (DOM'a dokunmaz, birim testli).
 - `js/appState.js` — paylaşılan durum (`state`). `js/ui/dom.js` (`$`), `js/ui/format.js` (`escHtml`, `fmtPrice`…).
 - `js/dataService.js` — veri çekme + **Cloudflare Worker kaynak kodu** (`WORKER_CODE`, bkz. aşağıda).
+- `js/symbolReport.js` — açık sembolün tüm verilerini "Raporu Kopyala" için talimat + okunur metin + JSON'a döker (saf modül).
 - `js/cloudSync.js`, `cloudSyncUtils.js` — Firebase Auth + Firestore senkronizasyonu; `firestore.rules` kuralları.
 - `css/tailwind.input.css` → `css/tailwind.css` (derlenmiş, repoda tutulur), `tailwind.config.js`.
 - `scripts/bumpVersion.mjs` — sürüm etiketi aracı.
@@ -28,9 +29,9 @@ GitHub Pages'te `main` dalından doğrudan yayınlanır. Bundler, TypeScript, fr
 3. **WORKER_CODE** (`js/dataService.js`) bir template literal içindeki Worker kaynağıdır: içinde kaçışsız
    ters tırnak, `${` veya ters eğik çizgi kullanma. Kullanıcı Worker'ı uygulamadaki "Worker Ayarla → Kodu Kopyala"
    ile Cloudflare'e elle deploy eder; Worker değiştiyse PR açıklamasında yeniden deploy gerektiğini belirt.
-   - AI uçları Firebase ID token ister (gövdede `idToken`; JWKS ile RS256 doğrulama, sahip e-postası kontrolü).
+   - Worker yalnızca veri köprüsüdür (fiyat, arama, haber); yapay zeka ucu yoktur.
    - Veri uçlarında Origin koruması ve bellek içi LRU önbellek var.
-4. **XSS**: `innerHTML`'e giren her dış veri (haber başlığı, sembol adı, AI çıktısı…) `escHtml` ile kaçırılmalı.
+4. **XSS**: `innerHTML`'e giren her dış veri (haber başlığı, sembol adı, yayıncı…) `escHtml` ile kaçırılmalı.
    `tests/e2e/xss.e2e.test.mjs` bunu denetler.
 5. **Kişisel veri**: Kullanıcının e-posta adresini kod, test, commit veya PR metnine yazma.
 6. `app.js`'ten kod taşırken davranış birebir aynı kalmalı; taşınan fonksiyonu kullanan diğer modüllerin

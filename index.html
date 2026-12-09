@@ -102,7 +102,7 @@
                     <span class="w-4 h-4 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[10px] font-mono font-bold flex items-center justify-center">?</span>
                     <span>Rehber</span>
                 </button>
-                <button id="openWorkerBtn" type="button" data-tip-title="Cloudflare Worker &amp; AI Ayarı" data-tip="ABD hisse/ETF verileri, bilanço takvimi, canlı haber akışı ve 4 Ajanlı Yapay Zekâ Kurulu için Worker adresini yönetin." class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition">
+                <button id="openWorkerBtn" type="button" data-tip-title="Cloudflare Worker Ayarı" data-tip="ABD hisse/ETF verileri, bilanço takvimi ve canlı haber akışı için Worker adresini yönetin." class="bg-card hover:bg-hoverc border border-borderc text-slate-200 hover:text-white px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition">
                     <span id="workerStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
                     <span id="workerStatusText">Worker Ayarla</span>
                 </button>
@@ -196,7 +196,7 @@
                         <span>Günlük</span>
                         <span id="journalCountBadge" class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-appbg/80 text-emerald-300 border border-emerald-500/35">0</span>
                     </button>
-                    <button id="openAuditBtn" type="button" title="Sistemin otomatik kaydettiği tüm 70+ sinyallerin gerçek mum doğrulaması, Stop Avı oranı ve 4 Ajanlı Kurul karnesi"
+                    <button id="openAuditBtn" type="button" title="Sistemin otomatik kaydettiği tüm 70+ sinyallerin gerçek mum doğrulaması ve Stop Avı oranı"
                         class="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-purple-200 font-semibold text-[11px] flex items-center gap-1 transition">
                         <span>🛡️</span>
                         <span>Öz-Denetim</span>
@@ -580,36 +580,19 @@
                 <div id="forecastCalibSummary" class="text-[10px] text-slate-400 leading-snug border-t border-borderc/70 pt-1.5"></div>
             </div>
 
-<!-- YAPAY ZEKA ANALİST & 4 AJANLI YATIRIM KURULU -->
-            <div data-card-key="ai" id="aiAnalystCard" class="bg-panel border border-purple-500/35 rounded-2xl p-3.5 shadow-lg space-y-2.5 w-full md:col-span-2">
+<!-- SEMBOL RAPORU (YAPAY ZEKA SOHBETİNE KOPYALA) -->
+            <div data-card-key="ai" id="symbolReportCard" class="bg-panel border border-purple-500/35 rounded-2xl p-3.5 shadow-lg space-y-2 w-full md:col-span-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div class="flex items-center gap-1.5">
-                        <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center">✦</span>
-                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Yapay Zeka Analist</h2>
-                        <button type="button" data-concept="agent_committee" class="help-dot" title="4 Ajanlı Yatırım Kurulu nedir?" aria-label="4 Ajanlı Yatırım Kurulu açıklaması">?</button>
+                        <span class="w-5 h-5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[11px] font-bold flex items-center justify-center">📋</span>
+                        <h2 class="text-xs font-bold text-white uppercase tracking-wider">Sembol Raporu</h2>
                     </div>
-                    <span class="font-mono text-[9.5px] text-slate-400" title="Teknik ve Haber/Makro ajanları Gemini, Şeytanın Avukatı ChatGPT, Baş Hakem Claude ile çalışır. Bir sağlayıcının anahtarı yoksa rol sıradaki sağlayıcıya geçer.">Gemini · ChatGPT · Claude</span>
-                </div>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <button id="runCommitteeBtn" type="button" title="Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel inceler; Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:from-cyan-300 hover:to-purple-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
-                        <span>🧠</span>
-                        <span id="runCommitteeBtnText">4 Ajanlı Kurul</span>
-                    </button>
-                    <button id="runAiAnalysisBtn" type="button" title="Tek çağrılık hızlı yapay zeka yorumu" class="px-2.5 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/45 text-purple-100 font-bold text-[11px] transition flex items-center justify-center gap-1 shrink-0">
-                        <span>⚡</span>
-                        <span id="runAiAnalysisBtnText">Hızlı</span>
-                    </button>
-                    <button id="copyAiPromptBtn" type="button" title="Bu grafiğin 4 Ajanlı Kurul veya tekil analiz paketini Gemini, ChatGPT veya Claude sohbetine yapıştırılacak hazır metin olarak kopyalar" class="px-2.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-purple-500/40 text-purple-200 hover:text-white text-[11px] font-bold transition shrink-0 flex items-center gap-1">
+                    <button id="copySymbolReportBtn" type="button" title="Açık sembolün tüm teknik verilerini ve sistemin ürettiği sonuçları, istediğiniz yapay zeka sohbetine yapıştırmak için metin olarak kopyalar" class="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:from-cyan-300 hover:to-purple-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
                         <span>📋</span>
-                        <span id="copyAiPromptBtnText">Kopyala</span>
-                    </button>
-                    <button id="openAiSetupBtn" type="button" title="Cloudflare Worker yapay zeka kurulumunu aç" class="px-2 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 hover:text-white text-[11px] font-semibold transition shrink-0">
-                        ⚙
+                        <span id="copySymbolReportBtnText">Raporu Kopyala</span>
                     </button>
                 </div>
-                <div id="aiAnalystOutput" class="text-xs text-slate-400 bg-appbg/70 border border-borderc/80 rounded-xl p-3 leading-relaxed">
-                    <b class="text-cyan-300">🧠 4 Ajanlı Kurul</b> (Teknik + Makro + Şeytanın Avukatı → Baş Hakem) veya <b class="text-purple-200">⚡ Hızlı Analist</b> ile bu grafiği tek tıkla değerlendirin; kararlar Öz-Denetim Meta-Denetmeni tarafından gerçek mumlarla takip edilir.
-                </div>
+                <p id="symbolReportHint" class="text-[11px] text-slate-400 leading-snug">Bir grafik yüklendiğinde açık sembolün tüm verileri buradan kopyalanabilir.</p>
             </div>
 
 <!-- 1. FİYAT FORMASYONU -->
@@ -930,7 +913,6 @@
                 <div id="planPriceStatusBox" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
                 <div id="planTrailingBox" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
                 <div id="planGuardNotice" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
-                <div id="coachMemoryHint" class="hidden mt-2 p-2 rounded-xl border text-[11px] leading-snug"></div>
 
                 <!-- İşlem Planı Hesap Makinesi -->
                 <div id="riskSizingBox" class="mt-auto pt-2">
@@ -987,8 +969,8 @@
         <div class="bg-panel border border-borderc rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
             <div class="px-5 py-3.5 bg-card border-b border-borderc flex items-center justify-between">
                 <div>
-                    <h3 class="text-sm font-bold text-white">Cloudflare Worker (Yahoo Finance, Haber &amp; Yapay Zeka Köprüsü)</h3>
-                    <p class="text-[11px] text-slate-400 mt-0.5">ABD hisseleri, ETF'ler, bilanço/haber akışı ve şifreli Gemini / ChatGPT bağlantısı</p>
+                    <h3 class="text-sm font-bold text-white">Cloudflare Worker (Yahoo Finance &amp; Haber Köprüsü)</h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">ABD hisseleri, ETF'ler ve bilanço/haber akışı</p>
                 </div>
                 <button id="closeWorkerBtn" type="button" aria-label="Worker penceresini kapat" class="text-slate-400 hover:text-white px-2 py-1 rounded-lg text-sm">✕</button>
             </div>
@@ -998,30 +980,15 @@
                     <input id="workerUrlInput" type="url" placeholder="https://yahoo-proxy.kullaniciadin.workers.dev"
                         class="w-full bg-appbg border border-borderc rounded-xl px-3.5 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-sky-400">
                     <div class="flex flex-wrap items-center gap-2 pt-1">
-                        <button id="workerTestBtn" type="button" class="px-3.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-sky-300 font-semibold transition">Bağlantıyı Test Et (AAPL + Haber + YZ)</button>
+                        <button id="workerTestBtn" type="button" class="px-3.5 py-2 rounded-xl bg-card hover:bg-hoverc border border-borderc text-sky-300 font-semibold transition">Bağlantıyı Test Et (AAPL + Haber)</button>
                         <button id="saveWorkerBtn" type="button" class="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold transition">Kaydet</button>
                         <button id="clearWorkerBtn" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 font-semibold transition">Temizle</button>
                     </div>
                     <div id="workerTestStatus" class="hidden p-2.5 rounded-xl border text-xs leading-snug"></div>
                 </div>
-                <div class="bg-purple-500/10 border border-purple-500/30 rounded-xl p-3.5 space-y-2 text-[11px] text-slate-200 leading-relaxed">
-                    <h4 class="font-bold text-purple-200 text-xs">✨ Yapay Zeka Kurulumu (Gemini, ChatGPT ve Claude — 3 Adım)</h4>
-                    <ol class="list-decimal list-inside space-y-1 text-slate-300">
-                        <li>Aşağıdaki <b>Kodu Kopyala</b> butonuna basıp Cloudflare Worker kodunuzu güncelleyin ve <b>Deploy</b> edin.</li>
-                        <li>Cloudflare panelinde Worker'ınızın <b>Settings → Variables and Secrets → Add</b> kısmından <b>Secret</b> seçerek anahtarınızı ekleyin:
-                            <div class="mt-1 pl-4 space-y-0.5 font-mono text-[10px]">
-                                <div>• Google Gemini (ücretsiz kota): <span class="text-emerald-300 font-bold">GEMINI_API_KEY</span></div>
-                                <div>• OpenAI / ChatGPT: <span class="text-sky-300 font-bold">OPENAI_API_KEY</span></div>
-                                <div>• Anthropic / Claude: <span class="text-purple-300 font-bold">ANTHROPIC_API_KEY</span></div>
-                            </div>
-                            <div class="mt-1 pl-4 text-[10px] text-slate-400">4 Ajanlı Kurul: Teknik ve Haber/Makro → Gemini, Şeytanın Avukatı → ChatGPT, Baş Hakem → Claude. Eksik anahtarda rol sıradaki sağlayıcıya geçer. İsteğe bağlı değişkenler: <span class="font-mono">CLAUDE_MODEL</span> (varsayılan claude-opus-5-5), <span class="font-mono">CLAUDE_EFFORT</span> (varsayılan medium).</div>
-                        </li>
-                        <li>Kaydedip yukarıdaki <b>Bağlantıyı Test Et</b> butonuna basın. Anahtarınız yalnızca Cloudflare'da şifreli kalır; telefon veya bilgisayarda ek ayar yapmadan çalışır.</li>
-                    </ol>
-                </div>
                 <div class="bg-appbg/80 border border-borderc rounded-xl p-3.5 space-y-2">
                     <div class="flex items-center justify-between">
-                        <h4 class="font-bold text-white">Cloudflare Worker Kodu (Fiyat + Arama + Haber + Yapay Zeka)</h4>
+                        <h4 class="font-bold text-white">Cloudflare Worker Kodu (Fiyat + Arama + Haber)</h4>
                         <button id="copyWorkerCodeBtn" type="button" class="px-3 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-sky-300 font-semibold text-[11px]">Kodu Kopyala</button>
                     </div>
                     <pre id="workerCodePreview" class="bg-panel border border-borderc rounded-xl p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-56 leading-relaxed"></pre>
@@ -1105,8 +1072,8 @@
                             <p class="text-slate-300">Son mum kapanmış mı? Yakın <b>📅 Bilanço (&le;4g)</b>, vade içi bilanço, yakın <b>MTF Duvarı</b> veya <b>⚠️ Sektör Yoğunlaşması</b> var mı kontrol et.</p>
                         </div>
                         <div class="bg-appbg/80 border border-borderc rounded-lg p-2.5">
-                            <div class="font-bold text-purple-300 mb-0.5">④ 🧠 4 Ajanlı Kurul Onayı</div>
-                            <p class="text-slate-300"><b>😈 Şeytanın Avukatı</b> itirazlarını ve <b>⚖️ Baş Hakem</b> kararını (GİR / BEKLE / PAS GEÇ) oku. API yoksa <b>📋 Kopyala</b> ile Gemini Pro'ya yapıştır.</p>
+                            <div class="font-bold text-purple-300 mb-0.5">④ 📋 İkinci Görüş (İsteğe Bağlı)</div>
+                            <p class="text-slate-300"><b>Sembol Raporu</b> kartındaki <b>📋 Raporu Kopyala</b> ile tüm verileri istediğin yapay zeka sohbetine yapıştır; itirazları ve riskleri oku.</p>
                         </div>
                     </div>
                     <div class="bg-appbg/80 border border-emerald-500/25 rounded-lg p-2.5 text-[11px]">
@@ -1131,35 +1098,35 @@
                                 <tr>
                                     <td class="py-1.5 pr-2 font-bold text-cyan-300">A+ Elit</td>
                                     <td class="py-1.5 pr-2 font-mono">80–100</td>
-                                    <td class="py-1.5 pr-2">🎯 Çifte Onay + MTF Uyumlu + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2">🎯 Çifte Onay + MTF Uyumlu</td>
                                     <td class="py-1.5 pr-2 font-bold text-emerald-300">Öncelikli GİR</td>
                                     <td class="py-1.5 text-right font-mono font-bold text-emerald-300">1.25R</td>
                                 </tr>
                                 <tr>
                                     <td class="py-1.5 pr-2 font-bold text-emerald-300">Güçlü</td>
                                     <td class="py-1.5 pr-2 font-mono">80–100</td>
-                                    <td class="py-1.5 pr-2">MTF Uyumlu + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2">MTF Uyumlu</td>
                                     <td class="py-1.5 pr-2 font-bold text-emerald-300">GİR</td>
                                     <td class="py-1.5 text-right font-mono">1.0–1.25R</td>
                                 </tr>
                                 <tr>
                                     <td class="py-1.5 pr-2 font-bold text-amber-300">Ters MTF</td>
                                     <td class="py-1.5 pr-2 font-mono">80–100</td>
-                                    <td class="py-1.5 pr-2">Üst vade ters (-18) + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2">Üst vade ters (-18)</td>
                                     <td class="py-1.5 pr-2 text-amber-200">Temkinli GİR</td>
                                     <td class="py-1.5 text-right font-mono text-amber-300">0.65R</td>
                                 </tr>
                                 <tr>
                                     <td class="py-1.5 pr-2 font-bold text-sky-300">Sınır</td>
                                     <td class="py-1.5 pr-2 font-mono">70–79</td>
-                                    <td class="py-1.5 pr-2">Taze (0–1m) + &ge;1.2x Hacim + Kurul GİR</td>
+                                    <td class="py-1.5 pr-2">Taze (0–1m) + &ge;1.2x Hacim</td>
                                     <td class="py-1.5 pr-2 text-sky-200">Seçici GİR</td>
                                     <td class="py-1.5 text-right font-mono">0.65–1.0R</td>
                                 </tr>
                                 <tr>
                                     <td class="py-1.5 pr-2 font-bold text-rose-300">Yasak</td>
                                     <td class="py-1.5 pr-2 font-mono">&lt;70 / 70–79</td>
-                                    <td class="py-1.5 pr-2">Kurul BEKLE/PAS veya Bilanço &le;4g / Geç Giriş</td>
+                                    <td class="py-1.5 pr-2">Bilanço &le;4g / Geç Giriş</td>
                                     <td class="py-1.5 pr-2 font-bold text-rose-300">PAS GEÇ</td>
                                     <td class="py-1.5 text-right font-mono text-rose-300">0</td>
                                 </tr>
@@ -1174,7 +1141,6 @@
                         <p class="text-slate-300"><b class="text-amber-300">1W (Öncelik 1):</b> Esnek Kalkan + &ge;1.2x Hacim + Sektör Genişliği (&gt;%50 EMA50 üstü) + Hacim Sıralaması.</p>
                         <p class="text-slate-300"><b class="text-sky-300">1D (Öncelik 2):</b> Esnek Kalkan + &ge;1.2x Hacim ile ana ABD hisse swing ve 30–60 DTE opsiyon taraması.</p>
                         <p class="text-slate-300"><b class="text-emerald-300">4H (Öncelik 3):</b> ABD seans hizalı (2 blok/gün) kısa-orta swing; Esnek Kalkan + &ge;1.2x Hacim + Sektör Breadth (&gt;%50) + opsiyonel <b>Hibrit C5 (+2R %40 / %60 BE + Supertrend)</b>.</p>
-                        <p class="text-slate-400"><b class="text-slate-200">Öz-Denetim:</b> 15+ kapalı gerçek AI Kurul kaydı birikince <b>netVetoEdgeR</b> skorundan kurul katkısını ölçün.</p>
                     </div>
                     <div class="bg-card border border-rose-500/30 rounded-xl p-3.5 space-y-1.5 text-[11px]">
                         <h4 class="font-bold text-rose-300 text-xs">4. En Sık Yapılan 5 Hata (Yapma!)</h4>
@@ -1284,10 +1250,6 @@
                         <button id="testRadarAlarmBtn" type="button" class="px-2 py-1 rounded-lg bg-card hover:bg-hoverc border border-borderc text-slate-300 text-[10px] font-semibold transition">
                             Sesi Dene
                         </button>
-                        <button id="runRadarAgentBtn" type="button" title="Listedeki en güçlü ilk 5 fırsatı 4 adımlı portföy ajanı ile (haber, bilanço takvimi, korelasyon ve yapay zeka kıyaslaması) derinlemesine inceler" class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-500/85 to-cyan-500/85 hover:from-purple-400 hover:to-cyan-400 text-slate-950 text-[10px] font-extrabold transition shadow-sm">
-                            🤖 Ajanla Derin İncele
-                        </button>
-                        <button type="button" data-concept="radar_agent" class="help-dot" title="Radar Portföy Ajanı nedir?" aria-label="Radar Portföy Ajanı açıklaması">?</button>
                         <button id="copyRadarTopBtn" type="button" title="Listedeki en güçlü ilk 5 fırsatı yapay zeka sohbetinde kıyaslatmak için panoya kopyalar" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 text-[10px] font-bold transition">
                             📋 İlk 5'i Sohbete Kopyala
                         </button>
@@ -1346,10 +1308,6 @@
                         <button id="refreshJournalBtn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs transition">
                             🔄 Canlı Fiyatları Güncelle
                         </button>
-                        <button id="runTradeCoachBtn" type="button" title="Sinyal Günlüğünüzü ve geçmiş testinizi okuyup alışkanlık kaçaklarınızı ve size özel 5 Altın Kuralı çıkarır" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500/85 to-sky-400/90 hover:from-purple-400 hover:to-sky-300 text-slate-950 font-extrabold text-xs transition shadow-sm">
-                            🎓 Kişisel Koç Raporu
-                        </button>
-                        <button type="button" data-concept="trade_coach" class="help-dot" title="Kişisel İşlem Koçu Ajanı nedir?" aria-label="Kişisel İşlem Koçu açıklaması">?</button>
                         <button id="clearClosedJournalBtn" type="button" class="px-3 py-1.5 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-300 font-semibold text-xs transition">
                             Kapalıları Temizle
                         </button>
@@ -1398,9 +1356,6 @@
                         <button id="verifyAuditBtn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs transition">
                             🔄 Mumlarla Doğrula
                         </button>
-                        <button id="runAuditAdvisorBtn" type="button" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500/85 to-cyan-400/90 hover:from-purple-400 hover:to-cyan-300 text-slate-950 font-extrabold text-xs transition shadow-sm">
-                            🤖 İyileştirme Raporu
-                        </button>
                         <button id="exportAuditCsvBtn" type="button" title="Tüm öz-denetim defterini Excel uyumlu CSV olarak indir" class="px-2.5 py-1.5 rounded-xl bg-card hover:bg-hoverc border border-borderc text-slate-200 font-semibold text-[11px] transition">
                             📥 Excel (CSV)
                         </button>
@@ -1420,7 +1375,6 @@
                 <div id="auditViewTabs" class="flex items-center gap-1.5 flex-wrap text-[11px]">
                     <button type="button" data-audit-tab="summary" class="px-3 py-1 rounded-lg font-bold border transition bg-purple-500/25 text-purple-100 border-purple-400/60">📊 Genel Karne &amp; A/B</button>
                     <button type="button" data-audit-tab="ledger" class="px-3 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">📋 Sinyal Defteri (0)</button>
-                    <button type="button" data-audit-tab="advisor" class="px-3 py-1 rounded-lg font-semibold border transition bg-card hover:bg-hoverc text-slate-300 border-borderc">🤖 Kalibrasyon Teşhisi</button>
                 </div>
                 <div id="auditDriftBar" class="hidden px-3 py-1.5 rounded-xl border text-[11px] font-semibold"></div>
             </div>
@@ -1453,10 +1407,10 @@
                     </p>
                     <div class="bg-appbg/80 border border-borderc rounded-xl p-3 space-y-1.5 text-[11px] text-slate-300">
                         <div class="font-semibold text-sky-300 mb-1">Bulutta Eşitlenen Veriler (Tam Paket):</div>
-                        <div>• <b>Sinyal Günlüğü &amp; Koç Hafızası:</b> Takip ettiğiniz işlemler, mini grafikler ve koç etiketleri</div>
+                        <div>• <b>Sinyal Günlüğü:</b> Takip ettiğiniz işlemler ve mini grafikler</div>
                         <div>• <b>🛡️ Sistem Öz-Denetim Defteri:</b> Otomatik kaydedilen 70+ sinyaller ve doğrulama karnesi</div>
                         <div>• <b>✏️ Grafik Çizimleri:</b> Sembollere elle çizdiğiniz trend, kanal, kutu ve fibo çizimleri</div>
-                        <div>• <b>Favoriler, Kasa &amp; Tercihler:</b> Favori listeniz, kasa/risk, Worker, Yapay Zeka ve projeksiyon ayarları</div>
+                        <div>• <b>Favoriler, Kasa &amp; Tercihler:</b> Favori listeniz, kasa/risk, Worker ve projeksiyon ayarları</div>
                     </div>
                     <div class="bg-emerald-950/35 border border-emerald-500/30 rounded-xl p-3 text-[11px] text-emerald-200/90 leading-relaxed">
                         <b>Güvenlik:</b> Uygulama yalnızca temel Google kimliğinizi kullanır (Drive/Gmail erişimi istemez). Veritabanı kuralları yalnızca hesap sahibinin doğrulanmış Google hesabına kilitlidir. Giriş yapmadan yerel modda kullanmaya devam edebilirsiniz.

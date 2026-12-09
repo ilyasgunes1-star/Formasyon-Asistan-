@@ -17,10 +17,8 @@ export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 export const SYMBOL_REGEX = /^[A-Z0-9._=\-\^/]+$/;
 export const WORKER_URL_REGEX = /^https?:\/\/.*$/;
 
-export const VALID_AI_PROVIDERS = ['auto', 'gemini', 'openai'];
 export const VALID_PORTFOLIO_PROFILES = ['P1_BALANCED', 'P2_GROWTH'];
 export const VALID_RISK_SIZING_MODES = ['budget', 'equity'];
-export const VALID_AI_MODES = ['committee', 'fast'];
 export const VALID_FORECAST_HORIZONS = [5, 10, 20];
 export const VALID_RADAR_PRESETS = ['all', 'ready', 'double', 'watchlist'];
 export const VALID_RADAR_DIR_FILTERS = ['all', 'bull', 'bear'];
@@ -125,11 +123,6 @@ export function sanitizeOpts(rawOpts) {
     return out;
 }
 
-export function sanitizeAiProvider(raw) {
-    const v = String(raw || '').toLowerCase().trim();
-    return VALID_AI_PROVIDERS.includes(v) ? v : 'auto';
-}
-
 export function sanitizePortfolioProfile(raw) {
     const v = String(raw || '').toUpperCase().trim();
     return VALID_PORTFOLIO_PROFILES.includes(v) ? v : 'P1_BALANCED';
@@ -142,11 +135,6 @@ export function sanitizeHybridExit4h(raw) {
 export function sanitizeRiskSizingMode(raw) {
     const v = String(raw || '').toLowerCase().trim();
     return VALID_RISK_SIZING_MODES.includes(v) ? v : 'budget';
-}
-
-export function sanitizeAiMode(raw) {
-    const v = String(raw || '').toLowerCase().trim();
-    return VALID_AI_MODES.includes(v) ? v : 'committee';
 }
 
 export function sanitizeForecastHorizon(raw) {
@@ -205,11 +193,9 @@ export function sanitizeSettingsPayload(raw, uid) {
         pivotN: clampInt(src.pivotN, 3, 10, 5),
         rsiPeriod: clampInt(src.rsiPeriod, 5, 30, 14),
         opts: sanitizeOpts(src.opts),
-        aiProvider: sanitizeAiProvider(src.aiProvider),
         portfolioProfile: sanitizePortfolioProfile(src.portfolioProfile),
         hybridExit4h: sanitizeHybridExit4h(src.hybridExit4h),
         riskSizingMode: sanitizeRiskSizingMode(src.riskSizingMode),
-        aiMode: sanitizeAiMode(src.aiMode),
         forecastHorizon: sanitizeForecastHorizon(src.forecastHorizon),
         radarPrefs: sanitizeRadarPrefs(src.radarPrefs),
         portfolioBtCfg: sanitizePortfolioBtCfg(src.portfolioBtCfg)
@@ -222,11 +208,9 @@ export function stripExtendedSettings(cleanSettings) {
         legacyOpts[k] = Boolean(cleanSettings.opts && cleanSettings.opts[k]);
     }
     const out = { ...cleanSettings, opts: legacyOpts };
-    delete out.aiProvider;
     delete out.portfolioProfile;
     delete out.hybridExit4h;
     delete out.riskSizingMode;
-    delete out.aiMode;
     delete out.forecastHorizon;
     delete out.radarPrefs;
     delete out.portfolioBtCfg;
@@ -244,11 +228,9 @@ export function settingsFingerprint(settings) {
         pivotN: clampInt(settings.pivotN, 3, 10, 5),
         rsiPeriod: clampInt(settings.rsiPeriod, 5, 30, 14),
         opts: sanitizeOpts(settings.opts),
-        aiProvider: sanitizeAiProvider(settings.aiProvider),
         portfolioProfile: sanitizePortfolioProfile(settings.portfolioProfile),
         hybridExit4h: sanitizeHybridExit4h(settings.hybridExit4h),
         riskSizingMode: sanitizeRiskSizingMode(settings.riskSizingMode),
-        aiMode: sanitizeAiMode(settings.aiMode),
         forecastHorizon: sanitizeForecastHorizon(settings.forecastHorizon),
         radarPrefs: sanitizeRadarPrefs(settings.radarPrefs),
         portfolioBtCfg: sanitizePortfolioBtCfg(settings.portfolioBtCfg)
@@ -617,9 +599,6 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings) {
         pivotN: clampInt(cloudSettings.pivotN, 3, 10, localSettings.pivotN || 5),
         rsiPeriod: clampInt(cloudSettings.rsiPeriod, 5, 30, localSettings.rsiPeriod || 14),
         opts: sanitizeOpts({ ...(localSettings.opts || {}), ...(cloudSettings.opts || {}) }),
-        aiProvider: cloudSettings.aiProvider
-            ? sanitizeAiProvider(cloudSettings.aiProvider)
-            : sanitizeAiProvider(localSettings.aiProvider),
         portfolioProfile: cloudSettings.portfolioProfile !== undefined && cloudSettings.portfolioProfile !== null
             ? sanitizePortfolioProfile(cloudSettings.portfolioProfile)
             : sanitizePortfolioProfile(localSettings.portfolioProfile),
@@ -629,9 +608,6 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings) {
         riskSizingMode: cloudSettings.riskSizingMode !== undefined && cloudSettings.riskSizingMode !== null
             ? sanitizeRiskSizingMode(cloudSettings.riskSizingMode)
             : sanitizeRiskSizingMode(localSettings.riskSizingMode),
-        aiMode: cloudSettings.aiMode !== undefined && cloudSettings.aiMode !== null
-            ? sanitizeAiMode(cloudSettings.aiMode)
-            : sanitizeAiMode(localSettings.aiMode),
         forecastHorizon: cloudSettings.forecastHorizon !== undefined && cloudSettings.forecastHorizon !== null
             ? sanitizeForecastHorizon(cloudSettings.forecastHorizon)
             : sanitizeForecastHorizon(localSettings.forecastHorizon),

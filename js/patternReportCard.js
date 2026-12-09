@@ -497,9 +497,9 @@ export function lookupPatternReportCard(store, {
 }
 
 /**
- * 4 Ajanlı Yatırım Kurulu (buildCommitteeContext) için kompakt ve okunabilir özet üretir.
+ * Sembol raporu (kopyala butonu) için kompakt ve okunabilir formasyon karnesi özeti üretir.
  */
-export function formatReportCardForCommittee(card) {
+export function formatReportCardSummary(card) {
     if (!card || card.grade === 'NO_DATA') return null;
     return {
         grade: card.grade,

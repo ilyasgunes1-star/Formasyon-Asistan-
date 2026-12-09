@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { calcATR, calcSupertrend } from '../js/indicators.js';
 import { buildTradePlan, runMiniBacktest } from '../js/tradePlanAndBacktest.js';
-import { buildAnalystContext, buildChatExportPrompt } from '../js/aiAnalyst.js';
+import { buildSymbolContext, buildSymbolReport, buildSymbolReportText } from '../js/symbolReport.js';
 import { CONCEPTS } from '../js/glossaryData.js';
 import { DEFAULT_OPTS } from '../js/cloudSyncUtils.js';
 
@@ -187,7 +187,7 @@ test('runMiniBacktest returns numeric runnerNetR and runnerProfitFactor fields',
     assert.ok(Number.isFinite(bt.runnerProfitFactor));
 });
 
-test('aiAnalyst context/export prompt, glossary entry, and Firestore DEFAULT_OPTS compatibility', () => {
+test('symbolReport context/export text, glossary entry, and Firestore DEFAULT_OPTS compatibility', () => {
     assert.ok(CONCEPTS.supertrend_runner, 'supertrend_runner glossary concept must exist');
     assert.ok(CONCEPTS.supertrend_runner.nedir.length > 20);
     assert.ok(CONCEPTS.supertrend_runner.neSoyler.length > 20);
@@ -208,7 +208,7 @@ test('aiAnalyst context/export prompt, glossary entry, and Firestore DEFAULT_OPT
         supertrend: { ready: true, last: { dir: 'bull', value: bars[20].close * 1.07, prevDir: 'bull', flipped: false } }
     });
 
-    const ctx = buildAnalystContext({
+    const input = {
         symbol: 'BTCUSDT',
         timeframe: '1d',
         source: 'Binance',
@@ -219,16 +219,17 @@ test('aiAnalyst context/export prompt, glossary entry, and Firestore DEFAULT_OPT
             totalScore: 82,
             backtest: { closed: 6, winRate: 67, profitFactor: 2.1, expectancyR: 0.45, netR: 2.7, runnerNetR: 4.15, runnerProfitFactor: 3.1, maxConsecLoss: 1 }
         }
-    });
+    };
+    const ctx = buildSymbolContext(input);
 
     assert.ok(ctx.tradePlan.trailingRunner);
     assert.equal(ctx.tradePlan.trailingRunner.aboveBreakeven, true);
     assert.equal(ctx.backtest.runnerNetR, 4.15);
     assert.equal(ctx.backtest.runnerProfitFactor, 3.1);
 
-    const prompt = buildChatExportPrompt(ctx);
-    assert.match(prompt, /TP1 \(%20\) Sonrası Kalan %80 Takip \(Supertrend \(10, 3\)\)/);
-    assert.match(prompt, /Supertrend \(10, 3\) Kâr Takibi Karşılaştırması: Net \+4\.15R/);
+    const prompt = buildSymbolReportText(buildSymbolReport(input));
+    assert.match(prompt, /TP1 Sonrası Takip \(Supertrend \(10, 3\)\)/);
+    assert.match(prompt, /TP1 Sonrası Supertrend Takibiyle: Net \+4\.15R \(Kâr Faktörü: 3\.1\)/);
 });
 
 test('calcSupertrend segments split multi-flip trends cleanly without overlap or cross-gap bridges', () => {

@@ -5,7 +5,7 @@
 import { state } from '../appState.js?v=20261209a2';
 import { scheduleAuditSync } from '../cloudSync.js?v=20261209a2';
 import { fetchBars, resolveSource } from '../dataService.js?v=20261209a2';
-import { STORAGE_AUDIT_KEY, appendAuditRecordIfNew, buildAuditRecord, buildDeterministicAuditAdvice, computeSelfAuditReport, runSelfAuditAdvisor, verifyAuditRecordWithBars } from '../selfAuditAgent.js?v=20261209a2';
+import { STORAGE_AUDIT_KEY, appendAuditRecordIfNew, buildAuditRecord, computeSelfAuditReport, verifyAuditRecordWithBars } from '../selfAuditAgent.js?v=20261209a2';
 import { $, showToast } from '../ui/dom.js?v=20261209a2';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a2';
 import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a2';
@@ -179,33 +179,6 @@ export async function verifyAllOpenAuditRecords() {
         : `🛡️ ${done} sembol grubunun gerçek mumları kronolojik olarak doğrulandı.`);
 }
 
-export async function launchAuditAdvisor() {
-    if (state.auditAdvisorRunning) return;
-    state.auditTab = 'advisor';
-    state.auditAdvisorRunning = true;
-    const btn = $('runAuditAdvisorBtn');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = '🤖 İnceleniyor...';
-    }
-    renderAuditModal();
-
-    const report = computeSelfAuditReport(state.auditRecords);
-    const res = await runSelfAuditAdvisor({
-        report,
-        workerUrl: state.workerUrl,
-        provider: state.aiProvider
-    });
-
-    state.auditAdvisorRunning = false;
-    state.auditAdvisorResult = res;
-    if (btn) {
-        btn.disabled = false;
-        btn.textContent = '🤖 İyileştirme Raporu';
-    }
-    renderAuditModal();
-}
-
 export function renderAuditModal() {
     const body = $('auditModalBody');
     if (!body) return;
@@ -239,56 +212,6 @@ export function renderAuditModal() {
         } else {
             driftEl.classList.add('hidden');
         }
-    }
-
-    if (state.auditTab === 'advisor') {
-        if (state.auditAdvisorRunning) {
-            body.innerHTML = '<div class="text-center py-10 text-cyan-200">🤖 Sistem Öz-Denetim Ajanı canlı karne, Stop Avı oranı ve A/B bileşen verilerini inceleyerek kalibrasyon önerileri hazırlıyor...</div>';
-            return;
-        }
-        const advWrap = state.auditAdvisorResult || {
-            advice: buildDeterministicAuditAdvice(report),
-            aiMeta: { provider: 'Yerel Denetim Motoru', fallbackReason: '' },
-            chatExportText: ''
-        };
-        const adv = advWrap.advice;
-        const gClsMap = {
-            A: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
-            B: 'bg-sky-500/20 text-sky-200 border-sky-500/45',
-            C: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
-            D: 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-        };
-        const copyHtml = advWrap.chatExportText
-            ? '<button type="button" data-audit-copy="1" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-bold text-[11px] transition">📋 Denetim Verisini Sohbete Kopyala</button>'
-            : '';
-        body.innerHTML = `
-            <div class="space-y-3">
-                <div class="p-3.5 rounded-xl bg-card/90 border border-purple-500/35 space-y-2">
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <div class="text-xs font-extrabold text-white">🤖 ${escHtml(adv.headline)}</div>
-                        <div class="flex items-center gap-2">
-                            ${copyHtml}
-                            <span class="px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold ${gClsMap[adv.systemGrade] || gClsMap.B}">Sistem Notu: ${escHtml(adv.systemGrade)}</span>
-                        </div>
-                    </div>
-                    ${adv.summary ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(adv.summary)}</p>` : ''}
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    <div class="p-3 rounded-xl bg-appbg/85 border border-sky-500/30 space-y-1.5">
-                        <div class="text-[11px] font-bold text-sky-300">🔍 Kanıta Dayalı Bulgular</div>
-                        <ul class="text-[11px] text-slate-200 space-y-1 list-disc pl-4">
-                            ${(adv.findings || []).map(x => `<li>${escHtml(x)}</li>`).join('')}
-                        </ul>
-                    </div>
-                    <div class="p-3 rounded-xl bg-appbg/85 border border-emerald-500/30 space-y-1.5">
-                        <div class="text-[11px] font-bold text-emerald-300">⚙️ Somut Kalibrasyon &amp; İyileştirme Önerileri</div>
-                        <ul class="text-[11px] text-slate-200 space-y-1 list-disc pl-4">
-                            ${(adv.calibrations || []).map(x => `<li>${escHtml(x)}</li>`).join('')}
-                        </ul>
-                    </div>
-                </div>
-            </div>`;
-        return;
     }
 
     if (!report.total) {
@@ -477,72 +400,5 @@ export function renderAuditModal() {
             Şu an <b>${report.openCount}</b> adet açık sinyal izleniyor. Zaman ilerledikçe <b>🔄 Mumlarla Doğrula</b> butonuna basarak gerçek mum sonuçlarını işleyebilir ve tüm A/B tablolarını doldurabilirsiniz.
         </div>`;
 
-    const ca = report.committeeAudit;
-    let committeeExamHtml = '';
-    if (ca && ca.totalEvaluated > 0) {
-        const agentRows = [...ca.byAgent.technical, ...ca.byAgent.macro, ...ca.byAgent.devil].filter(x => x.count > 0);
-        const vetoEdgeCls = ca.vetoed.netVetoEdgeR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-        const briefStatus = ca.closedCount >= 15
-            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[9.5px] font-bold">✓ Hakem Hafızası Aktif (${ca.closedCount})</span>`
-            : `<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[9.5px]">Hafıza için ${ca.closedCount}/15 kapalı kayıt</span>`;
-        const comp = ca.byComposition;
-        const compCell = (label, x) => x && x.closedCount > 0
-            ? `${label} (${x.closedCount}): GİR PF <b>${x.entered.profitFactor}</b> • Veto net <b class="${x.vetoed.netVetoEdgeR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${x.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${x.vetoed.netVetoEdgeR}R</b>`
-            : `${label}: henüz kapalı kayıt yok`;
-        const compositionHtml = comp && ((comp.mixed && comp.mixed.closedCount > 0) || (comp.single && comp.single.closedCount > 0))
-            ? `<div class="text-[10px] text-slate-300 font-mono tabular-nums bg-card/60 border border-borderc/60 rounded-lg px-2 py-1">🔀 ${compCell('Karma Kurul', comp.mixed)} &nbsp;|&nbsp; ${compCell('Tek Model', comp.single)}</div>`
-            : '';
-        const judgeNames = { gemini: 'Gemini', openai: 'ChatGPT', claude: 'Claude' };
-        const judgeEntries = Object.entries(ca.byJudgeProvider || {}).filter(([, x]) => x && x.closedCount > 0);
-        const judgeHtml = judgeEntries.length
-            ? `<div class="text-[10px] text-slate-300 font-mono tabular-nums bg-card/60 border border-borderc/60 rounded-lg px-2 py-1">⚖️ Hakem modeli: ${judgeEntries.map(([p, x]) => compCell(judgeNames[p] || escHtml(p), x)).join(' &nbsp;|&nbsp; ')}</div>`
-            : '';
-        committeeExamHtml = `
-            <div class="rounded-xl bg-appbg/85 border border-purple-500/35 overflow-hidden">
-                <div class="px-3 py-2 bg-purple-500/10 border-b border-purple-500/25 flex items-center justify-between gap-2 flex-wrap">
-                    <span class="font-bold text-purple-200 text-[11px]">🧠 4 Ajanlı Yatırım Kurulu &amp; Veto Sınavı (Meta-Denetmen)</span>
-                    ${briefStatus}
-                </div>
-                <div class="p-3 space-y-2.5">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[10.5px] tabular-nums">
-                        <div class="p-2 rounded-lg bg-emerald-500/8 border border-emerald-500/25">
-                            <div class="text-[10px] text-emerald-300 font-bold">✅ Kurul GİR Kararları (${ca.entered.count} kapalı)</div>
-                            <div class="mt-0.5 text-slate-200">İsabet: <b>%${ca.entered.winRate}</b> • PF: <b>${ca.entered.profitFactor}</b> • Net: <b class="${ca.entered.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${ca.entered.netR >= 0 ? '+' : ''}${ca.entered.netR}R</b></div>
-                        </div>
-                        <div class="p-2 rounded-lg bg-amber-500/8 border border-amber-500/25">
-                            <div class="text-[10px] text-amber-200 font-bold">🛑 Kurul Veto Sınavı (${ca.vetoed.count} BEKLE/PAS GEÇ)</div>
-                            <div class="mt-0.5 text-slate-200">Kurtarılan SL: <b class="text-emerald-300">${ca.vetoed.slSavedCount} (+${ca.vetoed.slSavedR}R)</b> • Kaçırılan: <b class="text-rose-300">${ca.vetoed.missedWinCount} (-${ca.vetoed.missedWinR}R)</b> → Net: <b class="${vetoEdgeCls}">${ca.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${ca.vetoed.netVetoEdgeR}R</b></div>
-                        </div>
-                    </div>
-                    ${compositionHtml}
-                    ${judgeHtml}
-                    ${agentRows.length ? `
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-[10.5px]">
-                            <thead class="bg-card/40 text-slate-400 font-mono text-[9.5px]">
-                                <tr>
-                                    <th class="py-1 px-2 text-left">Ajan / Duruş</th>
-                                    <th class="py-1 px-2 text-right">Kapalı</th>
-                                    <th class="py-1 px-2 text-right">İsabet</th>
-                                    <th class="py-1 px-2 text-right">SL %</th>
-                                    <th class="py-1 px-2 text-right">Net R</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${agentRows.map(x => `
-                                    <tr class="border-t border-borderc/60">
-                                        <td class="py-1 px-2 text-slate-200 font-semibold">${escHtml(x.label)}</td>
-                                        <td class="py-1 px-2 text-right font-mono text-slate-300">${x.count}</td>
-                                        <td class="py-1 px-2 text-right font-mono font-bold ${x.winRate >= 55 ? 'text-emerald-300' : x.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${x.winRate}</td>
-                                        <td class="py-1 px-2 text-right font-mono ${x.slRatePct >= 50 ? 'text-rose-300' : 'text-slate-300'}">%${x.slRatePct}</td>
-                                        <td class="py-1 px-2 text-right font-mono font-bold ${x.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${x.netR >= 0 ? '+' : ''}${x.netR}R</td>
-                                    </tr>`).join('')}
-                            </tbody>
-                        </table>
-                    </div>` : `<div class="text-[10.5px] text-slate-400">Şu an <b>${ca.openCount}</b> kurul kararı açık — mumlar ilerledikçe her ajanın isabet ve SL karnesi burada otomatik dolacaktır.</div>`}
-                </div>
-            </div>`;
-    }
-
-    body.innerHTML = `<div class="space-y-3">${kpiHtml}${qualityStrip}${committeeExamHtml}${compTableHtml}${forecastExamHtml}${groupsHtml}</div>`;
+    body.innerHTML = `<div class="space-y-3">${kpiHtml}${qualityStrip}${compTableHtml}${forecastExamHtml}${groupsHtml}</div>`;
 }

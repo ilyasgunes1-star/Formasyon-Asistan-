@@ -19,6 +19,7 @@ test('Full Cloud Sync: sanitizes all Faz 4 & UI preferences with strict bounds a
         hybridExit4h: true,
         riskSizingMode: 'EQUITY',
         aiMode: 'FAST',
+        aiProvider: 'gemini',
         forecastHorizon: 20,
         opts: { supertrend: false, trend: true, rogue: true },
         radarPrefs: {
@@ -46,7 +47,8 @@ test('Full Cloud Sync: sanitizes all Faz 4 & UI preferences with strict bounds a
     assert.equal(clean.portfolioProfile, 'P2_GROWTH');
     assert.equal(clean.hybridExit4h, true);
     assert.equal(clean.riskSizingMode, 'equity');
-    assert.equal(clean.aiMode, 'fast');
+    assert.equal('aiMode' in clean, false, 'aiMode artık senkronize edilmez');
+    assert.equal('aiProvider' in clean, false, 'aiProvider artık senkronize edilmez');
     assert.equal(clean.forecastHorizon, 20);
     assert.equal(clean.opts.supertrend, false);
     assert.equal('rogue' in clean.opts, false);
@@ -99,7 +101,6 @@ test('Full Cloud Sync: sanitizes all Faz 4 & UI preferences with strict bounds a
     assert.equal(invalid.portfolioProfile, 'P1_BALANCED');
     assert.equal(invalid.hybridExit4h, false);
     assert.equal(invalid.riskSizingMode, 'budget');
-    assert.equal(invalid.aiMode, 'committee');
     assert.equal(invalid.forecastHorizon, 10);
     assert.equal(invalid.opts.supertrend, true);
     assert.deepEqual(invalid.radarPrefs, DEFAULT_RADAR_PREFS);
@@ -159,7 +160,7 @@ test('Full Cloud Sync: backwards compatibility with legacy cloud records and str
     assert.equal(merged.resolved.portfolioProfile, 'P2_GROWTH');
     assert.equal(merged.resolved.hybridExit4h, true);
     assert.equal(merged.resolved.riskSizingMode, 'equity');
-    assert.equal(merged.resolved.aiMode, 'fast');
+    assert.equal('aiMode' in merged.resolved, false);
     assert.equal(merged.resolved.forecastHorizon, 5);
     assert.equal(merged.resolved.radarPrefs.universe, 'sp500_top');
     assert.equal(merged.resolved.portfolioBtCfg.maxPerSector, 3);
@@ -170,7 +171,6 @@ test('Full Cloud Sync: backwards compatibility with legacy cloud records and str
     assert.equal(mergedDefaults.resolved.portfolioProfile, 'P1_BALANCED');
     assert.equal(mergedDefaults.resolved.hybridExit4h, false);
     assert.equal(mergedDefaults.resolved.riskSizingMode, 'budget');
-    assert.equal(mergedDefaults.resolved.aiMode, 'committee');
     assert.equal(mergedDefaults.resolved.forecastHorizon, 10);
     assert.deepEqual(mergedDefaults.resolved.radarPrefs, DEFAULT_RADAR_PREFS);
     assert.deepEqual(mergedDefaults.resolved.portfolioBtCfg, DEFAULT_PORTFOLIO_BT_CFG);
@@ -180,7 +180,7 @@ test('Full Cloud Sync: backwards compatibility with legacy cloud records and str
     const stripped = stripExtendedSettings(clean);
     assert.equal('supertrend' in stripped.opts, false);
     assert.equal('forecastCone' in stripped.opts, false);
-    for (const k of ['aiProvider', 'portfolioProfile', 'hybridExit4h', 'riskSizingMode', 'aiMode', 'forecastHorizon', 'radarPrefs', 'portfolioBtCfg']) {
+    for (const k of ['portfolioProfile', 'hybridExit4h', 'riskSizingMode', 'forecastHorizon', 'radarPrefs', 'portfolioBtCfg']) {
         assert.equal(k in stripped, false, `stripExtendedSettings must remove ${k}`);
     }
 });
@@ -193,7 +193,6 @@ test('Full Cloud Sync: settingsFingerprint reflects changes in every new prefere
         { ...base, portfolioProfile: 'P2_GROWTH' },
         { ...base, hybridExit4h: true },
         { ...base, riskSizingMode: 'equity' },
-        { ...base, aiMode: 'fast' },
         { ...base, forecastHorizon: 20 },
         { ...base, opts: { ...base.opts, supertrend: false } },
         { ...base, radarPrefs: { ...base.radarPrefs, universe: 'sp500_top' } },
@@ -207,7 +206,7 @@ test('Full Cloud Sync: settingsFingerprint reflects changes in every new prefere
     // Verify firestore.rules permits all new fields
     const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
     const rulesText = fs.readFileSync(rulesPath, 'utf8');
-    for (const key of ['supertrend', 'portfolioProfile', 'hybridExit4h', 'riskSizingMode', 'aiMode', 'forecastHorizon', 'radarPrefs', 'portfolioBtCfg']) {
+    for (const key of ['supertrend', 'portfolioProfile', 'hybridExit4h', 'riskSizingMode', 'forecastHorizon', 'radarPrefs', 'portfolioBtCfg']) {
         assert.ok(rulesText.includes(`'${key}'`), `firestore.rules must allow '${key}'`);
     }
 });

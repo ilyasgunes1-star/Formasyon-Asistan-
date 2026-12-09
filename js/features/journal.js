@@ -5,7 +5,6 @@
 import { state } from '../appState.js?v=20261209a2';
 import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261209a2';
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a2';
-import { renderTradeCoachView } from './tradeCoach.js?v=20261209a2';
 import { classifyAsset } from '../impactEngine.js?v=20261209a2';
 import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a2';
 import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a2';
@@ -327,11 +326,6 @@ export function renderJournalModal() {
         $('journalNetRVal').className = `font-bold text-xs block mt-0.5 ${
             sum.netR > 0 ? 'text-emerald-400' : sum.netR < 0 ? 'text-rose-400' : 'text-slate-300'
         }`;
-    }
-
-    if (state.journalViewMode === 'coach') {
-        renderTradeCoachView();
-        return;
     }
 
     if (!state.journal.length) {

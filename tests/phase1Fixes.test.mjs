@@ -31,15 +31,13 @@ function makeBar(time, open, high, low, close, volume = 1000) {
 // =====================================================================
 // 1) Worker Bilanço API Güvenilirliği & AI Worker Koruması
 // =====================================================================
-test('Phase 1.1: WORKER_CODE includes Yahoo cookie+crumb, v7 fallback, earningsStatus, APP_TOKEN, and AI rate limit', () => {
+test('Phase 1.1: WORKER_CODE includes Yahoo cookie+crumb, v7 fallback and earningsStatus; AI endpoints are gone', () => {
     assert.match(WORKER_CODE, /fc\.yahoo\.com/, 'Cookie handshake must query fc.yahoo.com');
     assert.match(WORKER_CODE, /v1\/test\/getcrumb/, 'Crumb handshake must query getcrumb');
     assert.match(WORKER_CODE, /v7\/finance\/quote/, 'Fallback must query v7/finance/quote');
     assert.match(WORKER_CODE, /earningsTimestampStart/, 'v7 fallback must read earningsTimestampStart');
     assert.match(WORKER_CODE, /earningsStatus/, '/news response must expose earningsStatus');
-    assert.match(WORKER_CODE, /X-App-Token/, 'CORS & auth must support X-App-Token');
-    assert.match(WORKER_CODE, /env\.APP_TOKEN/, 'Optional APP_TOKEN env var must be supported');
-    assert.match(WORKER_CODE, /RATE_LIMITED/, 'IP-based AI rate limit must be enforced');
+    assert.doesNotMatch(WORKER_CODE, /ai-analyze|RATE_LIMITED|X-App-Token/, 'Yapay zeka uçları ve onlara ait jeton/oran sınırı kaldırıldı');
     // Validate WORKER_CODE parses as valid JS (replace ESM export default with return)
     assert.doesNotThrow(() => new Function(WORKER_CODE.replace(/\bexport\s+default\b/, 'return')), 'WORKER_CODE must be syntactically valid JS');
 });

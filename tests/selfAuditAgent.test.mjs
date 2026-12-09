@@ -8,9 +8,7 @@ import {
     computeSelfAuditReport,
     exportAuditJson,
     importAuditJson,
-    exportAuditCsv,
-    buildDeterministicAuditAdvice,
-    parseSelfAuditAdvisorPayload
+    exportAuditCsv
 } from '../js/selfAuditAgent.js';
 import { CONCEPTS } from '../js/glossaryData.js';
 
@@ -216,11 +214,6 @@ test('Self-Audit (3): computeSelfAuditReport computes A/B lift, Stop-Hunt %, For
     assert.equal(confComp.winRate, 0);
     assert.equal(rep.forecastAudit.byGrade.find(g => g.grade === 'A').dirHitRate, 100);
 
-    // Deterministic calibration advice must catch Stop-Hunt, Conflict, Score 70-74, and Drift
-    const adv = buildDeterministicAuditAdvice(rep);
-    assert.ok(adv.findings.some(f => f.includes('stop sonrası 10 mum içinde')));
-    assert.ok(adv.calibrations.length >= 3);
-
     // JSON export/import roundtrip & CSV UTF-8 BOM
     const jsonTxt = exportAuditJson(records);
     const merged = importAuditJson(jsonTxt, records.slice(0, 5));
@@ -231,9 +224,6 @@ test('Self-Audit (3): computeSelfAuditReport computes A/B lift, Stop-Hunt %, For
     assert.ok(csv.startsWith('\uFEFFTarih,Sembol,'), 'CSV must include UTF-8 BOM for Excel Turkish support');
     assert.ok(csv.includes('NVDA') && csv.includes('BTCUSDT'));
 
-    // AI payload parser + glossary entry
-    const parsedAi = parseSelfAuditAdvisorPayload('```json\n{"systemGrade":"A","headline":"Güçlü","summary":"İyi","findings":["F1"],"calibrations":["C1"]}\n```');
-    assert.equal(parsedAi.systemGrade, 'A');
-    assert.equal(parsedAi.calibrations[0], 'C1');
+    // Sözlük kaydı
     assert.ok(CONCEPTS.self_audit && CONCEPTS.self_audit.title.includes('Öz-Denetim'));
 });

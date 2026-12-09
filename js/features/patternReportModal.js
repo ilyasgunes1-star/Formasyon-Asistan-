@@ -144,7 +144,7 @@ export function openPatternReportModal(card) {
         ${symHtml}
 
         <div class="text-[10px] text-slate-400 flex items-center justify-between gap-2 pt-1 border-t border-borderc/60 flex-wrap">
-            <span>Supertrend (10,3) Koşucu R bazlı • 4 Ajanlı Kurul kararında aktiftir</span>
+            <span>Supertrend (10,3) Koşucu R bazlı • Sembol raporuna dahildir</span>
             <span class="font-mono">Güncelleme: ${fmtDate(card.tfUpdatedAt)}</span>
         </div>`;
 
