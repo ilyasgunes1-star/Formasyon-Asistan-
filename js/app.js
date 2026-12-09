@@ -26,19 +26,19 @@ import {
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
     resolveSymbolInfo
-} from './dataService.js?v=20261209a6';
+} from './dataService.js?v=20261209a7';
 
 import {
     classifyAsset,
     buildImpactReport
-} from './impactEngine.js?v=20261209a6';
+} from './impactEngine.js?v=20261209a7';
 
 import {
     LOCAL_SYMBOLS,
     normTr,
     rankSuggestions,
     searchRemoteYahoo
-} from './autocompleteService.js?v=20261209a6';
+} from './autocompleteService.js?v=20261209a7';
 
 import {
     calcEMA,
@@ -53,7 +53,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261209a6';
+} from './indicators.js?v=20261209a7';
 
 import {
     evaluateCandidate,
@@ -65,9 +65,9 @@ import {
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
     applyForecastSafetyCap
-} from './patternEngine.js?v=20261209a6';
+} from './patternEngine.js?v=20261209a7';
 
-import { analyzeRSI } from './rsiEngine.js?v=20261209a6';
+import { analyzeRSI } from './rsiEngine.js?v=20261209a7';
 
 import {
     analyzeMtf,
@@ -77,17 +77,17 @@ import {
     aggregateBatchBacktest,
     calcBacktestFeedback,
     calcAdaptiveRiskSuggestion
-} from './tradePlanAndBacktest.js?v=20261209a6';
+} from './tradePlanAndBacktest.js?v=20261209a7';
 
 import {
     loadLightweightChartsLib,
     createChartManager
-} from './chartManager.js?v=20261209a6';
+} from './chartManager.js?v=20261209a7';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261209a6';
-import { evaluateSignalBars } from './signalPipeline.js?v=20261209a6';
+import { buildForecastReport } from './forecastEngine.js?v=20261209a7';
+import { evaluateSignalBars } from './signalPipeline.js?v=20261209a7';
 
-import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261209a6';
+import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261209a7';
 import {
     initCloudSync,
     signInWithGoogle,
@@ -99,7 +99,7 @@ import {
     syncJournalDeleteMany,
     forcePullSync,
     forcePushLocalToCloud
-} from './cloudSync.js?v=20261209a6';
+} from './cloudSync.js?v=20261209a7';
 
 
 import {
@@ -112,7 +112,7 @@ import {
     calcRadarMarketPulse,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
-} from './radarUniverses.js?v=20261209a6';
+} from './radarUniverses.js?v=20261209a7';
 
 import {
     getUniverseRegimeBenchmark,
@@ -122,12 +122,12 @@ import {
     simulatePortfolioWalkForward,
     buildPortfolioSvgChart,
     formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261209a6';
-import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261209a6';
+} from './portfolioBacktest.js?v=20261209a7';
+import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261209a7';
 import {
     getStockSectorBadgeInfo,
     computeSectorBreadthMap
-} from './sectorRotation.js?v=20261209a6';
+} from './sectorRotation.js?v=20261209a7';
 import {
     DEFAULT_LONG_ONLY,
     DEFAULT_PORTFOLIO_PROFILE,
@@ -135,26 +135,26 @@ import {
     normalizeLiveTimeframe,
     getTfStrategyRule,
     getProfileRiskPctForTf
-} from './strategyConfig.js?v=20261209a6';
+} from './strategyConfig.js?v=20261209a7';
 import {
     exportAuditJson,
     importAuditJson,
     exportAuditCsv
-} from './selfAuditAgent.js?v=20261209a6';
+} from './selfAuditAgent.js?v=20261209a7';
 
-import { createDrawingOverlay } from './chartDrawings.js?v=20261209a6';
+import { createDrawingOverlay } from './chartDrawings.js?v=20261209a7';
 import {
     savePatternReportStore,
     ingestBatchBacktestIntoStore,
     lookupPatternReportCard
-} from './patternReportCard.js?v=20261209a6';
+} from './patternReportCard.js?v=20261209a7';
 
-import { state } from './appState.js?v=20261209a6';
-import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from './ui/format.js?v=20261209a6';
-import { $, showToast, copyText, downloadTextFile } from './ui/dom.js?v=20261209a6';
-import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261209a6';
-import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261209a6';
-import { handleCsvUpload } from './features/csvUpload.js?v=20261209a6';
+import { state } from './appState.js?v=20261209a7';
+import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from './ui/format.js?v=20261209a7';
+import { $, showToast, copyText, downloadTextFile } from './ui/dom.js?v=20261209a7';
+import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261209a7';
+import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261209a7';
+import { handleCsvUpload } from './features/csvUpload.js?v=20261209a7';
 import {
     bindExpandedModalEvents,
     closeExpandedCardModal,
@@ -166,7 +166,7 @@ import {
     saveJournal,
     syncJournalForActiveSymbol,
     trackActiveSignal
-} from './features/journal.js?v=20261209a6';
+} from './features/journal.js?v=20261209a7';
 import {
     autoRecordChartSignalToAudit,
     autoRecordRadarSignalToAudit,
@@ -175,17 +175,17 @@ import {
     saveAuditRecords,
     verifyAllOpenAuditRecords,
     verifyAuditRecordsForSymbol
-} from './features/selfAudit.js?v=20261209a6';
+} from './features/selfAudit.js?v=20261209a7';
 import {
     loadLocalOpts,
     saveLocalOpts,
     saveLocalSupertrendOpt
-} from './features/toolbarOptions.js?v=20261209a6';
+} from './features/toolbarOptions.js?v=20261209a7';
 import {
     buildPatternReportTooltip,
     closePatternReportModal,
     openPatternReportModal
-} from './features/patternReportModal.js?v=20261209a6';
+} from './features/patternReportModal.js?v=20261209a7';
 import {
     applyCloudAuditToApp,
     applyCloudDrawingsToApp,
@@ -198,18 +198,18 @@ import {
     setCloudUiState,
     triggerSettingsCloudSync,
     updateCloudUi
-} from './features/cloudBridge.js?v=20261209a6';
+} from './features/cloudBridge.js?v=20261209a7';
 import {
     loadUsSectorRotation,
     loadUsTripleRegime,
     renderHudSectorBadge,
     renderOptionsPlannerCard,
     toggleSectorCompassDrawer
-} from './features/usRegime.js?v=20261209a6';
+} from './features/usRegime.js?v=20261209a7';
 import {
     copySymbolReport,
     renderSymbolReportCard
-} from './features/symbolReportCard.js?v=20261209a6';
+} from './features/symbolReportCard.js?v=20261209a7';
 
 
 // =====================================================================
