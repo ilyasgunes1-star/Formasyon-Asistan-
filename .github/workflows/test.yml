@@ -21,6 +21,10 @@ jobs:
         run: npx eslint . --max-warnings 0
       - name: Sürüm etiketleri tutarlı mı?
         run: node scripts/bumpVersion.mjs --check
+      - name: Derlenmiş Tailwind CSS güncel mi?
+        run: |
+          npm run build:css
+          git diff --exit-code -- css/tailwind.css || (echo "::error::css/tailwind.css güncel değil. 'npm run build:css' çalıştırıp sonucu commit edin." && exit 1)
 
   test:
     runs-on: ubuntu-latest
@@ -56,3 +60,29 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Tarayıcı testlerini çalıştır
         run: node --test --test-concurrency=1 tests/e2e/*.e2e.test.mjs
+
+  rules:
+    name: Firestore kuralları (emülatör)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/rules/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('tests/rules/package-lock.json') }}
+      - name: Bağımlılıklar
+        working-directory: tests/rules
+        run: npm ci --no-audit --no-fund
+      - name: Kural testlerini çalıştır
+        working-directory: tests/rules
+        run: npm test

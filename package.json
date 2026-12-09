@@ -8,10 +8,13 @@
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.e2e.test.mjs",
     "lint": "eslint .",
+    "build:css": "tailwindcss -i css/tailwind.input.css -o css/tailwind.css --minify",
+    "test:rules": "cd tests/rules && npm test",
     "bump-version": "node scripts/bumpVersion.mjs"
   },
   "devDependencies": {
     "eslint": "^9.39.0",
-    "globals": "^16.5.0"
+    "globals": "^16.5.0",
+    "tailwindcss": "3.4.17"
   }
 }
