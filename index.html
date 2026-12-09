@@ -16,30 +16,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        if (window.tailwind) {
-            window.tailwind.config = {
-                darkMode: 'class',
-                theme: {
-                    extend: {
-                        fontFamily: {
-                            sans: ['Inter', 'system-ui', 'sans-serif'],
-                            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
-                        },
-                        colors: {
-                            appbg: '#0b1120',
-                            panel: '#111827',
-                            card: '#162033',
-                            hoverc: '#1e2c45',
-                            borderc: '#1e293b',
-                        }
-                    }
-                }
-            };
-        }
-    </script>
 
     <style>
         * { box-sizing: border-box; }
@@ -79,6 +55,8 @@
             button, select, input[type="text"], input[type="number"] { touch-action: manipulation; }
         }
     </style>
+    <!-- Tailwind CSS (derlenmiş; yeniden üretmek için: npm run build:css) -->
+    <link rel="stylesheet" href="css/tailwind.css?v=20261208b1">
 </head>
 <body class="bg-appbg text-slate-200 min-h-screen flex flex-col font-sans">
 

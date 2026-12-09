@@ -51,15 +51,15 @@ export async function openApp(browser, origin, { market = false, cloud = false, 
         const u = route.request().url();
         if (u.startsWith(origin)) return route.continue();
         const js = body => route.fulfill({ status: 200, contentType: 'application/javascript', body });
+        if (extraRoute) {
+            const custom = extraRoute(u, route.request());
+            if (custom) return route.fulfill(custom);
+        }
         if (u.includes('firebase-app.js')) return js(stubs.APP);
         if (u.includes('firebase-auth.js')) return js(stubs.AUTH);
         if (u.includes('firebase-firestore.js')) return js(stubs.FS);
         if (u.includes('cdn.tailwindcss.com')) return js('');
         if (chartLib && u.includes('lightweight-charts')) return js(fs.readFileSync(CHART_LIB_PATH, 'utf8'));
-        if (extraRoute) {
-            const custom = extraRoute(u, route.request());
-            if (custom) return route.fulfill(custom);
-        }
         if (market && u.includes('workers.dev/?symbol=')) {
             const q = new URL(u).searchParams;
             const body = yahooChartSeries(q.get('symbol'), q.get('interval'), MARKET_END_SEC);
