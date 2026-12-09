@@ -2,13 +2,13 @@
 // SİSTEM ÖZ-DENETİM AJANI (OTOMATİK KAYIT, MUM MUM DOĞRULAMA & KARNE)
 // =====================================================================
 
-import { state } from '../appState.js?v=20261209a2';
-import { scheduleAuditSync } from '../cloudSync.js?v=20261209a2';
-import { fetchBars, resolveSource } from '../dataService.js?v=20261209a2';
-import { STORAGE_AUDIT_KEY, appendAuditRecordIfNew, buildAuditRecord, computeSelfAuditReport, verifyAuditRecordWithBars } from '../selfAuditAgent.js?v=20261209a2';
-import { $, showToast } from '../ui/dom.js?v=20261209a2';
-import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a2';
-import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a2';
+import { state } from '../appState.js?v=20261209a3';
+import { scheduleAuditSync } from '../cloudSync.js?v=20261209a3';
+import { fetchBars, resolveSource } from '../dataService.js?v=20261209a3';
+import { STORAGE_AUDIT_KEY, appendAuditRecordIfNew, buildAuditRecord, computeSelfAuditReport, verifyAuditRecordWithBars } from '../selfAuditAgent.js?v=20261209a3';
+import { $, showToast } from '../ui/dom.js?v=20261209a3';
+import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a3';
+import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a3';
 
 export function updateAuditCountBadge() {
     const el = $('auditCountBadge');
