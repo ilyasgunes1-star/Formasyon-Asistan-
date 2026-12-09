@@ -2,9 +2,9 @@
 // ARAÇ ÇUBUĞU SEÇENEKLERİ (YEREL KAYIT/YÜKLEME)
 // =====================================================================
 
-import { state } from '../appState.js?v=20261209a3';
-import { DEFAULT_OPTS } from '../cloudSyncUtils.js?v=20261209a3';
-import { $ } from '../ui/dom.js?v=20261209a3';
+import { state } from '../appState.js?v=20261209a4';
+import { DEFAULT_OPTS } from '../cloudSyncUtils.js?v=20261209a4';
+import { $ } from '../ui/dom.js?v=20261209a4';
 
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
 const STORAGE_SUPERTREND_OPT_KEY = 'ta_supertrend_opt';
