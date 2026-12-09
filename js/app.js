@@ -5209,7 +5209,7 @@ function bindEvents() {
     });
     window.addEventListener('scroll', hideHoverTip, true);
 
-    // Kavram (?) & Rehber Modalları
+    // Kavram (?) & Sözlük Modalları
     document.addEventListener('click', e => {
         const h = e.target.closest('[data-concept]');
         if (h && h.dataset.concept) {
@@ -5217,40 +5217,19 @@ function bindEvents() {
             openConceptModal(h.dataset.concept);
         }
     });
-    function setGlossaryMode(mode = 'playbook') {
-        const isPlaybook = mode === 'playbook';
-        const pPanel = $('glossaryPlaybookPanel');
-        const cPanel = $('glossaryConceptsPanel');
-        const pBtn = $('glossaryModePlaybookBtn');
-        const cBtn = $('glossaryModeConceptsBtn');
-        if (pPanel) pPanel.classList.toggle('hidden', !isPlaybook);
-        if (cPanel) {
-            cPanel.classList.toggle('hidden', isPlaybook);
-            cPanel.classList.toggle('flex', !isPlaybook);
-        }
-        if (pBtn && cBtn) {
-            pBtn.className = `px-2.5 py-1 rounded-lg transition ${isPlaybook ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'}`;
-            cBtn.className = `px-2.5 py-1 rounded-lg transition ${!isPlaybook ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'}`;
-        }
-        if (!isPlaybook) {
-            renderGlossaryTabs();
-            renderGlossaryList();
-        }
+    function openGlossary() {
+        renderGlossaryTabs();
+        renderGlossaryList();
+        $('glossaryModal').classList.remove('hidden');
     }
-    if ($('glossaryModePlaybookBtn')) $('glossaryModePlaybookBtn').addEventListener('click', () => setGlossaryMode('playbook'));
-    if ($('glossaryModeConceptsBtn')) $('glossaryModeConceptsBtn').addEventListener('click', () => setGlossaryMode('concepts'));
 
     $('closeConceptTopBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
     $('closeConceptBottomBtn').addEventListener('click', () => $('conceptModal').classList.add('hidden'));
     $('openGlossaryFromConceptBtn').addEventListener('click', () => {
         $('conceptModal').classList.add('hidden');
-        setGlossaryMode('concepts');
-        $('glossaryModal').classList.remove('hidden');
+        openGlossary();
     });
-    $('openGlossaryBtn').addEventListener('click', () => {
-        setGlossaryMode('playbook');
-        $('glossaryModal').classList.remove('hidden');
-    });
+    $('openGlossaryBtn').addEventListener('click', openGlossary);
     $('closeGlossaryBtn').addEventListener('click', () => $('glossaryModal').classList.add('hidden'));
     $('glossarySearchInput').addEventListener('input', renderGlossaryList);
     $('glossaryCatTabs').addEventListener('click', e => {
