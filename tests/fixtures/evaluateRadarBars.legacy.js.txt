@@ -260,7 +260,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
                 dir,
                 forecastDir,
                 forecastTp1Pct,
-                forecastSlPct
+                forecastSlPct,
+                timeframe: state.timeframe
             });
             totalScore = fcCap.totalScore;
             mcStopRiskHigh = Boolean(fcCap.mcStopRiskHigh);

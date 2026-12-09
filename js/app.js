@@ -605,7 +605,8 @@ export function runAnalysis() {
         capReasons: baseCap.capReasons,
         capCodes: baseCap.capCodes,
         dir,
-        forecast
+        forecast,
+        timeframe: state.timeframe
     });
     const totalScore = fcCap.totalScore;
     const scoreCapped = fcCap.scoreCapped;
@@ -1378,7 +1379,11 @@ export function updateUI() {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})</span>`);
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
-    if (a.mcStopRiskHigh) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="500 senaryolu olasılık simülasyonunda önce Stop olma riski TP1 olasılığından en az 15 puan yüksek — puan 66 ile sınırlandı">⚠ Yüksek Stop Riski (Sim.)</span>');
+    if (a.mcStopRiskHigh) {
+        const mcCapped = Array.isArray(a.capCodes) && a.capCodes.includes('MC_HIGH_STOP_RISK');
+        const mcTitle = mcCapped ? 'puan 66 ile sınırlandı' : 'haftalık grafikte puan sınırlanmaz, yalnızca uyarıdır';
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="500 senaryolu olasılık simülasyonunda önce Stop olma riski TP1 olasılığından en az 15 puan yüksek — ${mcTitle}">⚠ Yüksek Stop Riski (Sim.)</span>`);
+    }
     if (a.qualMods && a.qualMods.ema50Against && !(a.pat && a.pat.chartShape && a.pat.chartShape.kind === 'reversal')) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Fiyat EMA50 ana trendinin ters tarafında — 70+ güçlü sinyal sınırlandı">⚠ EMA50 Ters Taraf</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');

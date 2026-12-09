@@ -387,7 +387,8 @@ export function scoreSignalContext(ctx, components = null) {
                 dir,
                 forecastDir: fcOut.forecastDir,
                 forecastTp1Pct: fcOut.forecastTp1Pct,
-                forecastSlPct: fcOut.forecastSlPct
+                forecastSlPct: fcOut.forecastSlPct,
+                timeframe: ctx.timeframe
             });
             fcOut.mcStopRiskHigh = Boolean(fcCap.mcStopRiskHigh);
             if (comps.forecastCap) {

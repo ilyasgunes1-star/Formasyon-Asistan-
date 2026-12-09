@@ -2549,7 +2549,11 @@ export function applySignalSafetyCaps({
  * en az 15 puan yüksekse (Yüksek Stop Riski) skoru 66 ile sınırlar.
  * Not: Yön çatışması (forecastConflict) yalnızca bilgi/denetim amaçlı döndürülür;
  * kârlı ivme kırılımlarını boğmaması için artık sert tavan uygulamaz.
+ * Haftalık (1W) grafikte tavan uygulanmaz: 518 hisse / 2010–2026 ablasyonunda tavanı kaldırmak üç dönemde de
+ * R/işlemi artırdı (Kriz ve İleri Test'te %95 GA'da anlamlı). Risk bayrağı (mcStopRiskHigh) yine döner.
  */
+export const MC_STOP_RISK_CAP_EXEMPT_TFS = Object.freeze(['1w']);
+
 export function applyForecastSafetyCap({
     totalScore,
     rawScore = totalScore,
@@ -2560,7 +2564,8 @@ export function applyForecastSafetyCap({
     forecast = null,
     forecastDir = null,
     forecastTp1Pct = null,
-    forecastSlPct = null
+    forecastSlPct = null,
+    timeframe = null
 }) {
     let fDir = forecastDir;
     let tp1Pct = Number.isFinite(forecastTp1Pct) ? forecastTp1Pct : null;
@@ -2584,7 +2589,8 @@ export function applyForecastSafetyCap({
     const nextCodes = Array.isArray(capCodes) ? [...capCodes] : [];
     let nextCapped = Boolean(scoreCapped);
 
-    if (mcStopRiskHigh && baseScore > 66) {
+    const capExempt = MC_STOP_RISK_CAP_EXEMPT_TFS.includes(timeframe);
+    if (mcStopRiskHigh && !capExempt && baseScore > 66) {
         nextScore = Math.min(nextScore, 66);
         nextCapped = true;
         if (!nextReasons.includes('Yüksek Stop Riski (Simülasyon)')) {
