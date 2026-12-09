@@ -7,7 +7,6 @@ import {
     DEFAULT_WORKER_URL,
     STORAGE_SCALE_KEY,
     STORAGE_FAV_KEY,
-    STORAGE_RISK_KEY,
     DEFAULT_FAVORITES,
     REFRESH_MS_CRYPTO,
     REFRESH_MS_YAHOO,
@@ -90,21 +89,10 @@ import { buildForecastReport } from './forecastEngine.js?v=20261208b1';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261208b1';
 import {
-    DEFAULT_OPTS,
-    sanitizePortfolioProfile,
-    sanitizeHybridExit4h,
-    sanitizeRiskSizingMode,
-    sanitizeAiMode,
-    sanitizeForecastHorizon,
-    sanitizeRadarPrefs,
-    sanitizePortfolioBtCfg
-} from './cloudSyncUtils.js?v=20261208b1';
-import {
     initCloudSync,
     signInWithGoogle,
     signOutCloud,
     isCloudSynced,
-    scheduleSettingsSync,
     schedulePatternReportSync,
     scheduleDrawingsSync,
     syncJournalDelete,
@@ -163,7 +151,6 @@ import {
     getCoachEdgeHintForSetup
 } from './tradeCoachAgent.js?v=20261208b1';
 import {
-    STORAGE_AUDIT_KEY,
     attachCommitteeVerdictToAudit,
     computeSelfAuditReport,
     buildCommitteeReliabilityBrief,
@@ -172,7 +159,7 @@ import {
     exportAuditCsv
 } from './selfAuditAgent.js?v=20261208b1';
 
-import { createDrawingOverlay, STORAGE_DRAWINGS_PREFIX } from './chartDrawings.js?v=20261208b1';
+import { createDrawingOverlay } from './chartDrawings.js?v=20261208b1';
 import {
     STORAGE_AI_PROVIDER_KEY,
     buildAnalystContext,
@@ -218,15 +205,33 @@ import {
     loadAuditRecords,
     renderAuditModal,
     saveAuditRecords,
-    updateAuditCountBadge,
     verifyAllOpenAuditRecords,
     verifyAuditRecordsForSymbol
 } from './features/selfAudit.js?v=20261208b1';
+import {
+    loadLocalOpts,
+    saveLocalOpts,
+    saveLocalSupertrendOpt
+} from './features/toolbarOptions.js?v=20261208b1';
+import {
+    buildPatternReportTooltip,
+    closePatternReportModal,
+    openPatternReportModal
+} from './features/patternReportModal.js?v=20261208b1';
+import {
+    applyCloudAuditToApp,
+    applyCloudDrawingsToApp,
+    applyCloudJournalToApp,
+    applyCloudPatternReportToApp,
+    applyCloudSettingsToApp,
+    applyingRemoteState,
+    collectCurrentSettings,
+    collectLocalDrawingsMap,
+    setCloudUiState,
+    triggerSettingsCloudSync,
+    updateCloudUi
+} from './features/cloudBridge.js?v=20261208b1';
 
-const STORAGE_OPTS_KEY = 'fmt_opts_v1';
-const STORAGE_SUPERTREND_OPT_KEY = 'ta_supertrend_opt';
-export let applyingRemoteState = false;
-let cloudUiState = { status: 'signed_out', detail: 'Yerel mod', user: null, configAvailable: false };
 
 // =====================================================================
 // FAVORİLER YÖNETİMİ
@@ -271,7 +276,7 @@ function toggleFavorite(sym) {
     saveFavorites();
 }
 
-function renderFavoritesBar() {
+export function renderFavoritesBar() {
     const box = $('favoritesBarList');
     if (!box) return;
     box.innerHTML = state.favorites.map(s => {
@@ -283,7 +288,7 @@ function renderFavoritesBar() {
     }).join('');
 }
 
-function updateCurFavButtons() {
+export function updateCurFavButtons() {
     const f = isFav(state.symbol);
     if ($('toggleCurFavIcon')) $('toggleCurFavIcon').textContent = f ? '★' : '☆';
     if ($('toggleCurFavText')) $('toggleCurFavText').textContent = f ? 'Favoride' : 'Ekle';
@@ -293,7 +298,7 @@ function updateCurFavButtons() {
     }
 }
 
-function renderFavModalList() {
+export function renderFavModalList() {
     const box = $('favModalListContainer');
     if (!box) return;
     if (!state.favorites.length) {
@@ -755,7 +760,7 @@ function getPriceStatusBadgeClasses(tone) {
     }
 }
 
-function renderForecastCard() {
+export function renderForecastCard() {
     if (!$('forecastCard')) return;
     const fc = state.analysis && state.analysis.forecast;
 
@@ -1110,7 +1115,7 @@ function renderImpactCard() {
     listEl.innerHTML = rowsHtml + extraWorkerHint + moreHint;
 }
 
-function updateUI() {
+export function updateUI() {
     const a = state.analysis;
     const bars = state.bars;
     if (!a || !bars.length) return;
@@ -2365,7 +2370,7 @@ function renderCommitteeResultHtml(res) {
         </div>`;
 }
 
-function renderAiAnalystCard() {
+export function renderAiAnalystCard() {
     const out = $('aiAnalystOutput');
     const btn = $('runAiAnalysisBtn');
     const btnTxt = $('runAiAnalysisBtnText');
@@ -2997,7 +3002,7 @@ export async function loadSymbol(sym, tf) {
 // =====================================================================
 // MODALLAR, REHBER, WORKER TEST & OLAY BAĞLAYICILARI
 // =====================================================================
-function updateWorkerUi() {
+export function updateWorkerUi() {
     const ok = Boolean(state.workerUrl);
     $('workerStatusDot').className = `w-2 h-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}`;
     $('workerStatusText').textContent = ok ? 'Worker Aktif' : 'Worker Ayarla';
@@ -3111,7 +3116,7 @@ export function updateManualBanner() {
     $('manualStepText').textContent = steps[Math.min(4, state.manualPoints.length)];
 }
 
-function setScaleMode(mode, skipAnalysis) {
+export function setScaleMode(mode, skipAnalysis) {
     state.scaleMode = mode;
     try { localStorage.setItem(STORAGE_SCALE_KEY, mode); } catch (e) { /* localStorage erişilemeyebilir */ }
     $('scaleLogBtn').className = `px-2.5 py-1.5 text-xs font-mono rounded-lg transition ${
@@ -3580,7 +3585,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     return result;
 }
 
-function updateRadarUniverseTabsUI() {
+export function updateRadarUniverseTabsUI() {
     const u = getRadarUniverse(state.radarUniverse);
     const activeCat = (u && u.category) || 'favorites';
     if (u && state.radarLastByCat) {
@@ -3691,7 +3696,7 @@ function stopRadarScan(silent = false) {
     }
 }
 
-function renderBatchBacktestReport() {
+export function renderBatchBacktestReport() {
     const box = $('radarResultsContainer');
     if (!box) return;
     const u = getRadarUniverse(state.radarUniverse);
@@ -4483,7 +4488,7 @@ function updateRadarSmartControlsUI(pulse) {
     }
 }
 
-function renderRadarResults() {
+export function renderRadarResults() {
     const box = $('radarResultsContainer');
     if (!box) return;
     const pulse = calcRadarMarketPulse(state.radarResults);
@@ -5271,583 +5276,8 @@ export function runFavoritesRadar() {
 }
 
 // =====================================================================
-// BULUT SENKRONİZASYONU (AYARLAR & GÜNLÜK KÖPRÜSÜ)
+// OLAY BAĞLAYICILARI (bindEvents)
 // =====================================================================
-function readToolbarOptsFromDom() {
-    return {
-        trend: $('chkTrend') ? Boolean($('chkTrend').checked) : DEFAULT_OPTS.trend,
-        candle: $('chkCandle') ? Boolean($('chkCandle').checked) : DEFAULT_OPTS.candle,
-        rsiDiv: $('chkRsiDiv') ? Boolean($('chkRsiDiv').checked) : DEFAULT_OPTS.rsiDiv,
-        plan: $('chkPlan') ? Boolean($('chkPlan').checked) : DEFAULT_OPTS.plan,
-        mtf: $('chkMtf') ? Boolean($('chkMtf').checked) : DEFAULT_OPTS.mtf,
-        mtfWalls: $('chkMtfWalls') ? Boolean($('chkMtfWalls').checked) : DEFAULT_OPTS.mtfWalls,
-        ema: $('chkEma') ? Boolean($('chkEma').checked) : DEFAULT_OPTS.ema,
-        pocVwap: $('chkPocVwap') ? Boolean($('chkPocVwap').checked) : DEFAULT_OPTS.pocVwap,
-        bench: $('chkBench') ? Boolean($('chkBench').checked) : DEFAULT_OPTS.bench,
-        impact: $('chkImpact') ? Boolean($('chkImpact').checked) : DEFAULT_OPTS.impact,
-        strictTouches: $('chkStrictTouches') ? Boolean($('chkStrictTouches').checked) : DEFAULT_OPTS.strictTouches,
-        forecastCone: $('chkForecastCone') ? Boolean($('chkForecastCone').checked) : DEFAULT_OPTS.forecastCone,
-        supertrend: $('chkSupertrend') ? Boolean($('chkSupertrend').checked) : DEFAULT_OPTS.supertrend
-    };
-}
-
-function applyToolbarOptsToDom(opts) {
-    const o = { ...DEFAULT_OPTS, ...(opts || {}) };
-    if ($('chkTrend')) $('chkTrend').checked = Boolean(o.trend);
-    if ($('chkCandle')) $('chkCandle').checked = Boolean(o.candle);
-    if ($('chkRsiDiv')) $('chkRsiDiv').checked = Boolean(o.rsiDiv);
-    if ($('chkPlan')) $('chkPlan').checked = Boolean(o.plan);
-    if ($('chkMtf')) $('chkMtf').checked = Boolean(o.mtf);
-    if ($('chkMtfWalls')) $('chkMtfWalls').checked = Boolean(o.mtfWalls);
-    if ($('chkEma')) $('chkEma').checked = Boolean(o.ema);
-    if ($('chkPocVwap')) $('chkPocVwap').checked = Boolean(o.pocVwap);
-    if ($('chkBench')) $('chkBench').checked = Boolean(o.bench);
-    if ($('chkImpact')) $('chkImpact').checked = Boolean(o.impact);
-    if ($('chkStrictTouches')) $('chkStrictTouches').checked = Boolean(o.strictTouches);
-    if ($('chkForecastCone')) $('chkForecastCone').checked = Boolean(o.forecastCone);
-    if ($('chkSupertrend')) $('chkSupertrend').checked = Boolean(o.supertrend);
-}
-
-function saveLocalOpts() {
-    try {
-        localStorage.setItem(STORAGE_OPTS_KEY, JSON.stringify({
-            pivotN: state.pivotN,
-            rsiPeriod: state.rsiPeriod,
-            opts: readToolbarOptsFromDom()
-        }));
-    } catch (e) { /* localStorage erişilemez veya dolu olabilir */ }
-}
-
-function saveLocalSupertrendOpt() {
-    try {
-        if ($('chkSupertrend')) {
-            localStorage.setItem(STORAGE_SUPERTREND_OPT_KEY, $('chkSupertrend').checked ? '1' : '0');
-        }
-    } catch (e) { /* localStorage erişilemez olabilir */ }
-}
-
-function loadLocalSupertrendOpt() {
-    try {
-        if (!$('chkSupertrend')) return;
-        const saved = localStorage.getItem(STORAGE_SUPERTREND_OPT_KEY);
-        $('chkSupertrend').checked = saved === null ? true : saved !== '0';
-    } catch (e) { /* localStorage erişilemez olabilir */ }
-}
-
-function loadLocalOpts() {
-    loadLocalSupertrendOpt();
-    try {
-        const raw = localStorage.getItem(STORAGE_OPTS_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-            if (Number.isFinite(Number(parsed.pivotN))) {
-                state.pivotN = Math.max(3, Math.min(10, Math.round(Number(parsed.pivotN))));
-                if ($('pivotSlider')) $('pivotSlider').value = state.pivotN;
-                if ($('pivotValText')) $('pivotValText').textContent = state.pivotN;
-            }
-            if (Number.isFinite(Number(parsed.rsiPeriod))) {
-                state.rsiPeriod = Math.max(5, Math.min(30, Math.round(Number(parsed.rsiPeriod))));
-                if ($('rsiPeriodInput')) $('rsiPeriodInput').value = state.rsiPeriod;
-            }
-            if (parsed.opts) applyToolbarOptsToDom(parsed.opts);
-            if (!parsed.opts || typeof parsed.opts.supertrend !== 'boolean') {
-                loadLocalSupertrendOpt();
-            }
-        }
-    } catch (e) { console.warn('[AyarOkuma]', e); }
-}
-
-function collectCurrentSettings() {
-    return {
-        favorites: [...state.favorites],
-        workerUrl: state.workerUrl || '',
-        scaleMode: state.scaleMode === 'lin' ? 'lin' : 'log',
-        riskEquity: state.riskEquity,
-        riskPct: state.riskPct,
-        pivotN: state.pivotN,
-        rsiPeriod: state.rsiPeriod,
-        opts: readToolbarOptsFromDom(),
-        aiProvider: state.aiProvider || 'auto',
-        portfolioProfile: state.portfolioProfile || DEFAULT_PORTFOLIO_PROFILE,
-        hybridExit4h: Boolean(state.hybridExit4h),
-        riskSizingMode: state.riskSizingMode || 'budget',
-        aiMode: state.aiMode || 'committee',
-        forecastHorizon: state.forecastHorizon || 10,
-        radarPrefs: {
-            universe: state.radarUniverse || 'nasdaq200',
-            preset: state.radarPreset || 'ready',
-            dirFilter: state.radarDirFilter || (DEFAULT_LONG_ONLY ? 'bull' : 'all'),
-            sortBy: state.radarSortBy || 'smart'
-        },
-        portfolioBtCfg: { ...(state.portfolioBtCfg || {}) }
-    };
-}
-
-function collectLocalDrawingsMap() {
-    const out = {};
-    try {
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (!k || !k.startsWith(STORAGE_DRAWINGS_PREFIX)) continue;
-            const sym = k.slice(STORAGE_DRAWINGS_PREFIX.length);
-            if (!sym) continue;
-            const raw = localStorage.getItem(k);
-            const arr = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(arr) && arr.length) {
-                out[sym] = arr;
-            }
-        }
-    } catch (e) { console.warn('[CizimOkuma]', e); }
-    return out;
-}
-
-function applyCloudAuditToApp(mergedRecords) {
-    if (!Array.isArray(mergedRecords)) return;
-    applyingRemoteState = true;
-    try {
-        state.auditRecords = mergedRecords;
-        try {
-            localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(state.auditRecords));
-    } catch (e) { console.warn('[BulutOzDenetimKaydi]', e); }
-        updateAuditCountBadge();
-        if ($('auditModal') && !$('auditModal').classList.contains('hidden')) {
-            renderAuditModal();
-        }
-    } finally {
-        applyingRemoteState = false;
-    }
-    updateCloudUi();
-}
-
-function buildPatternReportTooltip(card) {
-    if (!card || card.grade === 'NO_DATA') {
-        return 'Henüz bu periyotta Toplu Geçmiş Testi yapılmadı. Detay için tıklayın.';
-    }
-    const m = card.market;
-    const pfTxt = m.pf >= 9.99 ? '9.99+' : m.pf.toFixed(2);
-    const netTxt = `${m.netR >= 0 ? '+' : ''}${m.netR.toFixed(1)}R`;
-    const parts = [
-        `${card.gradeMeta.label} (${card.patternName} • ${card.dirLabel} • ${card.tf.toUpperCase()})`,
-        `Piyasa Geneli: ${m.trades} işlem | %${m.winRate} isabet | PF ${pfTxt} | Net ${netTxt}`
-    ];
-    if (card.symbolPattern) {
-        const sp = card.symbolPattern;
-        parts.push(`${card.symbol} (bu formasyon): ${sp.trades} işlem (${sp.wins}K/${sp.losses}S, ${sp.netR >= 0 ? '+' : ''}${sp.netR.toFixed(1)}R)`);
-    } else if (card.symbolDirOverall || card.symbolAllOverall) {
-        const so = card.symbolDirOverall || card.symbolAllOverall;
-        parts.push(`${card.symbol} genel: ${so.trades} işlem (%${so.winRate} isabet, PF ${so.pf >= 9.99 ? '9.99+' : so.pf.toFixed(2)})`);
-    }
-    parts.push('Detaylı 2 katmanlı karne için tıklayın.');
-    return parts.join('\n');
-}
-
-function openPatternReportModal(card) {
-    const modal = $('patternReportModal');
-    const titleEl = $('prcModalTitle');
-    const subEl = $('prcModalSub');
-    const bodyEl = $('prcModalBody');
-    if (!modal || !bodyEl || !card) return;
-
-    const gm = card.gradeMeta;
-    const tfUpper = card.tf.toUpperCase();
-    const dirCls = card.dir === 'bear' ? 'text-rose-300' : 'text-emerald-300';
-    if (titleEl) titleEl.textContent = `${card.patternName} — ${card.symbol || 'Piyasa'}`;
-    if (subEl) subEl.textContent = `${card.dirLabel} • ${tfUpper} • Tarihsel Gerçek Veri Karnesi`;
-
-    const fmtDate = (ms) => {
-        if (!ms) return '-';
-        try {
-            return new Date(ms).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        } catch (e) { return '-'; }
-    };
-
-    if (card.grade === 'NO_DATA') {
-        bodyEl.innerHTML = `
-            <div class="p-4 rounded-xl bg-card/80 border border-borderc text-center space-y-2">
-                <div class="text-2xl">📊</div>
-                <div class="text-sm font-bold text-white">Henüz ${escHtml(tfUpper)} Geçmiş Test Verisi Yok</div>
-                <p class="text-[11px] text-slate-300 leading-relaxed">
-                    <b>Piyasa Radarı → 📊 Toplu Geçmiş Testi</b> (ör. S&amp;P 100, Nasdaq 200 veya S&amp;P 500) çalıştırdığınızda sistem her hissenin gerçek geçmiş performansını otomatik kaydeder, <b>A / B / C / D</b> kalite notlarını hesaplar ve Firebase bulut ile tüm cihazlarınıza eşitler.
-                </p>
-            </div>`;
-        modal.classList.remove('hidden');
-        return;
-    }
-
-    const m = card.market;
-    const mPf = m.pf >= 9.99 ? '9.99+' : m.pf.toFixed(2);
-    const mNetCls = m.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-    const reliableNote = m.trades < card.minGradeTrades
-        ? `<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[10px] text-amber-200">⏳ Bu formasyon+yön kombinasyonunda henüz <b>${m.trades}</b> geçmiş işlem var (güvenilir A/B/C/D notu için en az <b>${card.minGradeTrades}</b> işlem gerekir). Daha geniş evren (ör. S&amp;P 500) test ettikçe not otomatik oluşur.</div>`
-        : '';
-
-    let symHtml = '';
-    if (!card.symbolTested) {
-        symHtml = `
-            <div class="p-3 rounded-xl bg-appbg/70 border border-borderc/80 text-[11px] text-slate-400">
-                <b class="text-slate-200">${escHtml(card.symbol)}</b> hissesi henüz ${escHtml(tfUpper)} toplu geçmiş testinde taranmamış. Test edildikçe bu hissenin kendi kırılım karakteri burada görünecektir.
-            </div>`;
-    } else {
-        const sp = card.symbolPattern;
-        const so = card.symbolDirOverall || card.symbolAllOverall;
-        const spLine = sp
-            ? `<div class="flex items-center justify-between gap-2 py-1.5 border-b border-borderc/60">
-                    <span class="text-slate-300">Bu formasyon (<b>${escHtml(card.patternName)}</b> • <span class="${dirCls}">${escHtml(card.dirLabel)}</span>)</span>
-                    <span class="font-mono font-semibold text-white tabular-nums">${sp.trades} işlem (${sp.wins}K/${sp.losses}S) • <span class="${sp.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${sp.netR >= 0 ? '+' : ''}${sp.netR.toFixed(1)}R</span></span>
-               </div>
-               ${sp.trades < 5 ? '<div class="text-[10px] text-slate-400 pt-1">ℹ️ Tek hissede örneklem az olduğu için bu satır bilgi amaçlıdır; ana A/B/C/D notu piyasa genelinden hesaplanır.</div>' : ''}`
-            : `<div class="py-1.5 border-b border-borderc/60 text-slate-400">Bu hissede son 3 yılda bu formasyon (<span class="text-slate-200">${escHtml(card.patternName)} • ${escHtml(card.dirLabel)}</span>) kapanmış kırılım üretmemiş.</div>`;
-
-        const soLine = so
-            ? `<div class="pt-2 flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                        <div class="text-[11px] text-slate-300 font-semibold">${escHtml(card.symbol)} Tüm Kırılımlar (${escHtml(tfUpper)})</div>
-                        <div class="text-[10px] font-mono text-slate-400 mt-0.5">${so.trades} işlem • %${so.winRate} isabet • PF ${so.pf >= 9.99 ? '9.99+' : so.pf.toFixed(2)} • Net <span class="${so.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${so.netR >= 0 ? '+' : ''}${so.netR.toFixed(1)}R</span></div>
-                    </div>
-                    <span class="px-2 py-0.5 rounded-md bg-card border border-borderc text-[10px] font-bold ${card.symbolCharacter.cls}">${escHtml(card.symbolCharacter.label)}</span>
-               </div>`
-            : `<div class="pt-2 text-[11px] text-slate-400">Bu hissede son 3 yılda kapanmış formasyon kırılımı bulunamadı.</div>`;
-
-        symHtml = `
-            <div class="p-3 rounded-xl bg-appbg/70 border border-borderc/80 space-y-1">
-                <div class="flex items-center justify-between gap-2 mb-1">
-                    <span class="text-[11px] font-bold text-white uppercase tracking-wider">🏢 Bu Hisse Özelinde (${escHtml(card.symbol)})</span>
-                    <span class="text-[10px] font-mono text-slate-400">${fmtDate(card.symbolTestedAt)}</span>
-                </div>
-                ${spLine}
-                ${soLine}
-            </div>`;
-    }
-
-    bodyEl.innerHTML = `
-        <div class="p-3 rounded-xl bg-card border border-borderc flex items-center justify-between gap-3">
-            <div class="min-w-0">
-                <div class="text-[10px] font-mono text-slate-400 uppercase">Ana Tarihsel Not (Piyasa Geneli • ${escHtml(tfUpper)})</div>
-                <div class="text-sm font-bold text-white mt-0.5">${escHtml(card.patternName)} <span class="${dirCls} text-xs">(${escHtml(card.dirLabel)})</span></div>
-                <div class="text-[11px] text-slate-300 mt-1">${escHtml(gm.desc)}</div>
-            </div>
-            <span class="shrink-0 px-3 py-1.5 rounded-xl border font-mono text-xs font-extrabold ${gm.pillCls}">${escHtml(gm.label)}</span>
-        </div>
-
-        <div class="p-3 rounded-xl bg-appbg/70 border border-borderc/80">
-            <div class="flex items-center justify-between gap-2 mb-2">
-                <span class="text-[11px] font-bold text-sky-300 uppercase tracking-wider">🌍 Piyasa Geneli (${card.testedSymbolCount} Test Edilmiş Hisse)</span>
-                <span class="text-[10px] font-mono text-slate-400">${card.matchedSymbols} hissede görüldü</span>
-            </div>
-            <div class="grid grid-cols-4 gap-1.5 font-mono tabular-nums text-center">
-                <div class="p-2 rounded-lg bg-card border border-borderc/70">
-                    <div class="text-[10px] font-sans text-slate-400">İşlem</div>
-                    <div class="text-sm font-bold text-white mt-0.5">${m.trades}</div>
-                </div>
-                <div class="p-2 rounded-lg bg-card border border-borderc/70">
-                    <div class="text-[10px] font-sans text-slate-400">İsabet</div>
-                    <div class="text-sm font-bold text-sky-300 mt-0.5">%${m.winRate}</div>
-                </div>
-                <div class="p-2 rounded-lg bg-card border border-borderc/70">
-                    <div class="text-[10px] font-sans text-slate-400">PF</div>
-                    <div class="text-sm font-bold ${m.pf >= 1.25 ? 'text-emerald-300' : m.pf >= 0.95 ? 'text-amber-300' : 'text-rose-300'} mt-0.5">${mPf}</div>
-                </div>
-                <div class="p-2 rounded-lg bg-card border border-borderc/70">
-                    <div class="text-[10px] font-sans text-slate-400">Net R</div>
-                    <div class="text-sm font-bold ${mNetCls} mt-0.5">${m.netR >= 0 ? '+' : ''}${m.netR.toFixed(1)}R</div>
-                </div>
-            </div>
-            ${reliableNote}
-        </div>
-
-        ${symHtml}
-
-        <div class="text-[10px] text-slate-400 flex items-center justify-between gap-2 pt-1 border-t border-borderc/60 flex-wrap">
-            <span>Supertrend (10,3) Koşucu R bazlı • 4 Ajanlı Kurul kararında aktiftir</span>
-            <span class="font-mono">Güncelleme: ${fmtDate(card.tfUpdatedAt)}</span>
-        </div>`;
-
-    modal.classList.remove('hidden');
-}
-
-function closePatternReportModal() {
-    if ($('patternReportModal')) $('patternReportModal').classList.add('hidden');
-}
-
-function applyCloudPatternReportToApp(mergedStore) {
-    if (!mergedStore || typeof mergedStore !== 'object') return;
-    applyingRemoteState = true;
-    try {
-        state.patternReportStore = savePatternReportStore(mergedStore);
-        if (state.analysis) updateUI();
-        if (state.radarViewMode === 'live' && state.radarResults && state.radarResults.length) {
-            renderRadarResults();
-        }
-    } finally {
-        applyingRemoteState = false;
-    }
-}
-
-function applyCloudDrawingsToApp(drawingsMap) {
-    if (!drawingsMap || typeof drawingsMap !== 'object') return;
-    applyingRemoteState = true;
-    try {
-        const incomingKeys = new Set();
-        for (const [sym, arr] of Object.entries(drawingsMap)) {
-            if (!sym || !Array.isArray(arr)) continue;
-            const cleanSym = String(sym).toUpperCase().trim();
-            const storageKey = `${STORAGE_DRAWINGS_PREFIX}${cleanSym}`;
-            incomingKeys.add(storageKey);
-            try {
-                if (arr.length) localStorage.setItem(storageKey, JSON.stringify(arr));
-                else localStorage.removeItem(storageKey);
-        } catch (e) { console.warn('[BulutCizimKaydi]', sym, e); }
-        }
-        // Bulutta temizlenmiş sembollerin eski yerel çizimlerini senkronize et
-        const toRemove = [];
-        try {
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith(STORAGE_DRAWINGS_PREFIX) && !incomingKeys.has(k)) {
-                    toRemove.push(k);
-                }
-            }
-            for (const k of toRemove) localStorage.removeItem(k);
-    } catch (e) { console.warn('[BulutCizimTemizleme]', e); }
-        if (state.drawings && state.symbol) {
-            state.drawings.setSymbol(state.symbol);
-        }
-    } finally {
-        applyingRemoteState = false;
-    }
-    updateCloudUi();
-}
-
-export function triggerSettingsCloudSync() {
-    if (applyingRemoteState) return;
-    scheduleSettingsSync(collectCurrentSettings());
-    updateCloudUi();
-}
-
-function applyCloudSettingsToApp(cloudData) {
-    if (!cloudData || typeof cloudData !== 'object') return;
-    applyingRemoteState = true;
-    try {
-        if (Array.isArray(cloudData.favorites)) {
-            state.favorites = [...cloudData.favorites];
-            try { localStorage.setItem(STORAGE_FAV_KEY, JSON.stringify(state.favorites)); } catch (e) { /* localStorage erişilemez olabilir */ }
-            renderFavoritesBar();
-            updateCurFavButtons();
-            renderFavModalList();
-        }
-        if (typeof cloudData.workerUrl === 'string') {
-            const remoteW = cloudData.workerUrl.trim().replace(/\/+$/, '');
-            state.workerUrl = remoteW || DEFAULT_WORKER_URL;
-            try {
-                if (remoteW) localStorage.setItem(STORAGE_WORKER_KEY, remoteW);
-                else localStorage.removeItem(STORAGE_WORKER_KEY);
-    } catch (e) { /* localStorage erişilemez olabilir */ }
-            updateWorkerUi();
-        }
-        if (Number.isFinite(Number(cloudData.riskEquity)) && Number(cloudData.riskEquity) > 0) {
-            state.riskEquity = Number(cloudData.riskEquity);
-            if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
-        }
-        if (Number.isFinite(Number(cloudData.riskPct)) && Number(cloudData.riskPct) > 0) {
-            state.riskPct = Number(cloudData.riskPct);
-            if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
-        }
-        if (cloudData.riskSizingMode !== undefined && cloudData.riskSizingMode !== null) {
-            state.riskSizingMode = sanitizeRiskSizingMode(cloudData.riskSizingMode);
-        }
-        try {
-            localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({ equity: state.riskEquity, riskPct: state.riskPct, mode: state.riskSizingMode }));
-        } catch (e) { /* localStorage erişilemez olabilir */ }
-        updateRiskSizingUI();
-
-        if (cloudData.portfolioProfile !== undefined && cloudData.portfolioProfile !== null) {
-            state.portfolioProfile = sanitizePortfolioProfile(cloudData.portfolioProfile);
-            if ($('portfolioProfileSelect')) $('portfolioProfileSelect').value = state.portfolioProfile;
-        }
-        if (typeof cloudData.hybridExit4h === 'boolean') {
-            state.hybridExit4h = sanitizeHybridExit4h(cloudData.hybridExit4h);
-            if ($('hybridExit4hToggle')) $('hybridExit4hToggle').checked = state.hybridExit4h;
-        }
-
-        if (Number.isFinite(Number(cloudData.pivotN))) {
-            state.pivotN = Math.max(3, Math.min(10, Math.round(Number(cloudData.pivotN))));
-            if ($('pivotSlider')) $('pivotSlider').value = state.pivotN;
-            if ($('pivotValText')) $('pivotValText').textContent = state.pivotN;
-        }
-        if (Number.isFinite(Number(cloudData.rsiPeriod))) {
-            state.rsiPeriod = Math.max(5, Math.min(30, Math.round(Number(cloudData.rsiPeriod))));
-            if ($('rsiPeriodInput')) $('rsiPeriodInput').value = state.rsiPeriod;
-        }
-        if (cloudData.opts) {
-            applyToolbarOptsToDom(cloudData.opts);
-            saveLocalSupertrendOpt();
-        }
-        if (typeof cloudData.aiProvider === 'string' && ['auto', 'gemini', 'openai'].includes(cloudData.aiProvider)) {
-            state.aiProvider = cloudData.aiProvider;
-            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) { /* localStorage erişilemez olabilir */ }
-            renderAiAnalystCard();
-        }
-        if (cloudData.aiMode !== undefined && cloudData.aiMode !== null) {
-            state.aiMode = sanitizeAiMode(cloudData.aiMode);
-            renderAiAnalystCard();
-        }
-        if (cloudData.forecastHorizon !== undefined && cloudData.forecastHorizon !== null) {
-            state.forecastHorizon = sanitizeForecastHorizon(cloudData.forecastHorizon);
-            renderForecastCard();
-        }
-        if (cloudData.radarPrefs && typeof cloudData.radarPrefs === 'object') {
-            const rp = sanitizeRadarPrefs(cloudData.radarPrefs);
-            const resolvedU = getRadarUniverse(rp.universe);
-            state.radarUniverse = resolvedU ? resolvedU.id : 'nasdaq200';
-            if (state.radarLastByCat && resolvedU && resolvedU.category) {
-                state.radarLastByCat[resolvedU.category] = resolvedU.id;
-            }
-            state.radarPreset = rp.preset;
-            state.radarDirFilter = rp.dirFilter;
-            state.radarSortBy = rp.sortBy;
-            if (rp.preset === 'all') {
-                if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = false;
-                if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = false;
-            } else if (rp.preset === 'ready' || rp.preset === 'double') {
-                if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = true;
-                if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = true;
-            }
-            if ($('radarSortSelect')) $('radarSortSelect').value = state.radarSortBy;
-            updateRadarUniverseTabsUI();
-            if (state.radarViewMode === 'live' && state.radarResults && state.radarResults.length) {
-                renderRadarResults();
-            }
-        }
-        if (cloudData.portfolioBtCfg && typeof cloudData.portfolioBtCfg === 'object') {
-            state.portfolioBtCfg = sanitizePortfolioBtCfg(cloudData.portfolioBtCfg);
-            if (state.batchBtEntries && state.batchBtEntries.length) {
-                renderBatchBacktestReport();
-            }
-        }
-        saveLocalOpts();
-
-        const nextScale = cloudData.scaleMode === 'lin' ? 'lin' : 'log';
-        if (nextScale !== state.scaleMode) {
-            setScaleMode(nextScale, true);
-        }
-    } finally {
-        applyingRemoteState = false;
-    }
-
-    updateCloudUi();
-    if (state.bars.length) runAnalysis();
-}
-
-function applyCloudJournalToApp(mergedJournal) {
-    if (!Array.isArray(mergedJournal)) return;
-    applyingRemoteState = true;
-    try {
-        const activeIds = new Set();
-        state.journal = mergedJournal.map(item => {
-            if (item && item.id) activeIds.add(String(item.id));
-            if (item && item.snapshot) {
-                state.journalSnapshots[item.id] = item.snapshot;
-                const copy = { ...item };
-                delete copy.snapshot;
-                return copy;
-            }
-            return item;
-        });
-        for (const k of Object.keys(state.journalSnapshots || {})) {
-            if (!activeIds.has(String(k))) delete state.journalSnapshots[k];
-        }
-        saveJournal();
-        if ($('journalModal') && !$('journalModal').classList.contains('hidden')) {
-            renderJournalModal();
-        }
-    } finally {
-        applyingRemoteState = false;
-    }
-    updateCloudUi();
-}
-
-export function updateCloudUi() {
-    const dot = $('cloudStatusDot');
-    const txt = $('cloudStatusText');
-    const btn = $('openCloudBtn');
-    const signedOutView = $('cloudSignedOutView');
-    const signedInView = $('cloudSignedInView');
-    const userNameEl = $('cloudUserName');
-    const userEmailEl = $('cloudUserEmail');
-    const modalBadge = $('cloudModalBadge');
-    const favCountEl = $('cloudFavCountVal');
-    const jCountEl = $('cloudJournalCountVal');
-    const audCountEl = $('cloudAuditCountVal');
-    const drawCountEl = $('cloudDrawCountVal');
-    const rulesNotice = $('cloudRulesNotice');
-    const detailNote = $('cloudDetailNote');
-    const journalSt = $('journalStatusText');
-
-    const st = cloudUiState.status;
-    const u = cloudUiState.user;
-
-    if (dot && txt) {
-        if (st === 'synced') {
-            dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-            txt.textContent = 'Bulut Aktif';
-            if (btn) btn.title = `Bulut senkron aktif: ${u ? u.email : ''}`;
-        } else if (st === 'syncing' || st === 'signing_in') {
-            dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
-            txt.textContent = st === 'signing_in' ? 'Giriş...' : 'Eşitleniyor...';
-        } else if (st === 'error' || st === 'unauthorized') {
-            dot.className = 'w-2 h-2 rounded-full bg-rose-400';
-            txt.textContent = 'Bulut Hata';
-        } else {
-            dot.className = 'w-2 h-2 rounded-full bg-slate-400';
-            txt.textContent = 'Bulut Giriş';
-            if (btn) btn.title = 'Google ile bulut senkronizasyonu (Sinyal Günlüğü, Öz-Denetim, Çizimler, Favoriler & Ayarlar)';
-        }
-    }
-
-    if (signedOutView && signedInView) {
-        const loggedIn = Boolean(u && (st === 'synced' || st === 'syncing'));
-        signedOutView.classList.toggle('hidden', loggedIn);
-        signedInView.classList.toggle('hidden', !loggedIn);
-        if (loggedIn && u) {
-            if (userNameEl) userNameEl.textContent = u.displayName || 'Google Hesabı';
-            if (userEmailEl) userEmailEl.textContent = u.email || '';
-            if (modalBadge) {
-                modalBadge.textContent = st === 'syncing' ? 'Eşitleniyor...' : 'Senkron Aktif';
-                modalBadge.className = `shrink-0 text-[10px] font-mono font-bold px-2 py-1 rounded-lg border ${
-                    st === 'syncing'
-                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                }`;
-            }
-            if (favCountEl) favCountEl.textContent = String(state.favorites.length);
-            if (jCountEl) {
-                const cloudCnt = Number.isFinite(cloudUiState.cloudJournalCount) ? cloudUiState.cloudJournalCount : null;
-                jCountEl.textContent = (cloudCnt !== null && cloudCnt !== state.journal.length)
-                    ? `${state.journal.length} (Bulut: ${cloudCnt})`
-                    : String(state.journal.length);
-            }
-            if (audCountEl) audCountEl.textContent = String(state.auditRecords.filter(r => r && !r.isShadow).length);
-            if (drawCountEl) drawCountEl.textContent = String(Object.keys(collectLocalDrawingsMap()).length);
-            if (rulesNotice) rulesNotice.classList.toggle('hidden', !cloudUiState.needsRulesUpgrade);
-            const errBox = $('cloudLastErrorBox');
-            if (errBox) {
-                const errTxt = cloudUiState.lastSyncError || '';
-                errBox.textContent = errTxt ? `⚠ Son Bulut Uyarısı: ${errTxt}` : '';
-                errBox.classList.toggle('hidden', !errTxt);
-            }
-            if (detailNote && cloudUiState.detail) {
-                detailNote.textContent = `${cloudUiState.detail} • Değişiklikler diğer açık cihazlarınıza otomatik yansır.`;
-            }
-        }
-    }
-
-    if (journalSt && !journalSt.textContent.includes('canlı fiyatla güncellendi')) {
-        journalSt.textContent = st === 'synced'
-            ? 'Bulut senkron aktif (Google)'
-            : 'Yerel kayıt (localStorage)';
-    }
-}
 
 function bindEvents() {
     $('scanBtn').addEventListener('click', () => loadSymbol($('symbolInput').value, state.timeframe));
@@ -7378,7 +6808,7 @@ async function bootApp() {
             applyCloudPatternReport: applyCloudPatternReportToApp,
             applyCloudDrawings: applyCloudDrawingsToApp,
             onStatusChange: info => {
-                cloudUiState = info;
+                setCloudUiState(info);
                 updateCloudUi();
             },
             onNotice: (msg, tone) => showToast(msg, tone)
