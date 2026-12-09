@@ -142,7 +142,6 @@ export async function verifyAllOpenAuditRecords() {
     }
 
     let done = 0;
-    let verifiedCount = 0;
     let failedCount = 0;
     const totalPairs = pairs.size;
 
@@ -162,7 +161,7 @@ export async function verifyAllOpenAuditRecords() {
                 state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
             }
             if (bars && bars.length >= 2) {
-                if (verifyAuditRecordsForSymbol(symbol, tf, bars)) verifiedCount++;
+                verifyAuditRecordsForSymbol(symbol, tf, bars);
             }
         } catch (e) { console.warn('[OzDenetimVeriCekme]', symbol, e); failedCount++; }
         done++;
