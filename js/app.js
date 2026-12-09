@@ -150,10 +150,7 @@ import {
 } from './selfAuditAgent.js?v=20261209a1';
 
 import { createDrawingOverlay } from './chartDrawings.js?v=20261209a1';
-import {
-    STORAGE_AI_PROVIDER_KEY,
-    fetchAiWorkerStatus
-} from './aiAnalyst.js?v=20261209a1';
+import { fetchAiWorkerStatus } from './aiAnalyst.js?v=20261209a1';
 import {
     savePatternReportStore,
     ingestBatchBacktestIntoStore,
@@ -2106,9 +2103,14 @@ async function testWorkerConnection() {
             const activeList = [];
             if (aiSt.gemini) activeList.push('Gemini ✓');
             if (aiSt.openai) activeList.push('ChatGPT ✓');
+            if (aiSt.claude) activeList.push('Claude ✓');
+            const missing = [];
+            if (!aiSt.gemini) missing.push('GEMINI_API_KEY');
+            if (!aiSt.openai) missing.push('OPENAI_API_KEY');
+            if (!aiSt.claude) missing.push('ANTHROPIC_API_KEY');
             aiSummary = activeList.length
-                ? activeList.join(' + ')
-                : 'Kod güncel, fakat Cloudflare Secrets içinde GEMINI_API_KEY / OPENAI_API_KEY eksik';
+                ? `${activeList.join(' + ')}${missing.length ? ` (eksik: ${missing.join(', ')} — ilgili kurul rolü yedek sağlayıcıya geçer)` : ''}`
+                : 'Kod güncel, fakat Cloudflare Secrets içinde GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY eksik';
         }
         st.textContent = `✓ Bağlantı başarılı! AAPL: ${bars.length} mum • Global Arama: ${searchOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Haber (/news): ${newsOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Yapay Zeka: ${aiSummary}`;
         st.className = 'p-2.5 rounded-xl border text-xs bg-emerald-500/10 border-emerald-500/35 text-emerald-200';
@@ -5358,18 +5360,6 @@ function bindEvents() {
                     options: getChartOptions()
                 });
             }
-        });
-    }
-    if ($('aiProviderSwitcher')) {
-        $('aiProviderSwitcher').addEventListener('click', e => {
-            const btn = e.target.closest('[data-ai-provider]');
-            if (!btn) return;
-            const next = btn.dataset.aiProvider;
-            if (!['auto', 'gemini', 'openai'].includes(next)) return;
-            state.aiProvider = next;
-            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, next); } catch (err) { /* localStorage erişilemez olabilir */ }
-            renderAiAnalystCard();
-            triggerSettingsCloudSync();
         });
     }
     if ($('aiAnalystOutput')) {

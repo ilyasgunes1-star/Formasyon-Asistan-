@@ -19,15 +19,6 @@ function getAiCacheKey() {
     return `${state.symbol}|${state.timeframe}|${state.aiProvider}|${lastTime}`;
 }
 
-function updateAiProviderButtonsUI() {
-    document.querySelectorAll('.ai-prov-btn').forEach(btn => {
-        const active = btn.dataset.aiProvider === state.aiProvider;
-        btn.className = active
-            ? 'ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition'
-            : 'ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition';
-    });
-}
-
 function renderCommitteeResultHtml(res) {
     const j = res.judge || {};
     const t = res.technical || {};
@@ -55,11 +46,21 @@ function renderCommitteeResultHtml(res) {
         ? `<button type="button" data-apply-committee-risk="${suggestedPct}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9.5px] font-bold transition">${mult}R (%${suggestedPct}) Uygula</button>`
         : `<span class="px-1.5 py-0.5 rounded bg-card border border-borderc text-slate-300 font-mono text-[9.5px]">${mult}R</span>`;
 
+    const provName = p => (p === 'openai' ? 'ChatGPT' : p === 'gemini' ? 'Gemini' : p === 'claude' ? 'Claude' : 'Yerel');
+    const usedProvs = [...new Set(Object.values(res.roleModels || {}).map(x => x && x.provider).filter(p => p && p !== 'local'))];
     const modeTag = res.mode === 'ai'
-        ? `${res.provider === 'openai' ? 'ChatGPT' : 'Gemini'}${res.model ? ` · ${res.model}` : ''}`
+        ? (res.mixedCommittee ? `Karma Kurul (${usedProvs.map(provName).join(' + ')})` : `${provName(res.provider)}${res.model ? ` · ${res.model}` : ''}`)
         : res.mode === 'partial_ai'
-        ? `${res.provider === 'openai' ? 'ChatGPT' : 'Gemini'} (Kısmi Yedek)`
+        ? `${res.mixedCommittee ? 'Karma Kurul' : provName(res.provider)} (Kısmi Yedek)`
         : 'Yerel Ön-Kurul';
+    const rms = res.roleModels || {};
+    const roleTag = key => {
+        const rm = rms[key];
+        if (!rm) return '';
+        const title = rm.model ? ` title="${escHtml(rm.model)}"` : '';
+        const fo = rm.failedOver ? ' ↺' : '';
+        return ` <span class="text-[9.5px] font-normal text-slate-400"${title}>· ${escHtml(provName(rm.provider))}${fo}</span>`;
+    };
     const timeStr = new Date(res.generatedAt || Date.now()).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
     const stanceTone = s => {
@@ -92,7 +93,7 @@ function renderCommitteeResultHtml(res) {
                         <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${convCls}">İnanç: ${escHtml(j.conviction || 'ORTA')}</span>
                         ${applyRiskBtn}
                     </div>
-                    <span class="font-mono text-[9.5px] text-slate-400">⚖️ Baş Hakem · ${escHtml(modeTag)} · ${timeStr}</span>
+                    <span class="font-mono text-[9.5px] text-slate-400">⚖️ Baş Hakem${rms.judge ? ` (${escHtml(provName(rms.judge.provider))})` : ''} · ${escHtml(modeTag)} · ${timeStr}</span>
                 </div>
                 <div class="font-bold text-white text-xs leading-snug">${escHtml(j.headline || '')}</div>
                 ${j.consensusSummary ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(j.consensusSummary)}</p>` : ''}
@@ -109,7 +110,7 @@ function renderCommitteeResultHtml(res) {
             <div class="space-y-1.5">
                 <details open class="rounded-xl bg-card/70 border border-borderc/80 overflow-hidden">
                     <summary class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200 hover:bg-hoverc/50 select-none">
-                        <span>📊 1. Teknik &amp; Yapı Ajanı <span class="text-[9.5px] font-normal text-cyan-300">(+ Bağımsız 2. Göz)</span></span>
+                        <span>📊 1. Teknik &amp; Yapı Ajanı <span class="text-[9.5px] font-normal text-cyan-300">(+ Bağımsız 2. Göz)</span>${roleTag('technical')}</span>
                         <span class="px-1.5 py-0.5 rounded border font-mono text-[9.5px] ${stanceTone(t.stance)}">${escHtml(t.stance || 'BELİRSİZ')}</span>
                     </summary>
                     <div class="px-2.5 pb-2 pt-1 space-y-1 text-[11px] text-slate-300 border-t border-borderc/50">
@@ -121,7 +122,7 @@ function renderCommitteeResultHtml(res) {
 
                 <details class="rounded-xl bg-card/70 border border-borderc/80 overflow-hidden">
                     <summary class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200 hover:bg-hoverc/50 select-none">
-                        <span>📰 2. Haber &amp; Makro Ajanı</span>
+                        <span>📰 2. Haber &amp; Makro Ajanı${roleTag('macro')}</span>
                         <span class="px-1.5 py-0.5 rounded border font-mono text-[9.5px] ${stanceTone(m.stance)}">${escHtml(m.stance || 'NÖTR')} · Olay: ${escHtml(m.eventRisk || 'ORTA')}</span>
                     </summary>
                     <div class="px-2.5 pb-2 pt-1 space-y-1 text-[11px] text-slate-300 border-t border-borderc/50">
@@ -133,7 +134,7 @@ function renderCommitteeResultHtml(res) {
 
                 <details open class="rounded-xl bg-rose-950/20 border border-rose-500/35 overflow-hidden">
                     <summary class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 text-[11px] font-bold text-rose-200 hover:bg-rose-500/10 select-none">
-                        <span>😈 3. Şeytanın Avukatı (Risk &amp; İtiraz)</span>
+                        <span>😈 3. Şeytanın Avukatı (Risk &amp; İtiraz)${roleTag('devil')}</span>
                         <span class="px-1.5 py-0.5 rounded border font-mono text-[9.5px] ${stanceTone(d.riskLevel)}">${d.killSwitch ? '🚨 KILL-SWITCH · ' : ''}Risk: ${escHtml(d.riskLevel || 'ORTA')}</span>
                     </summary>
                     <div class="px-2.5 pb-2 pt-1 space-y-1 text-[11px] text-slate-300 border-t border-rose-500/20">
@@ -154,7 +155,6 @@ export function renderAiAnalystCard() {
     const cBtn = $('runCommitteeBtn');
     const cBtnTxt = $('runCommitteeBtnText');
     if (!out) return;
-    updateAiProviderButtonsUI();
 
     const key = getAiCacheKey();
     const cachedFast = state.aiCache.get(key);
@@ -175,8 +175,7 @@ export function renderAiAnalystCard() {
     }
 
     if (state.aiLoading) {
-        const provLabel = state.aiProvider === 'gemini' ? 'Gemini' : state.aiProvider === 'openai' ? 'ChatGPT' : 'Oto (Gemini / ChatGPT)';
-        const statusMsg = state.aiProgressText || `${state.symbol} (${state.timeframe.toUpperCase()}) verileri ${provLabel} ile yorumlanıyor...`;
+        const statusMsg = state.aiProgressText || `${state.symbol} (${state.timeframe.toUpperCase()}) verileri yapay zeka ile yorumlanıyor...`;
         out.innerHTML = `
             <div class="space-y-2 py-1 animate-pulse">
                 <div class="flex items-center gap-2 text-cyan-200 font-semibold text-[11px]">
@@ -240,7 +239,7 @@ export function renderAiAnalystCard() {
         ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
         : 'text-sky-300 bg-sky-500/10 border-sky-500/30';
 
-    const provName = cached.provider === 'openai' ? 'ChatGPT' : 'Gemini';
+    const provName = cached.provider === 'openai' ? 'ChatGPT' : cached.provider === 'claude' ? 'Claude' : 'Gemini';
     const timeStr = new Date(cached.generatedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
     const strengthsHtml = p.strengths && p.strengths.length ? `
@@ -375,7 +374,6 @@ export async function runCommitteeAnalysis() {
 
         const result = await runAgentCommittee({
             workerUrl: state.workerUrl,
-            provider: state.aiProvider,
             committeeContext,
             reliabilityBrief,
             onProgress: ({ text }) => {

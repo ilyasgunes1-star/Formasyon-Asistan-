@@ -819,28 +819,29 @@ export function parseAiAnalysisPayload(rawText) {
 export async function fetchAiWorkerStatus(workerUrl) {
     const base = String(workerUrl || '').trim().replace(/\/+$/, '');
     if (!base) {
-        return { reachable: false, supported: false, gemini: false, openai: false, models: {} };
+        return { reachable: false, supported: false, gemini: false, openai: false, claude: false, models: {} };
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 7000);
     try {
         const res = await fetch(`${base}/ai-status`, { signal: ctrl.signal });
         if (!res.ok) {
-            return { reachable: true, supported: false, gemini: false, openai: false, models: {} };
+            return { reachable: true, supported: false, gemini: false, openai: false, claude: false, models: {} };
         }
         const json = await res.json();
         if (!json || json.ok !== true || !json.providers) {
-            return { reachable: true, supported: false, gemini: false, openai: false, models: {} };
+            return { reachable: true, supported: false, gemini: false, openai: false, claude: false, models: {} };
         }
         return {
             reachable: true,
             supported: true,
             gemini: Boolean(json.providers.gemini),
             openai: Boolean(json.providers.openai),
+            claude: Boolean(json.providers.claude),
             models: json.models || {}
         };
     } catch (e) {
-        return { reachable: false, supported: false, gemini: false, openai: false, models: {} };
+        return { reachable: false, supported: false, gemini: false, openai: false, claude: false, models: {} };
     } finally {
         clearTimeout(timer);
     }

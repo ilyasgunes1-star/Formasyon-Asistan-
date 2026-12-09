@@ -2,6 +2,7 @@
 // 4 AJANLI YATIRIM KURULU ORKESTRATÖRÜ
 // Tur 1 (Paralel): Teknik & Yapı (2. Göz) + Haber & Makro + Şeytanın Avukatı
 // Tur 2 (Hakem): Baş Portföy Hakemi + Öz-Denetim Meta-Denetmen Hafızası
+// Karma Kurul: Teknik + Makro Gemini, Şeytanın Avukatı ChatGPT, Baş Hakem Claude.
 // =====================================================================
 
 import { findPivots } from './indicators.js?v=20261209a1';
@@ -692,6 +693,13 @@ export function buildDeterministicCommitteeReport(committeeContext, reliabilityB
         model: 'deterministik-ön-kurul',
         fallbackReason: '',
         degradedRoles: [],
+        mixedCommittee: false,
+        roleModels: {
+            technical: { provider: 'local', model: '', failedOver: false },
+            macro: { provider: 'local', model: '', failedOver: false },
+            devil: { provider: 'local', model: '', failedOver: false },
+            judge: { provider: 'local', model: '', failedOver: false }
+        },
         technical,
         macro,
         devil,
@@ -816,6 +824,36 @@ export function applyCommitteeGuardrails(report, committeeContext, localReport =
     };
 }
 
+export const COMMITTEE_ROLES = ['technical', 'macro', 'devil', 'judge'];
+
+export const COMMITTEE_PROVIDERS = ['gemini', 'openai', 'claude'];
+
+/**
+ * Karma Kurul rol → sağlayıcı zinciri. İlk sağlayıcı rolün asıl modelidir; sonrakiler
+ * yalnız sağlayıcıya özgü hatada (anahtar yok, servis hatası) sırayla denenen yedeklerdir.
+ * - Teknik + Makro: Gemini (veri okuma; ucuz ve hızlı).
+ * - Şeytanın Avukatı: ChatGPT (uzmanlarla aynı kör noktaları paylaşmasın).
+ * - Baş Hakem: Claude (raporu yazan üç ajandan hiçbiriyle aynı model olmasın → kendi
+ *   metnini kayırma yanlılığı oluşmaz; en zor görev olan uzlaştırma ona düşer).
+ */
+export const COMMITTEE_ROLE_CHAINS = Object.freeze({
+    technical: ['gemini', 'openai', 'claude'],
+    macro: ['gemini', 'openai', 'claude'],
+    devil: ['openai', 'claude', 'gemini'],
+    judge: ['claude', 'gemini', 'openai']
+});
+
+// Hakem düşünen bir modelde çalıştığı için daha uzun süre tanınır.
+const ROLE_TIMEOUT_MS = { technical: 45000, macro: 45000, devil: 45000, judge: 60000 };
+
+// Sıradaki sağlayıcıyla yeniden denemeye değer hatalar
+// (zaman aşımı, hız sınırı ve kimlik hataları hariç: onlar diğer sağlayıcıda da tekrarlar).
+const PROVIDER_FAILOVER_CODES = ['NO_API_KEY', 'UPSTREAM_ERROR', 'UPSTREAM_EXCEPTION'];
+function isFailoverWorthy(err) {
+    const code = String((err && err.code) || '');
+    return PROVIDER_FAILOVER_CODES.includes(code) || /^HTTP_5\d\d$/.test(code);
+}
+
 async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, fetchFn = fetch, timeoutMs = 45000 }) {
     const base = String(workerUrl || '').trim().replace(/\/+$/, '');
     if (!base) {
@@ -831,7 +869,7 @@ async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, f
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
+                provider: ['auto', ...COMMITTEE_PROVIDERS].includes(provider) ? provider : 'auto',
                 systemPrompt,
                 userPrompt,
                 ...(await getAiAuthBodyFields())
@@ -862,6 +900,24 @@ async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, f
 }
 
 /**
+ * Bir rolü zincirindeki ilk sağlayıcıda çalıştırır; sağlayıcıya özgü hata olursa zincirdeki
+ * sıradaki sağlayıcıyı dener. Sonuca `requestedProvider` ve `failedOver` eklenir.
+ */
+async function callRoleWithFailover({ chain, ...rest }) {
+    let lastErr = null;
+    for (let i = 0; i < chain.length; i++) {
+        try {
+            const res = await callWorkerRole({ ...rest, provider: chain[i] });
+            return { ...res, requestedProvider: chain[0], failedOver: i > 0 };
+        } catch (err) {
+            lastErr = err;
+            if (!isFailoverWorthy(err)) break;
+        }
+    }
+    throw lastErr;
+}
+
+/**
  * 4 Ajanlı Yatırım Kurulunu çalıştırır:
  * - Tur 1: 3 uzman ajan (Teknik, Makro, Şeytanın Avukatı) paralel (Promise.allSettled)
  * - Tur 2: Baş Portföy Hakemi (3 rapor + Öz-Denetim güvenilirlik brifingi)
@@ -869,7 +925,6 @@ async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, f
  */
 export async function runAgentCommittee({
     workerUrl,
-    provider = 'auto',
     committeeContext,
     reliabilityBrief = null,
     onProgress = null,
@@ -891,16 +946,23 @@ export async function runAgentCommittee({
     };
 
     const prompts = buildSpecialistPrompts(committeeContext);
-    notify(1, 'Tur 1/2: Teknik, Haber/Makro ve Şeytanın Avukatı paralel inceliyor...');
+    // Her rolün gerçekte hangi sağlayıcı/modelde çalıştığı (deterministik yedek: 'local').
+    const roleModels = {};
+    COMMITTEE_ROLES.forEach(r => { roleModels[r] = { provider: 'local', model: '', failedOver: false }; });
+    const callRole = (roleKey, prompt) => callRoleWithFailover({
+        chain: COMMITTEE_ROLE_CHAINS[roleKey], workerUrl: base, ...prompt, fetchFn, timeoutMs: ROLE_TIMEOUT_MS[roleKey]
+    });
+
+    notify(1, 'Tur 1/2: Teknik ve Haber/Makro (Gemini) ile Şeytanın Avukatı (ChatGPT) paralel inceliyor...');
 
     const [techRes, macroRes, devilRes] = await Promise.allSettled([
-        callWorkerRole({ workerUrl: base, provider, ...prompts.technical, fetchFn }),
-        callWorkerRole({ workerUrl: base, provider, ...prompts.macro, fetchFn }),
-        callWorkerRole({ workerUrl: base, provider, ...prompts.devil, fetchFn })
+        callRole('technical', prompts.technical),
+        callRole('macro', prompts.macro),
+        callRole('devil', prompts.devil)
     ]);
 
     const degradedRoles = [];
-    let activeProvider = provider;
+    let activeProvider = 'auto';
     let activeModel = '';
     let firstErrorMsg = '';
 
@@ -909,7 +971,14 @@ export async function runAgentCommittee({
             activeProvider = res.value.provider || activeProvider;
             activeModel = res.value.model || activeModel;
             const parsed = parser(res.value.rawText);
-            if (parsed) return parsed;
+            if (parsed) {
+                roleModels[roleKey] = {
+                    provider: res.value.provider || COMMITTEE_ROLE_CHAINS[roleKey][0],
+                    model: res.value.model || '',
+                    failedOver: Boolean(res.value.failedOver)
+                };
+                return parsed;
+            }
             degradedRoles.push(roleKey);
             return fallbackRole;
         }
@@ -930,19 +999,24 @@ export async function runAgentCommittee({
         }, committeeContext, fallback);
     }
 
-    notify(2, 'Tur 2/2: Baş Portföy Hakemi 3 uzman raporunu ve Öz-Denetim hafızasını tartıyor...');
+    notify(2, 'Tur 2/2: Baş Portföy Hakemi (Claude) 3 uzman raporunu ve Öz-Denetim hafızasını tartıyor...');
     const judgePrompt = buildJudgePrompt(committeeContext, { technical, macro, devil }, reliabilityBrief);
     let judge = fallback.judge;
     try {
-        const jRes = await callWorkerRole({ workerUrl: base, provider, ...judgePrompt, fetchFn });
+        const jRes = await callRole('judge', judgePrompt);
         activeProvider = jRes.provider || activeProvider;
         activeModel = jRes.model || activeModel;
         const parsedJudge = parseJudgePayload(jRes.rawText);
-        if (parsedJudge) judge = parsedJudge;
-        else degradedRoles.push('judge');
+        if (parsedJudge) {
+            judge = parsedJudge;
+            roleModels.judge = { provider: jRes.provider || COMMITTEE_ROLE_CHAINS.judge[0], model: jRes.model || '', failedOver: Boolean(jRes.failedOver) };
+        } else {
+            degradedRoles.push('judge');
+        }
     } catch (err) {
         degradedRoles.push('judge');
     }
+    const aiProviders = new Set(COMMITTEE_ROLES.map(r => roleModels[r].provider).filter(p => p !== 'local'));
 
     return applyCommitteeGuardrails({
         ok: true,
@@ -950,9 +1024,11 @@ export async function runAgentCommittee({
         provider: activeProvider,
         model: activeModel,
         fallbackReason: degradedRoles.length
-            ? `Bazı ajanlar (${degradedRoles.join(', ')}) zaman aşımı nedeniyle yerel yedekle tamamlandı.`
+            ? `Bazı ajanlar (${degradedRoles.join(', ')}) yanıt vermediği veya okunamayan yanıt verdiği için yerel yedekle tamamlandı.`
             : '',
         degradedRoles,
+        mixedCommittee: aiProviders.size > 1,
+        roleModels,
         technical,
         macro,
         devil,
