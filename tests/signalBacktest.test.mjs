@@ -16,13 +16,16 @@ import {
     getLiveSignalFilters,
     runSignalBacktest,
     calcTradeStats,
-    calcPeriodStats
+    calcPeriodStats,
+    simulateSlotPortfolio,
+    clusterBootstrapAvgR
 } from '../js/signalBacktest.js';
 import {
     parseCliArgs,
     buildSectorBreadthIndex,
     isSectorBreadthPassAt,
     isFlexibleShieldPassAt,
+    computePortfolioComparison,
     runAblationBenchmark
 } from '../scripts/archiveBenchmark.mjs';
 
@@ -245,9 +248,63 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
         assert.match(markdown, /## C\. Kümülatif ekleme/);
         assert.match(markdown, /Esnek Makro Kalkan/);
         assert.match(markdown, /2023–2026 \(İleri Test\)/);
+        assert.match(markdown, /## D\. Slot sınırlı portföy \(4 slot/);
+        assert.equal(report.meta.slots, 4);
+        assert.ok(full.ci && full.ci.oos && Number.isFinite(full.ci.oos.lo), 'tam sistem GA');
+        assert.ok(report.portfolio.some(r => r.rankBy === 'random' && r.randomBand));
+        assert.ok(report.portfolio.some(r => r.rankBy === 'smart' && r.pctVsRandom));
         // Kısa özet: varyant başına tek satır
-        assert.ok(markdown.split('\n').length < report.variants.length + 40);
+        assert.ok(markdown.split('\n').length < report.variants.length + report.portfolio.length + 50);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
+});
+
+test('signalBacktest: slot sınırlı portföy sıralamaya göre seçer, slotu çıkıştan sonra boşaltır', () => {
+    const mk = (symbol, entryTime, exitTime, r, fullScore, volRatio, smart) => ({ symbol, entryTime, exitTime, r, fullScore, volRatio, smart });
+    const trades = [
+        mk('A', 100, 300, 1, 90, 1.0, 10),
+        mk('B', 100, 300, -1, 70, 3.0, 50),
+        mk('C', 100, 150, 2, 80, 2.0, 30),
+        mk('D', 200, 400, 0.5, 60, 1.0, 1), // C 150'de çıktı → 1 slot boş
+        mk('E', 300, 500, 3, 99, 1.0, 1) // A/B 300'de çıkıyor: aynı mumda boşalmış sayılmaz
+    ];
+    const byScore = simulateSlotPortfolio(trades, { slots: 2, rankBy: 'score' }).map(t => t.symbol);
+    assert.deepEqual(byScore, ['A', 'C', 'D']);
+    const byVol = simulateSlotPortfolio(trades, { slots: 2, rankBy: 'volRatio' }).map(t => t.symbol);
+    assert.deepEqual(byVol, ['B', 'C', 'D']);
+    const bySmart = simulateSlotPortfolio(trades, { slots: 1, rankBy: 'smart' }).map(t => t.symbol);
+    assert.deepEqual(bySmart, ['B']);
+    const r1 = simulateSlotPortfolio(trades, { slots: 2, rankBy: 'random', seed: 3 }).map(t => t.symbol);
+    const r2 = simulateSlotPortfolio(trades, { slots: 2, rankBy: 'random', seed: 3 }).map(t => t.symbol);
+    assert.deepEqual(r1, r2, 'aynı tohum aynı seçim');
+    assert.ok(r1.length >= 2);
+
+    const cmp = computePortfolioComparison([{ symbol: 'X', trades: { full: trades } }], { slots: 2, seeds: 20, pools: [{ id: 'full', label: 'Havuz' }] });
+    assert.equal(cmp.length, 4);
+    for (const row of cmp.filter(x => x.rankBy !== 'random')) {
+        for (const k of ['dev', 'crisis', 'oos']) assert.ok(row.pctVsRandom[k] === null || (row.pctVsRandom[k] >= 0 && row.pctVsRandom[k] <= 100));
+    }
+});
+
+test('signalBacktest: kümeli bootstrap — referansın farkı 0, GA ortalamayı kapsar, net üstünlük ayrışır', () => {
+    const t = y => Math.floor(Date.UTC(y, 5, 1) / 1000);
+    const symbolTrades = [];
+    for (let i = 0; i < 40; i++) {
+        const base = [];
+        const better = [];
+        for (let k = 0; k < 6; k++) {
+            const r = ((i * 7 + k * 3) % 5) - 1.5; // -1.5..2.5
+            base.push({ entryTime: t(2024), r });
+            better.push({ entryTime: t(2024), r: r + 1 });
+        }
+        symbolTrades.push({ symbol: `S${i}`, trades: { full: base, better } });
+    }
+    const ci = clusterBootstrapAvgR(symbolTrades, ['full', 'better'], { iterations: 400 });
+    assert.equal(ci.full.oos.deltaLo, 0);
+    assert.equal(ci.full.oos.deltaHi, 0);
+    const mean = calcTradeStats(symbolTrades.flatMap(s => s.trades.full)).avgR;
+    assert.ok(ci.full.oos.lo <= mean && mean <= ci.full.oos.hi);
+    assert.ok(ci.better.oos.deltaLo > 0.9 && ci.better.oos.deltaHi < 1.1, 'sabit +1 fark');
+    assert.equal(ci.full.dev.lo, null, 'işlem olmayan dönemde GA yok');
 });

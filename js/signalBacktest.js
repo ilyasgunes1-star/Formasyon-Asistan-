@@ -21,9 +21,10 @@ import {
 import {
     SIGNAL_SCORE_COMPONENTS,
     prepareSignalContext,
-    scoreSignalContext
+    scoreSignalContext,
+    buildSignalResult
 } from './signalPipeline.js?v=20261209a5';
-import { RADAR_READY_MIN_SCORE, isRadarItemActionable } from './radarUniverses.js?v=20261209a5';
+import { RADAR_READY_MIN_SCORE, isRadarItemActionable, calcRadarSmartPriority } from './radarUniverses.js?v=20261209a5';
 import { MIN_BREAKOUT_VOL_RATIO, getTfStrategyRule } from './strategyConfig.js?v=20261209a5';
 
 /** Canlı uygulamanın her zaman diliminde çektiği yaklaşık geçmiş uzunluğu (bar). */
@@ -241,6 +242,23 @@ export function runSignalBacktest(bars, opts = {}) {
         let shieldPass = null;
         const scoreCache = new Map();
         let sim = null;
+        let rankInfo = null;
+        // Portföy sıralaması için: tam sistem skoru ve canlı radarın "akıllı öncelik" puanı (varyanttan bağımsız)
+        const getRankInfo = () => {
+            if (!rankInfo) {
+                const fullKey = componentsKey(null);
+                let fullScored = scoreCache.get(fullKey);
+                if (!fullScored) {
+                    fullScored = scoreSignalContext(ctx, null);
+                    scoreCache.set(fullKey, fullScored);
+                }
+                rankInfo = {
+                    fullScore: fullScored.totalScore,
+                    smart: calcRadarSmartPriority(buildSignalResult(ctx, fullScored))
+                };
+            }
+            return rankInfo;
+        };
 
         for (const s of free) {
             if (s.used.has(boKey)) continue;
@@ -272,7 +290,9 @@ export function runSignalBacktest(bars, opts = {}) {
             }
             const exitIdx = Math.max(sim.exitIdx, sim.runnerExitIdx);
             s.busyUntil = exitIdx;
+            const ri = getRankInfo();
             trades[s.v.id].push({
+                symbol,
                 entryTime: bars[entryIdx].time,
                 exitTime: bars[exitIdx].time,
                 dir,
@@ -280,6 +300,8 @@ export function runSignalBacktest(bars, opts = {}) {
                 rFixed: Number(sim.rVal.toFixed(3)),
                 outcome: sim.outcome,
                 score: scored.totalScore,
+                fullScore: ri.fullScore,
+                smart: ri.smart,
                 volRatio: Number(volRatio.toFixed(2))
             });
         }
@@ -340,5 +362,151 @@ export function calcPeriodStats(list = []) {
         }));
     }
     out.all = calcTradeStats(list);
+    return out;
+}
+
+// ---------------------------------------------------------------------
+// SLOT SINIRLI PORTFÖY & KÜME BOOTSTRAP GÜVEN ARALIĞI
+// ---------------------------------------------------------------------
+function createRng(seed = 1) {
+    let a = (seed >>> 0) || 1;
+    return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+export const PORTFOLIO_RANKINGS = Object.freeze([
+    { key: 'smart', label: 'Akıllı öncelik (canlı 1D)' },
+    { key: 'score', label: 'Skor' },
+    { key: 'volRatio', label: 'Kırılım hacmi (canlı 1W/4H)' },
+    { key: 'random', label: 'Rastgele' }
+]);
+
+/**
+ * Sınırlı slotlu portföy: aynı giriş anındaki adaylar sıralanır, boş slot kadarı alınır.
+ * Bir slot, pozisyonun çıkış mumu giriş anından önceyse boşalmış sayılır. Sembol başına tek pozisyon.
+ * rankBy: 'smart' | 'score' (tam sistem skoru) | 'volRatio' | 'random' (seed ile tekrarlanabilir)
+ */
+export function simulateSlotPortfolio(trades = [], { slots = 4, rankBy = 'score', seed = 1 } = {}) {
+    const rng = createRng(seed);
+    const byTime = new Map();
+    for (const tr of trades) {
+        if (!byTime.has(tr.entryTime)) byTime.set(tr.entryTime, []);
+        byTime.get(tr.entryTime).push(tr);
+    }
+    const times = Array.from(byTime.keys()).sort((a, b) => a - b);
+    const metric = tr => {
+        if (rankBy === 'smart') return Number(tr.smart) || 0;
+        if (rankBy === 'volRatio') return Number(tr.volRatio) || 0;
+        return Number(tr.fullScore ?? tr.score) || 0;
+    };
+    let open = [];
+    const taken = [];
+    for (const t of times) {
+        open = open.filter(p => p.exitTime >= t);
+        const free = slots - open.length;
+        const group = byTime.get(t).filter(tr => !open.some(p => p.symbol === tr.symbol));
+        if (free <= 0 || !group.length) continue;
+        let ranked;
+        if (rankBy === 'random') {
+            ranked = group
+                .map(tr => ({ tr, k: rng() }))
+                .sort((a, b) => a.k - b.k)
+                .map(x => x.tr);
+        } else {
+            ranked = [...group].sort((a, b) => (metric(b) - metric(a)) || String(a.symbol).localeCompare(String(b.symbol)));
+        }
+        for (const tr of ranked.slice(0, free)) {
+            taken.push(tr);
+            open.push(tr);
+        }
+    }
+    return taken;
+}
+
+function percentile(sorted, q) {
+    if (!sorted.length) return NaN;
+    const pos = (sorted.length - 1) * q;
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/**
+ * Sembol kümeli (paired) bootstrap: sembolleri iadeli yeniden örnekler; her örnekte tüm varyantlar
+ * aynı sembol kümesiyle ölçülür. Böylece aynı işlemleri paylaşan varyant farkları doğru değerlendirilir
+ * ve aynı hissedeki işlemlerin birbirine bağımlılığı hesaba katılır.
+ * @param symbolTrades  [{ symbol, trades: { [variantId]: [{ entryTime, r }] } }]
+ * @returns { [variantId]: { [periodId]: { lo, hi, deltaLo, deltaHi } } }  (R/işlem için %95 GA)
+ */
+export function clusterBootstrapAvgR(symbolTrades = [], variantIds = [], { refId = 'full', iterations = 1000, seed = 7 } = {}) {
+    const S = symbolTrades.length;
+    const periods = ABLATION_PERIODS;
+    const V = variantIds.length;
+    const P = periods.length;
+    const sums = new Float64Array(V * P * S);
+    const cnts = new Float64Array(V * P * S);
+    const pIdx = tr => {
+        const yr = new Date(tr.entryTime * 1000).getUTCFullYear();
+        return periods.findIndex(p => yr >= p.minYear && yr <= p.maxYear);
+    };
+    symbolTrades.forEach((st, si) => {
+        variantIds.forEach((vid, vi) => {
+            for (const tr of (st.trades && st.trades[vid]) || []) {
+                const pi = pIdx(tr);
+                if (pi < 0) continue;
+                const k = (vi * P + pi) * S + si;
+                sums[k] += Number(tr.r) || 0;
+                cnts[k] += 1;
+            }
+        });
+    });
+    const refVi = variantIds.indexOf(refId);
+    const means = Array.from({ length: V * P }, () => []);
+    const deltas = Array.from({ length: V * P }, () => []);
+    const rng = createRng(seed);
+    const draw = new Int32Array(S);
+    for (let b = 0; b < iterations && S > 0; b++) {
+        for (let i = 0; i < S; i++) draw[i] = Math.floor(rng() * S);
+        const cur = new Float64Array(V * P);
+        for (let vp = 0; vp < V * P; vp++) {
+            let sum = 0;
+            let cnt = 0;
+            const base = vp * S;
+            for (let i = 0; i < S; i++) {
+                sum += sums[base + draw[i]];
+                cnt += cnts[base + draw[i]];
+            }
+            cur[vp] = cnt > 0 ? sum / cnt : NaN;
+            if (cnt > 0) means[vp].push(cur[vp]);
+        }
+        if (refVi >= 0) {
+            for (let vi = 0; vi < V; vi++) {
+                for (let pi = 0; pi < P; pi++) {
+                    const d = cur[vi * P + pi] - cur[refVi * P + pi];
+                    if (Number.isFinite(d)) deltas[vi * P + pi].push(d);
+                }
+            }
+        }
+    }
+    const out = {};
+    variantIds.forEach((vid, vi) => {
+        out[vid] = {};
+        periods.forEach((p, pi) => {
+            const m = means[vi * P + pi].sort((a, b) => a - b);
+            const d = deltas[vi * P + pi].sort((a, b) => a - b);
+            const r3 = x => (Number.isFinite(x) ? Number(x.toFixed(3)) : null);
+            out[vid][p.id] = {
+                lo: r3(percentile(m, 0.025)),
+                hi: r3(percentile(m, 0.975)),
+                deltaLo: r3(percentile(d, 0.025)),
+                deltaHi: r3(percentile(d, 0.975))
+            };
+        });
+    });
     return out;
 }

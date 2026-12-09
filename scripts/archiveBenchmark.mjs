@@ -22,13 +22,16 @@ import {
     lookupVixEmaAtTime
 } from '../js/portfolioBacktest.js';
 import { resolveStockSectorEtf, getSectorEtfMeta } from '../js/sectorRotation.js';
-import { isFlexibleMacroShieldPass } from '../js/strategyConfig.js';
+import { isFlexibleMacroShieldPass, getPortfolioProfile, DEFAULT_PORTFOLIO_PROFILE } from '../js/strategyConfig.js';
 import {
     ABLATION_PERIODS,
     DEFAULT_BACKTEST_WINDOW,
+    PORTFOLIO_RANKINGS,
     buildAblationVariants,
     runSignalBacktest,
-    calcPeriodStats
+    calcPeriodStats,
+    simulateSlotPortfolio,
+    clusterBootstrapAvgR
 } from '../js/signalBacktest.js';
 
 const SUPPORTED_TFS = ['1h', '4h', '1d', '1w'];
@@ -63,6 +66,8 @@ export function parseCliArgs(argv = []) {
         warmup: 200,
         maxBreakoutAge: 5,
         allDirs: false,
+        slots: 0,
+        bootstrap: 1000,
         help: false
     };
 
@@ -89,6 +94,8 @@ export function parseCliArgs(argv = []) {
         else if (a === '--warmup') out.warmup = Math.max(80, Math.floor(Number(next()) || 200));
         else if (a === '--max-breakout-age') out.maxBreakoutAge = Math.max(0, Math.floor(Number(next()) || 0));
         else if (a === '--all-dirs') out.allDirs = true;
+        else if (a === '--slots') out.slots = Math.max(0, Math.floor(Number(next()) || 0));
+        else if (a === '--bootstrap') out.bootstrap = Math.max(0, Math.floor(Number(next()) || 0));
     }
 
     return out;
@@ -811,26 +818,105 @@ function fmtAblCell(st) {
     return `${st.trades} · %${Math.round(st.winRate)} · ${fmtPf(st.profitFactor)} · ${fmtSigned(st.avgR, 2)} · ${fmtSigned(st.netR, 1)} · ${st.maxDrawdownR.toFixed(1)}`;
 }
 
+function fmtCi(lo, hi) {
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return '—';
+    return `[${fmtSigned(lo, 2)}, ${fmtSigned(hi, 2)}]`;
+}
+
+/** Δ R/işlem; %95 GA sıfırı dışlıyorsa ✱ ile işaretlenir (fark gürültü değil). */
+function fmtDelta(cur, ref, ci) {
+    if (!cur || !ref || !cur.trades || !ref.trades) return '—';
+    const d = fmtSigned(cur.avgR - ref.avgR, 2);
+    const sig = ci && Number.isFinite(ci.deltaLo) && Number.isFinite(ci.deltaHi) && (ci.deltaLo > 0 || ci.deltaHi < 0);
+    return sig ? `${d}✱` : d;
+}
+
+/** Slot sınırlı portföy kıyası: aday havuzu × sıralama; rastgele sıralama çok tohumla dağılım verir. */
+export function computePortfolioComparison(entries = [], { slots = 4, seeds = 100, pools = null } = {}) {
+    const poolDefs = pools || [
+        { id: 'full', label: 'Tam sistem adayları' },
+        { id: 'loo_threshold70', label: '70+ eşiksiz adaylar' },
+        { id: 'add_base', label: 'Yalın formasyon adayları' }
+    ];
+    const out = [];
+    for (const pool of poolDefs) {
+        const trades = [];
+        for (const e of entries) {
+            const list = e && e.trades && e.trades[pool.id];
+            if (Array.isArray(list)) trades.push(...list);
+        }
+        if (!trades.length) continue;
+
+        const randomRuns = [];
+        for (let sd = 1; sd <= seeds; sd++) {
+            randomRuns.push(calcPeriodStats(simulateSlotPortfolio(trades, { slots, rankBy: 'random', seed: sd })));
+        }
+        const keys = ['dev', 'crisis', 'oos', 'all'];
+        const fields = ['trades', 'winRate', 'profitFactor', 'avgR', 'netR', 'maxDrawdownR'];
+        const randomMean = {};
+        const randomDist = {};
+        for (const k of keys) {
+            randomMean[k] = {};
+            for (const f of fields) {
+                const avg = randomRuns.reduce((a, r) => a + (Number(r[k][f]) || 0), 0) / randomRuns.length;
+                randomMean[k][f] = f === 'trades' ? Math.round(avg) : Number(avg.toFixed(f === 'avgR' ? 3 : 2));
+            }
+            randomDist[k] = randomRuns.map(r => r[k].avgR).sort((a, b) => a - b);
+        }
+
+        for (const rk of PORTFOLIO_RANKINGS) {
+            if (rk.key === 'random') {
+                out.push({
+                    pool: pool.id,
+                    poolLabel: pool.label,
+                    rankBy: 'random',
+                    label: `${pool.label} · Rastgele (${seeds} tohum ort.)`,
+                    stats: randomMean,
+                    randomBand: Object.fromEntries(['dev', 'crisis', 'oos'].map(k => [k, {
+                        p5: Number(randomDist[k][Math.floor(0.05 * (randomDist[k].length - 1))].toFixed(3)),
+                        p95: Number(randomDist[k][Math.ceil(0.95 * (randomDist[k].length - 1))].toFixed(3))
+                    }]))
+                });
+                continue;
+            }
+            const stats = calcPeriodStats(simulateSlotPortfolio(trades, { slots, rankBy: rk.key }));
+            const pctVsRandom = Object.fromEntries(['dev', 'crisis', 'oos'].map(k => {
+                const dist = randomDist[k];
+                const v = stats[k].avgR;
+                const below = dist.filter(x => x < v).length;
+                const equal = dist.filter(x => x === v).length;
+                return [k, dist.length ? Math.round(((below + 0.5 * equal) / dist.length) * 100) : null];
+            }));
+            out.push({ pool: pool.id, poolLabel: pool.label, rankBy: rk.key, label: `${pool.label} · ${rk.label}`, stats, pctVsRandom });
+        }
+    }
+    return out;
+}
+
 export function formatAblationMarkdown(report) {
     const m = report.meta;
     const rows = report.variants || [];
     const full = rows.find(r => r.id === 'full');
-    const fullOos = full ? full.stats.oos : null;
-    const head = `| Varyant | ${ABLATION_PERIODS.map(p => p.label).join(' | ')} | Δ R/İşlem (İleri) | Δ Net R (İleri) |`;
-    const sep = `|---|${ABLATION_PERIODS.map(() => '---:').join('|')}|---:|---:|`;
+    const per = ABLATION_PERIODS;
+    const head = `| Varyant | ${per.map(p => p.label).join(' | ')} | İleri R/işlem %95 GA | Δ R/işlem Gel / Kriz / İleri | Δ Net R (İleri) |`;
+    const sep = `|---|${per.map(() => '---:').join('|')}|---:|---:|---:|`;
     const line = r => {
-        const oos = r.stats.oos;
-        const dAvg = fullOos && r.id !== 'full' ? fmtSigned(oos.avgR - fullOos.avgR, 2) : '';
-        const dNet = fullOos && r.id !== 'full' ? fmtSigned(oos.netR - fullOos.netR, 1) : '';
-        return `| ${r.label} | ${ABLATION_PERIODS.map(p => fmtAblCell(r.stats[p.id])).join(' | ')} | ${dAvg} | ${dNet} |`;
+        const ci = r.ci || null;
+        const oosCi = ci && ci.oos ? fmtCi(ci.oos.lo, ci.oos.hi) : '—';
+        const deltas = full && r.id !== 'full'
+            ? per.map(p => fmtDelta(r.stats[p.id], full.stats[p.id], ci && ci[p.id])).join(' / ')
+            : '';
+        const dNet = full && r.id !== 'full' ? fmtSigned(r.stats.oos.netR - full.stats.oos.netR, 1) : '';
+        return `| ${r.label} | ${per.map(p => fmtAblCell(r.stats[p.id])).join(' | ')} | ${oosCi} | ${deltas} | ${dNet} |`;
     };
     const lines = [
         `# Ablasyon Raporu — ${String(m.tf).toUpperCase()} (Birleşik Güven Skoru Bileşenleri)`,
         ``,
         `- ${m.generatedAt} · ${m.symbolsTested} hisse (${m.errorsCount} hata) · ${m.elapsedSec}s · pencere ${m.window} bar · ısınma ${m.warmup} · kırılım yaşı ≤${m.maxBreakoutAge} · ${m.longOnly ? 'yalnız LONG' : 'LONG+SHORT'} · komisyon %${(m.feePct * 100).toFixed(2)}`,
         `- Endeks: ${m.benchSymbol || 'yok'} · Esnek Kalkan verisi: ${m.hasShieldData ? 'var' : 'yok (filtre etkisiz)'} · Sektör genişliği: ${m.breadthSectors} sektör`,
-        `- Hücre: **işlem · isabet% · KF · R/işlem · net R · maks DD(R)**. R = TP1 %20 + Supertrend runner, komisyon dahil. Δ sütunları tam sisteme göre, yalnız İleri Test (2023–2026).`,
-        `- Karar yalnız İleri Test sütununa göre verilmeli; evren bugünkü endeks bileşenleri (hayatta kalma yanlılığı) → rakamlar mutlak değil, satırlar arası kıyas içindir.`,
+        `- Hücre: **işlem · isabet% · KF · R/işlem · net R · maks DD(R)**. R = TP1 %20 + Supertrend runner, komisyon dahil.`,
+        `- GA: sembol kümeli bootstrap (${m.bootstrapIterations || 0} örnek), R/işlem için %95 güven aralığı. Δ = tam sisteme göre R/işlem farkı; **✱ = fark %95 GA'da sıfırdan ayrışıyor** (gürültü değil).`,
+        `- Karar İleri Test'e göre verilmeli, üç dönemde tutarlı farklara güvenilmeli; evren bugünkü endeks bileşenleri (hayatta kalma yanlılığı) → rakamlar satırlar arası kıyas içindir.`,
         ``,
         `## A. Tam sistem & ek filtreler`,
         head,
@@ -849,6 +935,24 @@ export function formatAblationMarkdown(report) {
         sep,
         ...rows.filter(r => r.group === 'add').map(line)
     ];
+
+    const pf = report.portfolio || [];
+    if (pf.length) {
+        lines.push(
+            ``,
+            `## D. Slot sınırlı portföy (${m.slots} slot, sembol başına 1 pozisyon)`,
+            `Aynı gün çıkan adaylar sıralanır, boş slot kadarı alınır. "Rastgeleden iyi" = sıralamanın R/işlem'i rastgele sıralamaların yüzde kaçından yüksek (Gel / Kriz / İleri); %95 üstü anlamlı kabul edilebilir.`,
+            ``,
+            `| Havuz · Sıralama | ${per.map(p => p.label).join(' | ')} | Rastgeleden iyi % | Rastgele R/işlem p5–p95 (İleri) |`,
+            `|---|${per.map(() => '---:').join('|')}|---:|---:|`
+        );
+        for (const r of pf) {
+            const pct = r.pctVsRandom ? per.map(p => (r.pctVsRandom[p.id] === null ? '—' : `%${r.pctVsRandom[p.id]}`)).join(' / ') : '';
+            const band = r.randomBand ? `[${fmtSigned(r.randomBand.oos.p5, 2)}, ${fmtSigned(r.randomBand.oos.p95, 2)}]` : '';
+            lines.push(`| ${r.label} | ${per.map(p => fmtAblCell(r.stats[p.id])).join(' | ')} | ${pct} | ${band} |`);
+        }
+        lines.push(``, `Not: Aday işlemler sembol bazında tek pozisyon varsayımıyla üretildi; slot yüzünden atlanan bir işlemin yerine o sembolde sonradan gelebilecek sinyal yeniden değerlendirilmez (yaklaşık).`);
+    }
     return lines.join('\n') + '\n';
 }
 
@@ -912,6 +1016,17 @@ export async function runAblationBenchmark(opts = {}) {
 
     const variants = buildAblationVariants(tf);
     const rows = aggregateAblationResults(entries, variants);
+    const okEntries = entries.filter(e => !e.error);
+    const bootstrapIterations = Number.isFinite(opts.bootstrap) ? opts.bootstrap : 1000;
+    if (bootstrapIterations > 0) {
+        if (!silent) console.log(`  Güven aralıkları hesaplanıyor (${bootstrapIterations} bootstrap örneği)`);
+        const ci = clusterBootstrapAvgR(okEntries, variants.map(v => v.id), { iterations: bootstrapIterations });
+        for (const r of rows) r.ci = ci[r.id] || null;
+    }
+    const slots = opts.slots > 0
+        ? opts.slots
+        : (getPortfolioProfile(DEFAULT_PORTFOLIO_PROFILE).maxSlotsByTf[tf] || 4);
+    const portfolio = computePortfolioComparison(okEntries, { slots });
     const elapsedSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
     const report = {
         meta: {
@@ -935,9 +1050,12 @@ export async function runAblationBenchmark(opts = {}) {
             hasShieldData: spyDailyTimeline.length > 0,
             hasVix: vixDailyTimeline.length > 0,
             breadthSectors: Object.keys(breadthIndex).length,
+            bootstrapIterations,
+            slots,
             elapsedSec
         },
-        variants: rows
+        variants: rows,
+        portfolio
     };
     const markdown = formatAblationMarkdown(report);
 
@@ -1243,6 +1361,8 @@ Ablasyon (Birleşik Güven Skoru bileşenlerinin katkısı):
   --warmup <N>            İlk sinyalden önce gereken bar (varsayılan: 200)
   --max-breakout-age <N>  Kırılımdan sonra en fazla kaç bar içinde girilebilir (varsayılan: 5)
   --all-dirs              LONG+SHORT (varsayılan: canlı gibi yalnız LONG)
+  --slots <N>             Portföy kıyasında eşzamanlı slot (varsayılan: P1 profili, 4)
+  --bootstrap <N>         Güven aralığı için bootstrap örneği (varsayılan: 1000, 0 = kapalı)
 `);
 }
 
