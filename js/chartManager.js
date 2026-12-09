@@ -2,7 +2,7 @@
 // GRAFİK MOTORU (LIGHTWEIGHT CHARTS v4.1.3 PİKSEL HİZALI FİYAT + RSI)
 // =====================================================================
 
-import { lineValAt } from './patternEngine.js?v=20261209a1';
+import { lineValAt } from './patternEngine.js?v=20261209a2';
 
 export function loadLightweightChartsLib() {
     if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);

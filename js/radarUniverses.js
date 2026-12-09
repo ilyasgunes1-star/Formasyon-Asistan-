@@ -8,11 +8,11 @@ import {
     getTfStrategyRule,
     getTfPriority,
     normalizeLiveTimeframe
-} from './strategyConfig.js?v=20261209a1';
+} from './strategyConfig.js?v=20261209a2';
 import {
     computeSectorBreadthMap,
     isSectorBreadthBullish
-} from './sectorRotation.js?v=20261209a1';
+} from './sectorRotation.js?v=20261209a2';
 
 // 1) NASDAQ-100 (Resmî NDX — 100 hisse)
 const RAW_NASDAQ_100 = [
