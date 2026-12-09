@@ -19,6 +19,7 @@ import {
     buildVixTimeline
 } from '../js/portfolioBacktest.js';
 import { resolveStockSectorEtf, getSectorEtfMeta } from '../js/sectorRotation.js';
+import { isOverheadSupplyTimeframe } from '../js/strategyConfig.js';
 
 const SUPPORTED_TFS = ['1h', '4h', '1d', '1w'];
 const BENCHMARK_SYMBOLS = new Set(['SPY', 'QQQ']);
@@ -47,6 +48,7 @@ export function parseCliArgs(argv = []) {
         compare: '',
         pivotN: 4,
         feePct: 0.0015,
+        overheadSupply: true,
         help: false
     };
 
@@ -68,6 +70,7 @@ export function parseCliArgs(argv = []) {
         else if (a === '--compare') out.compare = next();
         else if (a === '--pivot-n') out.pivotN = Math.max(2, Math.min(8, Math.floor(Number(next()) || 4)));
         else if (a === '--fee-pct') out.feePct = Math.max(0, Number(next()) || 0.0015);
+        else if (a === '--no-overhead-supply') out.overheadSupply = false;
     }
 
     return out;
@@ -512,7 +515,7 @@ export function formatBenchmarkMarkdown(report) {
         `- **Arşiv Klasörü:** \`${m.dir}\``,
         `- **Taranan Hisse:** ${m.symbolsTested} (${m.symbolsWithTrades} sembolde sinyal, ${m.errorsCount} hata) | **Süre:** ${m.elapsedSec}s`,
         `- **Rejim Referansları:** Endeks: ${(m.benchmarksLoaded || []).join(', ') || 'Yok'} | VIX: ${m.hasVix ? 'Var' : 'Yok'}`,
-        `- **Portföy Ayarları:** Risk %${m.riskPct}/işlem | Maks. Eşzamanlı: ${m.maxConcurrent} | Maks. Bar: ${m.maxBars > 0 ? m.maxBars : 'Tümü (2010–2026)'}`,
+        `- **Portföy Ayarları:** Risk %${m.riskPct}/işlem | Maks. Eşzamanlı: ${m.maxConcurrent} | Maks. Bar: ${m.maxBars > 0 ? m.maxBars : 'Tümü (2010–2026)'} | Üst Arz Kalkanı: ${m.overheadSupplyGate ? 'Açık' : 'Kapalı'}`,
         ``,
         `## 1. Senaryo Matrisi`,
         `| Senaryo | İşlem | İsabet% | PF | Net R | Getiri% | Maks DD% | OOS PF |`,
@@ -610,14 +613,14 @@ export function formatBenchmarkMarkdown(report) {
 // ---------------------------------------------------------------------
 // 6. TEK DOSYA BACKTEST ÇALIŞTIRICISI (ANA & WORKER ORTAK)
 // ---------------------------------------------------------------------
-function processSingleStockFile(fileInfo, { pivotN = 4, maxBars = 0, feePct = 0.0015, benchSymbol = null } = {}) {
+function processSingleStockFile(fileInfo, { pivotN = 4, maxBars = 0, feePct = 0.0015, benchSymbol = null, overheadSupplyGate = false } = {}) {
     try {
         const bars = loadArchiveBars(fileInfo.filePath, maxBars);
         if (bars.length < 70) {
             return { symbol: fileInfo.symbol, benchSymbol, backtest: null, barCount: bars.length, error: 'Yetersiz bar (<70)' };
         }
         const atrArr = calcATR(bars, 14);
-        const bt = runMiniBacktest(bars, pivotN, atrArr, 'log', false, feePct, { maxLookback: 0 });
+        const bt = runMiniBacktest(bars, pivotN, atrArr, 'log', false, feePct, { maxLookback: 0, overheadSupplyGate });
         return {
             symbol: fileInfo.symbol,
             benchSymbol,
@@ -644,14 +647,14 @@ function processSingleStockFile(fileInfo, { pivotN = 4, maxBars = 0, feePct = 0.
 // 7. WORKER THREAD GİRİŞ NOKTASI
 // ---------------------------------------------------------------------
 if (!isMainThread && parentPort) {
-    const { pivotN, maxBars, feePct, benchSymbol } = workerData || {};
+    const { pivotN, maxBars, feePct, benchSymbol, overheadSupplyGate } = workerData || {};
     parentPort.on('message', (msg) => {
         if (!msg || msg.type === 'exit') {
             parentPort.close();
             return;
         }
         if (msg.type === 'task' && msg.fileInfo) {
-            const res = processSingleStockFile(msg.fileInfo, { pivotN, maxBars, feePct, benchSymbol });
+            const res = processSingleStockFile(msg.fileInfo, { pivotN, maxBars, feePct, benchSymbol, overheadSupplyGate });
             parentPort.postMessage({ type: 'result', data: res });
         }
     });
@@ -671,7 +674,7 @@ function renderProgress(done, total, startMs, silent = false) {
     if (done >= total) process.stdout.write('\n');
 }
 
-export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars, feePct, benchSymbol, silent = false }) {
+export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars, feePct, benchSymbol, overheadSupplyGate = false, silent = false }) {
     const startMs = Date.now();
     const total = stockFiles.length;
     if (!total) return [];
@@ -681,7 +684,7 @@ export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars,
     if (numWorkers <= 1 || total <= 2) {
         const results = [];
         for (let i = 0; i < total; i++) {
-            results.push(processSingleStockFile(stockFiles[i], { pivotN, maxBars, feePct, benchSymbol }));
+            results.push(processSingleStockFile(stockFiles[i], { pivotN, maxBars, feePct, benchSymbol, overheadSupplyGate }));
             renderProgress(i + 1, total, startMs, silent);
         }
         return results;
@@ -706,7 +709,7 @@ export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars,
 
         for (let i = 0; i < numWorkers; i++) {
             const w = new Worker(scriptUrl, {
-                workerData: { pivotN, maxBars, feePct, benchSymbol }
+                workerData: { pivotN, maxBars, feePct, benchSymbol, overheadSupplyGate }
             });
             workerList.push(w);
 
@@ -747,6 +750,8 @@ export async function runArchiveBenchmark(opts = {}) {
     const startMs = Date.now();
     const tf = normalizeTfTag(opts.tf) || '1d';
     const discovered = discoverArchiveFiles(opts.dir, tf);
+    // Canlı motorla aynı: Üst Arz Bölgesi kalkanı yalnızca doğrulandığı zaman diliminde (1D) açılır
+    const overheadSupplyGate = opts.overheadSupply !== false && isOverheadSupplyTimeframe(tf);
 
     // Endeks ve VIX zaman çizelgelerini oluştur
     const benchmarkTimelines = {};
@@ -778,6 +783,7 @@ export async function runArchiveBenchmark(opts = {}) {
         maxBars: opts.maxBars || 0,
         feePct: opts.feePct ?? 0.0015,
         benchSymbol: defaultBenchSymbol,
+        overheadSupplyGate,
         silent: Boolean(opts.silent)
     });
 
@@ -852,6 +858,7 @@ export async function runArchiveBenchmark(opts = {}) {
             maxBars: opts.maxBars || 0,
             pivotN: opts.pivotN || 4,
             feePct: opts.feePct ?? 0.0015,
+            overheadSupplyGate,
             elapsedSec
         },
         scenarios: {
@@ -907,6 +914,7 @@ Seçenekler:
   --max-concurrent <N>    Eşzamanlı maks pozisyon (varsayılan: 5)
   --out <dosya_önek>      Çıktı önek yolu (varsayılan: benchmarks/report_<tf>_<tarih>)
   --compare <eski.json>   Önceki JSON raporuyla A/B fark (Δ) tablosu ekle
+  --no-overhead-supply    Üst Arz Bölgesi kalkanını kapat (1D'de varsayılan açık; A/B için)
 `);
 }
 

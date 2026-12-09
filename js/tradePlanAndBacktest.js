@@ -4,9 +4,9 @@
 // + 300 BARLIK SIFIR LOOKAHEAD MİNİ BACKTEST KARNESİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261209a1';
+import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile, calcHighProximity } from './indicators.js?v=20261209a1';
 import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261209a1';
-import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261209a1';
+import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO, OVERHEAD_SUPPLY_ZONE, isOverheadSupplyBreakout } from './strategyConfig.js?v=20261209a1';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
 export const MIN_FEEDBACK_PATTERN_CLOSED = 8;
@@ -670,13 +670,13 @@ const MINI_BACKTEST_CACHE = new Map();
 const MINI_BACKTEST_CACHE_MAX = 160;
 const MIN_RELIABLE_SAMPLE_CLOSED = 20;
 
-function buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, maxLookback = 750) {
+function buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, maxLookback = 750, overheadSupplyGate = false) {
     const n = bars.length;
     const first = bars[0];
     const last = bars[n - 1];
     const prev = bars[n - 2];
     const lbTag = (!Number.isFinite(maxLookback) || maxLookback <= 0) ? 'ALL' : Math.floor(maxLookback);
-    return `${n}|${first ? first.time : 0}|${last ? last.time : 0}|${last ? last.close : 0}|${prev ? prev.close : 0}|${pivotN}|${scaleMode}|${strictTouches ? 1 : 0}|${feePct}|${lbTag}`;
+    return `${n}|${first ? first.time : 0}|${last ? last.time : 0}|${last ? last.close : 0}|${prev ? prev.close : 0}|${pivotN}|${scaleMode}|${strictTouches ? 1 : 0}|${feePct}|${lbTag}|${overheadSupplyGate ? 'OS' : '-'}`;
 }
 
 /**
@@ -719,7 +719,10 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         ? Infinity
         : Math.floor(rawMaxLookback);
 
-    const cacheKey = buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, effectiveMaxLookback);
+    // Üst Arz Bölgesi kalkanı (yalnızca çağıran 1D için açar; bkz. strategyConfig.OVERHEAD_SUPPLY_ZONE)
+    const overheadSupplyGate = Boolean(options && options.overheadSupplyGate);
+
+    const cacheKey = buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, effectiveMaxLookback, overheadSupplyGate);
     const cached = MINI_BACKTEST_CACHE.get(cacheKey);
     if (cached) {
         // LRU yenilemesi
@@ -812,6 +815,11 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         );
         const adxAtBo = adxData && adxData.adx ? adxData.adx[t] : null;
         if (!isRevOrRange && Number.isFinite(adxAtBo) && adxAtBo < 20) continue;
+        if (overheadSupplyGate && isOverheadSupplyBreakout({
+            pat: best,
+            dir: best.breakoutDir,
+            highProximity: calcHighProximity(bars, t, OVERHEAD_SUPPLY_ZONE.lookback)
+        })) continue;
 
         const entry = Number(bars[entryIdx] && bars[entryIdx].open);
         if (!Number.isFinite(entry) || entry <= 0) continue;

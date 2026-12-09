@@ -1083,6 +1083,29 @@ export function calcMarketMemory(logRets, lookback = 100) {
 }
 
 /**
+ * 52 Haftalık (252 bar) Zirveye Yakınlık:
+ * Sinyal barı kapanışının son `lookback` barın en yüksek fiyatına yüzde uzaklığını verir (0 = zirvede, -10 = %10 aşağıda).
+ * Pencere yalnızca idx ve öncesini kullanır (sıfır lookahead); en az yarım pencere veri yoksa ready: false döner.
+ */
+export function calcHighProximity(bars, idx = (Array.isArray(bars) ? bars.length - 1 : -1), lookback = 252) {
+    const n = Array.isArray(bars) ? bars.length : 0;
+    if (!n || idx < 0 || idx >= n || idx + 1 < Math.ceil(lookback / 2)) {
+        return { ready: false, highPrice: null, fromHighPct: null };
+    }
+    const start = Math.max(0, idx - lookback + 1);
+    let hi = -Infinity;
+    for (let i = start; i <= idx; i++) {
+        const h = Number(bars[i].high);
+        if (Number.isFinite(h) && h > hi) hi = h;
+    }
+    const close = Number(bars[idx].close);
+    if (!Number.isFinite(hi) || hi <= 0 || !Number.isFinite(close)) {
+        return { ready: false, highPrice: null, fromHighPct: null };
+    }
+    return { ready: true, highPrice: hi, fromHighPct: (close / hi - 1) * 100 };
+}
+
+/**
  * Yatay / Testere Piyasa Kalkanı Profili:
  * - Kaufman Verimlilik Oranı (ER): Net yol / toplam kat edilen yol (düşük ER = yönsüz testere)
  * - Choppiness Index (CHOP): 61.8+ sıkışma/yatay, 38.2- güçlü trend

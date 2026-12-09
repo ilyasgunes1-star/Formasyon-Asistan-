@@ -190,3 +190,38 @@ export function calcBreakoutVolRatio(bars, signalIdx, period = VOL_SMA_PERIOD) {
         passesMinRatio: volRatio >= MIN_BREAKOUT_VOL_RATIO
     };
 }
+
+// ---------------------------------------------------------------------
+// ÜST ARZ BÖLGESİ (Overhead Supply) KALKANI — yalnızca 1D, yalnızca long
+// 59 hisse × 2016–2026 günlük arşiv ölçümü: long dönüş (ikili dip, TOBO, fincan…) ve kanal
+// kırılımları 252 günlük zirvenin %3–15 altında gerçekleştiğinde beklenen getiri ~0R
+// (geliştirme 2016–2022 ve ileri test 2023–2026'da aynı sonuç); zirveye %3'ten yakın
+// olanlar +0.3–0.7R. Devam formasyonlarında (üçgen, takoz, bayrak) etki görülmediği için dokunulmaz.
+// ---------------------------------------------------------------------
+export const OVERHEAD_SUPPLY_ZONE = Object.freeze({
+    lookback: 252,
+    nearHighPct: 3,
+    maxDepthPct: 15,
+    timeframes: Object.freeze(['1d'])
+});
+
+const OVERHEAD_SUPPLY_RANGE_KEYS = new Set(['horiz_channel', 'asc_channel', 'desc_channel']);
+
+/**
+ * Long dönüş/kanal kırılımı 52 haftalık zirvenin altındaki eski tepe satıcılarının (üst arz) bölgesinde mi?
+ * highProximity: indicators.calcHighProximity çıktısı.
+ */
+export function isOverheadSupplyBreakout({ pat, dir, highProximity } = {}) {
+    if (dir !== 'bull' || !pat || !highProximity || !highProximity.ready) return false;
+    const isRevOrRange = Boolean(
+        (pat.chartShape && pat.chartShape.kind === 'reversal') ||
+        OVERHEAD_SUPPLY_RANGE_KEYS.has(pat.conceptKey)
+    );
+    if (!isRevOrRange) return false;
+    const d = Number(highProximity.fromHighPct);
+    return Number.isFinite(d) && d < -OVERHEAD_SUPPLY_ZONE.nearHighPct && d >= -OVERHEAD_SUPPLY_ZONE.maxDepthPct;
+}
+
+export function isOverheadSupplyTimeframe(tf) {
+    return OVERHEAD_SUPPLY_ZONE.timeframes.includes(String(tf || '').toLowerCase());
+}

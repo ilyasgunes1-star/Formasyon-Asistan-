@@ -4,6 +4,7 @@
 // =====================================================================
 
 import { findPivots } from './indicators.js?v=20261209a1';
+import { isOverheadSupplyBreakout } from './strategyConfig.js?v=20261209a1';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -109,6 +110,7 @@ export function calcSignalQualityModifiers({
     relStrength = null,
     emaStretch = null,
     chopProfile = null,
+    highProximity = null,
     postBreakoutCandleWarning = false
 }) {
     if (!pat || !dir) {
@@ -133,6 +135,8 @@ export function calcSignalQualityModifiers({
             isExhaustionBreakout: false,
             isBreakawayGapEp: false,
             isOverextended: false,
+            overheadSupplyZone: false,
+            fromHighPct: null,
             ema50Against: false,
             needsStructureConfirm: false,
             postBreakoutCandleWarning: false,
@@ -329,6 +333,13 @@ export function calcSignalQualityModifiers({
         !hasStrongBo
     );
 
+    // C) Üst Arz Bölgesi: long dönüş/kanal kırılımı 52 haftalık zirvenin %3–15 altında (eski tepe satıcıları).
+    // highProximity yalnızca doğrulanmış zaman diliminde (1D) verilir; puan eklemez, applySignalSafetyCaps'te 66 tavanı uygular.
+    const overheadSupplyZone = isOverheadSupplyBreakout({ pat, dir, highProximity });
+    const fromHighPct = highProximity && highProximity.ready && Number.isFinite(highProximity.fromHighPct)
+        ? Number(highProximity.fromHighPct.toFixed(2))
+        : null;
+
     // D) William O'Neil / Mansfield Göreceli Güç (RS)
     let rsMod = 0;
     let rsLeader = false;
@@ -370,6 +381,8 @@ export function calcSignalQualityModifiers({
         isExhaustionBreakout,
         isBreakawayGapEp,
         isOverextended,
+        overheadSupplyZone,
+        fromHighPct,
         ema50Against,
         needsStructureConfirm,
         postBreakoutCandleWarning: Boolean(postBreakoutCandleWarning),
@@ -2511,6 +2524,12 @@ export function applySignalSafetyCaps({
     // 4) EMA50 Ana Trend Zemin Kuralı (dönüş formasyonları muaf)
     if (qualMods && qualMods.ema50Against && !isReversal) {
         applyCap(66, 'EMA50 Ana Trendine Ters', 'EMA50_AGAINST');
+    }
+
+    // 4b) Üst Arz Bölgesi Kalkanı (1D long dönüş/kanal; 2016–2026 arşivinde beklenen getiri ~0R)
+    if (qualMods && qualMods.overheadSupplyZone) {
+        const depth = Number.isFinite(qualMods.fromHighPct) ? ` %${Math.abs(qualMods.fromHighPct).toFixed(1)}` : '';
+        applyCap(66, `Üst Arz Bölgesi (52H Zirvenin${depth} Altı)`, 'OVERHEAD_SUPPLY');
     }
 
     // 5) Yaklaşan Bilanço Gap Kalkanı (0–4 takvim günü: hafta sonu körlüğüne karşı koruma)

@@ -52,7 +52,8 @@ import {
     analyzeMarketStructure,
     calcRelativeStrength,
     calcMarketChopProfile,
-    calcSupertrend
+    calcSupertrend,
+    calcHighProximity
 } from './indicators.js?v=20261209a1';
 
 import {
@@ -135,6 +136,8 @@ import {
     DEFAULT_LONG_ONLY,
     DEFAULT_PORTFOLIO_PROFILE,
     MIN_BREAKOUT_VOL_RATIO,
+    OVERHEAD_SUPPLY_ZONE,
+    isOverheadSupplyTimeframe,
     normalizeLiveTimeframe,
     getTfStrategyRule,
     getProfileRiskPctForTf
@@ -513,7 +516,8 @@ export function runAnalysis() {
         hybridExitMode: state.timeframe === '4h' && state.hybridExit4h
     });
 
-    const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
+    const overheadSupplyActive = isOverheadSupplyTimeframe(state.timeframe);
+    const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches, undefined, { overheadSupplyGate: overheadSupplyActive });
     const btFeedback = calcBacktestFeedback(backtest, pat ? pat.conceptKey : null);
     const pocVwapAlign = (plan && volProfile.hasVolume)
         ? analyzePocVwapAlignment({
@@ -534,6 +538,7 @@ export function runAnalysis() {
         : null;
 
     const chopProfile = calcMarketChopProfile(bars);
+    const highProximity = overheadSupplyActive ? calcHighProximity(bars, n - 1, OVERHEAD_SUPPLY_ZONE.lookback) : null;
 
     const qualMods = calcSignalQualityModifiers({
         pat,
@@ -547,6 +552,7 @@ export function runAnalysis() {
         relStrength,
         emaStretch,
         chopProfile,
+        highProximity,
         postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
     });
 
@@ -2416,6 +2422,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     const marketStructure = analyzeMarketStructure(bars, state.pivotN, atrArr);
 
     const chopProfile = pat ? calcMarketChopProfile(bars) : null;
+    const overheadSupplyActive = isOverheadSupplyTimeframe(state.timeframe);
+    const highProximity = (pat && overheadSupplyActive) ? calcHighProximity(bars, n - 1, OVERHEAD_SUPPLY_ZONE.lookback) : null;
 
     let qualMods = calcSignalQualityModifiers({
         pat,
@@ -2428,6 +2436,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         relStrength,
         emaStretch,
         chopProfile,
+        highProximity,
         postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
     });
 
@@ -2461,7 +2470,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     // 3) 2. Aşama: Sadece güçlü adaylarda (58+ puan) Mini Backtest + Tahmin & Olasılık Motorunu çalıştır
     // (100 hissenin tamamında hızı düşürmeden ana grafikle birebir puan ve olasılık uyumu sağlar)
     if (pat && totalScore >= 60) {
-        const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
+        const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches, undefined, { overheadSupplyGate: overheadSupplyActive });
         btFeedback = calcBacktestFeedback(backtest, pat.conceptKey);
         if (btFeedback && btFeedback.mod !== 0) {
             qualMods = calcSignalQualityModifiers({
@@ -2476,6 +2485,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
                 relStrength,
                 emaStretch,
                 chopProfile,
+                highProximity,
                 postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
             });
             scoreInfo = computeScoreInfo(qualMods);
@@ -3376,7 +3386,9 @@ async function runBatchBacktestRadar(universeId = state.radarUniverse) {
                 if (seq !== state.radarSeq) return;
 
                 const atrArr = calcATR(bars, 14);
-                const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
+                const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches, undefined, {
+                    overheadSupplyGate: isOverheadSupplyTimeframe(state.timeframe)
+                });
                 state.batchBtEntries.push({ symbol: sym, benchSymbol, backtest, error: null });
             } catch (err) {
                 if (seq !== state.radarSeq) return;
