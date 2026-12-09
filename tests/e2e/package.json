@@ -1,0 +1,8 @@
+{
+  "name": "formasyon-asistan-e2e",
+  "private": true,
+  "description": "Tarayıcı (uçtan uca) testleri için ayrı bağımlılıklar; ana uygulama bu paketi kullanmaz.",
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}
