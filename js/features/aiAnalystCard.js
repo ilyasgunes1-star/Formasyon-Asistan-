@@ -19,15 +19,6 @@ function getAiCacheKey() {
     return `${state.symbol}|${state.timeframe}|${state.aiProvider}|${lastTime}`;
 }
 
-function updateAiProviderButtonsUI() {
-    document.querySelectorAll('.ai-prov-btn').forEach(btn => {
-        const active = btn.dataset.aiProvider === state.aiProvider;
-        btn.className = active
-            ? 'ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition'
-            : 'ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition';
-    });
-}
-
 function renderCommitteeResultHtml(res) {
     const j = res.judge || {};
     const t = res.technical || {};
@@ -55,9 +46,10 @@ function renderCommitteeResultHtml(res) {
         ? `<button type="button" data-apply-committee-risk="${suggestedPct}" class="px-1.5 py-0.5 rounded bg-sky-400/20 hover:bg-sky-400/35 border border-sky-400/45 text-sky-200 font-mono text-[9.5px] font-bold transition">${mult}R (%${suggestedPct}) Uygula</button>`
         : `<span class="px-1.5 py-0.5 rounded bg-card border border-borderc text-slate-300 font-mono text-[9.5px]">${mult}R</span>`;
 
-    const provName = p => (p === 'openai' ? 'ChatGPT' : p === 'gemini' ? 'Gemini' : 'Yerel');
+    const provName = p => (p === 'openai' ? 'ChatGPT' : p === 'gemini' ? 'Gemini' : p === 'claude' ? 'Claude' : 'Yerel');
+    const usedProvs = [...new Set(Object.values(res.roleModels || {}).map(x => x && x.provider).filter(p => p && p !== 'local'))];
     const modeTag = res.mode === 'ai'
-        ? (res.mixedCommittee ? 'Karma Kurul (Gemini + ChatGPT)' : `${provName(res.provider)}${res.model ? ` · ${res.model}` : ''}`)
+        ? (res.mixedCommittee ? `Karma Kurul (${usedProvs.map(provName).join(' + ')})` : `${provName(res.provider)}${res.model ? ` · ${res.model}` : ''}`)
         : res.mode === 'partial_ai'
         ? `${res.mixedCommittee ? 'Karma Kurul' : provName(res.provider)} (Kısmi Yedek)`
         : 'Yerel Ön-Kurul';
@@ -163,7 +155,6 @@ export function renderAiAnalystCard() {
     const cBtn = $('runCommitteeBtn');
     const cBtnTxt = $('runCommitteeBtnText');
     if (!out) return;
-    updateAiProviderButtonsUI();
 
     const key = getAiCacheKey();
     const cachedFast = state.aiCache.get(key);
@@ -184,8 +175,7 @@ export function renderAiAnalystCard() {
     }
 
     if (state.aiLoading) {
-        const provLabel = state.aiProvider === 'gemini' ? 'Gemini' : state.aiProvider === 'openai' ? 'ChatGPT' : 'Oto (Karma: Gemini + ChatGPT)';
-        const statusMsg = state.aiProgressText || `${state.symbol} (${state.timeframe.toUpperCase()}) verileri ${provLabel} ile yorumlanıyor...`;
+        const statusMsg = state.aiProgressText || `${state.symbol} (${state.timeframe.toUpperCase()}) verileri yapay zeka ile yorumlanıyor...`;
         out.innerHTML = `
             <div class="space-y-2 py-1 animate-pulse">
                 <div class="flex items-center gap-2 text-cyan-200 font-semibold text-[11px]">
@@ -249,7 +239,7 @@ export function renderAiAnalystCard() {
         ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
         : 'text-sky-300 bg-sky-500/10 border-sky-500/30';
 
-    const provName = cached.provider === 'openai' ? 'ChatGPT' : 'Gemini';
+    const provName = cached.provider === 'openai' ? 'ChatGPT' : cached.provider === 'claude' ? 'Claude' : 'Gemini';
     const timeStr = new Date(cached.generatedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
     const strengthsHtml = p.strengths && p.strengths.length ? `
@@ -384,7 +374,6 @@ export async function runCommitteeAnalysis() {
 
         const result = await runAgentCommittee({
             workerUrl: state.workerUrl,
-            provider: state.aiProvider,
             committeeContext,
             reliabilityBrief,
             onProgress: ({ text }) => {

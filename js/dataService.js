@@ -283,12 +283,14 @@ export default {
     if (url.pathname === "/ai-status") {
       const hasGemini = Boolean(env && env.GEMINI_API_KEY);
       const hasOpenAI = Boolean(env && env.OPENAI_API_KEY);
+      const hasClaude = Boolean(env && env.ANTHROPIC_API_KEY);
       return new Response(JSON.stringify({
         ok: true,
-        providers: { gemini: hasGemini, openai: hasOpenAI },
+        providers: { gemini: hasGemini, openai: hasOpenAI, claude: hasClaude },
         models: {
           gemini: (env && env.GEMINI_MODEL) || "gemini-4-hydrogen",
-          openai: (env && env.OPENAI_MODEL) || "gpt-4o-mini"
+          openai: (env && env.OPENAI_MODEL) || "gpt-4o-mini",
+          claude: (env && env.CLAUDE_MODEL) || "claude-opus-5-5"
         }
       }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
@@ -326,13 +328,16 @@ export default {
 
       const hasGemini = Boolean(env && env.GEMINI_API_KEY);
       const hasOpenAI = Boolean(env && env.OPENAI_API_KEY);
+      const hasClaude = Boolean(env && env.ANTHROPIC_API_KEY);
       let chosen = null;
       if (reqProv === "gemini") {
         if (hasGemini) chosen = "gemini";
       } else if (reqProv === "openai") {
         if (hasOpenAI) chosen = "openai";
+      } else if (reqProv === "claude") {
+        if (hasClaude) chosen = "claude";
       } else {
-        chosen = hasGemini ? "gemini" : (hasOpenAI ? "openai" : null);
+        chosen = hasGemini ? "gemini" : (hasOpenAI ? "openai" : (hasClaude ? "claude" : null));
       }
 
       if (!chosen) {
@@ -340,7 +345,9 @@ export default {
           ? "Cloudflare Worker ayarlarinda GEMINI_API_KEY tanimli degil."
           : reqProv === "openai"
           ? "Cloudflare Worker ayarlarinda OPENAI_API_KEY tanimli degil."
-          : "Cloudflare Worker ayarlarinda GEMINI_API_KEY veya OPENAI_API_KEY tanimli degil.";
+          : reqProv === "claude"
+          ? "Cloudflare Worker ayarlarinda ANTHROPIC_API_KEY tanimli degil."
+          : "Cloudflare Worker ayarlarinda GEMINI_API_KEY, OPENAI_API_KEY veya ANTHROPIC_API_KEY tanimli degil.";
         return new Response(JSON.stringify({ ok: false, errorCode: "NO_API_KEY", error: missingMsg }), {
           status: 503,
           headers: { ...cors, "Content-Type": "application/json" }
@@ -416,6 +423,73 @@ export default {
           return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: \`Gemini hatasi: \${lastDetail}\` }), {
             status: lastStatus,
             headers: { ...cors, "Content-Type": "application/json" }
+          });
+        } else if (chosen === "claude") {
+          // Anthropic Messages API (Worker tek dosya oldugu icin SDK yerine dogrudan HTTP)
+          const model = (env && env.CLAUDE_MODEL) || "claude-opus-5-5";
+          // Sunucu tarafi ret yedegi (refusal fallback) yalnizca bu modellerde desteklenir
+          const fallbackModels = ["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"];
+          const useFallback = fallbackModels.includes(model);
+          const cHeaders = {
+            "Content-Type": "application/json",
+            "x-api-key": env.ANTHROPIC_API_KEY,
+            "anthropic-version": "2026-10-21"
+          };
+          const cBody = {
+            model,
+            max_tokens: 16000,
+            output_config: { effort: (env && env.CLAUDE_EFFORT) || "medium" },
+            messages: [{ role: "user", content: userPrompt }]
+          };
+          if (systemPrompt) cBody.system = systemPrompt;
+          if (useFallback) {
+            cHeaders["anthropic-beta"] = "server-side-fallback-2026-07-01";
+            cBody.fallbacks = "default";
+          }
+          const cCtrl = new AbortController();
+          const cTimer = setTimeout(() => cCtrl.abort(), 55000);
+          let cRes;
+          let cJson = null;
+          try {
+            cRes = await fetch("https://api.anthropic.com/v1/messages", {
+              method: "POST",
+              headers: cHeaders,
+              body: JSON.stringify(cBody),
+              signal: cCtrl.signal
+            });
+            try { cJson = await cRes.json(); } catch (parseErr) { cJson = null; }
+          } catch (fetchErr) {
+            clearTimeout(cTimer);
+            const isAbort = fetchErr && fetchErr.name === "AbortError";
+            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: "Claude hatasi: " + (isAbort ? "zaman asimi" : ((fetchErr && fetchErr.message) || "baglanti hatasi")) }), {
+              status: 504,
+              headers: { ...cors, "Content-Type": "application/json" }
+            });
+          }
+          clearTimeout(cTimer);
+          if (!cRes.ok) {
+            const detail = (cJson && cJson.error && cJson.error.message) || ("HTTP " + cRes.status);
+            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: "Claude hatasi: " + detail }), {
+              status: cRes.status === 429 ? 429 : 502,
+              headers: { ...cors, "Content-Type": "application/json" }
+            });
+          }
+          if (cJson && cJson.stop_reason === "refusal") {
+            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: "Claude hatasi: istek guvenlik nedeniyle reddedildi." }), {
+              status: 502,
+              headers: { ...cors, "Content-Type": "application/json" }
+            });
+          }
+          const cBlocks = (cJson && Array.isArray(cJson.content)) ? cJson.content : [];
+          const rawText = cBlocks.filter(b => b && b.type === "text").map(b => b.text || "").join("").trim();
+          if (!rawText) {
+            return new Response(JSON.stringify({ ok: false, errorCode: "UPSTREAM_ERROR", error: "Claude hatasi: bos yanit." }), {
+              status: 502,
+              headers: { ...cors, "Content-Type": "application/json" }
+            });
+          }
+          return new Response(JSON.stringify({ ok: true, provider: "claude", model: (cJson && cJson.model) || model, rawText }), {
+            headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" }
           });
         } else {
           const model = (env && env.OPENAI_MODEL) || "gpt-4o-mini";

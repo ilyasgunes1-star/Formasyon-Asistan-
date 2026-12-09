@@ -2,7 +2,7 @@
 // 4 AJANLI YATIRIM KURULU ORKESTRATÖRÜ
 // Tur 1 (Paralel): Teknik & Yapı (2. Göz) + Haber & Makro + Şeytanın Avukatı
 // Tur 2 (Hakem): Baş Portföy Hakemi + Öz-Denetim Meta-Denetmen Hafızası
-// "Oto" sağlayıcıda Karma Kurul: Şeytanın Avukatı uzmanlardan farklı bir modelde çalışır.
+// Karma Kurul: Teknik + Makro Gemini, Şeytanın Avukatı ChatGPT, Baş Hakem Claude.
 // =====================================================================
 
 import { findPivots } from './indicators.js?v=20261209a1';
@@ -826,20 +826,27 @@ export function applyCommitteeGuardrails(report, committeeContext, localReport =
 
 export const COMMITTEE_ROLES = ['technical', 'macro', 'devil', 'judge'];
 
-/**
- * Kurul rollerine sağlayıcı atar.
- * - 'gemini' / 'openai': tüm roller tek modelde (eski davranış).
- * - 'auto' (Karma Kurul): Teknik, Makro ve Hakem Gemini'de; Şeytanın Avukatı ChatGPT'de.
- *   Böylece itiraz ajanı uzmanlarla aynı kör noktaları paylaşmaz.
- */
-export function resolveCommitteeRoleProviders(provider = 'auto') {
-    if (provider === 'gemini' || provider === 'openai') {
-        return { mixed: false, technical: provider, macro: provider, devil: provider, judge: provider };
-    }
-    return { mixed: true, technical: 'gemini', macro: 'gemini', devil: 'openai', judge: 'gemini' };
-}
+export const COMMITTEE_PROVIDERS = ['gemini', 'openai', 'claude'];
 
-// Karma kurulda diğer sağlayıcıyla bir kez yeniden denemeye değer hatalar
+/**
+ * Karma Kurul rol → sağlayıcı zinciri. İlk sağlayıcı rolün asıl modelidir; sonrakiler
+ * yalnız sağlayıcıya özgü hatada (anahtar yok, servis hatası) sırayla denenen yedeklerdir.
+ * - Teknik + Makro: Gemini (veri okuma; ucuz ve hızlı).
+ * - Şeytanın Avukatı: ChatGPT (uzmanlarla aynı kör noktaları paylaşmasın).
+ * - Baş Hakem: Claude (raporu yazan üç ajandan hiçbiriyle aynı model olmasın → kendi
+ *   metnini kayırma yanlılığı oluşmaz; en zor görev olan uzlaştırma ona düşer).
+ */
+export const COMMITTEE_ROLE_CHAINS = Object.freeze({
+    technical: ['gemini', 'openai', 'claude'],
+    macro: ['gemini', 'openai', 'claude'],
+    devil: ['openai', 'claude', 'gemini'],
+    judge: ['claude', 'gemini', 'openai']
+});
+
+// Hakem düşünen bir modelde çalıştığı için daha uzun süre tanınır.
+const ROLE_TIMEOUT_MS = { technical: 45000, macro: 45000, devil: 45000, judge: 60000 };
+
+// Sıradaki sağlayıcıyla yeniden denemeye değer hatalar
 // (zaman aşımı, hız sınırı ve kimlik hataları hariç: onlar diğer sağlayıcıda da tekrarlar).
 const PROVIDER_FAILOVER_CODES = ['NO_API_KEY', 'UPSTREAM_ERROR', 'UPSTREAM_EXCEPTION'];
 function isFailoverWorthy(err) {
@@ -862,7 +869,7 @@ async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, f
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
+                provider: ['auto', ...COMMITTEE_PROVIDERS].includes(provider) ? provider : 'auto',
                 systemPrompt,
                 userPrompt,
                 ...(await getAiAuthBodyFields())
@@ -893,19 +900,21 @@ async function callWorkerRole({ workerUrl, provider, systemPrompt, userPrompt, f
 }
 
 /**
- * Bir rolü atanmış sağlayıcıda çalıştırır; karma kurulda sağlayıcıya özgü hata olursa
- * diğer sağlayıcıyla bir kez yeniden dener. Sonuca `requestedProvider` ve `failedOver` eklenir.
+ * Bir rolü zincirindeki ilk sağlayıcıda çalıştırır; sağlayıcıya özgü hata olursa zincirdeki
+ * sıradaki sağlayıcıyı dener. Sonuca `requestedProvider` ve `failedOver` eklenir.
  */
-async function callRoleWithFailover({ assigned, mixed, ...rest }) {
-    try {
-        const res = await callWorkerRole({ ...rest, provider: assigned });
-        return { ...res, requestedProvider: assigned, failedOver: false };
-    } catch (err) {
-        if (!mixed || !isFailoverWorthy(err)) throw err;
-        const other = assigned === 'openai' ? 'gemini' : 'openai';
-        const res = await callWorkerRole({ ...rest, provider: other });
-        return { ...res, requestedProvider: assigned, failedOver: true };
+async function callRoleWithFailover({ chain, ...rest }) {
+    let lastErr = null;
+    for (let i = 0; i < chain.length; i++) {
+        try {
+            const res = await callWorkerRole({ ...rest, provider: chain[i] });
+            return { ...res, requestedProvider: chain[0], failedOver: i > 0 };
+        } catch (err) {
+            lastErr = err;
+            if (!isFailoverWorthy(err)) break;
+        }
     }
+    throw lastErr;
 }
 
 /**
@@ -916,7 +925,6 @@ async function callRoleWithFailover({ assigned, mixed, ...rest }) {
  */
 export async function runAgentCommittee({
     workerUrl,
-    provider = 'auto',
     committeeContext,
     reliabilityBrief = null,
     onProgress = null,
@@ -938,18 +946,14 @@ export async function runAgentCommittee({
     };
 
     const prompts = buildSpecialistPrompts(committeeContext);
-    const roleProv = resolveCommitteeRoleProviders(provider);
-    const mixed = roleProv.mixed;
     // Her rolün gerçekte hangi sağlayıcı/modelde çalıştığı (deterministik yedek: 'local').
     const roleModels = {};
     COMMITTEE_ROLES.forEach(r => { roleModels[r] = { provider: 'local', model: '', failedOver: false }; });
     const callRole = (roleKey, prompt) => callRoleWithFailover({
-        assigned: roleProv[roleKey], mixed, workerUrl: base, ...prompt, fetchFn
+        chain: COMMITTEE_ROLE_CHAINS[roleKey], workerUrl: base, ...prompt, fetchFn, timeoutMs: ROLE_TIMEOUT_MS[roleKey]
     });
 
-    notify(1, mixed
-        ? 'Tur 1/2 (Karma Kurul): Teknik ve Haber/Makro Gemini\'de, Şeytanın Avukatı ChatGPT\'de paralel inceliyor...'
-        : 'Tur 1/2: Teknik, Haber/Makro ve Şeytanın Avukatı paralel inceliyor...');
+    notify(1, 'Tur 1/2: Teknik ve Haber/Makro (Gemini) ile Şeytanın Avukatı (ChatGPT) paralel inceliyor...');
 
     const [techRes, macroRes, devilRes] = await Promise.allSettled([
         callRole('technical', prompts.technical),
@@ -958,7 +962,7 @@ export async function runAgentCommittee({
     ]);
 
     const degradedRoles = [];
-    let activeProvider = provider;
+    let activeProvider = 'auto';
     let activeModel = '';
     let firstErrorMsg = '';
 
@@ -969,7 +973,7 @@ export async function runAgentCommittee({
             const parsed = parser(res.value.rawText);
             if (parsed) {
                 roleModels[roleKey] = {
-                    provider: res.value.provider || roleProv[roleKey],
+                    provider: res.value.provider || COMMITTEE_ROLE_CHAINS[roleKey][0],
                     model: res.value.model || '',
                     failedOver: Boolean(res.value.failedOver)
                 };
@@ -995,7 +999,7 @@ export async function runAgentCommittee({
         }, committeeContext, fallback);
     }
 
-    notify(2, 'Tur 2/2: Baş Portföy Hakemi 3 uzman raporunu ve Öz-Denetim hafızasını tartıyor...');
+    notify(2, 'Tur 2/2: Baş Portföy Hakemi (Claude) 3 uzman raporunu ve Öz-Denetim hafızasını tartıyor...');
     const judgePrompt = buildJudgePrompt(committeeContext, { technical, macro, devil }, reliabilityBrief);
     let judge = fallback.judge;
     try {
@@ -1005,7 +1009,7 @@ export async function runAgentCommittee({
         const parsedJudge = parseJudgePayload(jRes.rawText);
         if (parsedJudge) {
             judge = parsedJudge;
-            roleModels.judge = { provider: jRes.provider || roleProv.judge, model: jRes.model || '', failedOver: Boolean(jRes.failedOver) };
+            roleModels.judge = { provider: jRes.provider || COMMITTEE_ROLE_CHAINS.judge[0], model: jRes.model || '', failedOver: Boolean(jRes.failedOver) };
         } else {
             degradedRoles.push('judge');
         }

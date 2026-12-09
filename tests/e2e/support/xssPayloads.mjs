@@ -42,7 +42,7 @@ export function maliciousRoutes(url, request) {
         return json({ quotes: [{ symbol: 'APPX', shortname: P, longname: P, exchDisp: P, exchange: P, quoteType: 'EQUITY', typeDisp: P }] });
     }
     if (url.includes('workers.dev/ai-status')) {
-        return json({ ok: true, providers: { gemini: true, openai: true }, models: { gemini: P, openai: P } });
+        return json({ ok: true, providers: { gemini: true, openai: true, claude: true }, models: { gemini: P, openai: P, claude: P } });
     }
     if (url.includes('workers.dev/ai-analyze') && request.method() === 'POST') {
         return json({ ok: true, provider: 'gemini', model: P, rawText: AI_PAYLOAD });

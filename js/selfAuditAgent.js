@@ -304,7 +304,7 @@ export function attachCommitteeVerdictToAudit(records = [], {
     if (rm && typeof rm === 'object') {
         const pv = x => {
             const v = x && typeof x.provider === 'string' ? x.provider : '';
-            return ['gemini', 'openai'].includes(v) ? v : 'local';
+            return ['gemini', 'openai', 'claude'].includes(v) ? v : 'local';
         };
         stamp.prov = { t: pv(rm.technical), m: pv(rm.macro), d: pv(rm.devil), j: pv(rm.judge) };
         stamp.mixed = Boolean(committeeResult.mixedCommittee);
@@ -868,6 +868,12 @@ export function computeSelfAuditReport(records = []) {
         mixed: compSummary(withProv.filter(r => r.committee.mixed === true)),
         single: compSummary(withProv.filter(r => r.committee.mixed !== true))
     };
+    // Baş Hakem hangi modeldeyken kararlar daha isabetli? (yalnız AI hakem kayıtları)
+    const byJudgeProvider = {};
+    ['gemini', 'openai', 'claude'].forEach(p => {
+        const arr = withProv.filter(r => r.committee.prov.j === p);
+        if (arr.length) byJudgeProvider[p] = compSummary(arr);
+    });
 
     const committeeAudit = {
         totalEvaluated: commAll.length,
@@ -881,7 +887,8 @@ export function computeSelfAuditReport(records = []) {
         byAgent: allCommSummary.byAgent,
         aiOnly: aiOnlySummary,
         deterministicOnly: deterministicOnlySummary,
-        byComposition
+        byComposition,
+        byJudgeProvider
     };
 
     return {
@@ -979,6 +986,13 @@ export function buildCommitteeReliabilityBrief(report) {
         const fmt = (label, x) => `${label} (${x.closedCount} kayıt): GİR PF ${x.entered.profitFactor}, veto net ${x.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${x.vetoed.netVetoEdgeR}R`;
         lines.push(`Model Karşılaştırması → ${fmt('Karma Kurul', comp.mixed)} • ${fmt('Tek Model', comp.single)}.`);
     }
+    const JUDGE_NAMES = { gemini: 'Gemini', openai: 'ChatGPT', claude: 'Claude' };
+    const judgeRows = Object.entries(ca.byJudgeProvider || {})
+        .filter(([, x]) => x && x.closedCount >= COMMITTEE_COMPOSITION_MIN_CLOSED);
+    if (judgeRows.length >= 2) {
+        const txt = judgeRows.map(([p, x]) => `${JUDGE_NAMES[p] || p} (${x.closedCount} kayıt): GİR PF ${x.entered.profitFactor}, veto net ${x.vetoed.netVetoEdgeR >= 0 ? '+' : ''}${x.vetoed.netVetoEdgeR}R`).join(' • ');
+        lines.push(`Hakem Modeli Karşılaştırması → ${txt}.`);
+    }
 
     return {
         ready: true,
@@ -986,7 +1000,7 @@ export function buildCommitteeReliabilityBrief(report) {
         aiClosedCount,
         deterministicClosedCount: detClosedCount,
         minRequired: COMMITTEE_BRIEF_MIN_CLOSED,
-        summaryLines: lines.slice(0, 6)
+        summaryLines: lines.slice(0, 7)
     };
 }
 

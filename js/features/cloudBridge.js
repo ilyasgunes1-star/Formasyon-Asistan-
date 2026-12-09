@@ -2,7 +2,6 @@
 // BULUT SENKRONİZASYONU KÖPRÜSÜ (AYARLAR, GÜNLÜK, DENETİM, KARNE, ÇİZİMLER)
 // =====================================================================
 
-import { STORAGE_AI_PROVIDER_KEY } from '../aiAnalyst.js?v=20261209a1';
 import { state } from '../appState.js?v=20261209a1';
 import { STORAGE_DRAWINGS_PREFIX } from '../chartDrawings.js?v=20261209a1';
 import { scheduleSettingsSync } from '../cloudSync.js?v=20261209a1';
@@ -202,11 +201,6 @@ export function applyCloudSettingsToApp(cloudData) {
         if (cloudData.opts) {
             applyToolbarOptsToDom(cloudData.opts);
             saveLocalSupertrendOpt();
-        }
-        if (typeof cloudData.aiProvider === 'string' && ['auto', 'gemini', 'openai'].includes(cloudData.aiProvider)) {
-            state.aiProvider = cloudData.aiProvider;
-            try { localStorage.setItem(STORAGE_AI_PROVIDER_KEY, state.aiProvider); } catch (e) { /* localStorage erişilemez olabilir */ }
-            renderAiAnalystCard();
         }
         if (cloudData.aiMode !== undefined && cloudData.aiMode !== null) {
             state.aiMode = sanitizeAiMode(cloudData.aiMode);

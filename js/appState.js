@@ -6,7 +6,6 @@
 
 import { STORAGE_WORKER_KEY, DEFAULT_WORKER_URL, STORAGE_SCALE_KEY } from './dataService.js?v=20261209a1';
 import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from './strategyConfig.js?v=20261209a1';
-import { STORAGE_AI_PROVIDER_KEY } from './aiAnalyst.js?v=20261209a1';
 import { loadPatternReportStore } from './patternReportCard.js?v=20261209a1';
 
 export const state = {
@@ -99,14 +98,9 @@ export const state = {
     journalSnapshots: {},
     trackedFilter: 'all',
     expandedCardId: null,
-    aiProvider: (() => {
-        try {
-            const p = localStorage.getItem(STORAGE_AI_PROVIDER_KEY);
-            return ['auto', 'gemini', 'openai'].includes(p) ? p : 'auto';
-        } catch (e) {
-            return 'auto';
-        }
-    })(),
+    // Sağlayıcı seçici kaldırıldı: tekli AI çağrıları Worker'ın "Oto" sırasını kullanır,
+    // 4 Ajanlı Kurul ise rol bazlı sabit dağılımla çalışır (agentCommittee.js COMMITTEE_ROLE_CHAINS).
+    aiProvider: 'auto',
     aiLoading: false,
     aiMode: 'committee',
     aiProgressText: '',

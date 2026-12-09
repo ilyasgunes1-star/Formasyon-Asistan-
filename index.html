@@ -588,11 +588,7 @@
                         <h2 class="text-xs font-bold text-white uppercase tracking-wider">Yapay Zeka Analist</h2>
                         <button type="button" data-concept="agent_committee" class="help-dot" title="4 Ajanlı Yatırım Kurulu nedir?" aria-label="4 Ajanlı Yatırım Kurulu açıklaması">?</button>
                     </div>
-                    <div id="aiProviderSwitcher" class="flex items-center bg-appbg/90 p-0.5 rounded-lg border border-borderc text-[10px] font-semibold">
-                        <button type="button" data-ai-provider="auto" title="Karma Kurul: Teknik, Makro ve Hakem Gemini'de; Şeytanın Avukatı ChatGPT'de. Bir anahtar yoksa rol diğer sağlayıcıya geçer." class="ai-prov-btn px-2 py-0.5 rounded-md bg-purple-500/25 text-purple-200 transition">Oto</button>
-                        <button type="button" data-ai-provider="gemini" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">Gemini</button>
-                        <button type="button" data-ai-provider="openai" class="ai-prov-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white transition">ChatGPT</button>
-                    </div>
+                    <span class="font-mono text-[9.5px] text-slate-400" title="Teknik ve Haber/Makro ajanları Gemini, Şeytanın Avukatı ChatGPT, Baş Hakem Claude ile çalışır. Bir sağlayıcının anahtarı yoksa rol sıradaki sağlayıcıya geçer.">Gemini · ChatGPT · Claude</span>
                 </div>
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <button id="runCommitteeBtn" type="button" title="Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel inceler; Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:from-cyan-300 hover:to-purple-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
@@ -1009,14 +1005,16 @@
                     <div id="workerTestStatus" class="hidden p-2.5 rounded-xl border text-xs leading-snug"></div>
                 </div>
                 <div class="bg-purple-500/10 border border-purple-500/30 rounded-xl p-3.5 space-y-2 text-[11px] text-slate-200 leading-relaxed">
-                    <h4 class="font-bold text-purple-200 text-xs">✨ Yapay Zeka Kurulumu (Gemini ve/veya ChatGPT — 3 Adım)</h4>
+                    <h4 class="font-bold text-purple-200 text-xs">✨ Yapay Zeka Kurulumu (Gemini, ChatGPT ve Claude — 3 Adım)</h4>
                     <ol class="list-decimal list-inside space-y-1 text-slate-300">
                         <li>Aşağıdaki <b>Kodu Kopyala</b> butonuna basıp Cloudflare Worker kodunuzu güncelleyin ve <b>Deploy</b> edin.</li>
                         <li>Cloudflare panelinde Worker'ınızın <b>Settings → Variables and Secrets → Add</b> kısmından <b>Secret</b> seçerek anahtarınızı ekleyin:
                             <div class="mt-1 pl-4 space-y-0.5 font-mono text-[10px]">
                                 <div>• Google Gemini (ücretsiz kota): <span class="text-emerald-300 font-bold">GEMINI_API_KEY</span></div>
                                 <div>• OpenAI / ChatGPT: <span class="text-sky-300 font-bold">OPENAI_API_KEY</span></div>
+                                <div>• Anthropic / Claude: <span class="text-purple-300 font-bold">ANTHROPIC_API_KEY</span></div>
                             </div>
+                            <div class="mt-1 pl-4 text-[10px] text-slate-400">4 Ajanlı Kurul: Teknik ve Haber/Makro → Gemini, Şeytanın Avukatı → ChatGPT, Baş Hakem → Claude. Eksik anahtarda rol sıradaki sağlayıcıya geçer. İsteğe bağlı değişkenler: <span class="font-mono">CLAUDE_MODEL</span> (varsayılan claude-opus-5-5), <span class="font-mono">CLAUDE_EFFORT</span> (varsayılan medium).</div>
                         </li>
                         <li>Kaydedip yukarıdaki <b>Bağlantıyı Test Et</b> butonuna basın. Anahtarınız yalnızca Cloudflare'da şifreli kalır; telefon veya bilgisayarda ek ayar yapmadan çalışır.</li>
                     </ol>

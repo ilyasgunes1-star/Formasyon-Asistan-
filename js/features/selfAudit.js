@@ -492,6 +492,11 @@ export function renderAuditModal() {
         const compositionHtml = comp && ((comp.mixed && comp.mixed.closedCount > 0) || (comp.single && comp.single.closedCount > 0))
             ? `<div class="text-[10px] text-slate-300 font-mono tabular-nums bg-card/60 border border-borderc/60 rounded-lg px-2 py-1">🔀 ${compCell('Karma Kurul', comp.mixed)} &nbsp;|&nbsp; ${compCell('Tek Model', comp.single)}</div>`
             : '';
+        const judgeNames = { gemini: 'Gemini', openai: 'ChatGPT', claude: 'Claude' };
+        const judgeEntries = Object.entries(ca.byJudgeProvider || {}).filter(([, x]) => x && x.closedCount > 0);
+        const judgeHtml = judgeEntries.length
+            ? `<div class="text-[10px] text-slate-300 font-mono tabular-nums bg-card/60 border border-borderc/60 rounded-lg px-2 py-1">⚖️ Hakem modeli: ${judgeEntries.map(([p, x]) => compCell(judgeNames[p] || escHtml(p), x)).join(' &nbsp;|&nbsp; ')}</div>`
+            : '';
         committeeExamHtml = `
             <div class="rounded-xl bg-appbg/85 border border-purple-500/35 overflow-hidden">
                 <div class="px-3 py-2 bg-purple-500/10 border-b border-purple-500/25 flex items-center justify-between gap-2 flex-wrap">
@@ -510,6 +515,7 @@ export function renderAuditModal() {
                         </div>
                     </div>
                     ${compositionHtml}
+                    ${judgeHtml}
                     ${agentRows.length ? `
                     <div class="overflow-x-auto">
                         <table class="w-full text-[10.5px]">

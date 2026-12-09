@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    COMMITTEE_ROLE_CHAINS,
     buildCommitteeContext,
     buildDeterministicCommitteeReport,
-    resolveCommitteeRoleProviders,
     runAgentCommittee
 } from '../js/agentCommittee.js';
 import {
@@ -42,15 +42,15 @@ function roleOf(systemPrompt) {
     return 'devil';
 }
 
-/** Sağlayıcı başına davranış: 'ok' | { status, errorCode } */
+/** Sağlayıcı başına davranış: yoksa başarılı; { status, errorCode } ise hata döner. */
 function makeFetch(behavior = {}) {
     const calls = [];
     const fetchFn = async (_url, opts) => {
         const body = JSON.parse(opts.body);
         const role = roleOf(body.systemPrompt);
         calls.push({ role, provider: body.provider });
-        const b = behavior[body.provider] || 'ok';
-        if (b !== 'ok') {
+        const b = behavior[body.provider];
+        if (b) {
             return { ok: false, status: b.status, json: async () => ({ ok: false, errorCode: b.errorCode, error: 'hata' }) };
         }
         return {
@@ -62,50 +62,55 @@ function makeFetch(behavior = {}) {
     return { fetchFn, calls };
 }
 
-test('Karma Kurul: rol-sağlayıcı ataması', () => {
-    assert.deepEqual(resolveCommitteeRoleProviders('auto'), { mixed: true, technical: 'gemini', macro: 'gemini', devil: 'openai', judge: 'gemini' });
-    const g = resolveCommitteeRoleProviders('gemini');
-    assert.equal(g.mixed, false);
-    assert.ok(['technical', 'macro', 'devil', 'judge'].every(r => g[r] === 'gemini'));
-    assert.equal(resolveCommitteeRoleProviders('openai').devil, 'openai');
-    assert.equal(resolveCommitteeRoleProviders(undefined).mixed, true);
+const run = fetchFn => runAgentCommittee({ workerUrl: 'https://w.example.com', committeeContext: makeCtx(), fetchFn });
+
+test('Karma Kurul: rol zincirleri (Teknik/Makro Gemini, Avukat ChatGPT, Hakem Claude)', () => {
+    assert.deepEqual(COMMITTEE_ROLE_CHAINS.technical, ['gemini', 'openai', 'claude']);
+    assert.deepEqual(COMMITTEE_ROLE_CHAINS.macro, ['gemini', 'openai', 'claude']);
+    assert.deepEqual(COMMITTEE_ROLE_CHAINS.devil, ['openai', 'claude', 'gemini']);
+    assert.deepEqual(COMMITTEE_ROLE_CHAINS.judge, ['claude', 'gemini', 'openai']);
+    // Hakemin asıl modeli hiçbir rapor yazarının asıl modeliyle aynı değil
+    const writers = ['technical', 'macro', 'devil'].map(r => COMMITTEE_ROLE_CHAINS[r][0]);
+    assert.ok(!writers.includes(COMMITTEE_ROLE_CHAINS.judge[0]));
 });
 
-test('Karma Kurul: Oto modunda Avukat ChatGPT\'ye, diğerleri Gemini\'ye gider ve rol modelleri kaydedilir', async () => {
+test('Karma Kurul: her rol kendi sağlayıcısına gider ve rol modelleri kaydedilir', async () => {
     const { fetchFn, calls } = makeFetch();
-    const res = await runAgentCommittee({ workerUrl: 'https://w.example.com', provider: 'auto', committeeContext: makeCtx(), fetchFn });
+    const res = await run(fetchFn);
     assert.equal(res.mode, 'ai');
-    assert.equal(calls.find(c => c.role === 'devil').provider, 'openai');
-    assert.ok(calls.filter(c => c.role !== 'devil').every(c => c.provider === 'gemini'));
-    assert.equal(res.mixedCommittee, true);
-    assert.deepEqual(res.roleModels.devil, { provider: 'openai', model: 'openai-model', failedOver: false });
-    assert.equal(res.roleModels.judge.provider, 'gemini');
+    const provOf = role => calls.find(c => c.role === role).provider;
+    assert.equal(provOf('technical'), 'gemini');
+    assert.equal(provOf('macro'), 'gemini');
+    assert.equal(provOf('devil'), 'openai');
+    assert.equal(provOf('judge'), 'claude');
     assert.equal(calls.length, 4);
+    assert.equal(res.mixedCommittee, true);
+    assert.deepEqual(res.roleModels.judge, { provider: 'claude', model: 'claude-model', failedOver: false });
+    assert.deepEqual(res.roleModels.devil, { provider: 'openai', model: 'openai-model', failedOver: false });
 });
 
-test('Karma Kurul: ChatGPT anahtarı yoksa Avukat bir kez Gemini\'ye geçer (↺)', async () => {
-    const { fetchFn, calls } = makeFetch({ openai: { status: 503, errorCode: 'NO_API_KEY' } });
-    const res = await runAgentCommittee({ workerUrl: 'https://w.example.com', provider: 'auto', committeeContext: makeCtx(), fetchFn });
-    assert.equal(res.mode, 'ai');
-    assert.deepEqual(res.degradedRoles, []);
-    assert.equal(res.devil.mode, 'ai');
-    assert.deepEqual(res.roleModels.devil, { provider: 'gemini', model: 'gemini-model', failedOver: true });
-    assert.equal(res.mixedCommittee, false, 'fiilen tek sağlayıcı çalıştı');
-    assert.equal(calls.filter(c => c.role === 'devil').length, 2);
+test('Karma Kurul: Claude anahtarı yoksa Hakem Gemini\'ye, ChatGPT anahtarı da yoksa Avukat Claude\'u atlayıp Gemini\'ye geçer', async () => {
+    const noKey = { status: 503, errorCode: 'NO_API_KEY' };
+    const a = makeFetch({ claude: noKey });
+    const r1 = await run(a.fetchFn);
+    assert.deepEqual(r1.degradedRoles, []);
+    assert.deepEqual(r1.roleModels.judge, { provider: 'gemini', model: 'gemini-model', failedOver: true });
+    assert.deepEqual(a.calls.filter(c => c.role === 'judge').map(c => c.provider), ['claude', 'gemini']);
+
+    const b = makeFetch({ claude: noKey, openai: noKey });
+    const r2 = await run(b.fetchFn);
+    assert.deepEqual(b.calls.filter(c => c.role === 'devil').map(c => c.provider), ['openai', 'claude', 'gemini']);
+    assert.equal(r2.roleModels.devil.provider, 'gemini');
+    assert.equal(r2.mixedCommittee, false, 'fiilen tek sağlayıcı çalıştı');
 });
 
-test('Karma Kurul: tek sağlayıcı seçiliyken veya hız sınırında yeniden deneme yapılmaz', async () => {
-    const a = makeFetch({ gemini: { status: 503, errorCode: 'NO_API_KEY' } });
-    const single = await runAgentCommittee({ workerUrl: 'https://w.example.com', provider: 'gemini', committeeContext: makeCtx(), fetchFn: a.fetchFn });
-    assert.ok(a.calls.every(c => c.provider === 'gemini'));
-    assert.equal(single.mode, 'deterministic');
-
-    const b = makeFetch({ openai: { status: 429, errorCode: 'RATE_LIMITED' } });
-    const rl = await runAgentCommittee({ workerUrl: 'https://w.example.com', provider: 'auto', committeeContext: makeCtx(), fetchFn: b.fetchFn });
-    assert.equal(b.calls.filter(c => c.role === 'devil').length, 1);
-    assert.deepEqual(rl.degradedRoles, ['devil']);
-    assert.equal(rl.roleModels.devil.provider, 'local');
-    assert.ok(!rl.fallbackReason.includes('zaman aşımı'));
+test('Karma Kurul: hız sınırında sıradaki sağlayıcı denenmez; yedek mesajı "zaman aşımı" demez', async () => {
+    const { fetchFn, calls } = makeFetch({ openai: { status: 429, errorCode: 'RATE_LIMITED' } });
+    const res = await run(fetchFn);
+    assert.equal(calls.filter(c => c.role === 'devil').length, 1);
+    assert.deepEqual(res.degradedRoles, ['devil']);
+    assert.equal(res.roleModels.devil.provider, 'local');
+    assert.ok(!res.fallbackReason.includes('zaman aşımı'));
 });
 
 test('Karma Kurul: Öz-Denetim kaydına rol sağlayıcıları işlenir; deterministik rapor "local" yazar', async () => {
@@ -113,53 +118,50 @@ test('Karma Kurul: Öz-Denetim kaydına rol sağlayıcıları işlenir; determin
         id: 'aud_1', dedupKey: 'NVDA|1d|bull|Üçgen', recordedAt: 1700000000000, signalBarTime: 1700000000,
         symbol: 'NVDA', tf: '1d', dir: 'bull', patName: 'Yükselen Üçgen', score: 80, entry: 100, sl: 95, status: 'OPEN'
     };
-    const { fetchFn } = makeFetch();
-    const res = await runAgentCommittee({ workerUrl: 'https://w.example.com', provider: 'auto', committeeContext: makeCtx(), fetchFn });
-    const st = attachCommitteeVerdictToAudit([openRec], {
-        symbol: 'NVDA', tf: '1d', dir: 'bull', patName: 'Yükselen Üçgen', signalBarTime: 1700000000, committeeResult: res
-    });
-    assert.deepEqual(st.records[0].committee.prov, { t: 'gemini', m: 'gemini', d: 'openai', j: 'gemini' });
+    const args = { symbol: 'NVDA', tf: '1d', dir: 'bull', patName: 'Yükselen Üçgen', signalBarTime: 1700000000 };
+    const res = await run(makeFetch().fetchFn);
+    const st = attachCommitteeVerdictToAudit([openRec], { ...args, committeeResult: res });
+    assert.deepEqual(st.records[0].committee.prov, { t: 'gemini', m: 'gemini', d: 'openai', j: 'claude' });
     assert.equal(st.records[0].committee.mixed, true);
 
-    const det = attachCommitteeVerdictToAudit([openRec], {
-        symbol: 'NVDA', tf: '1d', dir: 'bull', patName: 'Yükselen Üçgen', signalBarTime: 1700000000,
-        committeeResult: buildDeterministicCommitteeReport(makeCtx())
-    });
+    const det = attachCommitteeVerdictToAudit([openRec], { ...args, committeeResult: buildDeterministicCommitteeReport(makeCtx()) });
     assert.deepEqual(det.records[0].committee.prov, { t: 'local', m: 'local', d: 'local', j: 'local' });
     assert.equal(det.records[0].committee.mixed, false);
 });
 
-test('Karma Kurul: Meta-Denetmen Karma ve Tek Model kurulları ayrı karşılaştırır', () => {
-    const rec = (i, { mixed, win, verdict }) => ({
+test('Karma Kurul: Meta-Denetmen Karma/Tek Model ve Hakem modeli karşılaştırmalarını üretir', () => {
+    const rec = (i, { prov, mixed, win }) => ({
         id: `a${i}`, dedupKey: `S${i}|1d|bull|Ü`, recordedAt: 1700000000000 + i, signalBarTime: 1700000000 + i * 86400,
         source: 'chart', symbol: `S${i}`, tf: '1d', dir: 'bull', patName: 'Ü', score: 78, isShadow: false,
         entry: 100, sl: 95, tp1: 108, tp2: 116, rr1: 1.6, rr2: 3.2, riskDist: 5,
         status: win ? 'TP2' : 'SL', realizedR: win ? 2 : -1, runnerR: win ? 2 : -1,
         flags: {},
         committee: {
-            mode: 'ai', verdict, conviction: 'ORTA', riskMult: 1, techStance: 'ORTA', macroStance: 'NÖTR', devilRisk: 'ORTA',
-            killSwitch: false, evaluatedAt: 1700000000000 + i,
-            prov: mixed ? { t: 'gemini', m: 'gemini', d: 'openai', j: 'gemini' } : { t: 'gemini', m: 'gemini', d: 'gemini', j: 'gemini' },
-            mixed
+            mode: 'ai', verdict: 'GİR', conviction: 'ORTA', riskMult: 1, techStance: 'ORTA', macroStance: 'NÖTR', devilRisk: 'ORTA',
+            killSwitch: false, evaluatedAt: 1700000000000 + i, prov, mixed
         }
     });
+    const claudeJudge = { t: 'gemini', m: 'gemini', d: 'openai', j: 'claude' };
+    const geminiAll = { t: 'gemini', m: 'gemini', d: 'gemini', j: 'gemini' };
     const list = [];
-    for (let i = 0; i < 10; i++) list.push(rec(i, { mixed: true, win: i < 6, verdict: 'GİR' }));
-    for (let i = 10; i < 20; i++) list.push(rec(i, { mixed: false, win: i < 13, verdict: 'GİR' }));
-    // Rol sağlayıcısı kaydı olmayan eski kayıt karşılaştırmaya girmez
-    const legacy = rec(99, { mixed: false, win: true, verdict: 'GİR' });
+    for (let i = 0; i < 10; i++) list.push(rec(i, { prov: claudeJudge, mixed: true, win: i < 6 }));
+    for (let i = 10; i < 20; i++) list.push(rec(i, { prov: geminiAll, mixed: false, win: i < 13 }));
+    // Rol sağlayıcısı kaydı olmayan eski kayıt karşılaştırmalara girmez
+    const legacy = rec(99, { prov: undefined, mixed: undefined, win: true });
     delete legacy.committee.prov;
     delete legacy.committee.mixed;
     list.push(legacy);
 
-    const report = computeSelfAuditReport(list);
-    const comp = report.committeeAudit.byComposition;
-    assert.equal(comp.mixed.closedCount, 10);
-    assert.equal(comp.single.closedCount, 10);
-    assert.equal(comp.mixed.entered.winRate, 60);
-    assert.equal(comp.single.entered.winRate, 30);
+    const ca = computeSelfAuditReport(list).committeeAudit;
+    assert.equal(ca.byComposition.mixed.closedCount, 10);
+    assert.equal(ca.byComposition.single.closedCount, 10);
+    assert.equal(ca.byComposition.mixed.entered.winRate, 60);
+    assert.equal(ca.byComposition.single.entered.winRate, 30);
+    assert.deepEqual(Object.keys(ca.byJudgeProvider).sort(), ['claude', 'gemini']);
+    assert.equal(ca.byJudgeProvider.claude.entered.winRate, 60);
 
-    const brief = buildCommitteeReliabilityBrief(report);
+    const brief = buildCommitteeReliabilityBrief({ committeeAudit: ca });
     assert.equal(brief.ready, true);
     assert.ok(brief.summaryLines.some(l => l.includes('Karma Kurul (10 kayıt)') && l.includes('Tek Model (10 kayıt)')));
+    assert.ok(brief.summaryLines.some(l => l.startsWith('Hakem Modeli Karşılaştırması') && l.includes('Claude (10 kayıt)') && l.includes('Gemini (10 kayıt)')));
 });

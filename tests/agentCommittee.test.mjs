@@ -127,11 +127,11 @@ test('Committee (3): runAgentCommittee runs 3 parallel specialists + Judge, surv
 
     const partial = await runAgentCommittee({
         workerUrl: 'https://worker.example.com',
-        provider: 'gemini',
         committeeContext: ctx,
         fetchFn: mockFetch
     });
-    assert.equal(calls, 4);
+    // Makro rolü HTTP 500 aldığı için zincirindeki 3 sağlayıcının hepsini dener: 3 + Teknik + Avukat + Hakem = 6
+    assert.equal(calls, 6);
     assert.equal(partial.ok, true);
     assert.equal(partial.mode, 'ai');
     assert.deepEqual(partial.degradedRoles, ['macro']);
