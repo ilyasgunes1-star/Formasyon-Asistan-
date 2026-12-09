@@ -1236,7 +1236,7 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(fbWeak.status, 'weak');
     assert.equal(fbWeak.scope, 'symbol', 'Must fall back to symbol stats when pattern closed < 20 and symbol closed >= 30');
 
-    // Combined quality modifier includes OBV (+5) + Adaptive Backtest (+5)
+    // Combined quality modifier includes OBV (+5); Adaptive Backtest only carries its badge (score contribution removed)
     const dummyPat = { conceptKey: 'falling_wedge', breakoutIdx: null, chartShape: null };
     const combinedMods = calcSignalQualityModifiers({
         pat: dummyPat,
@@ -1247,9 +1247,11 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
         btFeedback: fbStrong
     });
     assert.equal(combinedMods.obvMod, 5);
-    assert.equal(combinedMods.btMod, 4);
+    assert.equal(combinedMods.btMod, 0);
+    assert.equal(combinedMods.btStatus, 'strong');
+    assert.ok(combinedMods.btLabel);
     assert.equal(combinedMods.pocVwapMod, -2);
-    assert.equal(combinedMods.totalMod, 6 + 0 - 2 + 5 + 4);
+    assert.equal(combinedMods.totalMod, 6 + 0 - 2 + 5);
 
     // 4) Position Sizing & Breakeven Plan
     const sz = calcPositionSizing({

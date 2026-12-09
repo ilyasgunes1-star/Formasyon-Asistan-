@@ -112,7 +112,7 @@ test('signalBacktest: ablasyon varyantları — tam sistem, LOO ve kümülatif e
 test('signalBacktest: sıfır lookahead — gelecekteki barlar geçmiş işlemleri değiştirmez', () => {
     const bars = makeSeries({ seed: 6, count: 640 });
     const spy = makeSeries({ seed: 40, count: 640, drift: 0.002 });
-    const variants = buildAblationVariants('1w').filter(v => ['full', 'loo_threshold70', 'add_base', 'loo_btFeedback'].includes(v.id));
+    const variants = buildAblationVariants('1w').filter(v => ['full', 'loo_threshold70', 'add_base', 'loo_obv'].includes(v.id));
     const fullRun = runSignalBacktest(bars, { ...BT_OPTS, symbol: 'AAPL', benchBars: spy, variants });
     const cut = 520;
     const cutRun = runSignalBacktest(bars.slice(0, cut), { ...BT_OPTS, symbol: 'AAPL', benchBars: spy, variants });

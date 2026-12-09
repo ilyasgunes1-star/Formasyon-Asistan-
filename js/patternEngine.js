@@ -211,9 +211,10 @@ export function calcSignalQualityModifiers({
         isExtremeWhipsaw ||
         (!hasStrongBo && (isMeanRevertingChop || isLowEfficiencyChop))
     );
+    // Not: Kalkan skoru 66 ile sınırlar (applySignalSafetyCaps); ayrı −6 puan cezası 70+ eşiğinde hiçbir kararı
+    // değiştirmediği için (1D ablasyon, 518 hisse) kaldırıldı.
     if (chopShieldTriggered) {
         isChoppyMarket = true;
-        if (on('chopPenalty') && regimeMod >= 0) regimeMod -= 6;
     }
 
     let qualityMod = 0;
@@ -234,13 +235,9 @@ export function calcSignalQualityModifiers({
             if (clvRvolOn) qualityMod -= pat.rvol < 0.75 ? 7 : pat.rvol < 0.90 ? 5 : 3;
             isLowVolBreakout = true;
         }
-        if (isExhaustionBreakout && on('exhaustion')) {
-            qualityMod -= 8;
-        }
     }
-    if (postBreakoutCandleWarning && on('postBreakoutCandle')) {
-        qualityMod -= 8;
-    }
+    // Not: Tükeniş kırılımı ("Geç giriş" durumu + 64 tavanı) ve kırılım sonrası ters mum (60 tavanı) zaten
+    // sinyali 70+ eşiğinin altında tutar; ek −8 puan cezaları hiçbir kararı değiştirmediği için kaldırıldı.
 
     // POC Hacim Duvarı & Kurumsal VWAP Uyumu
     const pocWallBlocked = Boolean(pocVwapAlign && pocVwapAlign.pocWallBlocked);
@@ -265,7 +262,9 @@ export function calcSignalQualityModifiers({
     }
 
     // Sembole / Formasyona Özel Adaptive Backtest Geri Beslemesi
-    const btMod = on('btFeedback') && btFeedback && Number.isFinite(btFeedback.mod) ? btFeedback.mod : 0;
+    // Geçmiş test geri bildirimi yalnızca bilgi rozeti olarak taşınır; skora katkısı (±4) 1D ablasyonda hiçbir
+    // kararı değiştirmediği için kaldırıldı (btMod her zaman 0).
+    const btMod = 0;
     const btStatus = (btFeedback && btFeedback.status) || 'neutral';
     const btLabel = (btFeedback && btFeedback.label) || '';
 

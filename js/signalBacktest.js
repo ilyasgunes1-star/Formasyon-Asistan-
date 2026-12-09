@@ -10,13 +10,10 @@
 // çağırana ait geri çağırma fonksiyonlarıyla sağlanır.
 // =====================================================================
 
-import { calcATR, calcSupertrend } from './indicators.js?v=20261209a5';
+import { calcSupertrend } from './indicators.js?v=20261209a5';
 import {
     analyzeBenchmark,
-    runMiniBacktest,
-    calcBacktestFeedback,
-    simulateBreakoutTradeExits,
-    summarizeMiniBacktestTrades
+    simulateBreakoutTradeExits
 } from './tradePlanAndBacktest.js?v=20261209a5';
 import {
     SIGNAL_SCORE_COMPONENTS,
@@ -105,29 +102,6 @@ function componentsKey(components) {
 }
 
 /**
- * Tam seri üzerinde bir kez koşan runMiniBacktest işlemlerinden, t anına kadar kapanmış olanlarla
- * nedensel (geleceği görmeyen) geri bildirim sağlayıcısı üretir. info.fromTime ile canlıdaki gibi
- * yalnızca pencere içindeki son 750 barda açılmış işlemler sayılır; t'den sonra kapanan işlemler açık kabul edilir.
- */
-export function createCausalBtFeedbackProvider(allTrades = [], feePct = 0.0015) {
-    return (ctx, info) => {
-        const { fromTime, nowTime } = info;
-        const list = [];
-        for (const tr of allTrades) {
-            if (tr.time < fromTime) continue;
-            if (tr.time > nowTime) break;
-            if (tr.outcome !== 'OPEN' && tr.runnerExitTime <= nowTime && tr.exitTime <= nowTime) {
-                list.push(tr);
-            } else {
-                list.push({ ...tr, outcome: 'OPEN', rVal: 0, runnerR: 0, earlyProtectR: 0, hybridC5R: 0 });
-            }
-        }
-        const summary = summarizeMiniBacktestTrades(list, feePct);
-        return calcBacktestFeedback(summary, ctx.pat.conceptKey);
-    };
-}
-
-/**
  * Tek sembolde sıfır-lookahead sinyal geçmiş testi.
  * @returns {{ symbol, barCount, evaluatedBars, contextBars, trades: Object<string, Array> }}
  *   trades[variantId] = [{ entryTime, exitTime, dir, r, rFixed, outcome, score, volRatio }]
@@ -160,11 +134,6 @@ export function runSignalBacktest(bars, opts = {}) {
     if (n < warmup + 10) return out;
 
     const stFull = calcSupertrend(bars, 10, 3.0);
-    const needsBt = variants.some(v => !v.components || v.components.btFeedback !== false);
-    const btTrades = needsBt
-        ? runMiniBacktest(bars, pivotN, calcATR(bars, 14), scaleMode, strictTouches, feePct, { maxLookback: 0 }).allTrades
-        : [];
-    const btProvider = createCausalBtFeedbackProvider(btTrades, feePct);
 
     const vState = variants.map(v => ({
         v,
@@ -202,7 +171,6 @@ export function runSignalBacktest(bars, opts = {}) {
             benchCtx = { benchBars: bWin, benchData: analyzeBenchmark(bWin, { symbol: 'SPY', market: 'ABD / Global Lider' }, false) };
         }
 
-        const fromIdx = Math.max(winStart, t - 750 + 1);
         const ctx = prepareSignalContext(win, {
             timeframe,
             pivotN,
@@ -215,8 +183,7 @@ export function runSignalBacktest(bars, opts = {}) {
             hybridExit4h,
             liveLastBar: false,
             benchCtx,
-            patternGate: gate,
-            btFeedbackProvider: c => btProvider(c, { fromTime: bars[fromIdx].time, nowTime })
+            patternGate: gate
         });
         if (!ctx.pat || ctx.gated || !ctx.plan || ctx.dir !== ctx.pat.breakoutDir) continue;
         out.contextBars++;
