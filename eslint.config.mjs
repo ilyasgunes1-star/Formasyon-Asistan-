@@ -3,7 +3,7 @@ import globals from 'globals';
 // Uygulama derlemesiz, tarayıcıda ES modülü olarak çalışır.
 // Kurallar gerçek hataları yakalamaya odaklıdır (tanımsız ad, import'a atama vb.).
 export default [
-    { ignores: ['node_modules/**', 'tests/e2e/node_modules/**'] },
+    { ignores: ['node_modules/**', 'tests/e2e/node_modules/**', 'tests/rules/node_modules/**'] },
     {
         files: ['js/**/*.js'],
         languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser } },
