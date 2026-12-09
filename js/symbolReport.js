@@ -5,7 +5,7 @@
 // Saf modül: DOM'a ve ağa dokunmaz.
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261209a4';
+import { findPivots } from './indicators.js?v=20261209a5';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;

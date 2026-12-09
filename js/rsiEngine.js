@@ -2,7 +2,7 @@
 // RSI GÖRÜŞ HATTI (LINE-OF-SIGHT) UYUMSUZLUK MOTORU
 // =====================================================================
 
-import { calcWilderRSI, calcEMA } from './indicators.js?v=20261209a4';
+import { calcWilderRSI, calcEMA } from './indicators.js?v=20261209a5';
 
 export function analyzeRSI(bars, period = 14) {
     const n = bars.length;
