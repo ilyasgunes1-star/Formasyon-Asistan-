@@ -18,7 +18,8 @@ import {
     calcTradeStats,
     calcPeriodStats,
     simulateSlotPortfolio,
-    clusterBootstrapAvgR
+    clusterBootstrapAvgR,
+    THRESHOLD_SWEEP
 } from '../js/signalBacktest.js';
 import {
     parseCliArgs,
@@ -221,15 +222,19 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
         fs.writeFileSync(path.join(sub, 'SPY.json'), JSON.stringify(makeSeries({ seed: 30, count, drift: 0.002 })));
         const vix = makeSeries({ seed: 31, count, drift: 0 }).map(b => ({ ...b, open: 18, high: 21, low: 15, close: 15 + (b.close % 12) }));
         fs.writeFileSync(path.join(sub, '_VIX.json'), JSON.stringify(vix));
+        // Günlük SPY üst klasördeki 1D klasöründe: --dir doğrudan 1W alt klasörünü gösterse de bulunmalı
+        fs.mkdirSync(path.join(root, '1D'));
+        fs.writeFileSync(path.join(root, '1D', 'SPY.json'), JSON.stringify(makeSeries({ seed: 32, count: 6000, stepSec: 86400, drift: 0.0004 })));
 
         const outPrefix = path.join(root, 'out', 'abl');
-        const res = await runAblationBenchmark({ dir: root, tf: '1w', workers: 2, window: 300, warmup: 150, out: outPrefix, silent: true });
+        const res = await runAblationBenchmark({ dir: sub, tf: '1w', workers: 2, window: 300, warmup: 150, out: outPrefix, silent: true });
         assert.ok(fs.existsSync(`${outPrefix}.md`) && fs.existsSync(`${outPrefix}.json`));
         const { report, markdown } = res;
         assert.equal(report.meta.mode, 'ablation');
         assert.equal(report.meta.symbolsTested, 3);
         assert.equal(report.meta.benchSymbol, 'SPY');
         assert.equal(report.meta.hasShieldData, true);
+        assert.equal(report.meta.shieldIsDaily, true, 'günlük SPY üst klasörden bulunmalı');
         assert.equal(report.variants.length, buildAblationVariants('1w').length);
         const full = report.variants.find(v => v.id === 'full');
         const adds = report.variants.filter(v => v.group === 'add');
@@ -249,6 +254,10 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
         assert.match(markdown, /Esnek Makro Kalkan/);
         assert.match(markdown, /2023–2026 \(İleri Test\)/);
         assert.match(markdown, /## D\. Slot sınırlı portföy \(4 slot/);
+        assert.match(markdown, /## E\. Eşik hassasiyeti/);
+        const byId = id => report.variants.find(v => v.id === id);
+        assert.deepEqual(byId('thr_70').stats, full.stats, 'eşik 70 = tam sistem');
+        assert.deepEqual(byId('thr_70_noMc').stats, byId('loo_forecastCap').stats, 'eşik 70 MC tavansız = MC tavanı çıkarılmış');
         assert.equal(report.meta.slots, 4);
         assert.ok(full.ci && full.ci.oos && Number.isFinite(full.ci.oos.lo), 'tam sistem GA');
         assert.ok(report.portfolio.some(r => r.rankBy === 'random' && r.randomBand));
@@ -307,4 +316,25 @@ test('signalBacktest: kümeli bootstrap — referansın farkı 0, GA ortalamayı
     assert.ok(ci.full.oos.lo <= mean && mean <= ci.full.oos.hi);
     assert.ok(ci.better.oos.deltaLo > 0.9 && ci.better.oos.deltaHi < 1.1, 'sabit +1 fark');
     assert.equal(ci.full.dev.lo, null, 'işlem olmayan dönemde GA yok');
+});
+
+test('signalBacktest: eşik hassasiyeti varyantları minimum skoru uygular', () => {
+    const variants = buildAblationVariants('1w');
+    const full = variants.find(v => v.id === 'full');
+    for (const thr of THRESHOLD_SWEEP) {
+        const v = variants.find(x => x.id === `thr_${thr}`);
+        const vNoMc = variants.find(x => x.id === `thr_${thr}_noMc`);
+        assert.ok(v && vNoMc, `thr_${thr}`);
+        assert.equal(v.minScore, thr);
+        assert.deepEqual(v.filters, full.filters, 'canlı filtreler korunur');
+        assert.deepEqual(vNoMc.components, { forecastCap: false });
+    }
+    const bars = makeSeries({ seed: 6, count: 640 });
+    const spy = makeSeries({ seed: 40, count: 640, drift: 0.002 });
+    const pick = variants.filter(v => ['full', 'thr_70', 'thr_55', 'thr_80'].includes(v.id));
+    const run = runSignalBacktest(bars, { ...BT_OPTS, symbol: 'AAPL', benchBars: spy, variants: pick });
+    assert.deepEqual(run.trades.thr_70, run.trades.full);
+    for (const tr of run.trades.thr_55) assert.ok(tr.score >= 55);
+    for (const tr of run.trades.thr_80) assert.ok(tr.score >= 80);
+    assert.ok(run.trades.thr_55.length >= 1, 'düşük eşikte işlem olmalı');
 });

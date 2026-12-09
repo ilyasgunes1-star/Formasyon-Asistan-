@@ -27,6 +27,9 @@ import { MIN_BREAKOUT_VOL_RATIO, getTfStrategyRule } from './strategyConfig.js?v
 /** Canlı uygulamanın her zaman diliminde çektiği yaklaşık geçmiş uzunluğu (bar). */
 export const DEFAULT_BACKTEST_WINDOW = Object.freeze({ '1h': 1750, '4h': 1000, '1d': 1260, '1w': 1040 });
 
+/** Eşik hassasiyeti testinde denenen minimum skor seviyeleri (canlı: RADAR_READY_MIN_SCORE). */
+export const THRESHOLD_SWEEP = Object.freeze([55, 60, 65, 70, 75, 80]);
+
 /** Sinyal sonrası (skordan bağımsız) liste filtreleri. */
 export const SIGNAL_FILTERS = Object.freeze([
     { key: 'threshold70', label: `${RADAR_READY_MIN_SCORE}+ Eşiği` },
@@ -58,6 +61,7 @@ const ALL_FILTERS_OFF = Object.freeze(Object.fromEntries(SIGNAL_FILTERS.map(f =>
  *  - extra: Esnek Kalkan (ve TF kuralında yoksa sektör genişliği) eklenmiş tam sistem
  *  - loo: tam sistemden tek bir bileşen/filtre çıkarılmış (leave-one-out)
  *  - add: yalın formasyondan başlayıp bileşenler sırayla eklenen kümülatif seri; son adım tam sisteme eşittir
+ *  - thr: eşik hassasiyeti — canlı filtrelerle THRESHOLD_SWEEP seviyeleri (minScore), Monte Carlo tavanlı ve tavansız
  */
 export function buildAblationVariants(tf = '1d') {
     const live = getLiveSignalFilters(tf);
@@ -93,6 +97,14 @@ export function buildAblationVariants(tf = '1d') {
         if (!live[f.key] || filters[f.key]) continue;
         filters[f.key] = true;
         variants.push({ id: `add_${f.key}`, group: 'add', label: `+ ${f.label}`, components: { ...comps }, filters: { ...filters } });
+    }
+
+    // Eşik hassasiyeti: canlı filtrelerle, farklı minimum skor seviyeleri; ayrıca Monte Carlo tavanı kapalı seri
+    for (const thr of THRESHOLD_SWEEP) {
+        variants.push({ id: `thr_${thr}`, group: 'thr', label: `Eşik ${thr}+`, minScore: thr, components: {}, filters: { ...live } });
+    }
+    for (const thr of THRESHOLD_SWEEP) {
+        variants.push({ id: `thr_${thr}_noMc`, group: 'thr', label: `Eşik ${thr}+ · MC tavanı yok`, minScore: thr, components: { forecastCap: false }, filters: { ...live } });
     }
     return variants;
 }
@@ -244,7 +256,8 @@ export function runSignalBacktest(bars, opts = {}) {
                 scored = scoreSignalContext(ctx, s.v.components);
                 scoreCache.set(s.compsKey, scored);
             }
-            if (f.threshold70 && scored.totalScore < RADAR_READY_MIN_SCORE) continue;
+            const minScore = Number.isFinite(s.v.minScore) ? s.v.minScore : RADAR_READY_MIN_SCORE;
+            if (f.threshold70 && scored.totalScore < minScore) continue;
 
             if (!sim) {
                 sim = simulateBreakoutTradeExits({ bars, entryIdx, dir, entry, sl, tp1, tp2, feePct, stData: stFull });

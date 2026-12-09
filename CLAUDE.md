@@ -17,7 +17,7 @@ GitHub Pages'te `main` dalından doğrudan yayınlanır. Bundler, TypeScript, fr
   ile kapatılabilir (varsayılan = canlı davranış). `tests/signalPipelineLock.test.mjs` taşıma öncesi fonksiyon metnini
   (`tests/fixtures/evaluateRadarBars.legacy.js.txt`) app.js'teki güncel fonksiyonla karşılaştırır; skor davranışını
   bilerek değiştiriyorsan bu eski metni de aynı değişiklikle güncelle.
-- `js/signalBacktest.js` — skor hattının sıfır-lookahead geçmiş testi + ablasyon varyantları;
+- `js/signalBacktest.js` — skor hattının sıfır-lookahead geçmiş testi + ablasyon ve eşik hassasiyeti varyantları;
   `node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation` ile yerel arşivde çalışır.
 - `js/symbolReport.js` — açık sembolün tüm verilerini "Raporu Kopyala" için talimat + okunur metin + JSON'a döker (saf modül).
 - `js/cloudSync.js`, `cloudSyncUtils.js` — Firebase Auth + Firestore senkronizasyonu; `firestore.rules` kuralları.
