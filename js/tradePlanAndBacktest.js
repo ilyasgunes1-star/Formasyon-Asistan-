@@ -732,7 +732,6 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const { highs, lows } = findPivots(bars, pivotN);
     const adxData = calcADX(bars, 14);
     const ema50Arr = calcEMA(bars, 50);
-    const ema200Arr = calcEMA(bars, 200);
     const stData = calcSupertrend(bars, 10, 3.0);
     const trades = [];
     let lastTradeEntryIdx = -999;
