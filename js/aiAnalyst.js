@@ -4,7 +4,7 @@
 // =====================================================================
 
 
-import { getAiAuthBodyFields } from './aiAuth.js?v=20261208b1';
+import { getAiAuthBodyFields } from './aiAuth.js?v=20261209a1';
 export const STORAGE_AI_PROVIDER_KEY = 'fta_ai_provider_v1';
 
 function fmtNum(v, maxDec = 4) {

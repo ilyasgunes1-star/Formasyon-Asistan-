@@ -2,23 +2,23 @@
 // BULUT SENKRONİZASYONU KÖPRÜSÜ (AYARLAR, GÜNLÜK, DENETİM, KARNE, ÇİZİMLER)
 // =====================================================================
 
-import { STORAGE_AI_PROVIDER_KEY } from '../aiAnalyst.js?v=20261208b1';
-import { state } from '../appState.js?v=20261208b1';
-import { STORAGE_DRAWINGS_PREFIX } from '../chartDrawings.js?v=20261208b1';
-import { scheduleSettingsSync } from '../cloudSync.js?v=20261208b1';
-import { sanitizeAiMode, sanitizeForecastHorizon, sanitizeHybridExit4h, sanitizePortfolioBtCfg, sanitizePortfolioProfile, sanitizeRadarPrefs, sanitizeRiskSizingMode } from '../cloudSyncUtils.js?v=20261208b1';
-import { DEFAULT_WORKER_URL, STORAGE_FAV_KEY, STORAGE_RISK_KEY, STORAGE_WORKER_KEY } from '../dataService.js?v=20261208b1';
-import { renderJournalModal, saveJournal } from './journal.js?v=20261208b1';
-import { updateRiskSizingUI } from './riskSizing.js?v=20261208b1';
-import { renderAuditModal, updateAuditCountBadge } from './selfAudit.js?v=20261208b1';
-import { applyToolbarOptsToDom, readToolbarOptsFromDom, saveLocalOpts, saveLocalSupertrendOpt } from './toolbarOptions.js?v=20261208b1';
-import { savePatternReportStore } from '../patternReportCard.js?v=20261208b1';
-import { getRadarUniverse } from '../radarUniverses.js?v=20261208b1';
-import { STORAGE_AUDIT_KEY } from '../selfAuditAgent.js?v=20261208b1';
-import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from '../strategyConfig.js?v=20261208b1';
-import { $ } from '../ui/dom.js?v=20261208b1';
-import { renderBatchBacktestReport, renderFavModalList, renderFavoritesBar, renderForecastCard, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateUI, updateWorkerUi } from '../app.js?v=20261208b1';
-import { renderAiAnalystCard } from './aiAnalystCard.js?v=20261208b1';
+import { STORAGE_AI_PROVIDER_KEY } from '../aiAnalyst.js?v=20261209a1';
+import { state } from '../appState.js?v=20261209a1';
+import { STORAGE_DRAWINGS_PREFIX } from '../chartDrawings.js?v=20261209a1';
+import { scheduleSettingsSync } from '../cloudSync.js?v=20261209a1';
+import { sanitizeAiMode, sanitizeForecastHorizon, sanitizeHybridExit4h, sanitizePortfolioBtCfg, sanitizePortfolioProfile, sanitizeRadarPrefs, sanitizeRiskSizingMode } from '../cloudSyncUtils.js?v=20261209a1';
+import { DEFAULT_WORKER_URL, STORAGE_FAV_KEY, STORAGE_RISK_KEY, STORAGE_WORKER_KEY } from '../dataService.js?v=20261209a1';
+import { renderJournalModal, saveJournal } from './journal.js?v=20261209a1';
+import { updateRiskSizingUI } from './riskSizing.js?v=20261209a1';
+import { renderAuditModal, updateAuditCountBadge } from './selfAudit.js?v=20261209a1';
+import { applyToolbarOptsToDom, readToolbarOptsFromDom, saveLocalOpts, saveLocalSupertrendOpt } from './toolbarOptions.js?v=20261209a1';
+import { savePatternReportStore } from '../patternReportCard.js?v=20261209a1';
+import { getRadarUniverse } from '../radarUniverses.js?v=20261209a1';
+import { STORAGE_AUDIT_KEY } from '../selfAuditAgent.js?v=20261209a1';
+import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from '../strategyConfig.js?v=20261209a1';
+import { $ } from '../ui/dom.js?v=20261209a1';
+import { renderBatchBacktestReport, renderFavModalList, renderFavoritesBar, renderForecastCard, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateUI, updateWorkerUi } from '../app.js?v=20261209a1';
+import { renderAiAnalystCard } from './aiAnalystCard.js?v=20261209a1';
 
 // Buluttan gelen veri uygulanırken true; bu sırada yerel değişiklikler tekrar buluta gönderilmez.
 export let applyingRemoteState = false;

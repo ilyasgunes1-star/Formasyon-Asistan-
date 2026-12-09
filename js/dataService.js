@@ -2,7 +2,7 @@
 // VERİ SERVİSİ (BINANCE ÇOKLU UÇ NOKTA + CLOUDFLARE WORKER / YAHOO + CSV + ÖNBELLEK)
 // =====================================================================
 
-import { summarizeMacroBars } from './impactEngine.js?v=20261208b1';
+import { summarizeMacroBars } from './impactEngine.js?v=20261209a1';
 
 export const STORAGE_WORKER_KEY = 'fta_worker_url';
 export const DEFAULT_WORKER_URL = 'https://yahoo-proxy.ilyasgunes1.workers.dev';

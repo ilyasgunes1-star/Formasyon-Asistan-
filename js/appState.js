@@ -4,10 +4,10 @@
 // nesnenin kendisi yeniden atanmaz, böylece tüm içe aktaranlar aynı referansı görür.
 // =====================================================================
 
-import { STORAGE_WORKER_KEY, DEFAULT_WORKER_URL, STORAGE_SCALE_KEY } from './dataService.js?v=20261208b1';
-import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from './strategyConfig.js?v=20261208b1';
-import { STORAGE_AI_PROVIDER_KEY } from './aiAnalyst.js?v=20261208b1';
-import { loadPatternReportStore } from './patternReportCard.js?v=20261208b1';
+import { STORAGE_WORKER_KEY, DEFAULT_WORKER_URL, STORAGE_SCALE_KEY } from './dataService.js?v=20261209a1';
+import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from './strategyConfig.js?v=20261209a1';
+import { STORAGE_AI_PROVIDER_KEY } from './aiAnalyst.js?v=20261209a1';
+import { loadPatternReportStore } from './patternReportCard.js?v=20261209a1';
 
 export const state = {
     symbol: 'NVDA',
