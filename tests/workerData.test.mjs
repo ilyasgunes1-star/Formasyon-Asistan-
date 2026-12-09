@@ -79,7 +79,8 @@ test('başarısız yanıt önbelleğe alınmaz', async () => {
     assert.equal(r2.res.headers.get('X-Worker-Cache'), null);
 });
 
-test('YZ ucu Origin olmadan hâlâ reddedilir', async () => {
-    const res = await worker.fetch(new Request('https://worker.example/ai-status'), {});
-    assert.equal(res.status, 403);
+test('yapay zeka uçları kaldırıldı: Worker kodu YZ sağlayıcılarına bağlanmaz', async () => {
+    assert.doesNotMatch(WORKER_CODE, /ai-analyze|ai-status|GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|idToken/);
+    const r = await get('/ai-status', APP_ORIGIN);
+    assert.doesNotMatch(r.text, /providers/);
 });

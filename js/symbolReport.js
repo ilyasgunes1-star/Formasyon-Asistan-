@@ -1,11 +1,11 @@
 // =====================================================================
-// YAPAY ZEKA ANALİST MOTORU (CLOUDFLARE WORKER -> GEMINI / OPENAI)
-// SEZGİSEL PİYASA OKUMA + GİZLİ FIRSAT & KÖR NOKTA RADARI
+// SEMBOL RAPORU (YAPAY ZEKA SOHBETİNE KOPYALANACAK VERİ PAKETİ)
+// Açık sembolün tüm teknik verilerini ve sistemin ürettiği tüm sonuçları
+// kısa bir talimat + okunur Türkçe bölümler + tam JSON paketi olarak metne döker.
+// Saf modül: DOM'a ve ağa dokunmaz.
 // =====================================================================
 
-
-import { getAiAuthBodyFields } from './aiAuth.js?v=20261209a2';
-export const STORAGE_AI_PROVIDER_KEY = 'fta_ai_provider_v1';
+import { findPivots } from './indicators.js?v=20261209a2';
 
 function fmtNum(v, maxDec = 4) {
     if (!Number.isFinite(v)) return null;
@@ -253,9 +253,9 @@ export function extractMarketTapeIntuition(bars = [], analysis = null) {
 
 /**
  * Canlı grafik, formasyon, indikatör, mum şeridi sezgiselliği, backtest ve haber durumunu
- * yapay zekaya gönderilecek temiz, deterministik ve kompakt bir özete dönüştürür.
+ * temiz, deterministik ve kompakt bir özete dönüştürür.
  */
-export function buildAnalystContext({
+export function buildSymbolContext({
     symbol = '',
     symbolInfo = null,
     timeframe = '1d',
@@ -500,83 +500,265 @@ export function buildAnalystContext({
 }
 
 /**
- * Analist bağlamından Gemini ve OpenAI ile birebir uyumlu,
- * sezgisel piyasa okuma odaklı sistem + kullanıcı istemlerini üretir.
+ * Son ham swing tepe/dip (pivot) yapısını çıkarır.
+ * Formasyon motoru formasyon bulamasa bile ham fiyat yapısını rapora taşır.
  */
-export function buildAnalystPrompts(context) {
-    const systemPrompt = [
-        'Sen 20 yıllık ekran tecrübesine sahip, piyasa psikolojisini, büyük oyuncu izlerini (kurumsal birikim/dağıtım, stop avı, sahte kırılım) ve ikinci dereceden riskleri okuyabilen sezgisel bir Türk teknik analiz ustasısın.',
-        'Sana verilen JSON verisi bir teknik analiz uygulamasının canlı ölçümlerini ve son 10 mumun şerit (tape) izlerini içerir.',
-        'Görevin sadece ekrandaki puanı papağan gibi tekrar etmek DEĞİL; kullanıcının ilk bakışta fark edemeyeceği gizli fırsatları, kör noktaları ve alternatif senaryoyu ortaya çıkarmaktır.',
-        'Kurallar:',
-        '1. YALNIZCA verilen verideki sayıları ve gerçekleri kullan. Asla uydurma fiyat, destek/direnç veya haber ekleme.',
-        '2. Sade, akıcı, gündelik Türkçe kullan; gereksiz İngilizce finans jargonu yerine herkesin anlayacağı net ifadeler kur.',
-        '3. marketTapeIntuition bölümünü özellikle dikkatli oku:',
-        '   - Üst/alt fitil baskısı (gizli satıcı mı var yoksa dipler sessizce toplanıyor mu?)',
-        '   - Üst üste 4+ aynı renk mum (kısa vadeli yorulma riski)',
-        '   - EMA50/EMA200\'den aşırı kopma (%12+ esneme = lastik bandı geri çekilme riski)',
-        '   - 200 barlık büyük tavan/tabana yakınlık (hedefe varmadan sert tavana çarpma veya dip dönüş fırsatı)',
-        '   - Volatilite sıkışması (<0.75 = patlamaya hazır yay enerjisi)',
-        '   - Fiyat-hacim uyumsuzluğu (hacimsiz yükseliş veya yatayda yüksek hacimli sessiz birikim)',
-        '   - Kapanmamış fiyat boşlukları (gap mıknatısı) ve psikolojik yuvarlak sayı / stop avı riski',
-        '4. Karar disiplini:',
-        '   - Kırılım yoksa, mum kapanmadıysa, geç giriş/TP1 görüldü durumundaysa, zıt mum/düşük R:R/POC duvarı varsa veya gizli tuzak ağır basıyorsa kolayca "GİR" deme; "BEKLE" veya "PAS GEÇ" öner.',
-        '   - Bilanço 5 gün içindeyse veya olumsuz haber yoğunluğu varsa bunu mutlaka kör noktalarda/risklerde vurgula.',
-        '5. SADECE geçerli JSON nesnesi döndür; başka metin veya markdown bloğu ekleme. Şema:',
-        '{',
-        '  "decision": "GİR" | "BEKLE" | "PAS GEÇ",',
-        '  "confidence": "Yüksek" | "Orta" | "Düşük",',
-        '  "headline": "Tek cümlelik çarpıcı ve net başlık (en fazla 95 karakter)",',
-        '  "summary": "2-3 cümlelik piyasa psikolojisi ve genel değerlendirme",',
-        '  "strengths": ["En fazla 3 kısa ve net güçlü yan"],',
-        '  "risks": ["En fazla 3 kısa ve net açık risk"],',
-        '  "hiddenOpportunities": ["Kullanıcının gözden kaçırabileceği 1-3 gizli fırsat veya asimetrik avantaj (sessiz birikim, sıkışan yay enerjisi, gap mıknatısı, gizli göreceli güç, dip emilimi vb.)"],',
-        '  "blindSpots": ["Kullanıcının fark etmeyebileceği 1-3 kör nokta veya gizli tuzak (EMA\'dan aşırı kopma, üst fitillerde gizli satış, hemen önündeki büyük tavan, stop avı riski, hacimsiz yükseliş, yaklaşan bilanço vb.)"],',
-        '  "alternativeScenario": "B Planı: Eğer beklenen yön çalışmazsa veya tuzak çıkarsa hangi seviye bunu doğrular ve karşı yönde / daha iyi fiyattan nasıl bir fırsat doğar? (1-2 net cümle)",',
-        '  "actionPlan": "Giriş, stop ve hedef yönetimi için 1-2 cümlelik somut uygulama notu",',
-        '  "newsNote": "Haber, bilanço veya piyasa rüzgarı hakkında 1 cümlelik not (ilgili veri yoksa boş string)"',
-        '}'
-    ].join('\n');
+export function extractRecentSwingPivots(bars = [], maxPivots = 16) {
+    if (!Array.isArray(bars) || bars.length < 15) {
+        return { count: 0, pivots: [], structureHint: 'Yetersiz bar' };
+    }
+    const n = bars.length;
+    const lookback = Math.min(n, 180);
+    const slice = bars.slice(n - lookback);
+    const { highs, lows } = findPivots(slice, 3);
+    const merged = [
+        ...highs.map(p => ({ type: 'H', idx: p.idx, price: p.price })),
+        ...lows.map(p => ({ type: 'L', idx: p.idx, price: p.price }))
+    ].sort((a, b) => a.idx - b.idx);
 
-    const userPrompt = `Aşağıdaki canlı analiz ve mum şeridi (tape) verisini tecrübeli bir analist sezgiselliğiyle değerlendir, gizli fırsatları ve kör noktaları ortaya çıkarıp istenen JSON formatında Türkçe rapor üret:\n\n${JSON.stringify(context)}`;
-    return { systemPrompt, userPrompt };
+    const recent = merged.slice(-Math.max(4, maxPivots));
+    const formatted = recent.map((p, i) => {
+        const prev = i > 0 ? recent[i - 1] : null;
+        const chgPct = prev && prev.price > 0
+            ? Number((((p.price - prev.price) / prev.price) * 100).toFixed(2))
+            : null;
+        return {
+            type: p.type,
+            barsAgo: (slice.length - 1) - p.idx,
+            price: fmtNum(p.price),
+            chgFromPrevPct: chgPct
+        };
+    });
+
+    const lastHighs = recent.filter(p => p.type === 'H').slice(-2);
+    const lastLows = recent.filter(p => p.type === 'L').slice(-2);
+    let structureHint = 'Karışık / Yatay salınım';
+    if (lastHighs.length === 2 && lastLows.length === 2) {
+        const hh = lastHighs[1].price > lastHighs[0].price;
+        const hl = lastLows[1].price > lastLows[0].price;
+        const lh = lastHighs[1].price < lastHighs[0].price;
+        const ll = lastLows[1].price < lastLows[0].price;
+        if (hh && hl) structureHint = 'Yükselen Tepe + Yükselen Dip (Boğa Yapısı)';
+        else if (lh && ll) structureHint = 'Alçalan Tepe + Alçalan Dip (Ayı Yapısı)';
+        else if (lh && hl) structureHint = 'Daralan Sıkışma (Alçalan Tepe + Yükselen Dip)';
+        else if (hh && ll) structureHint = 'Genişleyen Oynaklık (Yükselen Tepe + Alçalan Dip)';
+    }
+
+    return {
+        count: formatted.length,
+        pivots: formatted,
+        structureHint
+    };
+}
+
+function pickNum(v, dec = 2) {
+    return Number.isFinite(v) ? Number(v.toFixed(dec)) : null;
+}
+
+function summarizeImpactFactors(imp) {
+    if (!imp || !Array.isArray(imp.factors)) return [];
+    return imp.factors.map(f => ({
+        title: f.title || '',
+        polarity: f.polarity || 'neutral',
+        points: Number.isFinite(f.points) ? f.points : null,
+        detail: f.detailVal || null,
+        reason: f.reasonTr || null
+    }));
+}
+
+function summarizeRawHeadlines(impactFeed) {
+    const list = impactFeed && impactFeed.newsData && Array.isArray(impactFeed.newsData.headlines)
+        ? impactFeed.newsData.headlines
+        : [];
+    return list.slice(0, 10).map(h => ({
+        title: String(h.title || '').trim(),
+        publisher: String(h.publisher || '').trim() || null,
+        ageHours: Number.isFinite(h.ageHours) ? Math.round(h.ageHours) : null
+    })).filter(h => h.title);
+}
+
+function summarizeAdaptiveRisk(ar) {
+    if (!ar) return null;
+    return {
+        label: ar.badgeLabel || null,
+        multiplier: Number.isFinite(ar.multiplier) ? ar.multiplier : null,
+        baseRiskPct: Number.isFinite(ar.baseRiskPct) ? ar.baseRiskPct : null,
+        suggestedRiskPct: Number.isFinite(ar.suggestedRiskPct) ? ar.suggestedRiskPct : null,
+        atrPct: pickNum(ar.atrPct),
+        mtfBrake: Boolean(ar.mtfBrake),
+        volBrake: Boolean(ar.volBrake),
+        eliteBoost: Boolean(ar.eliteBoost),
+        reason: ar.reasonTr || null
+    };
+}
+
+function summarizePositionSizing(sz, cfg = {}) {
+    if (!sz) return null;
+    return {
+        mode: cfg.mode || null,
+        equity: Number.isFinite(cfg.equity) ? cfg.equity : null,
+        riskPct: Number.isFinite(cfg.riskPct) ? cfg.riskPct : null,
+        quantity: Number.isFinite(sz.qty) ? Number(sz.qty.toFixed(4)) : null,
+        riskAmount: pickNum(sz.riskAmount),
+        tp1Profit: pickNum(sz.tp1Profit),
+        tp2Profit: pickNum(sz.tp2Profit)
+    };
+}
+
+function summarizeOptionsPlan(opt) {
+    if (!opt) return null;
+    return {
+        status: opt.status || null,
+        badge: opt.badge || null,
+        direction: opt.direction || null,
+        strategy: opt.strategy || null,
+        dte: opt.dteLabel || null,
+        delta: opt.deltaLabel || null,
+        timeStop: opt.timeStopLabel || null,
+        hv20Pct: Number.isFinite(opt.hv20) ? opt.hv20 : null,
+        hv60Pct: Number.isFinite(opt.hv60) ? opt.hv60 : null,
+        hvRatio: Number.isFinite(opt.hvRatio) ? opt.hvRatio : null,
+        pricing: opt.pricingLabel || null,
+        pricingDetail: opt.pricingDetail || null,
+        stockStop: fmtNum(opt.stockStop),
+        stockTp1: fmtNum(opt.stockTp1),
+        maxRiskR: Number.isFinite(opt.maxRiskR) ? opt.maxRiskR : null,
+        summary: opt.summary || null
+    };
+}
+
+function summarizeRegime(r, flex) {
+    if (!r && !flex) return null;
+    const idx = x => (x ? {
+        symbol: x.symbol || null,
+        aboveEma50: x.above50 === true,
+        distToEma50Pct: Number.isFinite(x.dist50Pct) ? x.dist50Pct : null
+    } : null);
+    return {
+        verdict: r ? (r.badge || null) : null,
+        guidance: r ? (r.guidance || null) : null,
+        optionsNote: r ? (r.optionsNote || null) : null,
+        spy: r ? idx(r.spy) : null,
+        qqq: r ? idx(r.qqq) : null,
+        vix: r && r.vix ? {
+            value: Number.isFinite(r.vix.close) ? r.vix.close : null,
+            label: r.vix.label || null,
+            band: r.vix.band || null
+        } : null,
+        flexibleMacroShield: flex ? {
+            badge: flex.badge || null,
+            summary: flex.summary || null
+        } : null
+    };
+}
+
+function summarizeSector(sec) {
+    if (!sec) return null;
+    return {
+        etf: sec.etf || null,
+        name: sec.name || null,
+        rank: Number.isFinite(sec.rank) ? sec.rank : null,
+        tier: sec.tier || null,
+        rs20VsSpyPct: Number.isFinite(sec.rs20) ? sec.rs20 : null,
+        badge: sec.fullBadge || null,
+        note: sec.tip || null
+    };
+}
+
+function summarizeRecentBars(bars, count = 30) {
+    if (!Array.isArray(bars) || !bars.length) return [];
+    return bars.slice(-count).map(b => ({
+        time: Number.isFinite(b.time) ? new Date(b.time * 1000).toISOString().slice(0, 16).replace('T', ' ') : null,
+        open: fmtNum(b.open),
+        high: fmtNum(b.high),
+        low: fmtNum(b.low),
+        close: fmtNum(b.close),
+        volume: Number.isFinite(b.volume) ? Math.round(b.volume) : null
+    }));
 }
 
 /**
- * Herhangi bir harici yapay zeka sohbetine (Gemini, ChatGPT, Claude vb.)
- * doğrudan yapıştırılabilecek okunaklı, eksiksiz ve sezgisel Türkçe analiz paketi üretir.
+ * Açık sembol için uygulamanın ürettiği tüm verileri tek bir JSON uyumlu pakette toplar.
+ * Eksik parçalar null kalır; hiçbir alan uydurulmaz.
  */
-export function buildChatExportPrompt(context) {
-    const c = context || {};
+export function buildSymbolReport({
+    symbol = '',
+    symbolInfo = null,
+    timeframe = '1d',
+    source = '',
+    scaleMode = 'log',
+    bars = [],
+    analysis = null,
+    mtfData = null,
+    benchData = null,
+    impactFeed = null,
+    patternReportCard = null,
+    positionSizing = null,
+    sizingConfig = null,
+    optionsPlan = null,
+    usRegime = null,
+    flexibleMacroShield = null,
+    sector = null,
+    generatedAt = new Date().toISOString()
+} = {}) {
+    const ctx = buildSymbolContext({
+        symbol, symbolInfo, timeframe, source, scaleMode, bars, analysis, mtfData, benchData, impactFeed
+    });
+    const a = analysis || {};
+    const imp = a.impactReport || null;
+    return {
+        generatedAt,
+        ...ctx,
+        swingPivots: extractRecentSwingPivots(bars, 16),
+        impactFactors: summarizeImpactFactors(imp),
+        impactVerdict: imp ? (imp.verdictLabel || null) : null,
+        rawHeadlines: summarizeRawHeadlines(impactFeed),
+        adaptiveRisk: summarizeAdaptiveRisk(a.adaptiveRisk),
+        positionSizing: summarizePositionSizing(positionSizing, sizingConfig || {}),
+        optionsPlan: summarizeOptionsPlan(optionsPlan),
+        usRegime: summarizeRegime(usRegime, flexibleMacroShield),
+        sector: summarizeSector(sector),
+        patternReportCard: patternReportCard || null,
+        recentBars: summarizeRecentBars(bars, 30)
+    };
+}
+
+export const SYMBOL_REPORT_INSTRUCTION = [
+    'Aşağıda kendi teknik analiz uygulamamdan aldığım canlı verileri paylaşıyorum.',
+    'Bu verilere göre formasyonu, riskleri ve işlem planını değerlendir.',
+    'Yalnızca bu verilere dayan, olmayan fiyat veya rakam uydurma; sade Türkçe ile kararını (GİR / BEKLE / PAS GEÇ), güçlü yanları, açık riskleri ve planın zayıf noktalarını yaz.',
+    'Web araman açıksa bu sembolle ilgili güncel kritik haber veya bilanço gelişmesi olup olmadığını da kısaca kontrol et.'
+].join('\n');
+
+/**
+ * Raporu, yapay zeka sohbetine yapıştırılacak düz metne çevirir:
+ * kısa talimat + okunur Türkçe bölümler + tam JSON paketi.
+ */
+export function buildSymbolReportText(report) {
+    const c = report || {};
     const lines = [];
     const signPct = v => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v}%` : '-');
     const valOrDash = v => (v !== null && v !== undefined && v !== '' ? String(v) : '-');
+    const signR = v => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v}R` : '-');
 
-    lines.push('Sen 20 yıllık ekran tecrübesine sahip, risk yönetimini her şeyin önüne koyan, piyasa psikolojisini ve büyük oyuncu izlerini okuyabilen sezgisel bir teknik analiz uzmanısın.');
-    lines.push('Aşağıda benim teknik analiz sistemimden alınmış canlı verileri, son mumların şerit izlerini, geçmiş başarı karnesini ve güncel haberleri paylaşıyorum.');
-    lines.push('Lütfen yalnızca bu gerçek verilere dayanarak (uydurma fiyat eklemeden) sade, net Türkçe ile şu başlıklar altında değerlendirme yap:');
-    lines.push('1. Karar: GİR / BEKLE / PAS GEÇ (ve güven seviyesi)');
-    lines.push('2. Güçlü Yanlar ve Açık Riskler');
-    lines.push('3. Gözden Kaçabilecek Gizli Fırsatlar (sessiz birikim, sıkışan enerji, boşluk mıknatısı, göreceli güç vb.)');
-    lines.push('4. Kör Noktalar & Gizli Tuzaklar (üst fitilde gizli satış, ortalamadan aşırı kopma, büyük tavan, stop avı, bilanço riski vb.)');
-    lines.push('5. Somut Uygulama Notu ve B Planı (beklenen yön çalışmazsa hangi seviye tuzağı onaylar?)');
-    lines.push('6. Web araman açıksa, bu şirket/varlık hakkında bugün çıkan kritik son dakika haberi veya bilanço/sektör katalizörü olup olmadığını da kısaca kontrol et.');
+    lines.push(SYMBOL_REPORT_INSTRUCTION);
     lines.push('');
     const symHeader = c.symbolName && c.symbolName !== c.symbol
         ? `${valOrDash(c.symbol)} — ${c.symbolName} (${valOrDash(c.timeframe)})`
         : `${valOrDash(c.symbol)} (${valOrDash(c.timeframe)})`;
     const metaTags = [c.exchange, c.assetType, c.currency ? `Para Birimi: ${c.currency}` : null].filter(Boolean).join(' · ');
-    lines.push(`=== CANLI ANALİZ PAKETİ: ${symHeader} ===`);
+    lines.push(`=== SEMBOL RAPORU: ${symHeader} ===`);
+    if (c.generatedAt) lines.push(`• Rapor Zamanı (UTC): ${c.generatedAt}`);
     if (metaTags) lines.push(`• Sembol Bilgisi: ${metaTags}`);
     lines.push(`• Son Fiyat: ${valOrDash(c.lastPrice)}${c.currency ? ` ${c.currency}` : ''} (Son mum: ${signPct(c.lastBarChangePct)}) | Ölçek: ${c.scaleMode === 'lin' ? 'Lineer' : 'Logaritmik'} | Kaynak: ${valOrDash(c.source)}`);
-    lines.push(`• Son Mum Durumu: ${c.liveUnclosedBar ? 'Henüz kapanmamış canlı mum (dikkat!)' : 'Kapanmış mum'}`);
+    lines.push(`• Son Mum Durumu: ${c.liveUnclosedBar ? 'Henüz kapanmamış canlı mum' : 'Kapanmış mum'}`);
 
     if (c.scores) {
         const sc = c.scores;
         const reasonStr = Array.isArray(sc.capReasons) && sc.capReasons.length ? `: ${sc.capReasons.join(', ')}` : '';
         const capTxt = sc.capped ? ` (Ham puan ${sc.rawBeforeCaps}, kural tavanı uygulandı${reasonStr})` : '';
         lines.push(`• Birleşik Güven Skoru: ${sc.total} / 100${capTxt}`);
-        lines.push(`  - Kırılım: Formasyon ${sc.pattern}/35 | Mum & Hacim ${sc.candle}/35 (Etki: ${sc.candleMod}) | RSI ${sc.rsi}/30 | Üst Z.D. ${sc.mtfMod} | Endeks ${sc.benchMod} | Kalite ${sc.qualityMod} | Dış Etki ${sc.impactMod}`);
+        lines.push(`  - Formasyon ${sc.pattern}/35 | Mum & Hacim ${sc.candle}/35 (Etki: ${sc.candleMod}) | RSI ${sc.rsi}/30 | Üst Z.D. ${sc.mtfMod} | Endeks ${sc.benchMod} | Kalite ${sc.qualityMod} | Dış Etki ${sc.impactMod}`);
     }
 
     lines.push('');
@@ -584,40 +766,50 @@ export function buildChatExportPrompt(context) {
     if (c.pattern) {
         const p = c.pattern;
         lines.push(`• Formasyon: ${p.name} | Yön: ${p.direction} | Durum: ${p.state}`);
-        lines.push(`• Kalite: %${valOrDash(p.qualityPct)} | Uzunluk: ${valOrDash(p.barCount)} bar | Retest: ${p.retestConfirmed ? 'Onaylı' : 'Yok'} | Güçlü Kırılım Kapanışı: ${p.strongBreakoutClose ? 'Evet' : 'Hayır'}${p.weakCloseTrap ? ' | ⚠ Zayıf Kapanış Tuzağı' : ''}${p.liquiditySweep ? ' | Likidite Süpürme Var' : ''}`);
+        lines.push(`• Kalite: %${valOrDash(p.qualityPct)} | Uzunluk: ${valOrDash(p.barCount)} bar | Retest: ${p.retestConfirmed ? 'Onaylı' : 'Yok'} | Güçlü Kırılım Kapanışı: ${p.strongBreakoutClose ? 'Evet' : 'Hayır'}${p.weakCloseTrap ? ' | Zayıf Kapanış Tuzağı' : ''}${p.liquiditySweep ? ' | Likidite Süpürme Var' : ''}`);
     } else {
         lines.push('• Aktif temiz formasyon tespit edilmedi.');
     }
-    if (c.candle) {
-        lines.push(`• Mum Teyidi: ${c.candle.name} (${c.candle.conflictWithPattern ? '⚠ Formasyonla ZIT yönde!' : 'Uyumlu'})`);
-    } else {
-        lines.push('• Mum Teyidi: Yok');
+    lines.push(c.candle
+        ? `• Mum Teyidi: ${c.candle.name} (${c.candle.conflictWithPattern ? 'Formasyonla ZIT yönde' : 'Uyumlu'})`
+        : '• Mum Teyidi: Yok');
+    if (c.swingPivots && c.swingPivots.count > 0) {
+        const pv = c.swingPivots.pivots.slice(-8).map(x => `${x.type === 'H' ? 'Tepe' : 'Dip'} ${x.price} (${x.barsAgo} bar önce)`);
+        lines.push(`• Swing Yapısı: ${c.swingPivots.structureHint} | Son pivotlar: ${pv.join(', ')}`);
     }
 
     lines.push('');
-    lines.push('--- İŞLEM PLANI ---');
+    lines.push('--- İŞLEM PLANI & RİSK ---');
     if (c.tradePlan) {
         const pl = c.tradePlan;
         const anchorTxt = pl.slAnchor ? ` | Çapa: ${pl.slAnchor}` : '';
         lines.push(`• Yön: ${pl.direction} | Giriş: ${valOrDash(pl.entry)} | Stop-Loss: ${valOrDash(pl.stopLoss)} (Mesafe: %${valOrDash(pl.stopDistancePct)}${anchorTxt})`);
-        lines.push(`• Hedef 1 (TP1): ${valOrDash(pl.tp1)} (R:R 1:${valOrDash(pl.rr1)}) | Hedef 2 (TP2): ${valOrDash(pl.tp2)} (R:R 1:${valOrDash(pl.rr2)})${pl.lowRR ? ' | ⚠ Düşük R:R (<1:1.5)' : ''}`);
+        lines.push(`• Hedef 1 (TP1): ${valOrDash(pl.tp1)} (R:R 1:${valOrDash(pl.rr1)}) | Hedef 2 (TP2): ${valOrDash(pl.tp2)} (R:R 1:${valOrDash(pl.rr2)})${pl.lowRR ? ' | Düşük R:R (<1:1.5)' : ''}`);
         if (pl.priceStatusText) lines.push(`• Güncel Fiyat Konumu: ${pl.priceStatusText}`);
         if (pl.trailingRunner) {
             const tr = pl.trailingRunner;
             const lockedTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kâr kilitli)` : ' (Başabaş tabanı)';
-            lines.push(`• TP1 (%20) Sonrası Kalan %80 Takip (${tr.method}): Canlı Takip Stopu ${valOrDash(tr.activeStop)}${lockedTxt} | Supertrend Çizgisi: ${valOrDash(tr.supertrendLine)} (${tr.aligned ? 'Yönle uyumlu' : 'Ters yönde'})`);
+            lines.push(`• TP1 Sonrası Takip (${tr.method}): Canlı Takip Stopu ${valOrDash(tr.activeStop)}${lockedTxt} | Supertrend Çizgisi: ${valOrDash(tr.supertrendLine)} (${tr.aligned ? 'Yönle uyumlu' : 'Ters yönde'})`);
         }
     } else {
         lines.push('• Aktif işlem planı oluşmadı.');
     }
+    if (c.adaptiveRisk) {
+        const ar = c.adaptiveRisk;
+        lines.push(`• Adaptif Risk: ${valOrDash(ar.label)} | Önerilen risk %${valOrDash(ar.suggestedRiskPct)} (taban %${valOrDash(ar.baseRiskPct)})${ar.reason ? ` | ${ar.reason}` : ''}`);
+    }
+    if (c.positionSizing) {
+        const ps = c.positionSizing;
+        lines.push(`• Pozisyon Boyutu: ${valOrDash(ps.quantity)} adet | Risk tutarı ${valOrDash(ps.riskAmount)} | TP1 kârı ${valOrDash(ps.tp1Profit)} | TP2 kârı ${valOrDash(ps.tp2Profit)}`);
+    }
 
     lines.push('');
-    lines.push('--- GÖSTERGELER & ÜST ZAMAN DİLİMİ ---');
+    lines.push('--- GÖSTERGELER, ÜST ZAMAN DİLİMİ & PİYASA ---');
     if (c.indicators) {
         const ind = c.indicators;
         lines.push(`• RSI: ${valOrDash(ind.rsiValue)} (${valOrDash(ind.rsiZone)})${ind.rsiDivergences && ind.rsiDivergences.length ? ` | Uyumsuzluk: ${ind.rsiDivergences.join(', ')}` : ''}`);
-        lines.push(`• ADX: ${valOrDash(ind.adxValue)} (${valOrDash(ind.adxRegime)}) | Sıkışma (Squeeze): ${ind.squeezeOn ? 'Aktif' : 'Yok'} | VCP Daralma: ${ind.vcpConfirmed ? 'Evet' : 'Hayır'}`);
-        lines.push(`• Hacim & Yapı: VWAP ${ind.vwapAligned ? 'Uyumlu' : 'Nötr/Ters'} | OBV ${ind.obvAligned ? 'Destekli' : 'Nötr/Ters'} | POC Duvarı Engeli: ${ind.pocWallBlocked ? '⚠ VAR' : 'Yok'}${ind.marketStructureEvent ? ` | Piyasa Yapısı: ${ind.marketStructureEvent}` : ''}${ind.relativeStrengthLabel ? ` | Göreceli Güç: ${ind.relativeStrengthLabel}` : ''}`);
+        lines.push(`• ADX: ${valOrDash(ind.adxValue)} (${valOrDash(ind.adxRegime)}) | Sıkışma (Squeeze): ${ind.squeezeOn ? 'Aktif' : 'Yok'} | VCP Daralma: ${ind.vcpConfirmed ? 'Evet' : 'Hayır'}${ind.trendStage ? ` | Trend Evresi: ${ind.trendStage}` : ''}`);
+        lines.push(`• Hacim & Yapı: VWAP ${ind.vwapAligned ? 'Uyumlu' : 'Nötr/Ters'} | OBV ${ind.obvAligned ? 'Destekli' : 'Nötr/Ters'} | POC Duvarı Engeli: ${ind.pocWallBlocked ? 'VAR' : 'Yok'}${ind.marketStructureEvent ? ` | Piyasa Yapısı: ${ind.marketStructureEvent}` : ''}${ind.relativeStrengthLabel ? ` | Göreceli Güç: ${ind.relativeStrengthLabel}` : ''}`);
     }
     if (c.upperTimeframe) {
         const u = c.upperTimeframe;
@@ -626,298 +818,115 @@ export function buildChatExportPrompt(context) {
     if (c.benchmark) {
         lines.push(`• Lider Endeks (${valOrDash(c.benchmark.symbol)}): Trend ${valOrDash(c.benchmark.trend)} (20 bar: ${signPct(c.benchmark.chg20Pct)})`);
     }
+    if (c.usRegime) {
+        const r = c.usRegime;
+        const idxTxt = x => (x ? `${x.symbol} ${x.aboveEma50 ? 'EMA50 üstü' : 'EMA50 altı'} (${signPct(x.distToEma50Pct)})` : null);
+        const parts = [idxTxt(r.spy), idxTxt(r.qqq), r.vix ? `VIX ${valOrDash(r.vix.value)} (${valOrDash(r.vix.label)})` : null].filter(Boolean);
+        if (r.verdict) lines.push(`• ABD Piyasa Rejimi: ${r.verdict}${parts.length ? ` | ${parts.join(' | ')}` : ''}`);
+        if (r.guidance) lines.push(`  - ${r.guidance}`);
+        if (r.flexibleMacroShield) lines.push(`• Esnek Makro Kalkan: ${valOrDash(r.flexibleMacroShield.badge)}${r.flexibleMacroShield.summary ? ` — ${r.flexibleMacroShield.summary}` : ''}`);
+    }
+    if (c.sector) {
+        lines.push(`• Sektör: ${valOrDash(c.sector.badge)} | 20 günlük SPY'a göre güç: ${signPct(c.sector.rs20VsSpyPct)}`);
+    }
 
     if (c.marketTapeIntuition) {
         const mt = c.marketTapeIntuition;
         lines.push('');
-        lines.push('--- SEZGİSEL PİYASA İZLERİ (MUM ŞERİDİ & KONUM) ---');
-        if (mt.streak) {
-            lines.push(`• Mum Serisi: Son ${mt.streak.count} mum üst üste ${mt.streak.dir === 'green' ? 'yeşil (yükseliş)' : 'kırmızı (düşüş)'}`);
-        }
-        if (mt.wickPressureLast6) {
-            lines.push(`• Son 6 Mum Fitil Baskısı: ${mt.wickPressureLast6.upperRejects} üst fitil satışı / ${mt.wickPressureLast6.lowerAbsorbs} alt fitil dip emilimi`);
-        }
-        if (mt.emaStretch) {
-            lines.push(`• Ortalamadan Uzaklık: EMA50 (${valOrDash(mt.emaStretch.ema50)}) farkı ${signPct(mt.emaStretch.distFromEma50Pct)} | EMA200 (${valOrDash(mt.emaStretch.ema200)}) farkı ${signPct(mt.emaStretch.distFromEma200Pct)}`);
-        }
+        lines.push('--- MUM ŞERİDİ & KONUM İZLERİ ---');
+        if (mt.streak) lines.push(`• Mum Serisi: Son ${mt.streak.count} mum üst üste ${mt.streak.dir === 'green' ? 'yeşil' : 'kırmızı'}`);
+        if (mt.wickPressureLast6) lines.push(`• Son 6 Mum Fitil Baskısı: ${mt.wickPressureLast6.upperRejects} üst fitil satışı / ${mt.wickPressureLast6.lowerAbsorbs} alt fitil dip emilimi`);
+        if (mt.emaStretch) lines.push(`• Ortalamadan Uzaklık: EMA50 (${valOrDash(mt.emaStretch.ema50)}) farkı ${signPct(mt.emaStretch.distFromEma50Pct)} | EMA200 (${valOrDash(mt.emaStretch.ema200)}) farkı ${signPct(mt.emaStretch.distFromEma200Pct)}`);
         if (mt.macroRange200) {
             const mr = mt.macroRange200;
             lines.push(`• Son 200 Bar Konumu: Aralığın %${valOrDash(mr.rangePosPct)}'inde | Büyük Tavan: ${valOrDash(mr.majorHigh)} (%${valOrDash(mr.distToMajorHighPct)} yukarıda) | Büyük Taban: ${valOrDash(mr.majorLow)} (%${valOrDash(mr.distToMajorLowPct)} aşağıda)`);
         }
-        if (Number.isFinite(mt.volatilityCompressionRatio)) {
-            lines.push(`• Volatilite Sıkışma Oranı (5 bar / 20 bar): ${mt.volatilityCompressionRatio}x ${mt.volatilityCompressionRatio < 0.75 ? '(yay sıkışmış, sert hareket potansiyeli)' : mt.volatilityCompressionRatio > 1.45 ? '(aşırı genişleme / yorulma riski)' : '(normal)'}`);
-        }
+        if (Number.isFinite(mt.volatilityCompressionRatio)) lines.push(`• Volatilite Sıkışma Oranı (5 bar / 20 bar): ${mt.volatilityCompressionRatio}x`);
         if (mt.volumePriceAnomaly) lines.push(`• Fiyat-Hacim Anomalisi: ${mt.volumePriceAnomaly}`);
         if (mt.unfilledGaps && mt.unfilledGaps.length) {
-            const gapTxt = mt.unfilledGaps.map(g => `${g.from}-${g.to} (${signPct(g.distPct)})`).join(', ');
-            lines.push(`• Kapanmamış Fiyat Boşlukları (Gap Mıknatısı): ${gapTxt}`);
+            lines.push(`• Kapanmamış Fiyat Boşlukları: ${mt.unfilledGaps.map(g => `${g.from}-${g.to} (${signPct(g.distPct)})`).join(', ')}`);
         }
         if (mt.roundNumberNote) lines.push(`• Psikolojik Seviye Notu: ${mt.roundNumberNote}`);
-        if (Array.isArray(mt.recentTape) && mt.recentTape.length) {
-            const last5 = mt.recentTape.slice(-5).map(t =>
-                `${t.barsAgo === 0 ? 'Son' : `-${t.barsAgo}`}: ${signPct(t.chgPct)} (Kapanış gücü %${t.clvPct}, ÜstFitil %${t.upWickPct}, AltFitil %${t.dnWickPct}${t.rvol !== null ? `, Hacim ${t.rvol}x` : ''})`
-            );
-            lines.push(`• Son 5 Mum Şeridi: ${last5.join(' | ')}`);
-        }
     }
 
     if (c.forecast) {
         const fc = c.forecast;
         const hb = fc.horizonBest || fc.horizon10;
         lines.push('');
-        lines.push('--- TAHMİN & OLASILIK MOTORU (18 KATMANLI MELEZ PROJEKSİYON) ---');
+        lines.push('--- TAHMİN & OLASILIK MOTORU ---');
         lines.push(`• Güven Derecesi: ${fc.confidenceGrade} (${fc.confidenceLabel}) | Model Uzlaşısı: ${fc.consensus} | En Verimli Vade: ${fc.bestHorizon} mum`);
         if (hb) {
             lines.push(`• ${hb.horizon || 10} Mum Projeksiyonu: ${hb.direction} (Yükseliş %${hb.upPct} / Düşüş %${hb.downPct} | Asimetri ${hb.asymmetryRatio}x)`);
-            lines.push(`• Fiyat Koridoru: Temkinli Alt ${valOrDash(hb.bearPrice)} | Beklenen Orta ${valOrDash(hb.medianPrice)} | İyimser Üst ${valOrDash(hb.bullPrice)}`);
+            lines.push(`• Fiyat Koridoru: Alt ${valOrDash(hb.bearPrice)} | Orta ${valOrDash(hb.medianPrice)} | Üst ${valOrDash(hb.bullPrice)}`);
             if (hb.planOutcome) {
                 const po = hb.planOutcome;
-                lines.push(`• Hedef vs Stop Temas Olasılığı: Önce TP1 %${po.tp1Pct} | Önce Stop %${po.slPct} | Arada %${po.neitherPct}${po.medianBarsToTp1 ? ` (Ort. TP1 süresi ~${po.medianBarsToTp1} mum)` : ''}`);
+                lines.push(`• Hedef vs Stop Temas Olasılığı: Önce TP1 %${po.tp1Pct} | Önce Stop %${po.slPct} | Arada %${po.neitherPct}`);
             }
         }
-        if (fc.invalidationPrice !== null && fc.invalidationPrice !== undefined) {
-            lines.push(`• Tahmin İptal Eşiği: ${fc.invalidationPrice}`);
-        }
-        lines.push(`• Piyasa Hafızası: ${valOrDash(fc.marketMemory)} | Üst Vade: ${valOrDash(fc.upperTfBias)}${fc.squeezeExpansion ? ' | Sıkışma Patlaması Genişlemesi Aktif' : ''}`);
-        lines.push(`• Öz Doğruluk Karnesi: Geçmiş Yön İsabeti %${valOrDash(fc.walkForwardAccuracyPct)} | Koridor Başarısı %${valOrDash(fc.corridorHitPct)} | Tarih Tekerrürü: ${fc.analogCount} dönem (ort. %${fc.analogSimilarityPct} benzerlik)`);
+        if (fc.invalidationPrice !== null && fc.invalidationPrice !== undefined) lines.push(`• Tahmin İptal Eşiği: ${fc.invalidationPrice}`);
+        lines.push(`• Geçmiş Yön İsabeti %${valOrDash(fc.walkForwardAccuracyPct)} | Koridor Başarısı %${valOrDash(fc.corridorHitPct)} | Benzer Dönem: ${fc.analogCount}`);
         if (fc.seasonalityNote) lines.push(`• Mevsimsellik: ${fc.seasonalityNote}`);
     }
 
     lines.push('');
-    lines.push('--- GEÇMİŞ BAŞARI KARNESİ (BU SEMBOL) ---');
+    lines.push('--- GEÇMİŞ TEST (BU SEMBOL) ---');
     if (c.backtest) {
         const bt = c.backtest;
-        lines.push(`• Kapanan İşlem: ${bt.closedTrades} | İsabet: %${bt.winRatePct} | Kâr Faktörü: ${bt.profitFactor} | Ort. Beklenti: ${bt.expectancyR >= 0 ? '+' : ''}${bt.expectancyR}R | Net Getiri: ${bt.netR >= 0 ? '+' : ''}${bt.netR}R`);
+        lines.push(`• Kapanan İşlem: ${bt.closedTrades} | İsabet: %${bt.winRatePct} | Kâr Faktörü: ${bt.profitFactor} | Ort. Beklenti: ${signR(bt.expectancyR)} | Net: ${signR(bt.netR)} | Üst üste en çok kayıp: ${valOrDash(bt.maxConsecLoss)}`);
         if (Number.isFinite(bt.runnerNetR)) {
-            const rPfTxt = Number.isFinite(bt.runnerProfitFactor) ? (bt.runnerProfitFactor >= 9.9 ? '∞' : bt.runnerProfitFactor) : '-';
-            lines.push(`• TP1 Sonrası Supertrend (10, 3) Kâr Takibi Karşılaştırması: Net ${bt.runnerNetR >= 0 ? '+' : ''}${bt.runnerNetR}R (Kâr Faktörü: ${rPfTxt})`);
+            const rPf = Number.isFinite(bt.runnerProfitFactor) ? (bt.runnerProfitFactor >= 9.9 ? '∞' : bt.runnerProfitFactor) : '-';
+            lines.push(`• TP1 Sonrası Supertrend Takibiyle: Net ${signR(bt.runnerNetR)} (Kâr Faktörü: ${rPf})`);
         }
         if (bt.activePatternStat) {
             const ps = bt.activePatternStat;
-            lines.push(`• Bu Formasyondaki Özel Geçmiş: ${ps.closed} işlem, %${ps.winRatePct} isabet, Net ${ps.netR >= 0 ? '+' : ''}${ps.netR}R`);
+            lines.push(`• Bu Formasyonda: ${ps.closed} işlem, %${ps.winRatePct} isabet, Net ${signR(ps.netR)}`);
         }
     } else {
-        lines.push('• Bu sembolde yeterli kapanmış geçmiş formasyon işlemi yok.');
+        lines.push('• Bu sembolde yeterli kapanmış geçmiş işlem yok.');
+    }
+    if (c.patternReportCard) {
+        const rc = c.patternReportCard;
+        const ms = rc.marketStats || {};
+        lines.push(`• Formasyon Karnesi (${valOrDash(rc.pattern)} · ${valOrDash(rc.direction)} · ${valOrDash(rc.timeframe)}): Not ${valOrDash(rc.grade)} (${valOrDash(rc.gradeLabel)}) | ${valOrDash(rc.testedSymbolCount)} sembolde ${valOrDash(ms.trades)} işlem, %${valOrDash(ms.winRatePct)} isabet, PF ${valOrDash(ms.profitFactor)}, Net ${signR(ms.netR)}`);
     }
 
-    if (c.externalImpact) {
-        const ei = c.externalImpact;
+    if (c.optionsPlan) {
+        const op = c.optionsPlan;
         lines.push('');
-        lines.push('--- DIŞ ETKİ, BİLANÇO & GÜNCEL HABERLER ---');
-        lines.push(`• Dış Etki Net Puanı: ${ei.netScore >= 0 ? '+' : ''}${ei.netScore} / 10 | Özet: ${valOrDash(ei.summary)}`);
-        if (Number.isFinite(ei.earningsDaysAway)) {
-            lines.push(`• Yaklaşan Bilanço: ${ei.earningsDaysAway === 0 ? 'BUGÜN!' : `${ei.earningsDaysAway} gün sonra`}`);
-        }
-        if (Array.isArray(ei.headlines) && ei.headlines.length) {
-            lines.push('• Son Haber Başlıkları:');
-            for (const h of ei.headlines) {
-                lines.push(`  - [${h.badge || 'NÖTR'}] ${h.title}`);
+        lines.push('--- OPSİYON KONTRAT REHBERİ ---');
+        lines.push(`• Durum: ${valOrDash(op.badge)}${op.strategy ? ` | Strateji: ${op.strategy}` : ''}${op.dte ? ` | Vade: ${op.dte}` : ''}${op.delta ? ` | Delta: ${op.delta}` : ''}`);
+        lines.push(`• Volatilite: HV20 %${valOrDash(op.hv20Pct)} | HV60 %${valOrDash(op.hv60Pct)} (${valOrDash(op.hvRatio)}x) | ${valOrDash(op.pricing)}`);
+        if (op.timeStop) lines.push(`• Zaman Stopu: ${op.timeStop} | Hisse Stop: ${valOrDash(op.stockStop)} | Hisse TP1: ${valOrDash(op.stockTp1)}`);
+        if (op.summary) lines.push(`• ${op.summary}`);
+    }
+
+    if (c.externalImpact || (c.rawHeadlines && c.rawHeadlines.length)) {
+        lines.push('');
+        lines.push('--- DIŞ ETKİ, BİLANÇO & HABERLER ---');
+        if (c.externalImpact) {
+            const ei = c.externalImpact;
+            lines.push(`• Dış Etki Net Puanı: ${ei.netScore >= 0 ? '+' : ''}${ei.netScore}${c.impactVerdict ? ` (${c.impactVerdict})` : ''} | ${valOrDash(ei.summary)}`);
+            if (Number.isFinite(ei.earningsDaysAway)) {
+                lines.push(`• Yaklaşan Bilanço: ${ei.earningsDaysAway === 0 ? 'BUGÜN' : `${ei.earningsDaysAway} gün sonra`}`);
             }
         }
+        if (Array.isArray(c.impactFactors) && c.impactFactors.length) {
+            lines.push('• Etkenler:');
+            for (const f of c.impactFactors) {
+                lines.push(`  - ${f.title}${Number.isFinite(f.points) ? ` (${f.points >= 0 ? '+' : ''}${f.points})` : ''}${f.reason ? `: ${f.reason}` : ''}`);
+            }
+        }
+        const heads = c.rawHeadlines && c.rawHeadlines.length
+            ? c.rawHeadlines.map(h => `${h.title}${h.publisher ? ` (${h.publisher}${Number.isFinite(h.ageHours) ? `, ${h.ageHours} sa önce` : ''})` : ''}`)
+            : (c.externalImpact && Array.isArray(c.externalImpact.headlines) ? c.externalImpact.headlines.map(h => h.title) : []);
+        if (heads.length) {
+            lines.push('• Son Haber Başlıkları:');
+            for (const h of heads) lines.push(`  - ${h}`);
+        }
     }
 
+    lines.push('');
+    lines.push('=== TAM VERİ PAKETİ (JSON) ===');
+    lines.push(JSON.stringify(c, null, 2));
     return lines.join('\n');
-}
-
-function normalizeDecision(val) {
-    const up = String(val || '').toUpperCase().trim();
-    if (up.includes('PAS') || up.includes('UZAK') || up.includes('GİRME') || up.includes('GIRME') || up.includes('SKIP')) {
-        return 'PAS GEÇ';
-    }
-    if (up.includes('BEKLE') || up.includes('İZLE') || up.includes('IZLE') || up.includes('WAIT')) {
-        return 'BEKLE';
-    }
-    if (up === 'GİR' || up === 'GIR' || up.startsWith('GİR ') || up.includes('ALIM') || up.includes('ENTER') || up.includes('BUY')) {
-        return 'GİR';
-    }
-    return 'BEKLE';
-}
-
-function normalizeConfidence(val) {
-    const up = String(val || '').toUpperCase().trim();
-    if (up.includes('YÜKSEK') || up.includes('YUKSEK') || up.includes('HIGH')) return 'Yüksek';
-    if (up.includes('DÜŞÜK') || up.includes('DUSUK') || up.includes('LOW')) return 'Düşük';
-    return 'Orta';
-}
-
-function normalizeBullets(arr, limit = 4) {
-    if (!Array.isArray(arr)) return [];
-    return arr
-        .map(x => String(x || '').replace(/^[-•*]\s*/, '').trim())
-        .filter(Boolean)
-        .slice(0, limit);
-}
-
-/**
- * Yapay zekadan dönen ham metni (kod bloğu içinde olsa bile) güvenli biçimde standart nesneye çevirir.
- */
-export function parseAiAnalysisPayload(rawText) {
-    const text = String(rawText || '').trim();
-    if (!text) {
-        return {
-            decision: 'BEKLE',
-            confidence: 'Düşük',
-            headline: 'Yapay zekadan boş yanıt döndü',
-            summary: 'Analiz yanıtı oluşturulamadı, lütfen tekrar deneyin.',
-            strengths: [],
-            risks: ['Modelden geçerli yanıt alınamadı.'],
-            hiddenOpportunities: [],
-            blindSpots: [],
-            alternativeScenario: '',
-            actionPlan: 'Birkaç saniye sonra tekrar deneyebilirsiniz.',
-            newsNote: ''
-        };
-    }
-
-    // Kod çitlerini (```json ... ```) temizle ve ilk JSON nesnesini çıkar
-    let candidate = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-    const firstBrace = candidate.indexOf('{');
-    const lastBrace = candidate.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-        candidate = candidate.slice(firstBrace, lastBrace + 1);
-    }
-
-    try {
-        const obj = JSON.parse(candidate);
-        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-            return {
-                decision: normalizeDecision(obj.decision),
-                confidence: normalizeConfidence(obj.confidence),
-                headline: String(obj.headline || '').trim() || 'Yapay Zeka Analist Özeti',
-                summary: String(obj.summary || '').trim() || text.slice(0, 320),
-                strengths: normalizeBullets(obj.strengths, 4),
-                risks: normalizeBullets(obj.risks, 4),
-                hiddenOpportunities: normalizeBullets(obj.hiddenOpportunities, 3),
-                blindSpots: normalizeBullets(obj.blindSpots, 3),
-                alternativeScenario: String(obj.alternativeScenario || '').trim(),
-                actionPlan: String(obj.actionPlan || '').trim(),
-                newsNote: String(obj.newsNote || '').trim()
-            };
-        }
-    } catch (e) {}
-
-    // JSON ayrıştırılamazsa düz metni güvenli şekilde özet alanına yerleştir
-    const cleanFallback = text.replace(/```[\s\S]*?```/g, '').trim();
-    return {
-        decision: normalizeDecision(cleanFallback.slice(0, 60)),
-        confidence: 'Orta',
-        headline: 'Yapay Zeka Analist Değerlendirmesi',
-        summary: cleanFallback.slice(0, 600),
-        strengths: [],
-        risks: [],
-        hiddenOpportunities: [],
-        blindSpots: [],
-        alternativeScenario: '',
-        actionPlan: '',
-        newsNote: ''
-    };
-}
-
-/**
- * Cloudflare Worker üzerinde hangi yapay zeka sağlayıcılarının aktif olduğunu kontrol eder.
- */
-export async function fetchAiWorkerStatus(workerUrl) {
-    const base = String(workerUrl || '').trim().replace(/\/+$/, '');
-    if (!base) {
-        return { reachable: false, supported: false, gemini: false, openai: false, claude: false, models: {} };
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 7000);
-    try {
-        const res = await fetch(`${base}/ai-status`, { signal: ctrl.signal });
-        if (!res.ok) {
-            return { reachable: true, supported: false, gemini: false, openai: false, claude: false, models: {} };
-        }
-        const json = await res.json();
-        if (!json || json.ok !== true || !json.providers) {
-            return { reachable: true, supported: false, gemini: false, openai: false, claude: false, models: {} };
-        }
-        return {
-            reachable: true,
-            supported: true,
-            gemini: Boolean(json.providers.gemini),
-            openai: Boolean(json.providers.openai),
-            claude: Boolean(json.providers.claude),
-            models: json.models || {}
-        };
-    } catch (e) {
-        return { reachable: false, supported: false, gemini: false, openai: false, claude: false, models: {} };
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
-/**
- * Cloudflare Worker (/ai-analyze) üzerinden Gemini veya OpenAI analist yorumu ister.
- */
-export async function requestAiAnalysis({ workerUrl, provider = 'auto', context }) {
-    const base = String(workerUrl || '').trim().replace(/\/+$/, '');
-    if (!base) {
-        const err = new Error('Yapay zeka yorumu için önce Cloudflare Worker adresinizin kayıtlı olması gerekir.');
-        err.code = 'NO_WORKER';
-        throw err;
-    }
-
-    const { systemPrompt, userPrompt } = buildAnalystPrompts(context);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 65000);
-    let res;
-    try {
-        res = await fetch(`${base}/ai-analyze`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                provider: ['auto', 'gemini', 'openai'].includes(provider) ? provider : 'auto',
-                systemPrompt,
-                userPrompt,
-                ...(await getAiAuthBodyFields())
-            }),
-            signal: ctrl.signal
-        });
-    } catch (e) {
-        const err = new Error(e && e.name === 'AbortError'
-            ? 'Yapay zeka yanıtı zaman aşımına uğradı. Lütfen tekrar deneyin.'
-            : 'Worker sunucusuna ulaşılamadı. İnternet veya Worker adresinizi kontrol edin.');
-        err.code = 'NETWORK_ERROR';
-        throw err;
-    } finally {
-        clearTimeout(timer);
-    }
-
-    let payload = null;
-    try {
-        payload = await res.json();
-    } catch (e) {}
-
-    if (!res.ok) {
-        if (res.status === 400 && payload && payload.error === 'symbol gerekli') {
-            const err = new Error('Mevcut Cloudflare Worker kodunuz henüz Yapay Zeka (/ai-analyze) desteklemiyor. Sağ üstten "Worker Ayarla" penceresini açıp yeni kodu kopyalayarak Worker\'ınızı güncelleyin.');
-            err.code = 'WORKER_UPGRADE_NEEDED';
-            throw err;
-        }
-        if (res.status === 404 || res.status === 405) {
-            const err = new Error('Worker kodunuz güncel değil. "Worker Ayarla" penceresinden yeni kodu kopyalayıp Cloudflare\'a yapıştırın.');
-            err.code = 'WORKER_UPGRADE_NEEDED';
-            throw err;
-        }
-        const msg = (payload && payload.error) ? payload.error : `Yapay zeka isteği başarısız oldu (HTTP ${res.status}).`;
-        const err = new Error(msg);
-        err.code = (payload && payload.errorCode) ? payload.errorCode : `HTTP_${res.status}`;
-        throw err;
-    }
-
-    if (!payload || payload.ok !== true || !payload.rawText) {
-        const err = new Error((payload && payload.error) || 'Yapay zekadan beklenmeyen yanıt alındı.');
-        err.code = 'INVALID_RESPONSE';
-        throw err;
-    }
-
-    const parsed = parseAiAnalysisPayload(payload.rawText);
-    return {
-        ok: true,
-        provider: payload.provider || provider,
-        model: payload.model || '',
-        parsed,
-        generatedAt: Date.now()
-    };
 }

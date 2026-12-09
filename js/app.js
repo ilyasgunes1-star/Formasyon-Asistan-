@@ -97,8 +97,7 @@ import {
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync,
-    forcePushLocalToCloud,
-    getCloudIdToken
+    forcePushLocalToCloud
 } from './cloudSync.js?v=20261209a2';
 
 
@@ -116,7 +115,6 @@ import {
     buildRadarBatchChatPrompt
 } from './radarUniverses.js?v=20261209a2';
 
-import { runRadarPortfolioAgent } from './radarAgent.js?v=20261209a2';
 import {
     getUniverseRegimeBenchmark,
     buildVixTimelineWithEma20,
@@ -140,17 +138,12 @@ import {
     getProfileRiskPctForTf
 } from './strategyConfig.js?v=20261209a2';
 import {
-    analyzeTradingHistory,
-    getCoachEdgeHintForSetup
-} from './tradeCoachAgent.js?v=20261209a2';
-import {
     exportAuditJson,
     importAuditJson,
     exportAuditCsv
 } from './selfAuditAgent.js?v=20261209a2';
 
 import { createDrawingOverlay } from './chartDrawings.js?v=20261209a2';
-import { fetchAiWorkerStatus } from './aiAnalyst.js?v=20261209a2';
 import {
     savePatternReportStore,
     ingestBatchBacktestIntoStore,
@@ -163,7 +156,6 @@ import { $, showToast, copyText, downloadTextFile } from './ui/dom.js?v=20261209
 import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261209a2';
 import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261209a2';
 import { handleCsvUpload } from './features/csvUpload.js?v=20261209a2';
-import { launchTradeCoachAgent } from './features/tradeCoach.js?v=20261209a2';
 import {
     bindExpandedModalEvents,
     closeExpandedCardModal,
@@ -179,7 +171,6 @@ import {
 import {
     autoRecordChartSignalToAudit,
     autoRecordRadarSignalToAudit,
-    launchAuditAdvisor,
     loadAuditRecords,
     renderAuditModal,
     saveAuditRecords,
@@ -209,7 +200,6 @@ import {
     triggerSettingsCloudSync,
     updateCloudUi
 } from './features/cloudBridge.js?v=20261209a2';
-import { setAiAuthTokenProvider } from './aiAuth.js?v=20261209a2';
 import {
     loadUsSectorRotation,
     loadUsTripleRegime,
@@ -218,11 +208,9 @@ import {
     toggleSectorCompassDrawer
 } from './features/usRegime.js?v=20261209a2';
 import {
-    copyAiPromptForChat,
-    renderAiAnalystCard,
-    runAiAnalyst,
-    runCommitteeAnalysis
-} from './features/aiAnalystCard.js?v=20261209a2';
+    copySymbolReport,
+    renderSymbolReportCard
+} from './features/symbolReportCard.js?v=20261209a2';
 
 
 // =====================================================================
@@ -1678,20 +1666,6 @@ export function updateUI() {
         if (trailingBox) trailingBox.classList.add('hidden');
         guardBox.classList.add('hidden');
     }
-    const coachHintEl = $('coachMemoryHint');
-    if (coachHintEl) {
-        const histStats = state.journal && state.journal.length >= 2 ? analyzeTradingHistory(state.journal) : null;
-        const hint = histStats ? getCoachEdgeHintForSetup(a, histStats) : null;
-        if (hint) {
-            coachHintEl.classList.remove('hidden');
-            coachHintEl.className = hint.tone === 'good'
-                ? 'mt-2 p-2 rounded-xl border text-[11px] leading-snug bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                : 'mt-2 p-2 rounded-xl border text-[11px] leading-snug bg-amber-500/10 border-amber-500/35 text-amber-200';
-            coachHintEl.innerHTML = `<span class="font-bold">${escHtml(hint.badge)}:</span> ${escHtml(hint.text)}`;
-        } else {
-            coachHintEl.classList.add('hidden');
-        }
-    }
     const trackBtn = $('trackSignalBtn');
     if (trackBtn) trackBtn.disabled = !a.plan;
     updateRiskSizingUI();
@@ -1824,7 +1798,7 @@ export function updateUI() {
         $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
     }
     renderOptionsPlannerCard();
-    renderAiAnalystCard();
+    renderSymbolReportCard();
 }
 
 // =====================================================================
@@ -1915,9 +1889,6 @@ export async function loadSymbol(sym, tf) {
     });
 
     const seq = ++state.loadSeq;
-    state.aiSeq++;
-    state.aiLoading = false;
-    state.aiLastError = null;
     stopAutoRefresh();
     $('chartErrorOverlay').classList.add('hidden');
     $('chartLoaderText').textContent = `${clean} (${t.toUpperCase()}) verisi çekiliyor...`;
@@ -2097,22 +2068,7 @@ async function testWorkerConnection() {
                 newsOk = Boolean(nj && nj.ok === true);
             }
         } catch (e) { console.warn('[WorkerHaberTesti]', e); }
-        const aiSt = await fetchAiWorkerStatus(url);
-        let aiSummary = 'Eski Worker kodu (Kodu Kopyala ile güncelleyin)';
-        if (aiSt.supported) {
-            const activeList = [];
-            if (aiSt.gemini) activeList.push('Gemini ✓');
-            if (aiSt.openai) activeList.push('ChatGPT ✓');
-            if (aiSt.claude) activeList.push('Claude ✓');
-            const missing = [];
-            if (!aiSt.gemini) missing.push('GEMINI_API_KEY');
-            if (!aiSt.openai) missing.push('OPENAI_API_KEY');
-            if (!aiSt.claude) missing.push('ANTHROPIC_API_KEY');
-            aiSummary = activeList.length
-                ? `${activeList.join(' + ')}${missing.length ? ` (eksik: ${missing.join(', ')} — ilgili kurul rolü yedek sağlayıcıya geçer)` : ''}`
-                : 'Kod güncel, fakat Cloudflare Secrets içinde GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY eksik';
-        }
-        st.textContent = `✓ Bağlantı başarılı! AAPL: ${bars.length} mum • Global Arama: ${searchOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Haber (/news): ${newsOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Yapay Zeka: ${aiSummary}`;
+        st.textContent = `✓ Bağlantı başarılı! AAPL: ${bars.length} mum • Global Arama: ${searchOk ? 'Aktif ✓' : 'Güncelleme gerekir'} • Haber (/news): ${newsOk ? 'Aktif ✓' : 'Güncelleme gerekir'}`;
         st.className = 'p-2.5 rounded-xl border text-xs bg-emerald-500/10 border-emerald-500/35 text-emerald-200';
     } catch (err) {
         st.textContent = `✕ Bağlantı hatası: ${(err && err.message) || err}`;
@@ -2658,10 +2614,8 @@ export function updateRadarUniverseTabsUI() {
         $('radarUniverseDesc').textContent = `${u.description} (${count} sembol)`;
     }
     const isLive = state.radarViewMode === 'live';
-    const isBatch = state.radarViewMode === 'batch_bt';
     if ($('radarSmartControls')) $('radarSmartControls').classList.toggle('hidden', !isLive);
     if ($('copyRadarTopBtn')) $('copyRadarTopBtn').classList.toggle('hidden', !isLive);
-    if ($('runRadarAgentBtn')) $('runRadarAgentBtn').classList.toggle('hidden', isBatch);
     if (!isLive && $('radarMarketPulseBar')) $('radarMarketPulseBar').classList.add('hidden');
 
     const catWrap = $('radarCategoryTabs');
@@ -2721,10 +2675,8 @@ function fmtRadarEta(startedAt, completed, total) {
 
 function stopRadarScan(silent = false) {
     state.radarSeq++;
-    state.radarAgentSeq++;
     const wasScanning = state.radarScanning;
     state.radarScanning = false;
-    state.radarAgentRunning = false;
     if ($('runRadarScanBtn')) {
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = '🔍 Tara';
@@ -2732,10 +2684,6 @@ function stopRadarScan(silent = false) {
     if ($('runBatchBacktestBtn')) {
         $('runBatchBacktestBtn').disabled = false;
         $('runBatchBacktestBtn').textContent = '📊 Toplu Geçmiş Testi';
-    }
-    if ($('runRadarAgentBtn')) {
-        $('runRadarAgentBtn').disabled = false;
-        $('runRadarAgentBtn').textContent = '🤖 Ajanla Derin İncele';
     }
     if ($('stopRadarScanBtn')) {
         $('stopRadarScanBtn').classList.add('hidden');
@@ -3562,18 +3510,11 @@ export function renderRadarResults() {
     const onlyFresh = $('radarFilterFreshOnly') ? $('radarFilterFreshOnly').checked : true;
 
     const copyBtn = $('copyRadarTopBtn');
-    const validAllCount = state.radarResults.filter(x => x && !x.error && x.pat).length;
     if (copyBtn) {
         const validTopCount = list.filter(x => x && !x.error).length;
         copyBtn.disabled = validTopCount === 0;
         copyBtn.classList.toggle('opacity-50', validTopCount === 0);
         copyBtn.classList.toggle('cursor-not-allowed', validTopCount === 0);
-    }
-    const agentBtn = $('runRadarAgentBtn');
-    if (agentBtn && !state.radarAgentRunning) {
-        agentBtn.disabled = validAllCount === 0;
-        agentBtn.classList.toggle('opacity-50', validAllCount === 0);
-        agentBtn.classList.toggle('cursor-not-allowed', validAllCount === 0);
     }
 
     if (!list.length) {
@@ -3849,234 +3790,6 @@ export function renderRadarResults() {
             </div>
         </div>`;
     }).join('');
-}
-
-function renderRadarAgentView() {
-    const box = $('radarResultsContainer');
-    if (!box) return;
-    const u = getRadarUniverse(state.radarUniverse);
-    const steps = state.radarAgentSteps || [];
-    const res = state.radarAgentResult;
-
-    const statusBadge = state.radarAgentRunning
-        ? '<span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[10px] font-bold animate-pulse">🤖 Ajan Çalışıyor</span>'
-        : res && res.report && res.report.mode === 'ai'
-        ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">✓ ${escHtml((res.aiMeta && res.aiMeta.provider) || 'Yapay Zeka')}</span>`
-        : '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-200 border border-amber-500/35 font-mono text-[10px] font-bold">⚡ Yerel Ajan Ön-Raporu</span>';
-
-    const copyActionBtn = res && res.chatExportText
-        ? `<button type="button" data-radar-agent-copy="1" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-bold text-[11px] transition">📋 Araştırmayı Sohbete Kopyala</button>`
-        : '';
-
-    const headerHtml = `
-        <div class="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500/12 to-cyan-500/10 border border-purple-500/35 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold text-white text-xs">🤖 Radar Portföy Ajanı — ${escHtml(u ? u.label : 'Piyasa Radarı')}</span>
-                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(state.timeframe.toUpperCase())}</span>
-                ${statusBadge}
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-                ${copyActionBtn}
-                <button type="button" data-radar-mode="live" class="px-2.5 py-1 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 font-bold text-[11px] transition">
-                    📡 Canlı Listeye Dön
-                </button>
-            </div>
-        </div>`;
-
-    const stepIcon = st => st === 'done'
-        ? '<span class="text-emerald-400 font-bold">✓</span>'
-        : st === 'warn'
-        ? '<span class="text-amber-300 font-bold">⚠</span>'
-        : st === 'error'
-        ? '<span class="text-rose-400 font-bold">✕</span>'
-        : '<span class="text-cyan-300 font-bold animate-pulse">◌</span>';
-
-    const stepsHtml = steps.length ? `
-        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-1.5">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ajan Araştırma Adımları</div>
-            <div class="space-y-1">
-                ${steps.map(s => `
-                    <div class="flex items-start gap-2 text-[11px] ${s.status === 'running' ? 'text-cyan-200 font-semibold' : s.status === 'warn' ? 'text-amber-200' : 'text-slate-300'}">
-                        <span class="mt-0.5 shrink-0">${stepIcon(s.status)}</span>
-                        <span>${escHtml(s.text)}</span>
-                    </div>`).join('')}
-            </div>
-        </div>` : '';
-
-    if (state.radarAgentRunning || !res || !res.ok || !res.report) {
-        const waitBody = state.radarAgentRunning
-            ? '<div class="text-center py-6 text-cyan-200 text-xs">Ajan her aday için canlı haberleri, bilanço takvimini, makro ortamı ve korelasyonu toplayıp kıyaslıyor...</div>'
-            : '<div class="text-center py-6 text-slate-400 text-xs">İncelenecek geçerli formasyon adayı bulunamadı. Önce piyasayı tarayın.</div>';
-        box.innerHTML = `<div class="space-y-2.5">${headerHtml}${stepsHtml}${waitBody}</div>`;
-        return;
-    }
-
-    const r = res.report;
-    const candBySym = new Map((res.candidates || []).map(c => [c.symbol, c]));
-    const intelMap = res.intelMap || {};
-
-    const fallbackNotice = (res.aiMeta && res.aiMeta.fallbackReason)
-        ? `<div class="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2 flex-wrap">
-            <span>⚠ Yapay zeka bağlantısı yanıt vermediği için <b>Yerel Ajan Ön-Raporu</b> gösteriliyor. Tüm canlı haber/bilanço verisini tek tıkla kopyalayıp Gemini/ChatGPT'ye yapıştırabilirsiniz.</span>
-           </div>`
-        : '';
-
-    const verdictCard = `
-        <div class="p-3.5 rounded-xl bg-card/90 border border-borderc space-y-1.5">
-            <div class="text-xs font-extrabold text-white">📌 ${escHtml(r.marketVerdict || 'Portföy Ajanı Kararı')}</div>
-            ${r.summary ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(r.summary)}</p>` : ''}
-        </div>`;
-
-    let topPickHtml = '';
-    if (r.topPick && r.topPick.symbol) {
-        const tp = r.topPick;
-        const cand = candBySym.get(tp.symbol);
-        const curSym = cand && cand.symbolInfo ? (cand.symbolInfo.currencySign || cand.symbolInfo.currencySymbol || '') : '';
-        const convCls = tp.conviction === 'Yüksek'
-            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45'
-            : tp.conviction === 'Düşük'
-            ? 'bg-rose-500/15 text-rose-200 border-rose-500/40'
-            : 'bg-sky-500/20 text-sky-200 border-sky-500/45';
-        const dirBadge = cand && cand.dir === 'bull'
-            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-[10px] font-bold">LONG</span>'
-            : cand && cand.dir === 'bear'
-            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-mono text-[10px] font-bold">SHORT</span>'
-            : '';
-        topPickHtml = `
-            <div class="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/10 via-card/90 to-cyan-500/10 border border-emerald-500/40 space-y-2">
-                <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-xs font-extrabold text-emerald-300">🏆 1 NUMARALI ÖNCELİK:</span>
-                        <span class="font-mono font-extrabold text-sm text-white">${escHtml(tp.symbol)}</span>
-                        ${cand ? `<span class="font-mono text-[11px] text-slate-300">${escHtml(curSym)}${fmtPrice(cand.price)}</span>` : ''}
-                        ${dirBadge}
-                        <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${convCls}">${escHtml(tp.action)} • Güven: ${escHtml(tp.conviction)}</span>
-                    </div>
-                    <button type="button" data-radar-open="${escHtml(tp.symbol)}" class="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-[11px] transition">Grafiği Aç</button>
-                </div>
-                ${tp.why ? `<p class="text-[11px] text-slate-200 leading-relaxed">${escHtml(tp.why)}</p>` : ''}
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    ${tp.entryNote ? `<div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80"><span class="text-sky-300 font-bold">🎯 Giriş &amp; Stop:</span> <span class="text-slate-300">${escHtml(tp.entryNote)}</span></div>` : ''}
-                    ${tp.riskNote ? `<div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80"><span class="text-amber-300 font-bold">⚠ Ana Risk:</span> <span class="text-slate-300">${escHtml(tp.riskNote)}</span></div>` : ''}
-                </div>
-            </div>`;
-    }
-
-    const verdictStyleMap = {
-        'GİR': 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
-        'BEKLE': 'bg-amber-500/15 text-amber-200 border-amber-500/40',
-        'PAS GEÇ': 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-    };
-
-    const rankingsHtml = Array.isArray(r.rankings) && r.rankings.length ? `
-        <div class="space-y-1.5">
-            <div class="text-[11px] font-bold text-slate-200 px-0.5">📊 Aday Karşılaştırma ve Öncelik Sırası</div>
-            ${r.rankings.map(row => {
-                const cand = candBySym.get(row.symbol);
-                const intel = intelMap[row.symbol] || {};
-                const vCls = verdictStyleMap[row.verdict] || verdictStyleMap.BEKLE;
-                const eventChips = [];
-                if (intel.earningsDaysAway !== null && intel.earningsDaysAway !== undefined) {
-                    eventChips.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono text-[10px]">📅 Bilanço: ${intel.earningsDaysAway === 0 ? 'BUGÜN' : `${intel.earningsDaysAway}g`}</span>`);
-                }
-                if (intel.headlines && intel.headlines.length) {
-                    eventChips.push(`<span class="px-1.5 py-0.5 rounded bg-card text-slate-300 border border-borderc font-mono text-[10px]" title="${escHtml(intel.headlines[0].title)}">📰 ${intel.headlines.length} haber</span>`);
-                }
-                if (cand && isRadarItemDoubleConfirmed(cand)) {
-                    eventChips.push('<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/40 font-mono text-[10px] font-bold">🎯 Çifte Onay</span>');
-                }
-                return `
-                    <div class="p-3 rounded-xl bg-appbg/85 border border-borderc flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5">
-                        <div class="min-w-0 flex-1 space-y-1">
-                            <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="w-5 h-5 rounded-md bg-card border border-borderc font-mono text-[10px] font-bold text-slate-300 flex items-center justify-center">#${row.rank}</span>
-                                <span class="font-mono font-bold text-xs text-white">${escHtml(row.symbol)}</span>
-                                <span class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold ${vCls}">${escHtml(row.verdict)}</span>
-                                <span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-200 border border-sky-500/35 font-mono text-[10px]">Risk: ${escHtml(row.allocation)}</span>
-                                ${eventChips.join('')}
-                            </div>
-                            ${row.reason ? `<div class="text-[11px] text-slate-200 leading-snug">${escHtml(row.reason)}</div>` : ''}
-                            ${row.trapOrRisk ? `<div class="text-[10px] text-amber-300/90 leading-snug">⚠ ${escHtml(row.trapOrRisk)}</div>` : ''}
-                        </div>
-                        <button type="button" data-radar-open="${escHtml(row.symbol)}" class="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] shrink-0 transition">Grafiği Aç</button>
-                    </div>`;
-            }).join('')}
-        </div>` : '';
-
-    const rulesBlock = (r.portfolioRule || (r.avoidWarnings && r.avoidWarnings.length)) ? `
-        <div class="grid grid-cols-1 ${(r.portfolioRule && r.avoidWarnings && r.avoidWarnings.length) ? 'md:grid-cols-2' : ''} gap-2">
-            ${r.portfolioRule ? `
-                <div class="p-3 rounded-xl bg-appbg/85 border border-sky-500/30 space-y-1">
-                    <div class="text-[11px] font-bold text-sky-300">🛡 Kasa &amp; Korelasyon Kuralı</div>
-                    <p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(r.portfolioRule)}</p>
-                </div>` : ''}
-            ${r.avoidWarnings && r.avoidWarnings.length ? `
-                <div class="p-3 rounded-xl bg-appbg/85 border border-rose-500/30 space-y-1">
-                    <div class="text-[11px] font-bold text-rose-300">🚨 Dikkat &amp; Tuzak Uyarıları</div>
-                    <ul class="text-[11px] text-slate-300 space-y-0.5 list-disc pl-4">
-                        ${r.avoidWarnings.map(w => `<li>${escHtml(w)}</li>`).join('')}
-                    </ul>
-                </div>` : ''}
-        </div>` : '';
-
-    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${fallbackNotice}${verdictCard}${topPickHtml}${rankingsHtml}${rulesBlock}${stepsHtml}</div>`;
-}
-
-async function launchRadarPortfolioAgent() {
-    if (state.radarAgentRunning) return;
-    const filteredValid = getCurrentRadarFilteredList().filter(x => x && !x.error && x.pat);
-    const pool = filteredValid.length > 0
-        ? filteredValid
-        : state.radarResults.filter(x => x && !x.error && x.pat);
-
-    if (!pool.length) {
-        showToast('Önce piyasayı tarayıp en az 1 formasyon adayı oluşturun.', 'err');
-        return;
-    }
-
-    const seq = ++state.radarAgentSeq;
-    state.radarViewMode = 'agent';
-    state.radarAgentRunning = true;
-    state.radarAgentSteps = [];
-    state.radarAgentResult = null;
-    updateRadarUniverseTabsUI();
-
-    const btn = $('runRadarAgentBtn');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = '🤖 Ajan İnceliyor...';
-    }
-    renderRadarAgentView();
-
-    const u = getRadarUniverse(state.radarUniverse);
-    const pulse = calcRadarMarketPulse(state.radarResults);
-    const res = await runRadarPortfolioAgent({
-        items: pool,
-        pulse,
-        sectorReport: state.sectorReport,
-        universeLabel: u ? u.label : 'Piyasa Radarı',
-        timeframe: state.timeframe,
-        workerUrl: state.workerUrl,
-        provider: state.aiProvider,
-        riskEquity: state.riskEquity,
-        riskPct: state.riskPct,
-        isCancelled: () => seq !== state.radarAgentSeq,
-        onProgress: ({ steps }) => {
-            if (seq !== state.radarAgentSeq) return;
-            state.radarAgentSteps = steps;
-            renderRadarAgentView();
-        }
-    });
-
-    if (seq !== state.radarAgentSeq) return;
-    state.radarAgentRunning = false;
-    state.radarAgentSteps = res.steps || state.radarAgentSteps;
-    state.radarAgentResult = res;
-    if (btn) {
-        btn.disabled = false;
-        btn.textContent = '🤖 Ajanla Derin İncele';
-    }
-    renderRadarAgentView();
 }
 
 async function runMarketRadar(universeId = state.radarUniverse) {
@@ -4490,7 +4203,6 @@ function bindEvents() {
         state.radarUniverse = u.id;
         state.radarViewMode = 'live';
         state.radarResults = [];
-        state.radarAgentResult = null;
         if (state.radarLastByCat && u.category) {
             state.radarLastByCat[u.category] = u.id;
         }
@@ -4631,11 +4343,6 @@ function bindEvents() {
             }
         });
     }
-    if ($('runRadarAgentBtn')) {
-        $('runRadarAgentBtn').addEventListener('click', () => {
-            launchRadarPortfolioAgent();
-        });
-    }
     if ($('copyRadarTopBtn')) {
         $('copyRadarTopBtn').addEventListener('click', () => {
             const topList = getCurrentRadarFilteredList().filter(x => x && !x.error).slice(0, 5);
@@ -4650,7 +4357,7 @@ function bindEvents() {
                 timeframe: state.timeframe,
                 pulse
             });
-            copyText(prompt, `İlk ${topList.length} radar fırsatı sohbete kopyalandı! Gemini/ChatGPT'ye yapıştırabilirsiniz.`);
+            copyText(prompt, `İlk ${topList.length} radar fırsatı kopyalandı! İstediğiniz yapay zeka sohbetine yapıştırabilirsiniz.`);
         });
     }
     if ($('radarAutoScan')) $('radarAutoScan').addEventListener('change', syncRadarAutoScan);
@@ -4742,14 +4449,6 @@ function bindEvents() {
                 : null;
             const md = formatPortfolioReportMarkdown(sim, { universeLabel: u.label, timeframe: state.timeframe, baselineSim });
             copyText(md, 'Gerçek veri Portföy, Rejim/VIX Kalkanı & Walk-Forward raporu panoya kopyalandı!');
-            return;
-        }
-        const copyAgentBtn = e.target.closest('[data-radar-agent-copy]');
-        if (copyAgentBtn) {
-            const txt = state.radarAgentResult && state.radarAgentResult.chatExportText;
-            if (txt) {
-                copyText(txt, 'Ajan araştırması (haber + bilanço + teknik + korelasyon) kopyalandı! Gemini/ChatGPT\'ye yapıştırabilirsiniz.');
-            }
             return;
         }
         const modeBtn = e.target.closest('[data-radar-mode="live"]');
@@ -4943,28 +4642,16 @@ function bindEvents() {
     if ($('trackSignalBtn')) $('trackSignalBtn').addEventListener('click', trackActiveSignal);
     if ($('openJournalBtn')) {
         $('openJournalBtn').addEventListener('click', () => {
-            state.journalViewMode = 'list';
             renderJournalModal();
             $('journalModal').classList.remove('hidden');
         });
     }
     if ($('closeJournalBtn')) {
         $('closeJournalBtn').addEventListener('click', () => {
-            state.tradeCoachSeq++;
-            state.tradeCoachRunning = false;
-            if ($('runTradeCoachBtn')) {
-                $('runTradeCoachBtn').disabled = false;
-                $('runTradeCoachBtn').textContent = '🎓 Kişisel Koç Raporu';
-            }
             $('journalModal').classList.add('hidden');
         });
     }
     if ($('refreshJournalBtn')) $('refreshJournalBtn').addEventListener('click', refreshJournalPrices);
-    if ($('runTradeCoachBtn')) {
-        $('runTradeCoachBtn').addEventListener('click', () => {
-            launchTradeCoachAgent();
-        });
-    }
     if ($('clearClosedJournalBtn')) {
         $('clearClosedJournalBtn').addEventListener('click', () => {
             const removedIds = state.journal
@@ -4980,26 +4667,6 @@ function bindEvents() {
     }
     if ($('journalListContainer')) {
         $('journalListContainer').addEventListener('click', e => {
-            const coachCopyBtn = e.target.closest('[data-coach-copy]');
-            if (coachCopyBtn) {
-                const txt = state.tradeCoachResult && state.tradeCoachResult.chatExportText;
-                if (txt) {
-                    copyText(txt, 'Kişisel İşlem Koçu verisi kopyalandı! Gemini/ChatGPT sohbetine yapıştırabilirsiniz.');
-                }
-                return;
-            }
-            const listModeBtn = e.target.closest('[data-journal-mode="list"]');
-            if (listModeBtn) {
-                state.tradeCoachSeq++;
-                state.tradeCoachRunning = false;
-                state.journalViewMode = 'list';
-                if ($('runTradeCoachBtn')) {
-                    $('runTradeCoachBtn').disabled = false;
-                    $('runTradeCoachBtn').textContent = '🎓 Kişisel Koç Raporu';
-                }
-                renderJournalModal();
-                return;
-            }
             const openBtn = e.target.closest('[data-journal-open]');
             if (openBtn) {
                 $('journalModal').classList.add('hidden');
@@ -5030,9 +4697,6 @@ function bindEvents() {
     }
     if ($('verifyAuditBtn')) {
         $('verifyAuditBtn').addEventListener('click', () => verifyAllOpenAuditRecords());
-    }
-    if ($('runAuditAdvisorBtn')) {
-        $('runAuditAdvisorBtn').addEventListener('click', () => launchAuditAdvisor());
     }
     if ($('exportAuditCsvBtn')) {
         $('exportAuditCsvBtn').addEventListener('click', () => {
@@ -5084,7 +4748,6 @@ function bindEvents() {
             if (!state.auditRecords.length) return;
             if (!confirm(`${state.auditRecords.length} öz-denetim kaydının tamamı silinsin mi? (Önce Yedekle ile indirebilirsiniz.)`)) return;
             state.auditRecords = [];
-            state.auditAdvisorResult = null;
             saveAuditRecords();
             renderAuditModal();
             showToast('Öz-denetim defteri sıfırlandı.');
@@ -5094,20 +4757,12 @@ function bindEvents() {
         $('auditViewTabs').addEventListener('click', e => {
             const btn = e.target.closest('[data-audit-tab]');
             if (!btn) return;
-            state.auditTab = btn.dataset.auditTab || 'summary';
+            state.auditTab = btn.dataset.auditTab === 'ledger' ? 'ledger' : 'summary';
             renderAuditModal();
         });
     }
     if ($('auditModalBody')) {
         $('auditModalBody').addEventListener('click', e => {
-            const copyBtn = e.target.closest('[data-audit-copy]');
-            if (copyBtn) {
-                const txt = state.auditAdvisorResult && state.auditAdvisorResult.chatExportText;
-                if (txt) {
-                    copyText(txt, 'Öz-Denetim verisi kopyalandı! Gemini/ChatGPT sohbetine yapıştırabilirsiniz.');
-                }
-                return;
-            }
             const openBtn = e.target.closest('[data-audit-open]');
             if (openBtn) {
                 $('auditModal').classList.add('hidden');
@@ -5319,26 +4974,9 @@ function bindEvents() {
         });
     }
 
-    // Yapay Zeka Analist & 4 Ajanlı Kurul Olayları
-    if ($('runCommitteeBtn')) {
-        $('runCommitteeBtn').addEventListener('click', () => {
-            if (!state.aiLoading) runCommitteeAnalysis();
-        });
-    }
-    if ($('runAiAnalysisBtn')) {
-        $('runAiAnalysisBtn').addEventListener('click', () => {
-            if (!state.aiLoading) runAiAnalyst(false);
-        });
-    }
-    if ($('copyAiPromptBtn')) {
-        $('copyAiPromptBtn').addEventListener('click', copyAiPromptForChat);
-    }
-    if ($('openAiSetupBtn')) {
-        $('openAiSetupBtn').addEventListener('click', () => {
-            updateWorkerUi();
-            $('workerTestStatus').classList.add('hidden');
-            $('workerModal').classList.remove('hidden');
-        });
+    // Sembol Raporu (yapay zeka sohbetine kopyala)
+    if ($('copySymbolReportBtn')) {
+        $('copySymbolReportBtn').addEventListener('click', copySymbolReport);
     }
     if ($('forecastHorizonSwitcher')) {
         $('forecastHorizonSwitcher').addEventListener('click', e => {
@@ -5362,33 +5000,6 @@ function bindEvents() {
             }
         });
     }
-    if ($('aiAnalystOutput')) {
-        $('aiAnalystOutput').addEventListener('click', e => {
-            const applyRiskBtn = e.target.closest('[data-apply-committee-risk]');
-            if (applyRiskBtn) {
-                const v = Number(applyRiskBtn.dataset.applyCommitteeRisk);
-                if (Number.isFinite(v) && v > 0) {
-                    state.riskPct = Math.max(0.1, Math.min(25, v));
-                    if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
-                    saveRiskConfig();
-                    updateRiskSizingUI();
-                    showToast(`⚖️ Hakem risk önerisi (%${state.riskPct}) Pozisyon Boyutuna uygulandı.`, 'ok');
-                }
-                return;
-            }
-            if (e.target.closest('[data-open-worker]')) {
-                updateWorkerUi();
-                $('workerTestStatus').classList.add('hidden');
-                $('workerModal').classList.remove('hidden');
-                return;
-            }
-            if (e.target.closest('[data-open-cloud]')) {
-                updateCloudUi();
-                $('cloudSyncModal').classList.remove('hidden');
-            }
-        });
-    }
-
     // Worker Modalı
     $('openWorkerBtn').addEventListener('click', () => {
         updateWorkerUi();
@@ -5475,7 +5086,7 @@ function bindEvents() {
 
     const UI_DYNAMIC_LABEL_TIPS = [
         { re: /^YÜKSEK GÜVEN$/i, title: 'Yüksek Güven (75–100)', body: 'Formasyon, mum/hacim, RSI, MTF ve rejim katmanları güçlü uyum içinde. 80+ bandı tüm katmanların güçlü uyum gösterdiği elit kurulum bölgesidir.' },
-        { re: /^ORTA GÜVEN/i, title: 'Orta Güven / Ek Onay', body: 'Kurulum geçerli ancak bir kalkan veya eksik teyit nedeniyle temkin gerektirir; 4 Ajanlı Kurul onayı olmadan acele etmeyin.' },
+        { re: /^ORTA GÜVEN/i, title: 'Orta Güven / Ek Onay', body: 'Kurulum geçerli ancak bir kalkan veya eksik teyit nedeniyle temkin gerektirir; ek teyit gelmeden acele etmeyin.' },
         { re: /^DÜŞÜK GÜVEN/i, title: 'Düşük Güven', body: 'Katmanlar arasında çelişki veya kırılım eksikliği var — bu seviyede işlem açmak önerilmez.' },
         { re: /Squeeze/i, title: 'Volatilite Sıkışması (Squeeze)', body: 'Fiyat dar bir banda sıkışarak yay enerjisi biriktiriyor; kırılım anında sert yönlü hareket potansiyeli artar.' },
         { re: /Retest/i, title: 'Retest Onayı', body: 'Fiyat kırılım sonrasında kırılan çizgiye geri dönüp test etti ve o seviyeyi başarıyla savundu.' },
@@ -5492,9 +5103,7 @@ function bindEvents() {
         { re: /0\.65R/i, title: '0.65R Temkinli Risk Freni', body: 'Üst zaman dilimi ters veya 70–79 sınır bandı kurulumlarda kaybı sınırlamak için %65 küçültülmüş risk.' },
         { re: /0\.81R/i, title: '0.81R Temkinli Çifte Onay', body: 'Çifte Onaylı güçlü kurulum ancak üst zaman dilimi ters yönde — dengeli temkinli risk ölçeği.' },
         { re: /1\.0R/i, title: '1.0R Standart Risk', body: 'Kasanızın %1 temel riskiyle standart işlem boyutu.' },
-        { re: /^GİR$/i, title: 'Kurul Kararı: GİR', body: 'Yapay zekâ değerlendirmesi teknik, makro ve risk açısından işlemin uygulanabilir olduğunu onayladı.' },
-        { re: /^BEKLE$/i, title: 'Kurul Kararı: BEKLE', body: 'Kurulum henüz tam olgunlaşmadı; kapanış teyidi, retest veya daha temiz giriş beklenmeli.' },
-        { re: /^PAS GEÇ$/i, title: 'Kurul Kararı: PAS GEÇ', body: 'Kritik risk, bilanço tuzağı veya zayıf kurulum nedeniyle bu işlemden uzak durulması öneriliyor.' }
+        { re: /^BEKLE$/i, title: 'Plan Durumu: BEKLE', body: 'Kurulum henüz tam olgunlaşmadı; kapanış teyidi, retest veya daha temiz giriş beklenmeli.' }
     ];
 
     function hideHoverTip() {
@@ -5846,9 +5455,6 @@ async function bootApp() {
         initCollapsibleAsideCards();
         setScaleMode(state.scaleMode, true);
         updateCloudUi();
-
-        // YZ istekleri Worker'da Firebase kimliğiyle doğrulanır
-        setAiAuthTokenProvider(getCloudIdToken);
 
         // Bulut senkronizasyonunu arka planda başlat (yerel yüklemeyi bloklamaz)
         initCloudSync({

@@ -15,15 +15,12 @@ import {
     applySignalSafetyCaps
 } from '../js/patternEngine.js';
 import { buildForecastReport } from '../js/forecastEngine.js';
-import { buildRadarAgentPrompts } from '../js/radarAgent.js';
-import { buildAnalystContext, buildChatExportPrompt } from '../js/aiAnalyst.js';
+import { buildSymbolContext, buildSymbolReport, buildSymbolReportText } from '../js/symbolReport.js';
 import {
     AUDIT_PRIMARY_MIN_SCORE,
     buildAuditRecord,
     appendAuditRecordIfNew,
-    computeSelfAuditReport,
-    buildDeterministicAuditAdvice,
-    buildSelfAuditAdvisorPrompts
+    computeSelfAuditReport
 } from '../js/selfAuditAgent.js';
 import {
     mergeJournalLists,
@@ -165,41 +162,9 @@ test('Core Fix 3: forecastEngine handles sub-cent coins (8 decimals + relative a
     assert.equal(fcWeekly.upperTf.ready, false, '1W timeframe must not resample daily-to-weekly and double-count itself');
 });
 
-test('Core Fix 4: radarAgent reads macro lastClose and formats Binance fundingRatePct without x100 multiplication', () => {
-    const candidate = {
-        symbol: 'BTC-USD',
-        dir: 'bull',
-        totalScore: 82,
-        price: 65000,
-        pat: { name: 'Boğa Bayrağı' },
-        candle: { found: true, name: 'Boğa Yutan' },
-        plan: { entry: 65000, sl: 62000, tp1: 71000, tp2: 77000, rr1: 2.0, rr2: 4.0 }
-    };
-    const { userPrompt } = buildRadarAgentPrompts({
-        candidates: [candidate],
-        intelMap: {
-            'BTC-USD': {
-                fundingRatePct: 0.01,
-                fundingLabel: 'Nötr'
-            }
-        },
-        macroSnapshot: {
-            vix: { label: 'VIX', lastClose: 18.4, chg5: -4.2 },
-            spy: { label: 'S&P 500', lastClose: 525.5, chg5: 1.8 }
-        },
-        universeLabel: 'Kripto',
-        timeframe: '1D'
-    });
-
-    assert.match(userPrompt, /VIX: 18\.40/, 'Macro price must be populated from lastClose');
-    assert.match(userPrompt, /S&P 500: 525\.50/, 'SPY macro price must be populated from lastClose');
-    assert.match(userPrompt, /\+0\.0100%/, 'Binance fundingRatePct must not be multiplied by 100 again');
-    assert.doesNotMatch(userPrompt, /\+1\.0000%/, 'Double-multiplied funding rate must not appear');
-});
-
-test('Core Fix 5: aiAnalyst reads squeeze.isSqueeze, mtfData.upperTf, rsi.signals[].title, capReasons, slAnchor, and 8-decimal prices', () => {
+test('Core Fix 5: symbolReport reads squeeze.isSqueeze, mtfData.upperTf, rsi.signals[].title, capReasons, slAnchor, and 8-decimal prices', () => {
     const bars = makeSeries(60, 0.0000125, 0.001);
-    const ctx = buildAnalystContext({
+    const ctx = buildSymbolContext({
         symbol: 'PEPE-USD',
         timeframe: '1d',
         bars,
@@ -242,7 +207,19 @@ test('Core Fix 5: aiAnalyst reads squeeze.isSqueeze, mtfData.upperTf, rsi.signal
     assert.equal(ctx.tradePlan.slAnchor, 'Kırılım Dibi (1.35×ATR)');
     assert.equal(ctx.tradePlan.entry, 0.00001345);
 
-    const exported = buildChatExportPrompt(ctx);
+    const exported = buildSymbolReportText(buildSymbolReport({
+        symbol: 'PEPE-USD',
+        timeframe: '1d',
+        bars,
+        mtfData: { upperTf: '1W', trend: 'bull' },
+        analysis: {
+            totalScore: 65,
+            scoreCapped: true,
+            capReasons: ['Bilanço 2 gün içinde (Gap riski)'],
+            pat: { name: 'Üçgen', breakoutDir: 'bull', score: 80, quality: 78 },
+            plan: { dir: 'bull', entry: 0.00001345, sl: 0.00001210, tp1: 0.00001615, tp2: 0.00001885, rr1: 2.0, rr2: 4.0, slMeta: { anchorLabel: 'Kırılım Dibi', atrMultiple: 1.35 } }
+        }
+    }));
     assert.match(exported, /kural tavanı uygulandı: Bilanço 2 gün içinde/);
     assert.match(exported, /Çapa: Kırılım Dibi/);
     assert.match(exported, /Üst Zaman Dilimi \(1W\)/);
@@ -294,12 +271,8 @@ test('Core Fix 6: selfAuditAgent protects 350 primary quota from shadow overflow
         realizedR: idx % 3 === 0 ? -1.0 : 1.5,
         runnerR: idx % 3 === 0 ? -1.0 : 2.6
     })));
-    const advice = buildDeterministicAuditAdvice(report);
-    const runnerHit = advice.findings.some(f => /Supertrend/i.test(String(f)));
-    assert.equal(runnerHit, true, 'Deterministic audit advice must compare Fixed vs Supertrend runner Net R');
-
-    const { userPrompt } = buildSelfAuditAdvisorPrompts(report);
-    assert.match(userPrompt, /TP1 SONRASI SUPERTREND \(10, 3\) KIYASLAMASI:/);
+    assert.ok(Number.isFinite(report.runnerNetR), 'Öz-denetim karnesi Supertrend runner Net R değerini raporlamalı');
+    assert.notEqual(report.runnerNetR, report.netR, 'Runner Net R sabit TP2 Net R ile ayrı hesaplanmalı');
 });
 
 test('Core Fix 7: cloudSyncUtils tracks localAheadToUpdate, fingerprints past index 60, drops shadow records first under size cap, and keeps DEFAULT_OPTS intact', () => {
@@ -396,8 +369,8 @@ test('Core Fix 8: WORKER_CODE enforces strict new URL(reqOrigin) check (blocks p
     assert.match(WORKER_CODE, /new URL\(reqOrigin\)/);
     assert.doesNotMatch(WORKER_CODE, /reqOrigin\.startsWith/);
     assert.match(WORKER_CODE, /status:\s*403/);
-    assert.match(WORKER_CODE, /\/ai-analyze/);
-    assert.match(WORKER_CODE, /\/ai-status/);
+    assert.doesNotMatch(WORKER_CODE, /\/ai-analyze/);
+    assert.doesNotMatch(WORKER_CODE, /\/ai-status/);
 
     // Evaluate the exact origin check logic against valid and bypass-attempt origins
     const checkOrigin = (reqOrigin, env = {}) => {
@@ -488,7 +461,7 @@ test('Core Fix 9: patternEngine preserves 80+ elite separation (strong-bo +6, un
     assert.equal(notCapped.capReasons.includes('Üst Vade Direnç/Destek Duvarı'), false);
 });
 
-test('Core Fix 10: buildTradePlan sets mtfWallBlocked when MTF wall sits inside raw TP1 and aiAnalyst forwards it', () => {
+test('Core Fix 10: buildTradePlan sets mtfWallBlocked when MTF wall sits inside raw TP1 and symbolReport forwards it', () => {
     const bars = makeSeries(40, 100, 0.002);
     bars[39] = { time: bars[39].time, open: 109, high: 111, low: 108.5, close: 110, volume: 180000 };
     const atrArr = bars.map(() => 2.0);
@@ -528,7 +501,7 @@ test('Core Fix 10: buildTradePlan sets mtfWallBlocked when MTF wall sits inside 
     });
     assert.equal(clearPlan.mtfWallBlocked, false);
 
-    const ctx = buildAnalystContext({
+    const ctx = buildSymbolContext({
         symbol: 'AAPL',
         timeframe: '1d',
         bars,

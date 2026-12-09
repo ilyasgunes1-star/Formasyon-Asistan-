@@ -1,5 +1,5 @@
 // XSS dayanıklılık testi: dış kaynaklardan gelen her metne (piyasa verisi adı, haber başlığı/
-// yayıncı/bağlantı, sembol arama sonuçları, yapay zeka yanıtları, CSV dosya adı) zararlı HTML
+// yayıncı/bağlantı, sembol arama sonuçları, sembol raporu, CSV dosya adı) zararlı HTML
 // enjekte edilir. Uygulama bunların hiçbirini çalıştırmamalı ve DOM'a etiket olarak eklememelidir.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -65,18 +65,23 @@ test('dış kaynaklı zararlı metinler çalıştırılmaz ve HTML olarak eklenm
         await assertShownAsText(page, '#acList', 'sembol arama');
         await page.keyboard.press('Escape');
 
-        // 3) Hızlı YZ analizi ve 4 ajanlı kurul
-        await page.click('#runAiAnalysisBtn');
-        await page.waitForFunction(() => !document.getElementById('runAiAnalysisBtn').disabled, null, { timeout: 15000 });
-        await page.waitForTimeout(500);
-        await assertNoInjection(page, 'hızlı YZ analizi');
-        await assertShownAsText(page, '#aiAnalystOutput', 'hızlı YZ analizi');
-
-        await page.click('#runCommitteeBtn');
-        await page.waitForFunction(() => !document.getElementById('runCommitteeBtn').disabled, null, { timeout: 20000 });
-        await page.waitForTimeout(500);
-        await assertNoInjection(page, 'YZ kurulu');
-        await assertShownAsText(page, '#aiAnalystOutput', 'YZ kurulu');
+        // 3) Sembol raporu kopyalama: zararlı adlar/başlıklar panoya düz metin olarak gider, sayfaya eklenmez
+        await page.evaluate(() => {
+            window.__copied = null;
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async t => { window.__copied = t; } }
+            });
+        });
+        await page.waitForFunction(() => !document.getElementById('copySymbolReportBtn').disabled, null, { timeout: 15000 });
+        await page.click('#copySymbolReportBtn');
+        await page.waitForFunction(() => typeof window.__copied === 'string', null, { timeout: 5000 });
+        const copied = await page.evaluate(() => window.__copied);
+        assert.match(copied, /=== SEMBOL RAPORU: /);
+        assert.match(copied, /=== TAM VERİ PAKETİ \(JSON\) ===/);
+        assert.ok(copied.includes(PAYLOAD_TEXT), 'zararlı haber başlığı rapora düz metin olarak girmeli');
+        await page.waitForTimeout(300);
+        await assertNoInjection(page, 'sembol raporu');
 
         // 4) Adı zararlı HTML olan CSV dosyası
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xss-'));

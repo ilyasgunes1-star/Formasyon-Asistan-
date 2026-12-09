@@ -6,11 +6,6 @@ import {
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
 } from '../js/radarUniverses.js';
-import {
-    selectAgentCandidates,
-    buildRadarAgentPrompts,
-    buildDeterministicFallbackBrief
-} from '../js/radarAgent.js';
 import { aggregateBatchBacktest } from '../js/tradePlanAndBacktest.js';
 
 const runner = activeStop => ({ method: 'Supertrend (10, 3)', ready: true, activeStop, aboveBreakeven: false, lockedR: 0 });
@@ -62,31 +57,6 @@ test('Radar Smart (4): batch chat prompt includes the Supertrend (10, 3) trailin
     const txt = buildRadarBatchChatPrompt([mk('NVDA', { tp1: 60, sl: 30 })], { universeLabel: 'Nasdaq 100', timeframe: '1D' });
     assert.match(txt, /Supertrend 10, 3/);
     assert.match(txt, /NVDA/);
-});
-
-test('Radar Agent Yalın-5 (5): forecastConflict / isOverextended no longer force PAS GEÇ, mcStopRiskHigh does', () => {
-    const legacyFlags = mk('LEGACY', { score: 88, rr2: 2.6, tp1: 60, sl: 30, extra: { forecastConflict: true, isOverextended: true, pocWallBlocked: true } });
-    const stopRisk = mk('STOPRISK', { score: 95, rr2: 2.8, tp1: 60, sl: 30, extra: { mcStopRiskHigh: true } });
-    const brief = buildDeterministicFallbackBrief({ candidates: [legacyFlags, stopRisk] });
-    const bySym = Object.fromEntries(brief.rankings.map(r => [r.symbol, r]));
-    assert.equal(bySym.LEGACY.verdict, 'GİR');
-    assert.equal(bySym.STOPRISK.verdict, 'PAS GEÇ');
-    assert.equal(brief.rankings[0].symbol, 'LEGACY');
-    assert.match(brief.topPick.entryNote, /ST Takip/);
-});
-
-test('Radar Agent Yalın-5 (6): candidates rank by smart priority inside a tier and prompts mention Supertrend', () => {
-    const items = [
-        mk('HIGHSCORE', { score: 99, rr2: 1.7, tp1: 45, sl: 44, extra: { forecastGrade: 'C' } }),
-        mk('BESTRR', { score: 80, rr2: 3.4, tp1: 64, sl: 26, extra: { forecastGrade: 'C' } })
-    ];
-    const picked = selectAgentCandidates(items, { maxCandidates: 5 });
-    assert.deepEqual(picked.map(x => x.symbol), ['BESTRR', 'HIGHSCORE']);
-
-    const { systemPrompt, userPrompt } = buildRadarAgentPrompts({ candidates: picked });
-    assert.match(systemPrompt, /Supertrend \(10, 3\)/);
-    assert.match(userPrompt, /Supertrend 10, 3/);
-    assert.doesNotMatch(userPrompt, /Aşırı Uzama|POC Duvarı/);
 });
 
 test('Batch Backtest Runner (7): aggregateBatchBacktest reports Supertrend runner Net R, PF and expectancy', () => {

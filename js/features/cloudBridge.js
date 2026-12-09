@@ -5,7 +5,7 @@
 import { state } from '../appState.js?v=20261209a2';
 import { STORAGE_DRAWINGS_PREFIX } from '../chartDrawings.js?v=20261209a2';
 import { scheduleSettingsSync } from '../cloudSync.js?v=20261209a2';
-import { sanitizeAiMode, sanitizeForecastHorizon, sanitizeHybridExit4h, sanitizePortfolioBtCfg, sanitizePortfolioProfile, sanitizeRadarPrefs, sanitizeRiskSizingMode } from '../cloudSyncUtils.js?v=20261209a2';
+import { sanitizeForecastHorizon, sanitizeHybridExit4h, sanitizePortfolioBtCfg, sanitizePortfolioProfile, sanitizeRadarPrefs, sanitizeRiskSizingMode } from '../cloudSyncUtils.js?v=20261209a2';
 import { DEFAULT_WORKER_URL, STORAGE_FAV_KEY, STORAGE_RISK_KEY, STORAGE_WORKER_KEY } from '../dataService.js?v=20261209a2';
 import { renderJournalModal, saveJournal } from './journal.js?v=20261209a2';
 import { updateRiskSizingUI } from './riskSizing.js?v=20261209a2';
@@ -17,7 +17,6 @@ import { STORAGE_AUDIT_KEY } from '../selfAuditAgent.js?v=20261209a2';
 import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from '../strategyConfig.js?v=20261209a2';
 import { $ } from '../ui/dom.js?v=20261209a2';
 import { renderBatchBacktestReport, renderFavModalList, renderFavoritesBar, renderForecastCard, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateUI, updateWorkerUi } from '../app.js?v=20261209a2';
-import { renderAiAnalystCard } from './aiAnalystCard.js?v=20261209a2';
 
 // Buluttan gelen veri uygulanırken true; bu sırada yerel değişiklikler tekrar buluta gönderilmez.
 export let applyingRemoteState = false;
@@ -37,11 +36,9 @@ export function collectCurrentSettings() {
         pivotN: state.pivotN,
         rsiPeriod: state.rsiPeriod,
         opts: readToolbarOptsFromDom(),
-        aiProvider: state.aiProvider || 'auto',
         portfolioProfile: state.portfolioProfile || DEFAULT_PORTFOLIO_PROFILE,
         hybridExit4h: Boolean(state.hybridExit4h),
         riskSizingMode: state.riskSizingMode || 'budget',
-        aiMode: state.aiMode || 'committee',
         forecastHorizon: state.forecastHorizon || 10,
         radarPrefs: {
             universe: state.radarUniverse || 'nasdaq200',
@@ -201,10 +198,6 @@ export function applyCloudSettingsToApp(cloudData) {
         if (cloudData.opts) {
             applyToolbarOptsToDom(cloudData.opts);
             saveLocalSupertrendOpt();
-        }
-        if (cloudData.aiMode !== undefined && cloudData.aiMode !== null) {
-            state.aiMode = sanitizeAiMode(cloudData.aiMode);
-            renderAiAnalystCard();
         }
         if (cloudData.forecastHorizon !== undefined && cloudData.forecastHorizon !== null) {
             state.forecastHorizon = sanitizeForecastHorizon(cloudData.forecastHorizon);

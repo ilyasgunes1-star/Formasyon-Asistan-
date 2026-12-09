@@ -9,7 +9,7 @@ import {
     sanitizePatternReportStore,
     patternReportStoreFingerprint,
     classifyGrade,
-    formatReportCardForCommittee,
+    formatReportCardSummary,
     getPatternReportStoreSummary
 } from '../js/patternReportCard.js';
 import {
@@ -139,9 +139,9 @@ test('bulut zarfı: geriye uyumlu audit + patternReport taşınır ve 650KB alt�
 test('4 Ajanlı Kurul özeti: güvenilirlik bayrağı ve hisse notu', () => {
     const store = ingestBatchBacktestIntoStore(createEmptyPatternReportStore(), buildEntries(), '1d', 1000).store;
     const card = lookupPatternReportCard(store, { symbol: 'SYM3', tf: '1d', patternName: 'Simetrik Üçgen', conceptKey: 'sym_triangle', dir: 'bull' });
-    const brief = formatReportCardForCommittee(card);
+    const brief = formatReportCardSummary(card);
     assert.equal(brief.grade, 'A');
     assert.equal(brief.marketStats.statisticallyReliable, true);
     assert.match(brief.symbolPatternStats.note, /örneklem az/);
-    assert.equal(formatReportCardForCommittee(lookupPatternReportCard(createEmptyPatternReportStore(), { symbol: 'X' })), null);
+    assert.equal(formatReportCardSummary(lookupPatternReportCard(createEmptyPatternReportStore(), { symbol: 'X' })), null);
 });

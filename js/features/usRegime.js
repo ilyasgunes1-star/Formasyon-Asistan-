@@ -279,18 +279,10 @@ export async function loadUsTripleRegime(forceRefresh = false) {
     }
 }
 
-export function renderOptionsPlannerCard() {
-    const badgeEl = $('optStatusBadge');
-    const bodyEl = $('optBodyContainer');
-    if (!badgeEl || !bodyEl) return;
-
+/** Açık sembolün opsiyon kontrat planını hesaplar; analiz yoksa null döner. */
+export function computeActiveOptionsPlan() {
     const a = state.analysis;
-    if (!a || !state.bars || state.bars.length < 22) {
-        badgeEl.textContent = 'BEKLENİYOR';
-        badgeEl.className = 'font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
-        bodyEl.innerHTML = 'ABD hissesi analiz edildiğinde HV20/HV60 prim ucuzluğu, bilanço IV Crush kalkanı, önerilen vade (DTE), Delta ve Theta zaman stopu burada otomatik hesaplanır.';
-        return;
-    }
+    if (!a || !state.bars || state.bars.length < 22) return null;
 
     const pat = a.pat;
     const plan = a.plan;
@@ -303,7 +295,7 @@ export function renderOptionsPlannerCard() {
         ? a.impactReport.earningsDaysAway
         : null;
 
-    const opt = buildOptionsContractPlan({
+    return buildOptionsContractPlan({
         symbol: state.symbol,
         bars: state.bars,
         tf: state.timeframe,
@@ -318,6 +310,20 @@ export function renderOptionsPlannerCard() {
         earningsDaysAway,
         tripleRegime: state.usTripleRegime
     });
+}
+
+export function renderOptionsPlannerCard() {
+    const badgeEl = $('optStatusBadge');
+    const bodyEl = $('optBodyContainer');
+    if (!badgeEl || !bodyEl) return;
+
+    const opt = computeActiveOptionsPlan();
+    if (!opt) {
+        badgeEl.textContent = 'BEKLENİYOR';
+        badgeEl.className = 'font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
+        bodyEl.innerHTML = 'ABD hissesi analiz edildiğinde HV20/HV60 prim ucuzluğu, bilanço IV Crush kalkanı, önerilen vade (DTE), Delta ve Theta zaman stopu burada otomatik hesaplanır.';
+        return;
+    }
 
     const toneMap = {
         cyan: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',

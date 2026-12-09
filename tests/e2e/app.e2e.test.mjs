@@ -80,10 +80,30 @@ test('uygulama açılır, CSV yüklenir, pozisyon boyutu hesaplanır, tüm buton
     }
 });
 
-test('işlem günlüğü: takibe alma, modal, koç raporu ve yeniden yüklemede kalıcılık', async () => {
+test('sembol raporu kopyalama, işlem günlüğü: takibe alma, modal ve yeniden yüklemede kalıcılık', async () => {
     const { context, page, errors } = await openApp(browser, server.origin);
     try {
         await loadCsv(page, SAMPLE_CSV);
+
+        // Sembol Raporu: açık sembolün tüm verileri panoya düz metin olarak kopyalanır
+        await page.evaluate(() => {
+            window.__copied = null;
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async t => { window.__copied = t; } }
+            });
+        });
+        await page.click('#copySymbolReportBtn');
+        await page.waitForFunction(() => typeof window.__copied === 'string', null, { timeout: 5000 });
+        const report = await page.evaluate(() => window.__copied);
+        assert.match(report, /formasyonu, riskleri ve işlem planını değerlendir/);
+        assert.match(report, /=== SEMBOL RAPORU: SAMPLE/);
+        assert.match(report, /--- İŞLEM PLANI & RİSK ---/);
+        const json = JSON.parse(report.slice(report.indexOf('=== TAM VERİ PAKETİ (JSON) ===') + '=== TAM VERİ PAKETİ (JSON) ==='.length));
+        assert.equal(json.symbol, 'SAMPLE');
+        assert.ok(Array.isArray(json.recentBars) && json.recentBars.length > 0);
+        assert.match(await text(page, 'copySymbolReportBtnText'), /Kopyalandı/);
+
         await page.click('#trackSignalBtn');
         await page.waitForTimeout(500);
         assert.equal(await text(page, 'journalCountBadge'), '1/1');
@@ -95,9 +115,7 @@ test('işlem günlüğü: takibe alma, modal, koç raporu ve yeniden yüklemede 
         assert.equal(await text(page, 'journalTotalVal'), '1');
         assert.equal(await text(page, 'journalOpenVal'), '1');
 
-        await page.click('#runTradeCoachBtn');
-        await page.waitForTimeout(1500);
-        assert.match(await text(page, 'journalListContainer'), /Kişisel İşlem Koçu/);
+        assert.match(await text(page, 'journalListContainer'), /SAMPLE/);
         await page.click('#closeJournalBtn');
 
         await page.reload();

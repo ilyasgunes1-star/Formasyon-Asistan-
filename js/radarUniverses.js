@@ -616,7 +616,7 @@ export function applyFaz4LiveRadarFilter(
 }
 
 /**
- * Sinyal Radarındaki en güçlü ilk 5 fırsatı harici Yapay Zeka sohbetine (Gemini, ChatGPT, Claude)
+ * Sinyal Radarındaki en güçlü ilk 5 fırsatı harici yapay zeka sohbetine
  * karşılaştırma yaptırmak için hazır Türkçe metne dönüştürür.
  */
 export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa Radarı', timeframe = '1D', pulse = null } = {}) {

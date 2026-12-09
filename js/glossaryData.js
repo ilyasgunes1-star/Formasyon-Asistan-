@@ -537,26 +537,12 @@ export const CONCEPTS = {
         neSoyler: 'Döngüsel "çifte onay" yanlılığı olmadan önümüzdeki 5, 10 ve 20 mum için Yükseliş/Düşüş olasılığını, Temkinli–Orta–İyimser fiyat koridorunu (1D\'de hafta sonlarını atlayan iş günü zaman damgalarıyla), Asimetri avantajını, önce TP1\'e mi Stop\'a mı değme şansının yüksek olduğunu ve İptal Eşiğini gösterir.',
         nasil: '• Güven A ve B dereceleri 4 bağımsız modelin uzlaştığını ve üst zaman dilimiyle uyumlu olduğunu gösterir; D derecesi veya %45–%55 aralığı piyasanın kararsız olduğuna işarettir.\n• En verimli vade yanında yıldız (★) ile işaretlenir; üst çubuktaki "Projeksiyon" kutusundan grafik çizimini açıp kapatabilirsiniz.\n• Alt satırdaki Öz Doğruluk Karnesi, motorun o hissedeki geçmiş yön isabetini ve koridor başarısını şeffaf biçimde verir.\n• İptal Eşiği seviyesi kırılırsa senaryonun erken bozulduğunu bilerek temkinli olun.'
     },
-    radar_agent: {
-        title: 'Radar Portföy Ajanı (Çok Adımlı Araştırma)',
-        category: 'Karar & Skorlama',
-        nedir: 'Sinyal Radarında öne çıkan en güçlü 5 ABD hissesi / ETF adayını tek tek inceleyen 4 adımlı yardımcı araştırma ajanıdır. Asla kendi başına emir göndermez; karar vermeden önce kör noktaları tarar.',
-        neSoyler: 'Adaylar için güncel haberleri, yaklaşan bilanço tarihlerini (0–4 gün kritik gap riski), ABD makro ortamını (SPY, QQQ, VIX, DXY, ABD 10Y Tahvil Faizi, Altın), sektör ETF yoğunlaşmasını (SMH, XLK, XLF vb.) ve opsiyon özetini kontrol ederek en temiz 1 numaralı fırsatı ve kasa risk dağılımını çıkarır.',
-        nasil: '• Radarda tarama bittikten sonra "🤖 Ajanla Derin İncele" butonuna tıklayın.\n• Ajan sırasıyla: 1) Çifte Onay öncelikli adayları seçer, 2) Her biri için canlı haber/bilanço ve ABD makro verisini toplar, 3) Sektör ETF korelasyonu ve kasa risk bütçesini denetler, 4) Yapay zeka portföy yöneticisiyle kıyaslayıp GİR / BEKLE / PAS GEÇ karar raporu sunar.\n• Yapay zeka anahtarı tanımlı olmasa bile yerel ön-rapor üretir ve tüm araştırmayı tek tıkla Gemini/ChatGPT sohbetine kopyalamanızı sağlar.'
-    },
-    trade_coach: {
-        title: 'Kişisel İşlem Koçu Ajanı (Hafızalı Disiplin)',
-        category: 'Karar & Skorlama',
-        nedir: 'Sinyal Günlüğündeki geçmiş işlemlerinizi ve (varsa) Toplu Geçmiş Testi sonuçlarınızı inceleyerek size özel performans teşhisi yapan hafızalı koç ajanıdır.',
-        neSoyler: 'Hangi piyasa, zaman dilimi, yön (LONG/SHORT) ve formasyonda gerçekten kazandığınızı; 70 altı skor, geç giriş, tahmin çatışması veya kayıp serisi gibi para kaçıran alışkanlıklarınızı net rakamlarla ortaya çıkarır.',
-        nasil: '• Sinyal Günlüğü penceresinden "🎓 Kişisel Koç Raporu" butonuna bastığınızda 4 adımda karnenizi ve size özel "5 Altın Kural" listesini çıkarır.\n• Ayrıca yeni bir grafik açtığınızda geçmiş günlüğünüzde o formasyona veya yöne dair birikmiş veriniz varsa İşlem Planı altında canlı Koç Hafızası ipucu/uyarısı gösterir.'
-    },
     self_audit: {
         title: 'Sistem Öz-Denetim Ajanı (Canlı Sinyal Karnesi)',
         category: 'Karar & Skorlama',
         nedir: 'Sistemin hem ana grafikte hem de Sinyal Radarında ürettiği tüm taze 70+ onaylı kırılım sinyallerini insan seçimine bırakmadan arka planda otomatik kaydeden ve aradaki gerçek mumlarla kronolojik doğrulayan bağımsız denetim ajanıdır.',
         neSoyler: 'Sistemin gerçek piyasada kaç sinyal ürettiğini, kaçının TP2 / TP1+Başabaş / Stop / Süre Aşımı olduğunu, kıl payı fitille patlayan stop (Stop Avı) oranını, Çifte Onay ve diğer rozetlerin gerçek A/B katkısını, Tahmin Motorunun canlı isabetini ve son dönem performans kaymasını (Drift) gösterir.',
-        nasil: '• Siz grafikleri veya Radarı kullandıkça taze 70+ kırılımlar otomatik olarak mühürlenir (aynı sinyal tekrar yazılmaz).\n• Tarayıcı günlerce kapalı kalsa bile "🔄 Mumlarla Doğrula" dediğinizde aradaki tüm mumlar sırayla okunup önce Stop mu yoksa Hedef mi gerçekleştiği %100 eksiksiz işlenir.\n• "🤖 Sistem İyileştirme Raporu" biriken veriye göre somut ayar önerileri sunar; "Excel (CSV)" ve "Yedekle" ile defterinizi güvenle saklayabilirsiniz.'
+        nasil: '• Siz grafikleri veya Radarı kullandıkça taze 70+ kırılımlar otomatik olarak mühürlenir (aynı sinyal tekrar yazılmaz).\n• Tarayıcı günlerce kapalı kalsa bile "🔄 Mumlarla Doğrula" dediğinizde aradaki tüm mumlar sırayla okunup önce Stop mu yoksa Hedef mi gerçekleştiği %100 eksiksiz işlenir.\n• "Excel (CSV)" ve "Yedekle" ile defterinizi güvenle saklayabilirsiniz.'
     },
     supertrend_runner: {
         title: 'TP1 Sonrası Kâr Takibi — Supertrend (10, 3)',
@@ -564,13 +550,6 @@ export const CONCEPTS = {
         nedir: 'ATR (10 periyot × 3 çarpan) oynaklığına göre fiyatı alttan (yeşil) veya üstten (kırmızı) takip eden dinamik trend çizgisidir. Giriş skorunu değiştirmez; yalnızca TP1\'de %20 kâr alındıktan sonra kalan %80 pozisyonu yönetmek için kullanılır.',
         neSoyler: 'TP1\'de pozisyonun %20\'si kârla kapatılıp kalan %80\'in stopu en kötü ihtimalle Giriş fiyatına (Başabaş) çekilir. Supertrend çizgisi kâr bölgesine çıktıkça takip stopunu otomatik yukarı (SHORT\'ta aşağı) sürükleyerek büyük trend koşularını TP2\'de erken kesmeden yakalamanızı sağlar.',
         nasil: '• Üst araç çubuğundaki "Supertrend" kutusundan grafik çizgisini dilediğiniz zaman açıp kapatabilirsiniz.\n• İşlem Planı kartındaki "TP1 Sonrası Kalan %80 Takip" kutusu canlı takip stopunu ve kilitlenen kârı (R) anlık gösterir.\n• Mini Backtest Karnesindeki karşılaştırma satırı, sabit TP2 yerine TP1 sonrası Supertrend takibi yapılsaydı geçmiş kârın (Net R ve Kâr Faktörü) nasıl değişeceğini şeffafça gösterir.'
-    },
-    agent_committee: {
-        title: '4 Ajanlı Yatırım Kurulu & Meta-Denetmen',
-        category: 'Karar & Skorlama',
-        nedir: 'Deterministik çekirdeğin (formasyon, plan, RSI, MTF, backtest, Monte Carlo) üstüne oturan 2 turlu çoklu-ajan karar kuruludur: Tur 1\'de Teknik Ajan (2. Göz), Haber/Makro Ajanı ve Şeytanın Avukatı paralel çalışır; Tur 2\'de Baş Portföy Hakemi Öz-Denetim hafızasıyla nihai kararı mühürler.',
-        neSoyler: 'Tek bir yapay zekanın onay yanlılığını kırar; Şeytanın Avukatı kod tabanlı killSwitch (EARNINGS_GAP, SL_BREACHED, MC_HIGH_STOP_RISK) ile kritik riskleri durdurur, aktif opsiyon planında hisse Supertrend (10,3) yerine opsiyon çıkış planını (TP1 %50 + 21 DTE / Zaman Stopu) esas alır.',
-        nasil: '• Yapay Zeka Analist kartındaki "🧠 4 Ajanlı Kurul" butonuna basın (AI anahtarı yoksa yerel ön-kurul üretilir ve "Kopyala" ile tüm 4 ajanlı prompt tek tıkla sohbete yapıştırılabilir).\n• Kurulun önerdiği risk çarpanını tek tıkla Pozisyon Boyutuna uygulayabilirsiniz.\n• 15+ kapanmış gerçek AI kurul kaydı (deterministik yedekler hariç) biriktiğinde Öz-Denetim Meta-Denetmeni geçmiş ajan karnesini otomatik olarak Baş Hakeme hafıza brifingi olarak aktarır.\n• Karma Kurul: Teknik ve Haber/Makro ajanları Gemini, Şeytanın Avukatı ChatGPT, Baş Hakem Claude ile çalışır; Hakem raporu yazan ajanlardan hiçbiriyle aynı modeli paylaşmaz. Bir anahtar eksikse veya sağlayıcı hata verirse rol sıradaki sağlayıcıya geçer (↺).\n• Meta-Denetmen her kurul kaydında rolleri hangi modelin yazdığını saklar; Karma ve Tek Model kurulları ile Hakemin hangi modelde olduğunu karşılaştırır.'
     },
     flexible_macro_shield: {
         title: 'Esnek Makro Kalkan (SPY + VIX)',
