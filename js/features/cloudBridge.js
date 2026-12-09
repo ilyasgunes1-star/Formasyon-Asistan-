@@ -17,7 +17,8 @@ import { getRadarUniverse } from '../radarUniverses.js?v=20261208b1';
 import { STORAGE_AUDIT_KEY } from '../selfAuditAgent.js?v=20261208b1';
 import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from '../strategyConfig.js?v=20261208b1';
 import { $ } from '../ui/dom.js?v=20261208b1';
-import { renderAiAnalystCard, renderBatchBacktestReport, renderFavModalList, renderFavoritesBar, renderForecastCard, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateUI, updateWorkerUi } from '../app.js?v=20261208b1';
+import { renderBatchBacktestReport, renderFavModalList, renderFavoritesBar, renderForecastCard, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateUI, updateWorkerUi } from '../app.js?v=20261208b1';
+import { renderAiAnalystCard } from './aiAnalystCard.js?v=20261208b1';
 
 // Buluttan gelen veri uygulanırken true; bu sırada yerel değişiklikler tekrar buluta gönderilmez.
 export let applyingRemoteState = false;
