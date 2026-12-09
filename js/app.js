@@ -27,8 +27,7 @@ import {
     fetchCryptoNewsCached,
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
-    resolveSymbolInfo,
-    parseCsvText
+    resolveSymbolInfo
 } from './dataService.js?v=20261208b1';
 
 import {
@@ -215,10 +214,13 @@ import {
 import { state } from './appState.js?v=20261208b1';
 import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from './ui/format.js?v=20261208b1';
 import { $, showToast, copyText } from './ui/dom.js?v=20261208b1';
+import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261208b1';
+import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261208b1';
+import { handleCsvUpload } from './features/csvUpload.js?v=20261208b1';
 
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
 const STORAGE_SUPERTREND_OPT_KEY = 'ta_supertrend_opt';
-let applyingRemoteState = false;
+export let applyingRemoteState = false;
 let cloudUiState = { status: 'signed_out', detail: 'Yerel mod', user: null, configAvailable: false };
 
 // =====================================================================
@@ -401,7 +403,7 @@ function getChartOptions() {
     };
 }
 
-function runAnalysis() {
+export function runAnalysis() {
     const bars = state.bars;
     if (!bars || bars.length < 25) return;
     const n = bars.length;
@@ -2761,14 +2763,14 @@ function copyAiPromptForChat() {
 // =====================================================================
 // AKILLI SESSİZ CANLI GÜNCELLEME & GERİ SAYIM
 // =====================================================================
-function stopAutoRefresh() {
+export function stopAutoRefresh() {
     clearTimeout(state.refreshTimer);
     clearInterval(state.countdownTimer);
     state.refreshTimer = null;
     state.countdownTimer = null;
 }
 
-function updateLiveBadge() {
+export function updateLiveBadge() {
     const badge = $('liveSourceBadge');
     if (!badge) return;
     if (state.activeSource === 'CSV') {
@@ -2988,47 +2990,6 @@ async function loadSymbol(sym, tf) {
 }
 
 // =====================================================================
-// CSV YÜKLEYİCİ
-// =====================================================================
-function handleCsvUpload(file) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-        try {
-            const bars = parseCsvText(String(reader.result || ''));
-            stopAutoRefresh();
-            state.symbol = file.name.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 14);
-            if (state.drawings) state.drawings.setSymbol(state.symbol);
-            state.bars = bars;
-            state.hasVolume = bars.some(b => b.volume > 0);
-            state.activeSource = 'CSV';
-            state.mtfData = null;
-            state.benchData = null;
-            state.benchBars = null;
-            state.impactFeed = {
-                loading: false,
-                macroMap: {},
-                fearGreed: null,
-                fundingRate: null,
-                newsData: { status: 'csv_mode', headlines: [], earningsDaysAway: null }
-            };
-            state.manualPoints = [];
-            updateManualBanner();
-            $('symbolInput').value = state.symbol;
-            $('hudSource').textContent = 'CSV';
-            $('chartErrorOverlay').classList.add('hidden');
-            updateLiveBadge();
-            runAnalysis();
-            if (state.charts) state.charts.fitRecent(200);
-            showToast(`CSV yüklendi (${state.bars.length} bar).`);
-        } catch (err) {
-            showToast(err.message || 'CSV okunamadı.', 'err');
-        }
-    };
-    reader.readAsText(file);
-}
-
-// =====================================================================
 // MODALLAR, REHBER, WORKER TEST & OLAY BAĞLAYICILARI
 // =====================================================================
 function updateWorkerUi() {
@@ -3128,7 +3089,7 @@ function renderGlossaryList() {
         : '<div class="text-center text-slate-400 py-8 text-xs">Aramanızla eşleşen kavram bulunamadı.</div>';
 }
 
-function updateManualBanner() {
+export function updateManualBanner() {
     const b = $('manualBanner');
     if (state.mode !== 'manual') {
         b.classList.add('hidden');
@@ -5300,181 +5261,8 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     }
 }
 
-function runFavoritesRadar() {
+export function runFavoritesRadar() {
     return runMarketRadar(state.radarUniverse || 'favorites');
-}
-
-// =====================================================================
-// RADAR SESLİ ALARM (WEB AUDIO API) & OTOMATİK TARAMA
-// =====================================================================
-function playRadarChime() {
-    try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const now = ctx.currentTime;
-        const notes = [587.33, 880.0, 1174.66]; // D5 - A5 - D6 temiz harmonik akor
-        notes.forEach((freq, idx) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now + idx * 0.11);
-            gain.gain.setValueAtTime(0.001, now + idx * 0.11);
-            gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.11 + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(now + idx * 0.11);
-            osc.stop(now + idx * 0.11 + 0.3);
-        });
-        setTimeout(() => { try { ctx.close(); } catch (e) { /* AudioContext zaten kapalı olabilir */ } }, 800);
-    } catch (e) { /* Tarayıcı ses oynatma politikası engelleyebilir */ }
-}
-
-function checkRadarAudioAlerts(results) {
-    const soundChk = $('radarSoundAlarm');
-    if (!soundChk || !soundChk.checked) return;
-    const freshHigh = results.filter(x => {
-        if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat || !x.actionable) return false;
-        const key = `${x.symbol}|${state.timeframe}|${x.pat.conceptKey}|${x.pat.breakoutIdx ?? 'sq'}`;
-        if (state.radarAlertedKeys.has(key)) return false;
-        state.radarAlertedKeys.add(key);
-        return true;
-    });
-    if (freshHigh.length) {
-        playRadarChime();
-        const names = freshHigh.slice(0, 3).map(x => `${x.symbol} (${x.totalScore})`).join(', ');
-        showToast(`🔔 75+ Yüksek Güven Sinyali: ${names}`);
-    }
-}
-
-function stopRadarAutoScan() {
-    if (state.radarAutoTimer) {
-        clearInterval(state.radarAutoTimer);
-        state.radarAutoTimer = null;
-    }
-}
-
-function syncRadarAutoScan() {
-    stopRadarAutoScan();
-    const chk = $('radarAutoScan');
-    const modal = $('radarModal');
-    if (chk && chk.checked && modal && !modal.classList.contains('hidden')) {
-        state.radarAutoTimer = setInterval(() => {
-            if (!document.hidden && !state.radarScanning && state.radarViewMode !== 'batch_bt' && !$('radarModal').classList.contains('hidden')) {
-                runFavoritesRadar();
-            }
-        }, 120000);
-    }
-}
-
-// =====================================================================
-// R-BAZLI POZİSYON BOYUTU & BREAKEVEN HESAPLAYICI
-// =====================================================================
-function updateRiskModeUI() {
-    const isBudget = state.riskSizingMode !== 'equity';
-    const eqLbl = $('riskEquityLabel');
-    const pctWrap = $('riskPctFieldWrap');
-    const amtLbl = $('riskAmountLabel');
-    const posLbl = $('riskPosLabel');
-    if (eqLbl) eqLbl.textContent = isBudget ? 'Bütçe:' : 'Kasa:';
-    if (pctWrap) {
-        pctWrap.classList.toggle('hidden', isBudget);
-        pctWrap.classList.toggle('inline-flex', !isBudget);
-    }
-    if (amtLbl) amtLbl.textContent = isBudget ? 'Stop Riski' : 'Risk (1R)';
-    if (posLbl) posLbl.textContent = isBudget ? 'Bütçe' : 'Tutar';
-    const sw = $('riskModeSwitcher');
-    if (sw) {
-        sw.querySelectorAll('[data-risk-mode]').forEach(btn => {
-            const active = btn.dataset.riskMode === (isBudget ? 'budget' : 'equity');
-            btn.className = active
-                ? 'px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 transition'
-                : 'px-1.5 py-0.5 rounded text-slate-400 hover:text-white transition';
-        });
-    }
-}
-
-function loadRiskConfig() {
-    try {
-        const raw = localStorage.getItem(STORAGE_RISK_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Number.isFinite(parsed.equity) && parsed.equity > 0) state.riskEquity = parsed.equity;
-            if (Number.isFinite(parsed.riskPct) && parsed.riskPct > 0) state.riskPct = parsed.riskPct;
-            if (parsed.mode === 'equity' || parsed.mode === 'budget') state.riskSizingMode = parsed.mode;
-        }
-    } catch (e) { console.warn('[RiskAyariOkuma]', e); }
-    if ($('riskEquityInput')) $('riskEquityInput').value = state.riskEquity;
-    if ($('riskPctInput')) $('riskPctInput').value = state.riskPct;
-    updateRiskModeUI();
-}
-
-function saveRiskConfig() {
-    try {
-        localStorage.setItem(STORAGE_RISK_KEY, JSON.stringify({
-            equity: state.riskEquity,
-            riskPct: state.riskPct,
-            mode: state.riskSizingMode
-        }));
-    } catch (e) { /* localStorage dolu veya erişilemez olabilir */ }
-    if (!applyingRemoteState) triggerSettingsCloudSync();
-}
-
-function fmtMoney(v) {
-    if (!Number.isFinite(v)) return '-';
-    return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function fmtQty(q) {
-    if (!Number.isFinite(q)) return '-';
-    if (q >= 100) return q.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    if (q >= 1) return q.toFixed(3);
-    return q.toFixed(5);
-}
-
-function updateRiskSizingUI() {
-    const qtyEl = $('riskQtyVal');
-    const riskEl = $('riskAmountVal');
-    const tp1El = $('riskTp1ProfitVal');
-    const tp2El = $('riskTp2ProfitVal');
-    if (!qtyEl || !riskEl || !tp1El || !tp2El) return;
-
-    const pl = state.analysis ? state.analysis.plan : null;
-    if (!pl) {
-        qtyEl.textContent = '-';
-        riskEl.textContent = '-';
-        tp1El.textContent = '-';
-        tp2El.textContent = '-';
-        return;
-    }
-
-    const sz = calcPositionSizing({
-        equity: state.riskEquity,
-        riskPct: state.riskPct,
-        entry: pl.entry,
-        sl: pl.sl,
-        tp1: pl.tp1,
-        tp2: pl.tp2,
-        dir: pl.dir,
-        mode: 'budget'
-    });
-    if (!sz) {
-        qtyEl.textContent = '-';
-        riskEl.textContent = '-';
-        tp1El.textContent = '-';
-        tp2El.textContent = '-';
-        return;
-    }
-
-    const curSign = (state.symbolInfo && state.symbolInfo.currencySign) || '$';
-    const tp1Pct = pl.entry > 0 && Number.isFinite(pl.tp1) ? (Math.abs(pl.tp1 - pl.entry) / pl.entry) * 100 : 0;
-    const tp2Pct = pl.entry > 0 && Number.isFinite(pl.tp2) ? (Math.abs(pl.tp2 - pl.entry) / pl.entry) * 100 : 0;
-
-    qtyEl.textContent = `${fmtQty(sz.qty)} adet`;
-    riskEl.textContent = `-${curSign}${fmtMoney(sz.riskAmount)} (-%${sz.riskPct.toFixed(1)})`;
-    tp1El.textContent = `+${curSign}${fmtMoney(sz.tp1Profit)} (+%${tp1Pct.toFixed(1)})`;
-    tp2El.textContent = `+${curSign}${fmtMoney(sz.tp2Profit)} (+%${tp2Pct.toFixed(1)})`;
 }
 
 // =====================================================================
@@ -6997,7 +6785,7 @@ function applyCloudDrawingsToApp(drawingsMap) {
     updateCloudUi();
 }
 
-function triggerSettingsCloudSync() {
+export function triggerSettingsCloudSync() {
     if (applyingRemoteState) return;
     scheduleSettingsSync(collectCurrentSettings());
     updateCloudUi();

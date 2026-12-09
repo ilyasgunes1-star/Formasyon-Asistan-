@@ -1,0 +1,68 @@
+// =====================================================================
+// RADAR SESLİ ALARM (WEB AUDIO API) & OTOMATİK TARAMA
+// =====================================================================
+
+import { state } from '../appState.js?v=20261208b1';
+import { $, showToast } from '../ui/dom.js?v=20261208b1';
+import { runFavoritesRadar } from '../app.js?v=20261208b1';
+
+export function playRadarChime() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const notes = [587.33, 880.0, 1174.66]; // D5 - A5 - D6 temiz harmonik akor
+        notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.11 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.11);
+            osc.stop(now + idx * 0.11 + 0.3);
+        });
+        setTimeout(() => { try { ctx.close(); } catch (e) { /* AudioContext zaten kapalı olabilir */ } }, 800);
+    } catch (e) { /* Tarayıcı ses oynatma politikası engelleyebilir */ }
+}
+
+export function checkRadarAudioAlerts(results) {
+    const soundChk = $('radarSoundAlarm');
+    if (!soundChk || !soundChk.checked) return;
+    const freshHigh = results.filter(x => {
+        if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat || !x.actionable) return false;
+        const key = `${x.symbol}|${state.timeframe}|${x.pat.conceptKey}|${x.pat.breakoutIdx ?? 'sq'}`;
+        if (state.radarAlertedKeys.has(key)) return false;
+        state.radarAlertedKeys.add(key);
+        return true;
+    });
+    if (freshHigh.length) {
+        playRadarChime();
+        const names = freshHigh.slice(0, 3).map(x => `${x.symbol} (${x.totalScore})`).join(', ');
+        showToast(`🔔 75+ Yüksek Güven Sinyali: ${names}`);
+    }
+}
+
+export function stopRadarAutoScan() {
+    if (state.radarAutoTimer) {
+        clearInterval(state.radarAutoTimer);
+        state.radarAutoTimer = null;
+    }
+}
+
+export function syncRadarAutoScan() {
+    stopRadarAutoScan();
+    const chk = $('radarAutoScan');
+    const modal = $('radarModal');
+    if (chk && chk.checked && modal && !modal.classList.contains('hidden')) {
+        state.radarAutoTimer = setInterval(() => {
+            if (!document.hidden && !state.radarScanning && state.radarViewMode !== 'batch_bt' && !$('radarModal').classList.contains('hidden')) {
+                runFavoritesRadar();
+            }
+        }, 120000);
+    }
+}
