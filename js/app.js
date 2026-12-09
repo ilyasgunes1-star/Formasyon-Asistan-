@@ -8,7 +8,6 @@ import {
     STORAGE_SCALE_KEY,
     STORAGE_FAV_KEY,
     STORAGE_RISK_KEY,
-    STORAGE_JOURNAL_KEY,
     DEFAULT_FAVORITES,
     REFRESH_MS_CRYPTO,
     REFRESH_MS_YAHOO,
@@ -79,10 +78,7 @@ import {
     runMiniBacktest,
     aggregateBatchBacktest,
     calcBacktestFeedback,
-    calcPositionSizing,
-    calcAdaptiveRiskSuggestion,
-    evaluateJournalEntry,
-    calcJournalSummary
+    calcAdaptiveRiskSuggestion
 } from './tradePlanAndBacktest.js?v=20261208b1';
 
 import {
@@ -112,20 +108,12 @@ import {
     scheduleAuditSync,
     schedulePatternReportSync,
     scheduleDrawingsSync,
-    syncJournalCreate,
-    syncJournalUpdate,
     syncJournalDelete,
     syncJournalDeleteMany,
     forcePullSync,
     forcePushLocalToCloud
 } from './cloudSync.js?v=20261208b1';
 
-import {
-    STORAGE_JOURNAL_SNAPS_KEY,
-    buildSignalSnapshot,
-    renderTrackedSignalCardHtml,
-    renderExpandedSignalModalHtml
-} from './journalCardRenderer.js?v=20261208b1';
 
 import {
     RADAR_READY_MIN_SCORE,
@@ -173,8 +161,7 @@ import {
 } from './strategyConfig.js?v=20261208b1';
 import {
     analyzeTradingHistory,
-    getCoachEdgeHintForSetup,
-    runTradeCoachAgent
+    getCoachEdgeHintForSetup
 } from './tradeCoachAgent.js?v=20261208b1';
 import {
     STORAGE_AUDIT_KEY,
@@ -217,6 +204,19 @@ import { $, showToast, copyText } from './ui/dom.js?v=20261208b1';
 import { checkRadarAudioAlerts, playRadarChime, stopRadarAutoScan, syncRadarAutoScan } from './features/radarAlarm.js?v=20261208b1';
 import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/riskSizing.js?v=20261208b1';
 import { handleCsvUpload } from './features/csvUpload.js?v=20261208b1';
+import { launchTradeCoachAgent } from './features/tradeCoach.js?v=20261208b1';
+import {
+    bindExpandedModalEvents,
+    closeExpandedCardModal,
+    loadJournal,
+    openExpandedCardModal,
+    refreshJournalPrices,
+    renderJournalModal,
+    renderTrackedSignalCards,
+    saveJournal,
+    syncJournalForActiveSymbol,
+    trackActiveSignal
+} from './features/journal.js?v=20261208b1';
 
 const STORAGE_OPTS_KEY = 'fmt_opts_v1';
 const STORAGE_SUPERTREND_OPT_KEY = 'ta_supertrend_opt';
@@ -2827,7 +2827,7 @@ async function silentRefresh() {
 // =====================================================================
 // ANA YÜKLEME AKIŞI
 // =====================================================================
-async function loadSymbol(sym, tf) {
+export async function loadSymbol(sym, tf) {
     const clean = (sym || state.symbol || 'NVDA').toUpperCase().trim();
     const t = tf || state.timeframe;
     state.symbol = clean;
@@ -5266,638 +5266,6 @@ export function runFavoritesRadar() {
 }
 
 // =====================================================================
-// SİNYAL GÜNLÜĞÜ (TRADE JOURNAL — localStorage)
-// =====================================================================
-function loadJournalSnapshots() {
-    try {
-        const raw = localStorage.getItem(STORAGE_JOURNAL_SNAPS_KEY);
-        if (raw) {
-            const obj = JSON.parse(raw);
-            if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-                state.journalSnapshots = obj;
-                return;
-            }
-        }
-    } catch (e) { console.warn('[GunlukKartOkuma]', e); }
-    state.journalSnapshots = {};
-}
-
-function saveJournalSnapshots() {
-    try {
-        const validIds = new Set(state.journal.map(x => x.id));
-        const pruned = {};
-        for (const [k, v] of Object.entries(state.journalSnapshots || {})) {
-            if (validIds.has(k) && v) pruned[k] = v;
-        }
-        state.journalSnapshots = pruned;
-        localStorage.setItem(STORAGE_JOURNAL_SNAPS_KEY, JSON.stringify(pruned));
-    } catch (e) { console.warn('[GunlukKartKaydi]', e); }
-}
-
-function loadJournal() {
-    try {
-        const raw = localStorage.getItem(STORAGE_JOURNAL_KEY);
-        if (raw) {
-            const arr = JSON.parse(raw);
-            if (Array.isArray(arr)) state.journal = arr;
-        }
-    } catch (e) {
-        state.journal = [];
-    }
-    loadJournalSnapshots();
-    updateJournalBadge();
-    renderTrackedSignalCards();
-}
-
-function saveJournal() {
-    try { localStorage.setItem(STORAGE_JOURNAL_KEY, JSON.stringify(state.journal)); } catch (e) { console.warn('[GunlukKaydi]', e); }
-    saveJournalSnapshots();
-    updateJournalBadge();
-    renderTrackedSignalCards();
-}
-
-function updateJournalBadge() {
-    const b = $('journalCountBadge');
-    if (!b) return;
-    const openCount = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1').length;
-    b.textContent = openCount > 0 ? `${openCount}/${state.journal.length}` : `${state.journal.length}`;
-}
-
-function renderTrackedSignalCards() {
-    const grid = $('trackedCardsGrid');
-    if (!grid) return;
-
-    const sum = calcJournalSummary(state.journal);
-    const badge = $('trackedCardsCountBadge');
-    if (badge) {
-        badge.textContent = sum.open > 0 ? `${sum.open} Açık / ${sum.total}` : `${sum.total}`;
-    }
-    const summaryEl = $('trackedCardsSummary');
-    if (summaryEl) {
-        if (sum.total > 0) {
-            const rSign = sum.netR >= 0 ? '+' : '';
-            summaryEl.textContent = `İsabet %${sum.winRate} • Net ${rSign}${sum.netR.toFixed(2)}R`;
-            summaryEl.className = `font-mono text-[11px] tabular-nums hidden sm:inline ${
-                sum.netR > 0 ? 'text-emerald-300' : sum.netR < 0 ? 'text-rose-300' : 'text-slate-400'
-            }`;
-        } else {
-            summaryEl.textContent = '';
-        }
-    }
-
-    const filtered = state.journal.filter(tr => {
-        if (state.trackedFilter === 'open') return tr.status === 'OPEN' || tr.status === 'TP1';
-        if (state.trackedFilter === 'closed') return tr.status !== 'OPEN' && tr.status !== 'TP1';
-        return true;
-    });
-
-    if (!filtered.length) {
-        const emptyMsg = state.journal.length === 0
-            ? 'Henüz takibe alınmış sinyal yok. Sağdaki <b>İşlem Planı</b> kartından <span class="text-emerald-300 font-semibold">"📌 Takibe Al"</span> butonuna tıkladığınızda, mini grafik ve tüm özet bilgileriyle burada kart olarak görünür.'
-            : (state.trackedFilter === 'open'
-                ? 'Şu anda açık durumda bekleyen takip sinyali bulunmuyor.'
-                : 'Henüz sonuçlanmış (kapalı) takip sinyali bulunmuyor.');
-        grid.innerHTML = `<div class="col-span-full text-center py-7 px-4 rounded-xl bg-appbg/60 border border-dashed border-borderc text-xs text-slate-400">${emptyMsg}</div>`;
-        return;
-    }
-
-    grid.innerHTML = filtered
-        .map(tr => renderTrackedSignalCardHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml))
-        .join('');
-    renderExpandedCardModalIfOpen();
-}
-
-function ensureExpandedCardModal() {
-    let modal = $('trackedCardExpandModal');
-    let content = $('trackedCardExpandContent');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'trackedCardExpandModal';
-        modal.className = 'hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5';
-        modal.innerHTML = '<div id="trackedCardExpandContent" class="bg-panel border border-borderc rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"></div>';
-        document.body.appendChild(modal);
-        bindExpandedModalEvents(modal);
-        content = $('trackedCardExpandContent');
-    }
-    return { modal, content };
-}
-
-function openExpandedCardModal(cardId) {
-    const { modal, content } = ensureExpandedCardModal();
-    if (!modal || !content) return;
-    const tr = state.journal.find(x => String(x.id) === String(cardId));
-    if (!tr) return;
-    state.expandedCardId = String(tr.id);
-    content.innerHTML = renderExpandedSignalModalHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml);
-    modal.classList.remove('hidden');
-}
-
-function closeExpandedCardModal() {
-    const modal = $('trackedCardExpandModal');
-    if (modal) modal.classList.add('hidden');
-    state.expandedCardId = null;
-}
-
-function renderExpandedCardModalIfOpen() {
-    if (!state.expandedCardId) return;
-    const modal = $('trackedCardExpandModal');
-    const content = $('trackedCardExpandContent');
-    if (!modal || !content || modal.classList.contains('hidden')) return;
-    const tr = state.journal.find(x => String(x.id) === String(state.expandedCardId));
-    if (!tr) {
-        closeExpandedCardModal();
-        return;
-    }
-    content.innerHTML = renderExpandedSignalModalHtml(tr, state.journalSnapshots[tr.id] || null, fmtPrice, escHtml);
-}
-
-function bindExpandedModalEvents(modal) {
-    if (!modal || modal.dataset.bound === '1') return;
-    modal.dataset.bound = '1';
-    modal.addEventListener('click', e => {
-        if (e.target === modal || e.target.closest('#closeExpandModalBtn')) {
-            closeExpandedCardModal();
-            return;
-        }
-        const refreshBtn = e.target.closest('[data-expand-refresh]');
-        if (refreshBtn) {
-            refreshJournalPrices();
-            return;
-        }
-        const openBtn = e.target.closest('[data-expand-open]');
-        if (openBtn) {
-            closeExpandedCardModal();
-            loadSymbol(openBtn.dataset.expandOpen, openBtn.dataset.expandTf || state.timeframe);
-            const chartEl = $('priceChartContainer');
-            if (chartEl) chartEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            return;
-        }
-        const delBtn = e.target.closest('[data-expand-del]');
-        if (delBtn) {
-            const delId = delBtn.dataset.expandDel;
-            closeExpandedCardModal();
-            state.journal = state.journal.filter(x => String(x.id) !== String(delId));
-            saveJournal();
-            if (delId) syncJournalDelete(delId);
-            renderJournalModal();
-            updateCloudUi();
-            showToast('Sinyal takip listesinden kaldırıldı.');
-        }
-    });
-}
-
-function evaluateJournalWithBars(item, bars) {
-    if (!item || !Array.isArray(bars) || !bars.length) return item;
-    if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
-    const tfSec = TF_SECONDS[item.tf || '1d'] || 86400;
-    const createdSec = Math.floor(Number(item.createdAt || 0) / 1000);
-    const refSec = Math.floor(Number(item.updatedAt || item.createdAt || 0) / 1000);
-    const newerBars = createdSec > 0
-        ? bars.filter(b => b && Number(b.time) > createdSec && (Number(b.time) + tfSec) > refSec)
-        : (refSec > 0 ? bars.filter(b => b && (Number(b.time) + tfSec) > refSec) : []);
-    const seq = newerBars.length ? newerBars : [bars[bars.length - 1]];
-    let acc = item;
-    for (const b of seq) {
-        if (!b) continue;
-        acc = evaluateJournalEntry(acc, b.close, b.high, b.low, b.open);
-        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED') break;
-    }
-    return acc;
-}
-
-function syncJournalForActiveSymbol(sym, barsOrLastBar) {
-    if (!sym || !barsOrLastBar || !state.journal.length) return;
-    const barsArr = Array.isArray(barsOrLastBar) ? barsOrLastBar : [barsOrLastBar];
-    if (!barsArr.length) return;
-    let changed = false;
-    const updatedItems = [];
-    state.journal = state.journal.map(item => {
-        if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
-            changed = true;
-            const next = evaluateJournalWithBars(item, barsArr);
-            updatedItems.push(next);
-            return next;
-        }
-        return item;
-    });
-    if (changed) {
-        saveJournal();
-        if (!applyingRemoteState && isCloudSynced()) {
-            updatedItems.forEach(it => syncJournalUpdate(it));
-        }
-    }
-}
-
-function trackActiveSignal() {
-    const a = state.analysis;
-    if (!a || !a.plan || !a.pat) {
-        showToast('Takibe alınacak aktif işlem planı bulunamadı.', 'warn');
-        return;
-    }
-    const pl = a.plan;
-    const sz = calcPositionSizing({
-        equity: state.riskEquity,
-        riskPct: state.riskPct,
-        entry: pl.entry,
-        sl: pl.sl,
-        tp1: pl.tp1,
-        tp2: pl.tp2,
-        dir: pl.dir,
-        mode: state.riskSizingMode !== 'equity' ? 'budget' : 'equity'
-    });
-    const fc = a.forecast && a.forecast.ready ? a.forecast : null;
-    const fcH = fc ? (fc.horizons[fc.bestHorizon] || fc.horizons[10]) : null;
-    const fcDir = fcH ? fcH.direction : null;
-    const fcGrade = fc ? fc.confidenceGrade : null;
-    const assetSpec = classifyAsset(state.symbol);
-
-    const entryObj = {
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        symbol: state.symbol,
-        tf: state.timeframe,
-        dir: pl.dir,
-        patName: a.pat.name,
-        candleName: a.candle && a.candle.found ? a.candle.name : 'Mum Teyidi Yok',
-        score: a.totalScore,
-        hasBreakout: Boolean(a.pat && a.pat.breakoutDir),
-        retestConfirmed: Boolean(a.pat && a.pat.retestConfirmed),
-        entryStatusCode: pl.priceStatus ? pl.priceStatus.code : null,
-        forecastGrade: fcGrade,
-        forecastAligned: Boolean(fcDir && pl.dir && fcDir === pl.dir && (fcGrade === 'A' || fcGrade === 'B')),
-        forecastConflict: Boolean(fcDir && fcDir !== 'neutral' && pl.dir && fcDir !== pl.dir),
-        marketBucket: (assetSpec && assetSpec.labelTr) || 'Genel',
-        entry: pl.entry,
-        sl: pl.sl,
-        tp1: pl.tp1,
-        tp2: pl.tp2,
-        qty: sz ? sz.qty : null,
-        riskAmount: sz ? sz.riskAmount : null,
-        status: 'OPEN',
-        hitTp1: false,
-        lastPrice: pl.lastClose,
-        liveR: 0,
-        realizedR: null,
-        createdAt: Date.now()
-    };
-    const evaluated = evaluateJournalEntry(entryObj, pl.lastClose);
-    const snap = buildSignalSnapshot({
-        bars: state.bars,
-        analysis: a,
-        scaleMode: state.scaleMode
-    });
-    if (snap) {
-        state.journalSnapshots[evaluated.id] = snap;
-    }
-    state.journal.unshift(evaluated);
-    if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
-    saveJournal();
-    syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
-    renderJournalModal();
-    updateCloudUi();
-    showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
-}
-
-function renderJournalModal() {
-    const box = $('journalListContainer');
-    if (!box) return;
-    const sum = calcJournalSummary(state.journal);
-    if ($('journalTotalVal')) $('journalTotalVal').textContent = sum.total;
-    if ($('journalOpenVal')) $('journalOpenVal').textContent = sum.open;
-    if ($('journalWinRateVal')) $('journalWinRateVal').textContent = `%${sum.winRate}`;
-    if ($('journalNetRVal')) {
-        $('journalNetRVal').textContent = `${sum.netR >= 0 ? '+' : ''}${sum.netR.toFixed(2)}R`;
-        $('journalNetRVal').className = `font-bold text-xs block mt-0.5 ${
-            sum.netR > 0 ? 'text-emerald-400' : sum.netR < 0 ? 'text-rose-400' : 'text-slate-300'
-        }`;
-    }
-
-    if (state.journalViewMode === 'coach') {
-        renderTradeCoachView();
-        return;
-    }
-
-    if (!state.journal.length) {
-        box.innerHTML = '<div class="text-center py-8 text-slate-400">Henüz takibe alınmış sinyal yok. İşlem Planı kartındaki "📌 Takibe Al" butonuyla ekleyin.</div>';
-        return;
-    }
-
-    box.innerHTML = state.journal.map(tr => {
-        const stCls = tr.status === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
-            tr.status === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
-            tr.status === 'CLOSED' ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' :
-            tr.status === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
-            'bg-card text-amber-300 border-amber-500/35';
-        const stTxt = tr.status === 'TP2' ? 'TP2 ★' :
-            tr.status === 'TP1' ? 'TP1 ✓ (BE)' :
-            tr.status === 'CLOSED' ? 'KAPALI ✓' :
-            tr.status === 'SL' ? 'STOP ✕' : 'AÇIK';
-        const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? tr.realizedR : (tr.liveR || 0);
-        const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-400';
-        const dt = new Date(tr.createdAt);
-        const dateStr = `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
-        return `
-        <div class="px-3.5 py-2.5 rounded-xl bg-appbg/80 border border-borderc flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-            <div class="min-w-0 flex-1 space-y-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono font-bold text-sm text-white">${escHtml(tr.symbol)}</span>
-                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(String(tr.tf || '1d').toUpperCase())}</span>
-                    <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${tr.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-rose-500/15 text-rose-300 border-rose-500/35'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
-                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${stCls} font-bold">${stTxt}</span>
-                    <span class="text-[10px] font-mono text-slate-500">${dateStr} • Skor ${tr.score}/100</span>
-                </div>
-                <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
-                    <span class="font-semibold text-white">${escHtml(tr.patName)}</span>
-                    <span class="text-slate-500">•</span>
-                    <span class="text-slate-400">${escHtml(tr.candleName)}</span>
-                </div>
-                <div class="font-mono text-[10px] text-slate-400 flex items-center gap-3 flex-wrap tabular-nums">
-                    <span>Giriş: <b class="text-sky-300">${fmtPrice(tr.entry)}</b></span>
-                    <span>SL: <b class="text-rose-400">${fmtPrice(tr.sl)}</b></span>
-                    <span>TP1: <b class="text-emerald-400">${fmtPrice(tr.tp1)}</b></span>
-                    <span>TP2: <b class="text-purple-300">${fmtPrice(tr.tp2)}</b></span>
-                    <span>Son: <b class="text-white">${fmtPrice(tr.lastPrice)}</b></span>
-                </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <span class="font-mono font-bold text-xs tabular-nums ${rCls}">${dispR >= 0 ? '+' : ''}${Number(dispR).toFixed(2)}R</span>
-                <button type="button" data-journal-open="${escHtml(tr.symbol)}" data-journal-tf="${escHtml(tr.tf || '1d')}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-semibold">Aç</button>
-                <button type="button" data-journal-del="${escHtml(tr.id)}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px]">Sil</button>
-            </div>
-        </div>`;
-    }).join('');
-}
-
-function renderTradeCoachView() {
-    const box = $('journalListContainer');
-    if (!box) return;
-    const steps = state.tradeCoachSteps || [];
-    const res = state.tradeCoachResult;
-
-    const statusBadge = state.tradeCoachRunning
-        ? '<span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[10px] font-bold animate-pulse">🎓 Koç İnceliyor</span>'
-        : res && res.report && res.report.mode === 'ai'
-        ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">✓ ${escHtml((res.aiMeta && res.aiMeta.provider) || 'Yapay Zeka Koçu')}</span>`
-        : '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-200 border border-amber-500/35 font-mono text-[10px] font-bold">⚡ Yerel Koç Karnesi</span>';
-
-    const copyBtnHtml = res && res.chatExportText
-        ? '<button type="button" data-coach-copy="1" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-bold text-[11px] transition">📋 Koç Verisini Sohbete Kopyala</button>'
-        : '';
-
-    const headerHtml = `
-        <div class="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500/12 to-sky-500/10 border border-purple-500/35 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold text-white text-xs">🎓 Kişisel İşlem Koçu Ajanı</span>
-                ${statusBadge}
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-                ${copyBtnHtml}
-                <button type="button" data-journal-mode="list" class="px-2.5 py-1 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 font-bold text-[11px] transition">
-                    📒 İşlem Listesine Dön
-                </button>
-            </div>
-        </div>`;
-
-    const stepIcon = st => st === 'done'
-        ? '<span class="text-emerald-400 font-bold">✓</span>'
-        : st === 'warn'
-        ? '<span class="text-amber-300 font-bold">⚠</span>'
-        : '<span class="text-cyan-300 font-bold animate-pulse">◌</span>';
-
-    const stepsHtml = steps.length ? `
-        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-1.5">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Koç İnceleme Adımları</div>
-            <div class="space-y-1">
-                ${steps.map(s => `
-                    <div class="flex items-start gap-2 text-[11px] ${s.status === 'running' ? 'text-cyan-200 font-semibold' : s.status === 'warn' ? 'text-amber-200' : 'text-slate-300'}">
-                        <span class="mt-0.5 shrink-0">${stepIcon(s.status)}</span>
-                        <span>${escHtml(s.text)}</span>
-                    </div>`).join('')}
-            </div>
-        </div>` : '';
-
-    if (state.tradeCoachRunning || !res || !res.ok || !res.report) {
-        const waitTxt = state.tradeCoachRunning
-            ? '<div class="text-center py-6 text-cyan-200 text-xs">Koç ajanınız Sinyal Günlüğünüzü ve alışkanlık kırılımlarınızı çözümlüyor...</div>'
-            : '<div class="text-center py-6 text-slate-400 text-xs">Koç raporu henüz oluşturulmadı.</div>';
-        box.innerHTML = `<div class="space-y-2.5">${headerHtml}${stepsHtml}${waitTxt}</div>`;
-        return;
-    }
-
-    const r = res.report;
-    const st = res.stats;
-    const gradeClsMap = {
-        A: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
-        B: 'bg-sky-500/20 text-sky-200 border-sky-500/45',
-        C: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
-        D: 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-    };
-    const gCls = gradeClsMap[r.coachGrade] || gradeClsMap.B;
-
-    const fallbackNotice = (res.aiMeta && res.aiMeta.fallbackReason)
-        ? `<div class="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
-            ⚠ Yapay zeka bağlantısı yanıt vermediği için <b>Yerel Koç Karnesi</b> gösteriliyor. Tüm istatistikleri tek tıkla kopyalayıp Gemini/ChatGPT'ye yapıştırabilirsiniz.
-           </div>`
-        : '';
-
-    const headlineCard = `
-        <div class="p-3.5 rounded-xl bg-card/90 border border-borderc space-y-2">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div class="text-xs font-extrabold text-white">📌 ${escHtml(r.headline)}</div>
-                <span class="px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold ${gCls}">Disiplin Notu: ${escHtml(r.coachGrade)}</span>
-            </div>
-            ${r.summary ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escHtml(r.summary)}</p>` : ''}
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-[10px] tabular-nums">
-                <div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80">
-                    <span class="text-slate-400 block font-sans">Kâr Faktörü</span>
-                    <b class="text-white text-xs">${st.profitFactor >= 9.99 ? '9.99+' : st.profitFactor.toFixed(2)}</b>
-                </div>
-                <div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80">
-                    <span class="text-slate-400 block font-sans">İşlem Başı Ort.</span>
-                    <b class="${st.expectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'} text-xs">${st.expectancyR >= 0 ? '+' : ''}${st.expectancyR.toFixed(2)}R</b>
-                </div>
-                <div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80">
-                    <span class="text-slate-400 block font-sans">Maks. Düşüş</span>
-                    <b class="text-amber-300 text-xs">-${st.maxDrawdownR.toFixed(2)}R</b>
-                </div>
-                <div class="p-2 rounded-lg bg-appbg/80 border border-borderc/80">
-                    <span class="text-slate-400 block font-sans">Güncel Seri</span>
-                    <b class="${st.recentStreakType === 'win' ? 'text-emerald-300' : st.recentStreakType === 'loss' ? 'text-rose-300' : 'text-slate-300'} text-xs">${st.recentStreakLen > 0 ? `${st.recentStreakLen} ${st.recentStreakType === 'win' ? 'Kazanç' : 'Kayıp'}` : '-'}</b>
-                </div>
-            </div>
-        </div>`;
-
-    const slGrid = `
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-            <div class="p-3 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/30 space-y-1.5">
-                <div class="text-[11px] font-bold text-emerald-300">💪 Para Kazandıran Güçlü Alanların</div>
-                ${r.strengths && r.strengths.length
-                    ? `<ul class="text-[11px] text-slate-200 space-y-1 list-disc pl-4">${r.strengths.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>`
-                    : '<p class="text-[11px] text-slate-400">Veri biriktikçe burada listelenecek.</p>'}
-            </div>
-            <div class="p-3 rounded-xl bg-rose-500/[0.06] border border-rose-500/30 space-y-1.5">
-                <div class="text-[11px] font-bold text-rose-300">🕳 Para Kaçıran Alışkanlıklar &amp; Hatalar</div>
-                ${r.leaks && r.leaks.length
-                    ? `<ul class="text-[11px] text-slate-200 space-y-1 list-disc pl-4">${r.leaks.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>`
-                    : '<p class="text-[11px] text-slate-400">Belirgin bir disiplin kaçağı saptanmadı.</p>'}
-            </div>
-        </div>`;
-
-    const rulesHtml = r.goldenRules && r.goldenRules.length ? `
-        <div class="p-3.5 rounded-xl bg-gradient-to-br from-amber-500/10 via-card/90 to-sky-500/10 border border-amber-500/35 space-y-2">
-            <div class="text-xs font-extrabold text-amber-300">⭐ Senin Sisteminin 5 Altın Kuralı</div>
-            <ol class="space-y-1.5 text-[11px] text-slate-200">
-                ${r.goldenRules.map((rule, i) => `
-                    <li class="flex items-start gap-2">
-                        <span class="w-5 h-5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-500/40 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
-                        <span class="leading-snug">${escHtml(rule)}</span>
-                    </li>`).join('')}
-            </ol>
-        </div>` : '';
-
-    const focusHtml = (r.nextWeekFocus || r.positionAdvice) ? `
-        <div class="grid grid-cols-1 ${(r.nextWeekFocus && r.positionAdvice) ? 'md:grid-cols-2' : ''} gap-2">
-            ${r.nextWeekFocus ? `
-                <div class="p-3 rounded-xl bg-appbg/85 border border-sky-500/30 space-y-1">
-                    <div class="text-[11px] font-bold text-sky-300">🎯 Gelecek Hafta Tek Odak</div>
-                    <p class="text-[11px] text-slate-200 leading-relaxed">${escHtml(r.nextWeekFocus)}</p>
-                </div>` : ''}
-            ${r.positionAdvice ? `
-                <div class="p-3 rounded-xl bg-appbg/85 border border-purple-500/30 space-y-1">
-                    <div class="text-[11px] font-bold text-purple-300">⚖️ Risk Boyutu Önerisi</div>
-                    <p class="text-[11px] text-slate-200 leading-relaxed">${escHtml(r.positionAdvice)}</p>
-                </div>` : ''}
-        </div>` : '';
-
-    const renderBreakdownChips = (title, rows) => {
-        if (!rows || !rows.length) return '';
-        return `
-            <div class="p-2.5 rounded-xl bg-appbg/80 border border-borderc space-y-1.5">
-                <div class="text-[10px] font-bold text-slate-400 uppercase">${title}</div>
-                <div class="flex flex-wrap gap-1.5">
-                    ${rows.slice(0, 6).map(row => {
-                        const cls = row.netR > 0
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                            : row.netR < 0
-                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                            : 'bg-card border-borderc text-slate-300';
-                        return `<span class="px-2 py-0.5 rounded-lg border font-mono text-[10px] ${cls}">${escHtml(row.key)}: %${row.winRate} (${row.count}) • ${row.netR >= 0 ? '+' : ''}${row.netR}R</span>`;
-                    }).join('')}
-                </div>
-            </div>`;
-    };
-
-    const breakdownHtml = (st.byMarket.length || st.byTimeframe.length || st.byDirection.length)
-        ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-            ${renderBreakdownChips('Piyasa Kırılımı', st.byMarket)}
-            ${renderBreakdownChips('Vade Kırılımı', st.byTimeframe)}
-            ${renderBreakdownChips('Yön & Skor', [...st.byDirection, ...st.byScoreTier])}
-           </div>`
-        : '';
-
-    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${fallbackNotice}${headlineCard}${slGrid}${rulesHtml}${focusHtml}${breakdownHtml}${stepsHtml}</div>`;
-}
-
-async function launchTradeCoachAgent() {
-    if (state.tradeCoachRunning) return;
-    const seq = ++state.tradeCoachSeq;
-    state.journalViewMode = 'coach';
-    state.tradeCoachRunning = true;
-    state.tradeCoachSteps = [];
-    state.tradeCoachResult = null;
-
-    const btn = $('runTradeCoachBtn');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = '🎓 Koç Hazırlıyor...';
-    }
-    renderTradeCoachView();
-
-    const u = getRadarUniverse(state.radarUniverse);
-    const res = await runTradeCoachAgent({
-        journal: state.journal,
-        batchBtEntries: state.batchBtEntries,
-        universeLabel: u ? u.label : '',
-        workerUrl: state.workerUrl,
-        provider: state.aiProvider,
-        riskEquity: state.riskEquity,
-        riskPct: state.riskPct,
-        isCancelled: () => seq !== state.tradeCoachSeq,
-        onProgress: ({ steps }) => {
-            if (seq !== state.tradeCoachSeq) return;
-            state.tradeCoachSteps = steps;
-            renderTradeCoachView();
-        }
-    });
-
-    if (seq !== state.tradeCoachSeq) return;
-    state.tradeCoachRunning = false;
-    state.tradeCoachSteps = res.steps || state.tradeCoachSteps;
-    state.tradeCoachResult = res;
-    if (btn) {
-        btn.disabled = false;
-        btn.textContent = '🎓 Kişisel Koç Raporu';
-    }
-    renderTradeCoachView();
-}
-
-async function refreshJournalPrices() {
-    const openEntries = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
-    if (!openEntries.length) {
-        showToast('Güncellenecek açık işlem bulunmuyor.');
-        return;
-    }
-    const btn = $('refreshJournalBtn');
-    const cardBtn = $('trackedCardsRefreshBtn');
-    const st = $('journalStatusText');
-    if (btn) btn.disabled = true;
-    if (cardBtn) {
-        cardBtn.disabled = true;
-        cardBtn.textContent = '⏳ Güncelleniyor...';
-    }
-    if (st) st.textContent = 'Canlı fiyatlar çekiliyor...';
-
-    const uniquePairs = [...new Set(openEntries.map(x => `${x.symbol}|${x.tf || '1d'}`))];
-    const barsMap = new Map();
-    let failedPairs = 0;
-
-    await Promise.all(uniquePairs.map(async pair => {
-        const [sym, tf] = pair.split('|');
-        try {
-            const src = resolveSource(sym, state.sourceMode);
-            const bars = await fetchBars(src, sym, tf, state.workerUrl);
-            if (bars && bars.length) barsMap.set(pair, bars);
-        } catch (e) { console.warn('[GunlukFiyatCekme]', sym, e); failedPairs++; }
-    }));
-
-    let updated = 0;
-    const updatedItems = [];
-    state.journal = state.journal.map(item => {
-        if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
-        const bars = barsMap.get(`${item.symbol}|${item.tf || '1d'}`);
-        if (!bars || !bars.length) return item;
-        updated++;
-        const next = evaluateJournalWithBars(item, bars);
-        updatedItems.push(next);
-        return next;
-    });
-
-    saveJournal();
-    if (isCloudSynced()) {
-        updatedItems.forEach(it => syncJournalUpdate(it));
-    }
-    renderJournalModal();
-    if (btn) btn.disabled = false;
-    if (cardBtn) {
-        cardBtn.disabled = false;
-        cardBtn.textContent = '🔄 Güncelle';
-    }
-    if (st) st.textContent = `${updated} açık işlem canlı fiyatla güncellendi${failedPairs ? ` (${failedPairs} sembol alınamadı)` : ''}`;
-    showToast(failedPairs
-        ? `${updated} açık sinyal güncellendi; ${failedPairs} sembol verisi çekilemedi.`
-        : `${updated} açık sinyalin canlı fiyatı güncellendi.`);
-}
-
-// =====================================================================
 // SİSTEM ÖZ-DENETİM AJANI (OTOMATİK KAYIT, MUM MUM DOĞRULAMA & KARNE)
 // =====================================================================
 function updateAuditCountBadge() {
@@ -6933,7 +6301,7 @@ function applyCloudJournalToApp(mergedJournal) {
     updateCloudUi();
 }
 
-function updateCloudUi() {
+export function updateCloudUi() {
     const dot = $('cloudStatusDot');
     const txt = $('cloudStatusText');
     const btn = $('openCloudBtn');
