@@ -342,6 +342,48 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 - Çizimler kimliksizse JSON imzasıyla anahtarlanıyor; taşınan bir çizim yeni anahtar alıp birleştirmede eskisiyle birlikte
   (çift) kalıyor.
 
+## C10. Opsiyon planlayıcı, bilanço gün hesabı, sektör rotasyonu, etki motoru
+
+### O1. 45–90 günlük opsiyon vadelerinde bilanço uyarısı hiç çıkmıyor — KESİN HATA (doğrulandı)
+- `fetchNewsData` (`dataService.js:1054-1057`) `earningsDaysAway`'i yalnız **0–30 gün** aralığında dolduruyor, dışında `null`.
+- Opsiyon planlayıcı ise `dteMax` 45 (1D), 60 (ETA > 11 mum), 90 (1W) ile `earningsDaysAway <= dteMax` kontrolü yapıyor
+  (`optionsPlanner.js:160`). Bilanço 31–90 gün sonraysa değer `null` → "Bilanço vade içinde" uyarısı ve "bilanço öncesi zorunlu
+  çıkış" notu hiç gösterilmiyor; önerilen kontrat bilançoyu (IV crush) içinden geçiriyor.
+- Örnek: 1D kurulum, bilanço 37 gün sonra, öneri "30–45 DTE" → uyarı yok.
+- Öneri: ham gün farkını (ör. 0–120) sakla; skor tavanı ve etki faktörleri kendi eşiklerini zaten uyguluyor.
+
+### O2. Bilanço açıklandıktan sonra da aynı gün "BUGÜN" sayılıyor — ORTA (aritmetik doğrulandı)
+- `Math.ceil((ts - now) / gün)`: açıklama birkaç saat önce olduysa sonuç `-0` → `-0 >= 0` ve `-0 === 0` doğru.
+  Sabah açıklanan bilançodan sonra gün boyunca: 65 skor tavanı, −3 etki puanı ve opsiyonda "🚫 IV Crush (BUGÜN)" engeli sürüyor;
+  oysa IV çöküşü gerçekleşmiş, bilanço sonrası kurulum tam da o an aranıyor.
+- Yahoo'nun `calendarEvents.earningsDate` damgası saat yerine yalnız tarih (00:00 UTC) taşıyorsa, ABD akşamı yarınki bilanço da
+  negatif fark → "BUGÜN" çıkabilir (damga biçimi bu ortamdan doğrulanamadı).
+
+### O3. Bilanço eşikleri modüller arasında farklı — TUTARSIZLIK
+- Skor tavanı 0–4 gün (65), etki motoru 0–5 gün (−3) ve 6–14 gün (−1), opsiyon engeli 0–7 gün, opsiyon uyarısı 8+ gün.
+  Hepsi takvim günü; hafta sonları işlem günü sayısını değiştiriyor (Cuma'dan bakınca 4 takvim günü = 2 işlem günü).
+
+### O4. Opsiyon vadesi (DTE) tahmini süreye sansürlü veriyle bağlı — KÜÇÜK
+- `etaBars` = `bestHorizon` vadesinde TP1'e değen senaryoların medyanı (`medianBarsToTp1`). `bestHorizon` 5 seçildiyse ETA en fazla
+  5 olur → "45–60 DTE" hiçbir zaman seçilmez; 10'da da 10'u aşamaz (eşik 11). Ayrıca yalnız vade içinde değenler sayıldığından
+  medyan aşağı yanlı. F1/F2 (bekleyen tetik ve vade seçimi) da bu değeri etkiliyor.
+
+### O5. Sektör rotasyonu ve breadth — KÜÇÜK
+- `rankUsSectors` getirileri tarih hizalamadan "son mumdan N mum geri" ile ölçüyor; bir ETF'nin son mumu (canlı / eksik gün) SPY'den
+  farklıysa farklı pencereler kıyaslanıyor. ETF 60 mumdan kısaysa `ret60` daha kısa pencereyle, SPY ise 60 ile ölçülüyor.
+- `isSectorBreadthBullish`: yalnız **2 hisse** ölçülmüşse karar veriyor ve eşik katı `> %50` → 2'de 1 (%50) kalkanı kapatıyor.
+- Yarı iletkenler `SMH`, yazılım/donanım `XLK` ayrı sektör sayılıyor; portföy geri testindeki "sektör başına en fazla N" sınırı
+  NVDA + MSFT + AAPL'ı farklı sektör kabul ediyor (tasarım notu).
+
+### O6. Portföy yoğunlaşması faktörü eski/tetiklenmemiş kayıtları açık sayıyor — KÜÇÜK
+- `analyzePortfolioConcentration` günlükte `OPEN`/`TP1` olan her kaydı açık pozisyon sayıyor. G2 (tetiklenmemiş "Beklenen Tetik")
+  ve G4 (zaman aşımı yok) nedeniyle aylarca kapanmayan kayıtlar yeni sinyallere kalıcı −1/−2 etki puanı yazdırıyor.
+
+### O7. Not
+- Haber puanlamasında olumsuzlama istisnaları önce, sonra olumlu/olumsuz kurallar; tazelik ağırlığı saniye cinsinden tutarlı
+  (RSS ve Yahoo yolu ikisi de saniyeye çeviriyor). Spekülatif başlık (?, may, could…) yarı ağırlık. Mantık hatası görülmedi.
+- HV yıllıklandırma katsayıları ABD seansına göre (4H = günde 2 blok, 1H = 6,5) tutarlı.
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -365,4 +407,28 @@ kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yö
 6. ~~Tahmin motoru~~ — tarandı (bkz. C7).
 7. ~~Portföy geri testi ve rejim zaman çizelgeleri~~ — tarandı (bkz. C8).
 8. ~~Bulut senkronizasyonu birleştirme mantığı~~ — tarandı (bkz. C9).
-9. Opsiyon planlayıcı, sektör rotasyonu, etki motoru (bilanço gün hesabı).
+9. ~~Opsiyon planlayıcı, sektör rotasyonu, etki motoru~~ — tarandı (bkz. C10).
+
+## F. Toplu düzeltme planı (denetim tamamlandı)
+
+Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
+
+**1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
+- Bulut: S1 (günlük sorgusu en eski 100), S2 (yazılamayan kayıt kayboluyor), S3 (öz-denetim/çizim yarışı), S4 (açılışta bulut kazanır).
+- Günlük: G1 (canlı mum yeniden değerlendirme), G2 (tetiklenmemiş plan), G3 (başlangıç mumu), G4 (zaman aşımı).
+- Veri: V1 (Türkçe CSV), V2 (ABD dışı 4H birleştirme).
+- Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
+- Risk: A1 (kasa modu pozisyon boyutu).
+- Tahmin: F1 (bekleyen tetikte simülasyon girişten başlamalı).
+
+**2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
+- A2/A3 (kapanmış/kapanmamış mum ayrımı; V4 doğrulaması gerekir), Rd1–Rd4 (radar doğrulama ve alarm), P1 (R:R güncel fiyattan),
+  O3 (bilanço eşiklerini tek yerde topla), O6.
+
+**3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**
+- B1 (dönüş formasyonu geçersizleşme), B2 (Marubozu/yutan sırası), F2 (MC tavanı için sabit vade), Y1 (OBV eşiği), C notları.
+- Arşiv verisi bu ortamda yok: `node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation` her alt grup için
+  öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
+
+**4. tur — portföy geri testi ve şeffaflık**
+- PB1–PB6, F3–F5, O4–O5, P2–P4, V3, V5, Y2.
