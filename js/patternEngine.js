@@ -4,6 +4,7 @@
 // =====================================================================
 
 import { findPivots } from './indicators.js?v=20261209a7';
+import { EARNINGS_SCORE_CAP, isEarningsGapRisk } from './earningsPolicy.js?v=20261209a7';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -2542,9 +2543,9 @@ export function applySignalSafetyCaps({
         applyCap(66, 'EMA50 Ana Trendine Ters', 'EMA50_AGAINST');
     }
 
-    // 5) Yaklaşan Bilanço Gap Kalkanı (0–4 takvim günü: hafta sonu körlüğüne karşı koruma)
-    if (Number.isFinite(earningsDaysAway) && earningsDaysAway >= 0 && earningsDaysAway <= 4) {
-        applyCap(65, 'Yaklaşan Bilanço Gap Riski', 'EARNINGS_GAP');
+    // 5) Yaklaşan Bilanço Gap Kalkanı (O3: eşik earningsPolicy.js'te, işlem günüyle — hafta sonu körlüğüne karşı)
+    if (Number.isFinite(earningsDaysAway) && isEarningsGapRisk(earningsDaysAway)) {
+        applyCap(EARNINGS_SCORE_CAP, 'Yaklaşan Bilanço Gap Riski', 'EARNINGS_GAP');
     }
 
     // Not: plan.mtfWallBlocked bilgi/analist bayrağı olarak korunur; MTF duvarı TP1'i yeterince sıkıştırırsa

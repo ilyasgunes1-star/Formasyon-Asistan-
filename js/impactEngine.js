@@ -4,6 +4,7 @@
 
 import { calcCorrelationAndBeta } from './indicators.js?v=20261209a7';
 import { resolveStockSectorEtf } from './sectorRotation.js?v=20261209a7';
+import { isEarningsGapRisk, isEarningsWatch } from './earningsPolicy.js?v=20261209a7';
 
 const PRECIOUS_METALS = new Set([
     'GC=F', 'SI=F', 'PL=F', 'PA=F', 'GLD', 'SLV', 'IAU', 'SGOL', 'PPLT', 'PALL',
@@ -804,7 +805,8 @@ export function buildImpactReport({
         ? newsData.earningsStatus
         : (earningsDays !== null ? 'ok' : null);
     const earningsUnavailable = earningsStatus === 'unavailable';
-    if (earningsDays !== null && earningsDays >= 0 && earningsDays <= 5) {
+    // O3: eşikler earningsPolicy.js'te (işlem günüyle)
+    if (earningsDays !== null && isEarningsGapRisk(earningsDays)) {
         const dayTxt = earningsDays === 0 ? 'Bugün' : `${earningsDays} gün sonra`;
         factors.push({
             id: 'earnings_risk',
@@ -816,7 +818,7 @@ export function buildImpactReport({
             reasonTr: `Şirket bilançosu ${dayTxt} açıklanıyor → Sert açılış boşluğu (gap) ve stop atlama riski çok yüksek`
         });
         shields.push({ tone: 'rose', text: `⚠ Bilanço ${dayTxt}` });
-    } else if (earningsDays !== null && earningsDays > 5 && earningsDays <= 14) {
+    } else if (earningsDays !== null && isEarningsWatch(earningsDays)) {
         factors.push({
             id: 'earnings_risk',
             title: 'Yaklaşan Bilanço Takvimi',

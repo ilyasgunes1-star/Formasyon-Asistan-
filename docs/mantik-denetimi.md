@@ -429,6 +429,9 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 ### O3. Bilanço eşikleri modüller arasında farklı — TUTARSIZLIK
 - Skor tavanı 0–4 gün (65), etki motoru 0–5 gün (−3) ve 6–14 gün (−1), opsiyon engeli 0–7 gün, opsiyon uyarısı 8+ gün.
   Hepsi takvim günü; hafta sonları işlem günü sayısını değiştiriyor (Cuma'dan bakınca 4 takvim günü = 2 işlem günü).
+- ✅ **DÜZELTİLDİ:** eşikler tek kaynakta (`js/earningsPolicy.js`). Gap riski **işlem günüyle**: ≤4 işlem günü → skor tavanı 65,
+  etki −3, radarda kırmızı etiket; 5–10 işlem günü → etki −1. Opsiyon IV kilidi vade (DTE) takvim günüyle sayıldığından
+  takvim günüyle kaldı (≤7 gün). Resmî tatiller bilinmiyor (hafta içi sayılıyor).
 
 ### O4. Opsiyon vadesi (DTE) tahmini süreye sansürlü veriyle bağlı — KÜÇÜK
 - `etaBars` = `bestHorizon` vadesinde TP1'e değen senaryoların medyanı (`medianBarsToTp1`). `bestHorizon` 5 seçildiyse ETA en fazla
@@ -445,6 +448,8 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 ### O6. Portföy yoğunlaşması faktörü eski/tetiklenmemiş kayıtları açık sayıyor — KÜÇÜK
 - `analyzePortfolioConcentration` günlükte `OPEN`/`TP1` olan her kaydı açık pozisyon sayıyor. G2 (tetiklenmemiş "Beklenen Tetik")
   ve G4 (zaman aşımı yok) nedeniyle aylarca kapanmayan kayıtlar yeni sinyallere kalıcı −1/−2 etki puanı yazdırıyor.
+- ✅ **ÇÖZÜLDÜ (G2/G4 ile):** tetiklenmemiş kayıt `PENDING` (açık sayılmıyor), süre aşımı 45 mumda kapanıyor;
+  `tests/portfolioConcentration.test.mjs` doğruluyor.
 
 ### O7. Not
 - Haber puanlamasında olumsuzlama istisnaları önce, sonra olumlu/olumsuz kurallar; tazelik ağırlığı saniye cinsinden tutarlı
@@ -490,7 +495,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
 - ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), ~~Rd1–Rd4 (radar doğrulama ve alarm)~~ ✅, P1 (R:R güncel fiyattan),
-  O3 (bilanço eşiklerini tek yerde topla), O6.
+  ~~O3 (bilanço eşiklerini tek yerde topla)~~ ✅, ~~O6~~ ✅.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**
 - B1 (dönüş formasyonu geçersizleşme), B2 (Marubozu/yutan sırası), F2 (MC tavanı için sabit vade), Y1 (OBV eşiği), C notları.

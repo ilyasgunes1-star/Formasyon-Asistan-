@@ -86,6 +86,7 @@ import {
 } from './chartManager.js?v=20261209a7';
 
 import { buildForecastReport } from './forecastEngine.js?v=20261209a7';
+import { EARNINGS_GAP_RISK_TRADING_DAYS, EARNINGS_SCORE_CAP, isEarningsGapRisk, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261209a7';
 import { evaluateSignalBars } from './signalPipeline.js?v=20261209a7';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261209a7';
@@ -3256,11 +3257,11 @@ export function renderRadarResults() {
         if (item.radarVerified) {
             tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="✓ MTF + Bilanço Doğrulandı" data-tip="Gerçek üst zaman dilimi (MTF) ve yaklaşan bilanço/haber takvimi ana grafikle birebir doğrulandı.">✓ MTF+Bilanço</span>');
         }
-        if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && item.earningsDaysAway <= 7) {
-            const eCls = item.earningsDaysAway <= 4
+        if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && (isEarningsOptionsBlock(item.earningsDaysAway) || isEarningsGapRisk(item.earningsDaysAway))) {
+            const eCls = isEarningsGapRisk(item.earningsDaysAway)
                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
                 : 'bg-amber-500/15 text-amber-200 border-amber-500/40';
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya 0–4 gün kaldıysa gece boşluğu (gap) riski nedeniyle 65 puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya ${EARNINGS_GAP_RISK_TRADING_DAYS} işlem günü veya daha az kaldıysa gece boşluğu (gap) riski nedeniyle ${EARNINGS_SCORE_CAP} puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
         }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
