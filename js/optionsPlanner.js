@@ -102,9 +102,17 @@ export function buildOptionsContractPlan(input = {}) {
     // 2) Tahmini Hedef Süresinden (ETA) Vade (DTE) ve Zaman Stopu (Theta Kalkanı) Hesabı
     let etaBars = null;
     if (input.forecast) {
+        // O4: Süre en uzun vadeden (20 mum) ve tüm senaryoların medyanından ölçülür; "en verimli vade" 5 seçildiğinde
+        // yalnız 5 mum içinde değenlerin medyanı ETA'yı aşağı çekiyordu.
+        const longH = input.forecast.horizons && input.forecast.horizons[20];
+        const longPo = longH && longH.planOutcome;
         const bestH = input.forecast.bestHorizon || 10;
         const hObj = input.forecast.horizons && input.forecast.horizons[bestH];
-        if (hObj && hObj.planOutcome && Number.isFinite(hObj.planOutcome.medianBarsToTp1)) {
+        if (longPo && longPo.etaBeyondHorizon === true) {
+            etaBars = 21;
+        } else if (longPo && Number.isFinite(longPo.etaBarsAll)) {
+            etaBars = Math.round(longPo.etaBarsAll);
+        } else if (hObj && hObj.planOutcome && Number.isFinite(hObj.planOutcome.medianBarsToTp1)) {
             etaBars = Math.round(hObj.planOutcome.medianBarsToTp1);
         } else if (hObj && Number.isFinite(hObj.etaBars)) {
             etaBars = Math.round(hObj.etaBars);
