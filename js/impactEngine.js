@@ -2,9 +2,9 @@
 // VARLIK BAZLI OLUMLU / OLUMSUZ POTANSİYEL ETKİ MOTORU (OPTİMİZE SÜRÜM)
 // =====================================================================
 
-import { calcCorrelationAndBeta } from './indicators.js?v=20261210a3';
-import { resolveStockSectorEtf } from './sectorRotation.js?v=20261210a3';
-import { isEarningsGapRisk, isEarningsWatch } from './earningsPolicy.js?v=20261210a3';
+import { calcCorrelationAndBeta } from './indicators.js?v=20261210a4';
+import { resolveStockSectorEtf } from './sectorRotation.js?v=20261210a4';
+import { isEarningsGapRisk, isEarningsWatch } from './earningsPolicy.js?v=20261210a4';
 
 const PRECIOUS_METALS = new Set([
     'GC=F', 'SI=F', 'PL=F', 'PA=F', 'GLD', 'SLV', 'IAU', 'SGOL', 'PPLT', 'PALL',
