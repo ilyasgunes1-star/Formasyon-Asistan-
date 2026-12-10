@@ -8,7 +8,7 @@
 import { calcEMA, calcATR, calcSupertrend } from './indicators.js?v=20261210a5';
 import { simulateBreakoutTradeExits } from './tradePlanAndBacktest.js?v=20261210a5';
 import { createRng } from './signalBacktest.js?v=20261210a5';
-import { buildRandomMatchedTrades, RANDOM_MATCHES_PER_TRADE } from './baselineBacktest.js?v=20261210a5';
+import { buildRandomMatchedTrades, RANDOM_MATCHES_PER_TRADE, calcEquityStats } from './baselineBacktest.js?v=20261210a5';
 
 /** Momentum puanında atlanan son dönem (yaklaşık 1 ay) */
 export const MOMENTUM_SKIP = 21;
@@ -269,4 +269,124 @@ export function buildRandomStockTrades(realTrades = [], preps = new Map(), { mat
 /** Rastgele gün tabanı: aynı hissede, aynı dönemde rastgele gün (Proje A tabanı; t+1 açılış, aynı risk katı). */
 export function buildRandomDayTrades(prep, realTrades = [], { periods, seed = 11, feePct = 0.0015, matches = RANDOM_MATCHES_PER_TRADE } = {}) {
     return buildRandomMatchedTrades(prep.bars, realTrades, { periods, seed, feePct, matches, symbol: prep.symbol });
+}
+
+// ---------------------------------------------------------------------
+// KLASİK SIRALAMA PORTFÖYÜ & ADAY SEÇİMİ
+// ---------------------------------------------------------------------
+function closeAtOrBefore(prep, day) {
+    for (let d = day; d > day - 10; d--) {
+        const i = prep.idxByDay.get(d);
+        if (i !== undefined) return Number(prep.bars[i].close);
+    }
+    return NaN;
+}
+
+function medianOf(values) {
+    const v = values.filter(Number.isFinite).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
+
+/**
+ * Klasik momentum portföyü: her takvim ayının ilk geçerli sıralama gününde en güçlü %topPct (yuvarlanır, en az 1)
+ * eşit ağırlıkla alınır, bir sonraki yeniden dengelemeye kadar tutulur. Karşılaştırma: aynı gün aynı sayıda
+ * rastgele hisse (seeds çekiliş, alan bazında medyan).
+ */
+export function classicMomentumPortfolio(preps, rankIndex, { lookback = 252, topPct = 0.1, fromTime = -Infinity, toTime = Infinity, seeds = 100, seed = 17 } = {}) {
+    // Gün → [{symbol, pct}]
+    const byDay = new Map();
+    for (const p of preps.values()) {
+        const arr = rankIndex.get(p.symbol) && rankIndex.get(p.symbol)[lookback];
+        if (!arr) continue;
+        for (let i = 0; i < p.bars.length; i++) {
+            const t = p.bars[i].time;
+            if (t < fromTime || t > toTime || !Number.isFinite(arr[i])) continue;
+            const k = dayKey(t);
+            let list = byDay.get(k);
+            if (!list) byDay.set(k, (list = []));
+            list.push({ symbol: p.symbol, pct: arr[i] });
+        }
+    }
+    const days = [...byDay.keys()].sort((a, b) => a - b);
+    const rebal = [];
+    let lastMonth = '';
+    for (const d of days) {
+        const dt = new Date(d * 86400000);
+        const mk = `${dt.getUTCFullYear()}-${dt.getUTCMonth()}`;
+        if (mk !== lastMonth) { rebal.push(d); lastMonth = mk; }
+    }
+    const empty = { momentum: calcEquityStats([]), randomMedian: calcEquityStats([]), holdings: 0 };
+    if (rebal.length < 2) return empty;
+    const endDay = days[days.length - 1];
+    const marks = [...rebal, endDay].filter((d, i, a) => i === 0 || d > a[i - 1]);
+
+    const periodReturn = (symbols, d0, d1) => {
+        const rets = [];
+        for (const s of symbols) {
+            const p = preps.get(s);
+            const a = closeAtOrBefore(p, d0);
+            const b = closeAtOrBefore(p, d1);
+            if (a > 0 && Number.isFinite(b)) rets.push(b / a - 1);
+        }
+        return rets.length ? rets.reduce((x, y) => x + y, 0) / rets.length : 0;
+    };
+
+    const counts = [];
+    const picks = []; // her yeniden dengelemede { top, pool, count }
+    for (let m = 0; m < marks.length - 1; m++) {
+        const list = [...byDay.get(marks[m])].sort((x, y) => y.pct - x.pct || (x.symbol < y.symbol ? -1 : 1));
+        const count = Math.max(1, Math.round(topPct * list.length));
+        counts.push(count);
+        picks.push({ top: list.slice(0, count).map(x => x.symbol), pool: list.map(x => x.symbol).sort(), count });
+    }
+    const toPoints = chooser => {
+        let eq = 1;
+        const pts = [{ time: marks[0] * 86400, equity: eq }];
+        for (let m = 0; m < picks.length; m++) {
+            eq *= 1 + periodReturn(chooser(picks[m]), marks[m], marks[m + 1]);
+            pts.push({ time: marks[m + 1] * 86400, equity: eq });
+        }
+        return pts;
+    };
+    const range = { fromTime: marks[0] * 86400, toTime: marks[marks.length - 1] * 86400 };
+    const momentum = calcEquityStats(toPoints(pk => pk.top), range);
+    const rng = createRng(seed);
+    const draws = [];
+    for (let s = 0; s < seeds; s++) {
+        draws.push(calcEquityStats(toPoints(pk => {
+            const pool = pk.pool.slice();
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(rng() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            return pool.slice(0, pk.count);
+        }), range));
+    }
+    const randomMedian = {};
+    for (const key of ['cagr', 'maxDrawdownPct', 'sharpe', 'months']) randomMedian[key] = medianOf(draws.map(d => d[key]));
+    return { momentum, randomMedian, holdings: medianOf(counts) };
+}
+
+/** Aday seçiminde kullanılan birleşik ayar dönemi (2010–2022). */
+export const TUNE_UNION_PERIOD = Object.freeze([Object.freeze({ id: 'tuneAll', label: '2010–2022 (Ayar birleşik)', short: 'Ayar', minYear: 2010, maxYear: 2022 })]);
+
+/**
+ * Önceden sabit aday seçimi: birleşik ayar döneminde GA alt sınırı > 0, rastgele hisseye göre fark GA alt sınırı > 0
+ * ve en az 2 ayar döneminde R/işlem > 0; uygunlar arasında rastgele hisseye göre fark alt sınırı en yüksek olan.
+ */
+export function selectMomentumCandidate(rows = [], { family = null } = {}) {
+    const ok = rows.filter(r => (!family || r.family === family)
+        && r.ciUnion && r.ciUnion.lo > 0
+        && r.vsStockUnion && r.vsStockUnion.deltaLo > 0
+        && r.consistencyPositive >= 2);
+    if (!ok.length) return null;
+    ok.sort((a, b) => b.vsStockUnion.deltaLo - a.vsStockUnion.deltaLo);
+    const best = ok[0];
+    return {
+        id: best.id,
+        family: best.family,
+        reason: `${ok.length} uygun varyant arasında rastgele hisseye göre fark GA alt sınırı en yüksek (${best.vsStockUnion.deltaLo.toFixed(3)}); GA alt sınırı ${best.ciUnion.lo.toFixed(3)}, ${best.consistencyPositive}/3 ayar dönemi pozitif`
+    };
 }

@@ -9,7 +9,9 @@ import {
     prepareSymbol,
     simulateFixedTrades,
     buildRandomStockTrades,
-    buildRandomDayTrades
+    buildRandomDayTrades,
+    classicMomentumPortfolio,
+    selectMomentumCandidate
 } from '../js/momentumBacktest.js';
 import { PERIOD_SETS } from '../js/signalBacktest.js';
 
@@ -222,4 +224,41 @@ test('buildRandomDayTrades: aynı hissede rastgele gün, aynı risk katı', () =
     assert.ok(rnd.length > 0);
     assert.ok(rnd.every(r => r.symbol === 'AAA'));
     assert.ok(PERIOD_SETS.tune.length === 3);
+});
+
+const row = (id, lo, deltaLo, cons, family = 'M') => ({ id, family, ciUnion: { lo }, vsStockUnion: { deltaLo }, consistencyPositive: cons });
+
+test('selectMomentumCandidate: üç koşulu geçen en yüksek deltaLo', () => {
+    const rows = [
+        row('a', -0.01, 0.30, 3),
+        row('b', 0.05, 0.20, 1),
+        row('c', 0.02, 0.05, 2),
+        row('d', 0.04, 0.10, 3),
+        row('g', 0.5, 0.9, 3, 'G')
+    ];
+    const pick = selectMomentumCandidate(rows, { family: 'M' });
+    assert.equal(pick.id, 'd');
+    assert.equal(pick.family, 'M');
+    assert.ok(typeof pick.reason === 'string' && pick.reason.length > 0);
+    assert.equal(selectMomentumCandidate(rows, { family: 'G' }).id, 'g');
+});
+
+test('selectMomentumCandidate: kimse geçmezse null', () => {
+    assert.equal(selectMomentumCandidate([row('a', -0.01, 0.3, 3), row('b', 0.1, -0.01, 3)], { family: 'M' }), null);
+});
+
+test('classicMomentumPortfolio: kazanan hisseleri tutar', () => {
+    const preps = new Map();
+    const uni = [];
+    for (let k = 0; k < 25; k++) {
+        const g = k < 12 ? -0.0008 - 0.0001 * k : 0.0008 + 0.0001 * k;
+        const bars = makeBars(expo(520, g));
+        uni.push({ symbol: `S${k}`, bars });
+        preps.set(`S${k}`, prepareSymbol(`S${k}`, bars));
+    }
+    const idx = buildRankIndex(uni);
+    const res = classicMomentumPortfolio(preps, idx, { fromTime: uni[0].bars[300].time, toTime: uni[0].bars[519].time, seeds: 20 });
+    assert.equal(res.holdings, 3);
+    assert.ok(res.momentum.cagr > res.randomMedian.cagr, `${res.momentum.cagr} vs ${res.randomMedian.cagr}`);
+    assert.ok(res.momentum.cagr > 0);
 });
