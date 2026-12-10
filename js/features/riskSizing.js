@@ -2,12 +2,12 @@
 // R-BAZLI POZİSYON BOYUTU & BREAKEVEN HESAPLAYICI
 // =====================================================================
 
-import { state } from '../appState.js?v=20261210a2';
-import { STORAGE_RISK_KEY } from '../dataService.js?v=20261210a2';
-import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a2';
-import { $ } from '../ui/dom.js?v=20261210a2';
-import { fmtMoney, fmtQty } from '../ui/format.js?v=20261210a2';
-import { applyingRemoteState, triggerSettingsCloudSync } from './cloudBridge.js?v=20261210a2';
+import { state } from '../appState.js?v=20261210a3';
+import { STORAGE_RISK_KEY } from '../dataService.js?v=20261210a3';
+import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a3';
+import { $ } from '../ui/dom.js?v=20261210a3';
+import { fmtMoney, fmtQty } from '../ui/format.js?v=20261210a3';
+import { applyingRemoteState, triggerSettingsCloudSync } from './cloudBridge.js?v=20261210a3';
 
 export function updateRiskModeUI() {
     const isBudget = state.riskSizingMode !== 'equity';
