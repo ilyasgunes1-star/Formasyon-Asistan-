@@ -123,6 +123,37 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 ### V5. Küçük
 - Endeks (benchmark) verisi 15 dk önbellekleniyor; 15m grafikte endeksin son mumu sembolden geride kalabilir (RS/korelasyon hizalaması etkilenir).
 
+## C4. Sinyal günlüğü takibi bulguları
+
+### G1. Aynı canlı mum her yenilemede yeniden değerlendiriliyor → TP1 sonucu başabaşa dönüyor — KESİN HATA (doğrulandı)
+- Yer: `evaluateJournalWithBars` (`js/features/journal.js:194`) + `evaluateJournalEntry` (`js/tradePlanAndBacktest.js:1759`).
+- Sorun: `(b.time + tfSec) > updatedAt` filtresi henüz kapanmamış mumu her senkronizasyonda yeniden seçiyor.
+  `evaluateJournalEntry` "TP1 bu mumda yeni görüldü, aynı mumun fitiliyle başabaş tetikleme" kuralını uyguluyor, ama ikinci
+  çağrıda `hitTp1` zaten true olduğu için aynı mumun dibi başabaş sayılıyor.
+- Tekrar üretim: giriş 100, SL 95, TP1 106; mum {açılış 101, yüksek 107, düşük 99,5}. 1. değerlendirme → `TP1`;
+  aynı mumla 2. değerlendirme (sayfa yenileme) → `CLOSED`, realizedR 0,21. Geri test aynı durumda TP1'i korur.
+- Düzeltme: Değerlendirilen son mumun zamanını ve "TP1'in görüldüğü mum" bilgisini kayda yaz; aynı mumu yeniden
+  değerlendirirken başabaş kontrolünü atla (veya yalnız kapanmış mumları kesin sonuca çevir).
+
+### G2. Tetiklenmemiş "Beklenen Tetik" planları dolmuş pozisyon gibi izleniyor — KESİN HATA (doğrulandı)
+- Yer: `trackActiveSignal` (`js/features/journal.js:236`); takip butonu yalnız `!a.plan` ise kapalı (`js/app.js:1674`).
+- Sorun: Kırılım olmayan planda giriş = beklenen tetik seviyesi; fiyat tetiğe hiç ulaşmasa da SL/TP değerlendiriliyor.
+- Tekrar üretim: tetik 105, SL 96; fiyat 105'i hiç görmeden 95,8'e iniyor → `SL`, realizedR −1,02 (gerçekte emir hiç dolmazdı).
+- Düzeltme: Kırılımsız planlarda kayda `PENDING` durumu ver; tetik görülünce `OPEN`'a geç (giriş mumu dahil), görülmeden
+  SL bölgesine inerse "iptal" say. Alternatif: kırılımsız planlarda takip butonunu kapat.
+
+### G3. Takibin başladığı mum yanlış ele alınıyor — ORTA
+- Takip anında içinde bulunulan mum (`b.time < createdAt`) yeni mum filtresine hiç girmiyor; yeni mum yoksa yedek olarak
+  `bars[bars.length - 1]` tam yüksek/düşük değeriyle değerlendiriliyor. Sonuç: (a) takipten ÖNCEKİ gün içi dip/tepe anında SL/TP
+  sayılabiliyor; (b) uygulama o gün yeniden açılmazsa takipten SONRA o mumda olan SL/TP hiç görülmüyor.
+- Düzeltme: Başlangıç mumunu takip anındaki fiyattan itibaren değerlendir (en azından sonraki senkronlarda yalnız kapanışı veya
+  kayıt anındaki yüksek/düşükten sonraki genişlemeyi kullan).
+
+### G4. Küçük
+- Takip, durumu bayat (`sl_zone`, `tp1_hit`, `late_entry`) planlara da izin veriyor; giriş geçmişteki kırılım kapanışı olarak kaydediliyor.
+- Geri testteki 45 mumluk zaman aşımı günlükte yok; TP1 sonrası kayıtlar süresiz açık kalabiliyor (geri testle kıyas bozulur).
+- Günlük 80 kayıtla sınırlı; en eski kayıtlar (kapanmış geçmiş dahil) silinip özet istatistikten düşüyor.
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -138,7 +169,7 @@ yinelenen zaman damgası temizliği, Binance mum dönüşümü ve Worker yedeği
 
 1. ~~İşlem planı~~ — tarandı (bkz. C2).
 2. ~~Veri katmanı~~ — tarandı (bkz. C3).
-3. Günlük takibi: `evaluateJournalEntry`, `calcJournalSummary` — aynı mumda TP/SL belirsizliği, R hesabı.
+3. ~~Günlük takibi~~ — tarandı (bkz. C4).
 4. Canlı radar döngüsü (`app.js` içinde `evaluateRadarBars` ve 2 adımlı doğrulama, sıralama, alarm).
 5. RSI motoru (uyumsuzluk / momentum kayması) ve piyasa yapısı (BOS/CHoCH), OBV, hacim profili / çapalı VWAP.
 6. Tahmin motoru (Monte Carlo, ileri-yürüme kalibrasyonu) — MC stop-risk tavanını besliyor; lookahead riski.
