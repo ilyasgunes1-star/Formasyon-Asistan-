@@ -154,6 +154,32 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Geri testteki 45 mumluk zaman aşımı günlükte yok; TP1 sonrası kayıtlar süresiz açık kalabiliyor (geri testle kıyas bozulur).
 - Günlük 80 kayıtla sınırlı; en eski kayıtlar (kapanmış geçmiş dahil) silinip özet istatistikten düşüyor.
 
+## C5. Canlı radar döngüsü bulguları (`js/app.js` `runMarketRadar`, `js/features/radarAlarm.js`)
+
+### Rd1. 2. aşama doğrulama yalnız ilk 12 adayda; geri kalanlar "doğrulanmış" sayılıyor — ÖNEMLİ
+- Yer: `runMarketRadar` 2. aşama (`topReady ... .slice(0, 12)`), bitiş metni `freshCount doğrulanmış fırsat`.
+- Sorun: İlk taramada `extraCtx` yok → bilanço tavanı (0–4 gün → 65) ve gerçek üst vade verisi uygulanmıyor. Bunlar
+  yalnız skora göre ilk 12 adaya uygulanıyor. 13. ve sonraki 70+ adaylar bilanço kontrolünden geçmeden "hazır" listede kalıyor
+  ve bitiş mesajında "doğrulanmış fırsat" olarak sayılıyor.
+- Ek: Doğrulama listesi skora göre seçiliyor, radar ise varsayılan olarak "akıllı öncelik"e göre sıralanıyor; listenin tepesindeki
+  adaylar doğrulanmamış olabiliyor. 60–69 adaylar hiç doğrulanmadığı için olumlu etki (+6) / gerçek MTF ile 70'i geçebilecek
+  kurulumlar kaçıyor; ana grafik ise etki ve bilançoyu her sembolde uyguluyor (radar ↔ grafik farkı).
+- Düzeltme: Bilanço tarihini tüm 70+ (ve 64–69 sınır) adaylar için çek ya da doğrulanmamışları "doğrulanmadı" diye işaretleyip
+  sayaçta ayrı göster; bitiş metnini `radarVerified` sayısına göre yaz.
+
+### Rd2. Sesli alarm aynı kırılım için tekrar tekrar çalıyor — ORTA
+- Yer: `checkRadarAudioAlerts` anahtarı `pat.breakoutIdx` (dizi indeksi) içeriyor.
+- Sorun: Veri penceresi 1000 mumla sınırlı (`slice(-MAX_HISTORY_BARS)`, Binance `limit=1000`). Yeni mum gelince aynı kırılımın
+  indeksi bir kayıyor → yeni anahtar → aynı sinyal için yeniden alarm. Kripto ve 15m'de her yeni mumda, 1d'de her gün.
+- Düzeltme: Anahtarda indeks yerine kırılım mumunun zaman damgasını (`bars[breakoutIdx].time`) kullan.
+
+### Rd3. Doğrulama aşamasında kaynak uyuşmazlığı → doğrulama sessizce atlanıyor — KÜÇÜK
+- İlk tarama kaynağı `u.sourceHint` ile, doğrulama `resolveSource(sym, state.sourceMode)` ile seçiliyor. Kaynak modu "binance"
+  seçili iken Yahoo evrenlerinde önbellek anahtarı eşleşmiyor, mum bulunamıyor ve aday doğrulanmadan geçiyor.
+
+### Rd4. Öz-denetim kaydı doğrulama öncesi sonuçtan alınıyor — KÜÇÜK
+- `autoRecordRadarSignalToAudit` ilk tarama sonucunu kaydediyor; 2. aşamada bilanço/MTF ile düşen skor denetim kaydına yansımıyor.
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -170,7 +196,7 @@ yinelenen zaman damgası temizliği, Binance mum dönüşümü ve Worker yedeği
 1. ~~İşlem planı~~ — tarandı (bkz. C2).
 2. ~~Veri katmanı~~ — tarandı (bkz. C3).
 3. ~~Günlük takibi~~ — tarandı (bkz. C4).
-4. Canlı radar döngüsü (`app.js` içinde `evaluateRadarBars` ve 2 adımlı doğrulama, sıralama, alarm).
+4. ~~Canlı radar döngüsü~~ — tarandı (bkz. C5).
 5. RSI motoru (uyumsuzluk / momentum kayması) ve piyasa yapısı (BOS/CHoCH), OBV, hacim profili / çapalı VWAP.
 6. Tahmin motoru (Monte Carlo, ileri-yürüme kalibrasyonu) — MC stop-risk tavanını besliyor; lookahead riski.
 7. Portföy geri testi ve rejim zaman çizelgeleri (`portfolioBacktest.js`) — giriş anında rejim/VIX lookahead'i.
