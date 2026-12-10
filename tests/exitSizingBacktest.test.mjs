@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXIT_VARIANTS, simulateExit } from '../js/exitSizingBacktest.js';
+import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays } from '../js/exitSizingBacktest.js';
 import { prepareSymbol, simulateFixedTrades } from '../js/momentumBacktest.js';
 
 const DAY = 86400;
@@ -151,4 +151,75 @@ test('simulateExit: t_atr kârdayken stop altına gap açılışta kâr açılı
     const t = simulateExit(prep, i, 't_atr');
     assert.equal(t.exitIdx, f);
     assert.ok(Math.abs(t.r - ((g - entry) / risk - feeR(entry, risk))) < 1e-9);
+});
+
+function makePreps(spec) {
+    // spec: [{symbol, len, offset}] — offset gün kaydırması (geç başlayan hisse)
+    const m = new Map();
+    for (const { symbol, len, offset = 0 } of spec) {
+        const bars = barsFromSteps(new Array(len).fill(0.2)).map((b, k) => ({ ...b, time: T0 + (k + offset) * DAY }));
+        m.set(symbol, prepareSymbol(symbol, bars));
+    }
+    return m;
+}
+const calendarOf = n => Array.from({ length: n }, (_, k) => T0 + k * DAY);
+
+test('buildRandomEntryStream: aynı tohum aynı akış, gün başına en çok 2, tekrarsız', () => {
+    const preps = makePreps(['A', 'B', 'C', 'D', 'E'].map(symbol => ({ symbol, len: 400 })));
+    const cal = calendarOf(400);
+    const s1 = buildRandomEntryStream(preps, cal, { seed: 3 });
+    const s2 = buildRandomEntryStream(preps, cal, { seed: 3 });
+    assert.deepEqual(s1, s2);
+    assert.notDeepEqual(s1, buildRandomEntryStream(preps, cal, { seed: 4 }));
+    const byDay = new Map();
+    for (const e of s1) {
+        if (!byDay.has(e.time)) byDay.set(e.time, []);
+        byDay.get(e.time).push(e.symbol);
+        assert.equal(preps.get(e.symbol).bars[e.i].time, e.time);
+    }
+    for (const syms of byDay.values()) {
+        assert.ok(syms.length <= 2);
+        assert.equal(new Set(syms).size, syms.length);
+    }
+    // ısınma 200, son bar hariç → 400 − 200 − 1 = 199 gün × 2
+    assert.equal(s1.length, 199 * 2);
+    for (let k = 1; k < s1.length; k++) assert.ok(s1[k].time >= s1[k - 1].time);
+});
+
+test('buildRandomEntryStream: o gün 1 uygun hisse varsa 1 seçer; ısınması olmayan seçilmez', () => {
+    const preps = makePreps([{ symbol: 'A', len: 400 }, { symbol: 'B', len: 300, offset: 100 }]);
+    const s = buildRandomEntryStream(preps, calendarOf(400), { seed: 1 });
+    for (const e of s) assert.ok(e.i >= 200);
+    const day250 = s.filter(e => e.time === T0 + 250 * DAY);
+    assert.deepEqual(day250.map(e => e.symbol), ['A']);
+    const day350 = s.filter(e => e.time === T0 + 350 * DAY);
+    assert.equal(day350.length, 2);
+});
+
+test('buildRandomEntryStream: fromTime/toTime aralığı dışındaki günler seçilmez', () => {
+    const preps = makePreps([{ symbol: 'A', len: 400 }, { symbol: 'B', len: 400 }]);
+    const s = buildRandomEntryStream(preps, calendarOf(400), { fromTime: T0 + 300 * DAY, toTime: T0 + 309 * DAY });
+    assert.equal(s.length, 20);
+});
+
+test('simulateStream ve dropOverlaps: aynı hissede açık işlem varken gelen giriş atılır, farklı hissede atılmaz', () => {
+    const preps = makePreps([{ symbol: 'A', len: 400 }, { symbol: 'B', len: 400 }]);
+    const stream = [
+        { time: T0 + 250 * DAY, symbol: 'A', i: 250 },
+        { time: T0 + 251 * DAY, symbol: 'B', i: 251 },
+        { time: T0 + 255 * DAY, symbol: 'A', i: 255 },
+        { time: T0 + 259 * DAY, symbol: 'A', i: 259 },
+        { time: T0 + 395 * DAY, symbol: 'A', i: 395 }
+    ];
+    const trades = simulateStream(preps, stream, 'h10');
+    assert.equal(trades.length, 4); // son giriş veri dışına taşar → null
+    const kept = dropOverlaps(trades);
+    // A@250: giriş 251, çıkış 260; A@255 (giriş 256) ve A@259 (giriş 260 = çıkış günü) atılır
+    assert.deepEqual(kept.map(t => `${t.symbol}${t.entryIdx}`), ['A251', 'B252']);
+});
+
+test('medianHoldDays: [3,10,20] → 10; boş → null', () => {
+    assert.equal(medianHoldDays([{ holdDays: 20 }, { holdDays: 3 }, { holdDays: 10 }]), 10);
+    assert.equal(medianHoldDays([{ holdDays: 4 }, { holdDays: 10 }]), 7);
+    assert.equal(medianHoldDays([]), null);
 });

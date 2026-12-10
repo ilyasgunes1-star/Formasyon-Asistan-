@@ -6,6 +6,7 @@
 // =====================================================================
 
 import { simulateBreakoutTradeExits } from './tradePlanAndBacktest.js?v=20261210a5';
+import { createRng } from './signalBacktest.js?v=20261210a5';
 
 const STOP_ATR = 2;
 const MAX_BARS = 45;
@@ -97,4 +98,65 @@ export function simulateExit(prep, i, exitId, { feePct = 0.0015 } = {}) {
     }
     // t_st: mevcut motorun kalan-kısım kuralıyla aynı yön testi (dir === -1)
     return simulateStopped(prep, entryIdx, entry, risk, feePct, exitId, f => ({ exit: st && st.dir[f] === -1 }));
+}
+
+const dayKey = t => Math.floor(t / 86400);
+
+/**
+ * Nötr giriş akışı: takvimin her günü, o gün barı, ≥ warmup bar geçmişi ve ertesi barı olan hisselerden
+ * (sembole göre sıralı havuz) sabit tohumla tekrarsız perDay hisse. Sinyal o günün kapanışı (i).
+ * @returns {{time:number, symbol:string, i:number}[]} gün sırasıyla
+ */
+export function buildRandomEntryStream(preps, calendar = [], { perDay = 2, seed = 29, warmup = 200, fromTime = -Infinity, toTime = Infinity } = {}) {
+    const rng = createRng(seed);
+    const list = [...preps.values()].sort((a, b) => (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0));
+    const out = [];
+    for (const t of calendar) {
+        if (t < fromTime || t > toTime) continue;
+        const k = dayKey(t);
+        const pool = [];
+        for (const p of list) {
+            const i = p.idxByDay.get(k);
+            if (i === undefined || i < warmup || i + 1 >= p.bars.length) continue;
+            pool.push({ time: p.bars[i].time, symbol: p.symbol, i });
+        }
+        for (let n = 0; n < perDay && pool.length; n++) {
+            const j = Math.floor(rng() * pool.length);
+            out.push(pool[j]);
+            pool.splice(j, 1);
+        }
+    }
+    return out;
+}
+
+/** Akıştaki her girişi verilen çıkışla simüle eder (akış sırası korunur, tamamlanmayanlar atılır). */
+export function simulateStream(preps, stream = [], exitId, { feePct = 0.0015 } = {}) {
+    const out = [];
+    for (const e of stream) {
+        const prep = preps.get(e.symbol);
+        if (!prep) continue;
+        const t = simulateExit(prep, e.i, exitId, { feePct });
+        if (t) out.push(t);
+    }
+    return out;
+}
+
+/** Hisse başına çakışmasız: önceki işlemin çıkış barına kadar (dahil) giren işlem atılır. */
+export function dropOverlaps(trades = []) {
+    const busy = new Map();
+    const out = [];
+    for (const t of trades) {
+        const until = busy.has(t.symbol) ? busy.get(t.symbol) : -1;
+        if (t.entryIdx <= until) continue;
+        busy.set(t.symbol, t.exitIdx);
+        out.push(t);
+    }
+    return out;
+}
+
+export function medianHoldDays(trades = []) {
+    const xs = trades.map(t => t.holdDays).filter(Number.isFinite).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    const m = xs.length >> 1;
+    return xs.length % 2 ? xs[m] : (xs[m - 1] + xs[m]) / 2;
 }
