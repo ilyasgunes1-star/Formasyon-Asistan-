@@ -19,6 +19,7 @@ import {
     calcPeriodStats,
     simulateSlotPortfolio,
     clusterBootstrapAvgR,
+    PERIOD_SETS,
     THRESHOLD_SWEEP,
     breakdownTradesByKey,
     candleBreakdownKey,
@@ -399,4 +400,25 @@ test('signalBacktest: tür kırılımı — diğerlerine göre fark, Eğitim/İl
     const solo = breakdownTradesByKey([{ symbol: 'A', trades: { full: [{ entryTime: t(2015), r: 1, pattern: 'Tek' }] } }], 'full', 'pattern', { iterations: 20 });
     assert.equal(solo.rows[0].trainDelta, null);
     assert.equal(solo.rows[0].verdict, 'yetersiz örnek');
+});
+
+test('signalBacktest: dönem seti parametresi — tune t1/t2/t3, final +oos, varsayılan birebir', () => {
+    assert.deepEqual(PERIOD_SETS.tune.map(p => p.id), ['t1', 't2', 't3']);
+    assert.deepEqual(PERIOD_SETS.tune.map(p => [p.minYear, p.maxYear]), [[2010, 2015], [2016, 2019], [2020, 2022]]);
+    const last = PERIOD_SETS.final[PERIOD_SETS.final.length - 1];
+    assert.deepEqual([last.id, last.minYear, last.maxYear], ['oos', 2023, 2026]);
+    assert.deepEqual(PERIOD_SETS.final.slice(0, 3).map(p => p.id), ['t1', 't2', 't3']);
+    assert.ok(Object.isFrozen(PERIOD_SETS.tune));
+
+    const t = y => Math.floor(Date.UTC(y, 5, 1) / 1000);
+    const list = [2012, 2017, 2021, 2024].map((y, i) => ({ entryTime: t(y), exitTime: t(y) + 10, r: i - 1 }));
+    const fin = calcPeriodStats(list, PERIOD_SETS.final);
+    for (const id of ['t1', 't2', 't3', 'oos']) assert.equal(fin[id].trades, 1, id);
+    assert.equal(fin.all.trades, 4);
+    const legacy = calcPeriodStats(list);
+    assert.deepEqual(Object.keys(legacy), ['dev', 'crisis', 'oos', 'all']);
+    assert.equal(legacy.dev.trades, 2);
+
+    const ci = clusterBootstrapAvgR([{ symbol: 'A', trades: { full: list } }, { symbol: 'B', trades: { full: list } }], ['full'], { iterations: 20, periods: PERIOD_SETS.tune });
+    assert.deepEqual(Object.keys(ci.full), ['t1', 't2', 't3']);
 });

@@ -306,10 +306,26 @@ export function runSignalBacktest(bars, opts = {}) {
 // İSTATİSTİK
 // ---------------------------------------------------------------------
 export const ABLATION_PERIODS = Object.freeze([
-    { id: 'dev', label: '2010–2019 (Geliştirme)', minYear: 2010, maxYear: 2019 },
-    { id: 'crisis', label: '2020–2022 (Kriz)', minYear: 2020, maxYear: 2022 },
-    { id: 'oos', label: '2023–2026 (İleri Test)', minYear: 2023, maxYear: 2026 }
+    { id: 'dev', label: '2010–2019 (Geliştirme)', short: 'Gel', minYear: 2010, maxYear: 2019 },
+    { id: 'crisis', label: '2020–2022 (Kriz)', short: 'Kriz', minYear: 2020, maxYear: 2022 },
+    { id: 'oos', label: '2023–2026 (İleri Test)', short: 'İleri', minYear: 2023, maxYear: 2026 }
 ]);
+
+const freezePeriods = list => Object.freeze(list.map(p => Object.freeze({ ...p })));
+const TUNE_PERIODS = [
+    { id: 't1', label: '2010–2015 (Ayar 1)', short: 'Ayar 1', minYear: 2010, maxYear: 2015 },
+    { id: 't2', label: '2016–2019 (Ayar 2)', short: 'Ayar 2', minYear: 2016, maxYear: 2019 },
+    { id: 't3', label: '2020–2022 (Ayar 3 · Kriz)', short: 'Ayar 3', minYear: 2020, maxYear: 2022 }
+];
+/**
+ * Dönem setleri: legacy = mevcut 3 rejim; tune = yalnız ayar dönemleri (2023+ hiç görülmez);
+ * final = ayar dönemleri + son sınav (2023–2026).
+ */
+export const PERIOD_SETS = Object.freeze({
+    legacy: ABLATION_PERIODS,
+    tune: freezePeriods(TUNE_PERIODS),
+    final: freezePeriods([...TUNE_PERIODS, { id: 'oos', label: '2023–2026 (Son Sınav)', short: 'Son Sınav', minYear: 2023, maxYear: 2026 }])
+});
 
 /**
  * İşlem listesinden: işlem sayısı, isabet %, kâr faktörü, işlem başına R, net R ve
@@ -346,9 +362,9 @@ export function calcTradeStats(list = []) {
     };
 }
 
-export function calcPeriodStats(list = []) {
+export function calcPeriodStats(list = [], periods = ABLATION_PERIODS) {
     const out = {};
-    for (const p of ABLATION_PERIODS) {
+    for (const p of periods) {
         out[p.id] = calcTradeStats(list.filter(tr => {
             const yr = new Date(tr.entryTime * 1000).getUTCFullYear();
             return yr >= p.minYear && yr <= p.maxYear;
@@ -436,9 +452,8 @@ function percentile(sorted, q) {
  * @param symbolTrades  [{ symbol, trades: { [variantId]: [{ entryTime, r }] } }]
  * @returns { [variantId]: { [periodId]: { lo, hi, deltaLo, deltaHi } } }  (R/işlem için %95 GA)
  */
-export function clusterBootstrapAvgR(symbolTrades = [], variantIds = [], { refId = 'full', iterations = 1000, seed = 7 } = {}) {
+export function clusterBootstrapAvgR(symbolTrades = [], variantIds = [], { refId = 'full', iterations = 1000, seed = 7, periods = ABLATION_PERIODS } = {}) {
     const S = symbolTrades.length;
-    const periods = ABLATION_PERIODS;
     const V = variantIds.length;
     const P = periods.length;
     const sums = new Float64Array(V * P * S);
