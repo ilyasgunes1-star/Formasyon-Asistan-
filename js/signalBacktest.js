@@ -10,19 +10,19 @@
 // çağırana ait geri çağırma fonksiyonlarıyla sağlanır.
 // =====================================================================
 
-import { calcSupertrend } from './indicators.js?v=20261210a4';
+import { calcSupertrend } from './indicators.js?v=20261210a5';
 import {
     analyzeBenchmark,
     simulateBreakoutTradeExits
-} from './tradePlanAndBacktest.js?v=20261210a4';
+} from './tradePlanAndBacktest.js?v=20261210a5';
 import {
     SIGNAL_SCORE_COMPONENTS,
     prepareSignalContext,
     scoreSignalContext,
     buildSignalResult
-} from './signalPipeline.js?v=20261210a4';
-import { RADAR_READY_MIN_SCORE, isRadarItemActionable, calcRadarSmartPriority } from './radarUniverses.js?v=20261210a4';
-import { MIN_BREAKOUT_VOL_RATIO, getTfStrategyRule } from './strategyConfig.js?v=20261210a4';
+} from './signalPipeline.js?v=20261210a5';
+import { RADAR_READY_MIN_SCORE, isRadarItemActionable, calcRadarSmartPriority } from './radarUniverses.js?v=20261210a5';
+import { MIN_BREAKOUT_VOL_RATIO, getTfStrategyRule } from './strategyConfig.js?v=20261210a5';
 
 /** Canlı uygulamanın her zaman diliminde çektiği yaklaşık geçmiş uzunluğu (bar). */
 export const DEFAULT_BACKTEST_WINDOW = Object.freeze({ '1h': 1750, '4h': 1000, '1d': 1260, '1w': 1040 });

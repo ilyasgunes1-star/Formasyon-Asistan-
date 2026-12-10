@@ -51,12 +51,12 @@ import {
     sanitizeDrawingsCloudPayload,
     parseDrawingsCloudPayload,
     drawingsFingerprint
-} from './cloudSyncUtils.js?v=20261210a4';
+} from './cloudSyncUtils.js?v=20261210a5';
 import {
     mergePatternReportStores,
     patternReportStoreFingerprint,
     isPatternReportStoreEmpty
-} from './patternReportCard.js?v=20261210a4';
+} from './patternReportCard.js?v=20261210a5';
 
 export const OperationType = Object.freeze({
     CREATE: 'create',
