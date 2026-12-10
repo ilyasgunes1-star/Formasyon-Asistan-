@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Proje D (research/ml1h) önbellek ve Python derleme çıktıları
+research/ml1h/cache/
+__pycache__/
