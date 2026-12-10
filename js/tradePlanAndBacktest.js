@@ -767,7 +767,9 @@ export function simulateBreakoutTradeExits({ bars, entryIdx, dir, entry, sl, tp1
             }
         }
     }
-    if (outcome === 'OPEN' && hitTp1) {
+    if (outcome === 'OPEN' && hitTp1 && reachedTimeoutWindow) {
+        // 45 bar dolduğunda TP1 görülmüş işlemin kalanı başabaştan kapanmış sayılır.
+        // Veri 45 bar dolmadan bittiyse işlem gerçekten açıktır: OPEN kalır (istatistiğe girmez)
         outcome = 'TP1';
         rVal = TP1_TAKE_PROFIT_WEIGHT * rr1;
         exitIdx = maxFwd;
@@ -825,6 +827,10 @@ export function simulateBreakoutTradeExits({ bars, entryIdx, dir, entry, sl, tp1
                 runnerHit = true;
                 break;
             }
+        }
+        if (!runnerHit && tp1SeenRun && (entryIdx + 60) > (n - 1)) {
+            // Koşucu veri sonunda hâlâ açık (60 bar dolmadı): son kapanıştan kapatılmaz, işlem OPEN sayılır
+            return { outcome: 'OPEN', rVal: 0, runnerR: 0, exitIdx: n - 1, runnerExitIdx: n - 1, hitTp1, risk, rr1, rr2, feeR: 0, maxFwd, reachedTimeoutWindow };
         }
         if (!runnerHit && tp1SeenRun) {
             const lastFb = bars[maxRunFwd];

@@ -219,7 +219,7 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
     try {
         const sub = path.join(root, '1W');
         fs.mkdirSync(sub);
-        const count = 860; // ~2010–2026 haftalık
+        const count = 920; // ~2010–2027 haftalık: 2023–2026 (OOS) işlemlerinin kapanması için veri sonunda pay
         ['AAPL', 'MSFT', 'JPM'].forEach((sym, i) => {
             fs.writeFileSync(path.join(sub, `${sym}.json`), JSON.stringify(makeSeries({ seed: i + 3, count })));
         });
