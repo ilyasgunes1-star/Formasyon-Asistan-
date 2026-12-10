@@ -90,6 +90,10 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Not: Sinyal geri testi R'yi gerçek dolum fiyatına göre ölçtüğü için test sonuçları gerçekçi; sorun canlı filtre/gösterimde.
 - Düzeltme önerisi: Canlı durum için son fiyattan "kalan R:R" hesapla; `late_entry` eşiğini ve/veya lowRR'yi buna bağla.
   (Geri testte de aynı filtre uygulanırsa sonuçlar değişir → B grubu gibi önce/sonra karşılaştırma gerekir.)
+- ✅ **DÜZELTİLDİ (canlı gösterim):** `calcRemainingRR` ile güncel fiyattan kalan R:R (`liveRr1/liveRr2/liveLowRR`) hesaplanıyor.
+  Plan kartında "kalan 1:x", kalan R:R düşükse uyarı notu + radar rozeti, günlüğe takip engeli, opsiyon "uygulanabilir"
+  kapısı ve "Raporu Kopyala" bunu kullanıyor. `priceStatus` kodu ve skor tavanları değişmedi → sinyal geri testi etkilenmez.
+  Geri teste aynı filtreyi uygulamak 3. tura (arşiv kıyası) bırakıldı.
 
 ### P2. Kırılım öncesi planlarda 3,5×ATR risk tavanı uygulanmıyor — KÜÇÜK
 - Yer: `calcStructuralStopLoss`, kırılım yok dalı: `maxAtrCap = 3.5` atanıyor ama yalnızca geniş kanallarda (3,2) uygulanıyor;
@@ -202,19 +206,25 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   kurulumlar kaçıyor; ana grafik ise etki ve bilançoyu her sembolde uyguluyor (radar ↔ grafik farkı).
 - Düzeltme: Bilanço tarihini tüm 70+ (ve 64–69 sınır) adaylar için çek ya da doğrulanmamışları "doğrulanmadı" diye işaretleyip
   sayaçta ayrı göster; bitiş metnini `radarVerified` sayısına göre yaz.
+- ✅ **DÜZELTİLDİ:** `selectRadarVerifyCandidates` 70+ ve 64–69 sınır adayları skora göre en fazla 40'a kadar doğruluyor
+  (`RADAR_VERIFY_MAX`); bitiş metni `summarizeRadarReady` ile "N fırsat — X doğrulandı, Y doğrulanamadı" yazıyor.
+  Testler: `tests/radarVerify.test.mjs`, radar e2e testi.
 
 ### Rd2. Sesli alarm aynı kırılım için tekrar tekrar çalıyor — ORTA
 - Yer: `checkRadarAudioAlerts` anahtarı `pat.breakoutIdx` (dizi indeksi) içeriyor.
 - Sorun: Veri penceresi 1000 mumla sınırlı (`slice(-MAX_HISTORY_BARS)`, Binance `limit=1000`). Yeni mum gelince aynı kırılımın
   indeksi bir kayıyor → yeni anahtar → aynı sinyal için yeniden alarm. Kripto ve 15m'de her yeni mumda, 1d'de her gün.
 - Düzeltme: Anahtarda indeks yerine kırılım mumunun zaman damgasını (`bars[breakoutIdx].time`) kullan.
+- ✅ **DÜZELTİLDİ:** `radarAlertKey` kırılım mumunun zamanını kullanıyor (taramadaki mumlardan).
 
 ### Rd3. Doğrulama aşamasında kaynak uyuşmazlığı → doğrulama sessizce atlanıyor — KÜÇÜK
 - İlk tarama kaynağı `u.sourceHint` ile, doğrulama `resolveSource(sym, state.sourceMode)` ile seçiliyor. Kaynak modu "binance"
   seçili iken Yahoo evrenlerinde önbellek anahtarı eşleşmiyor, mum bulunamıyor ve aday doğrulanmadan geçiyor.
+- ✅ **DÜZELTİLDİ:** doğrulama ilk taramanın kaynağını ve mumlarını kullanıyor.
 
 ### Rd4. Öz-denetim kaydı doğrulama öncesi sonuçtan alınıyor — KÜÇÜK
 - `autoRecordRadarSignalToAudit` ilk tarama sonucunu kaydediyor; 2. aşamada bilanço/MTF ile düşen skor denetim kaydına yansımıyor.
+- ✅ **DÜZELTİLDİ:** doğrulama adayları öz-denetime doğrulama sonrası sonuçla kaydediliyor (tarama iptal edilirse kaydedilmez).
 
 ## C6. RSI motoru ve piyasa yapısı bulguları (kesin hata yok)
 
@@ -423,6 +433,9 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 ### O3. Bilanço eşikleri modüller arasında farklı — TUTARSIZLIK
 - Skor tavanı 0–4 gün (65), etki motoru 0–5 gün (−3) ve 6–14 gün (−1), opsiyon engeli 0–7 gün, opsiyon uyarısı 8+ gün.
   Hepsi takvim günü; hafta sonları işlem günü sayısını değiştiriyor (Cuma'dan bakınca 4 takvim günü = 2 işlem günü).
+- ✅ **DÜZELTİLDİ:** eşikler tek kaynakta (`js/earningsPolicy.js`). Gap riski **işlem günüyle**: ≤4 işlem günü → skor tavanı 65,
+  etki −3, radarda kırmızı etiket; 5–10 işlem günü → etki −1. Opsiyon IV kilidi vade (DTE) takvim günüyle sayıldığından
+  takvim günüyle kaldı (≤7 gün). Resmî tatiller bilinmiyor (hafta içi sayılıyor).
 
 ### O4. Opsiyon vadesi (DTE) tahmini süreye sansürlü veriyle bağlı — KÜÇÜK
 - `etaBars` = `bestHorizon` vadesinde TP1'e değen senaryoların medyanı (`medianBarsToTp1`). `bestHorizon` 5 seçildiyse ETA en fazla
@@ -439,6 +452,8 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 ### O6. Portföy yoğunlaşması faktörü eski/tetiklenmemiş kayıtları açık sayıyor — KÜÇÜK
 - `analyzePortfolioConcentration` günlükte `OPEN`/`TP1` olan her kaydı açık pozisyon sayıyor. G2 (tetiklenmemiş "Beklenen Tetik")
   ve G4 (zaman aşımı yok) nedeniyle aylarca kapanmayan kayıtlar yeni sinyallere kalıcı −1/−2 etki puanı yazdırıyor.
+- ✅ **ÇÖZÜLDÜ (G2/G4 ile):** tetiklenmemiş kayıt `PENDING` (açık sayılmıyor), süre aşımı 45 mumda kapanıyor;
+  `tests/portfolioConcentration.test.mjs` doğruluyor.
 
 ### O7. Not
 - Haber puanlamasında olumsuzlama istisnaları önce, sonra olumlu/olumsuz kurallar; tazelik ağırlığı saniye cinsinden tutarlı
@@ -483,8 +498,8 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Tahmin: ~~F1 (bekleyen tetikte simülasyon girişten başlamalı)~~ ✅.
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
-- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), Rd1–Rd4 (radar doğrulama ve alarm), P1 (R:R güncel fiyattan),
-  O3 (bilanço eşiklerini tek yerde topla), O6.
+- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), ~~Rd1–Rd4 (radar doğrulama ve alarm)~~ ✅, ~~P1 (R:R güncel fiyattan)~~ ✅,
+  ~~O3 (bilanço eşiklerini tek yerde topla)~~ ✅, ~~O6~~ ✅.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**
 - B1 (dönüş formasyonu geçersizleşme), B2 (Marubozu/yutan sırası), F2 (MC tavanı için sabit vade), Y1 (OBV eşiği), C notları.

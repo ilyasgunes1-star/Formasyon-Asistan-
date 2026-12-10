@@ -4,6 +4,8 @@
 // yönlü CALL / PUT / Debit Spread karar ve risk çerçevesi
 // =====================================================================
 
+import { EARNINGS_OPTIONS_BLOCK_DAYS, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261209a7';
+
 function annualizationFactor(tf) {
     switch (String(tf || '1d').toLowerCase()) {
         case '1w':  return Math.sqrt(52);
@@ -138,7 +140,7 @@ export function buildOptionsContractPlan(input = {}) {
         timeStopLabel = '5 işlem günü';
     }
 
-    const earningsInsideDte = Boolean(earningsDaysAway !== null && earningsDaysAway >= 8 && earningsDaysAway <= dteMax);
+    const earningsInsideDte = Boolean(earningsDaysAway !== null && earningsDaysAway > EARNINGS_OPTIONS_BLOCK_DAYS && earningsDaysAway <= dteMax);
     const earningsInsideDteNote = earningsInsideDte
         ? `Bilanço vade içinde (${earningsDaysAway} gün sonra) — bilanço öncesi zorunlu çıkış veya bilanço sonrası kurulum planlayın`
         : '';
@@ -183,7 +185,7 @@ export function buildOptionsContractPlan(input = {}) {
     if (earningsInsideDte) reasons.push(earningsInsideDteNote);
 
     // 4) Sert Güvenlik Kapıları (IV Crush / Bekle / Geç Kırılım / Karar)
-    if (earningsDaysAway !== null && earningsDaysAway >= 0 && earningsDaysAway <= 7) {
+    if (earningsDaysAway !== null && isEarningsOptionsBlock(earningsDaysAway)) {
         const dayTxt = earningsDaysAway === 0 ? 'BUGÜN' : `${earningsDaysAway} gün`;
         reasons.unshift(`Bilançoya ${dayTxt} kaldı — IV Crush riski çok yüksek`);
         return finalize({

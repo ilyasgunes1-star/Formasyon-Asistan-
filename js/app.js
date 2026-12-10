@@ -86,6 +86,7 @@ import {
 } from './chartManager.js?v=20261209a7';
 
 import { buildForecastReport } from './forecastEngine.js?v=20261209a7';
+import { EARNINGS_GAP_RISK_TRADING_DAYS, EARNINGS_SCORE_CAP, isEarningsGapRisk, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261209a7';
 import { evaluateSignalBars } from './signalPipeline.js?v=20261209a7';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261209a7';
@@ -105,6 +106,9 @@ import {
 
 import {
     RADAR_READY_MIN_SCORE,
+    isRadarVerifyCandidate,
+    selectRadarVerifyCandidates,
+    summarizeRadarReady,
     getRadarUniverse,
     getRadarUniversesByCategory,
     getRadarUniverseSymbols,
@@ -1391,6 +1395,7 @@ export function updateUI() {
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
     if (a.pat && a.pat.isExhaustionBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Tükeniş Kırılımı (Retest Bekle)</span>');
+    if (a.plan && a.plan.liveLowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Güncel fiyattan kalan risk/ödül">⚠ Kalan R:R 1:${a.plan.liveRr1.toFixed(2)}</span>`);
     if (a.plan && a.plan.lowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${a.plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük R:R (<1.5)'}</span>`);
     if (a.scoreCapped) {
         const capHint = a.capReasons && a.capReasons.length ? `: ${escHtml(a.capReasons[0])}` : '';
@@ -1580,10 +1585,12 @@ export function updateUI() {
         $('planSlPct').textContent = `${pl.slPct >= 0 ? '+' : ''}${pl.slPct.toFixed(2)}%${slAtrTxt}`;
         $('planTp1Val').textContent = fmtPrice(pl.tp1);
         $('planTp1Pct').textContent = `${pl.tp1Pct >= 0 ? '+' : ''}${pl.tp1Pct.toFixed(2)}%`;
-        $('planRr1Val').textContent = `R:R 1:${pl.rr1.toFixed(2)}`;
+        // P1: fiyat girişten ilerlediyse güncel fiyattan kalan R:R'yi de göster
+        const liveRrTxt = (v, planV) => (Number.isFinite(v) && Math.abs(v - planV) >= 0.05) ? ` · kalan 1:${v.toFixed(2)}` : '';
+        $('planRr1Val').textContent = `R:R 1:${pl.rr1.toFixed(2)}${liveRrTxt(pl.liveRr1, pl.rr1)}`;
         $('planTp2Val').textContent = fmtPrice(pl.tp2);
         $('planTp2Pct').textContent = `${pl.tp2Pct >= 0 ? '+' : ''}${pl.tp2Pct.toFixed(2)}%`;
-        $('planRr2Val').textContent = `R:R 1:${pl.rr2.toFixed(2)}`;
+        $('planRr2Val').textContent = `R:R 1:${pl.rr2.toFixed(2)}${liveRrTxt(pl.liveRr2, pl.rr2)}`;
 
         if (statusBox && pl.priceStatus) {
             const ps = pl.priceStatus;
@@ -1643,11 +1650,12 @@ export function updateUI() {
 
         const notes = [];
         if (pl.lowRR) notes.push('⚠ Risk/Ödül oranı 1:1.5 altında; profesyonel kurala göre bu kurulumda risk yüksek.');
+        if (pl.liveLowRR) notes.push(`⚠ Fiyat girişten uzaklaştı: güncel fiyattan kalan R:R TP1 1:${pl.liveRr1.toFixed(2)} / TP2 1:${pl.liveRr2.toFixed(2)}. Şimdi girmek planın R:R'sini vermez; retest bekleyin.`);
         if (pl.mtfCapped) notes.push('ℹ Hedef, önünde yer alan yakın MTF Direnç/Destek duvarına göre otomatik sınırlandı.');
         if (notes.length) {
             guardBox.textContent = notes.join(' ');
             guardBox.className = `mt-2 p-2 rounded-xl border text-[11px] leading-snug ${
-                pl.lowRR ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
+                (pl.lowRR || pl.liveLowRR) ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
             }`;
             guardBox.classList.remove('hidden');
         } else {
@@ -3253,11 +3261,11 @@ export function renderRadarResults() {
         if (item.radarVerified) {
             tags.push('<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="✓ MTF + Bilanço Doğrulandı" data-tip="Gerçek üst zaman dilimi (MTF) ve yaklaşan bilanço/haber takvimi ana grafikle birebir doğrulandı.">✓ MTF+Bilanço</span>');
         }
-        if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && item.earningsDaysAway <= 7) {
-            const eCls = item.earningsDaysAway <= 4
+        if (Number.isFinite(item.earningsDaysAway) && item.earningsDaysAway >= 0 && (isEarningsOptionsBlock(item.earningsDaysAway) || isEarningsGapRisk(item.earningsDaysAway))) {
+            const eCls = isEarningsGapRisk(item.earningsDaysAway)
                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
                 : 'bg-amber-500/15 text-amber-200 border-amber-500/40';
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya 0–4 gün kaldıysa gece boşluğu (gap) riski nedeniyle 65 puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya ${EARNINGS_GAP_RISK_TRADING_DAYS} işlem günü veya daha az kaldıysa gece boşluğu (gap) riski nedeniyle ${EARNINGS_SCORE_CAP} puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
         }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
@@ -3524,6 +3532,11 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     const concurrency = throttle.concurrency;
     const cacheTtlMs = 3 * 60 * 1000;
     const startedAt = Date.now();
+    // Bu taramada kullanılan mumlar ve kaynak: doğrulama aynı veriyi kullanır (Rd3), alarm kırılım zamanını bulur (Rd2)
+    const scanBars = new Map();
+    const scanSrc = new Map();
+    // Doğrulama adayları öz-denetime doğrulama SONRASI sonuçla kaydedilir (Rd4)
+    const deferredAuditSyms = new Set();
 
     async function worker() {
         while (cursor < syms.length && seq === state.radarSeq) {
@@ -3562,8 +3575,11 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
                 const evaluated = evaluateRadarBars(sym, bars, label, benchCtx);
                 state.radarResults.push(evaluated);
+                scanBars.set(sym, bars);
+                scanSrc.set(sym, src);
                 verifyAuditRecordsForSymbol(sym, state.timeframe, bars);
-                autoRecordRadarSignalToAudit(evaluated, bars);
+                if (isRadarVerifyCandidate(evaluated, RADAR_READY_MIN_SCORE)) deferredAuditSyms.add(sym);
+                else autoRecordRadarSignalToAudit(evaluated, bars);
                 if (!evaluated.error && evaluated.totalScore >= RADAR_READY_MIN_SCORE && evaluated.actionable) {
                     strongActionable++;
                     foundStrongThisStep = true;
@@ -3590,13 +3606,10 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
     await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
 
-    // 2. Aşama Hızlı Doğrulama: İlk 12 taze 70+ adayı gerçek üst vade (MTF) ve canlı Bilanço/Haber takvimiyle ana grafiğe eşitle
+    // 2. Aşama Doğrulama (Rd1): 70+ ve 64–69 sınır adaylar (skora göre en fazla RADAR_VERIFY_MAX) gerçek üst vade (MTF)
+    // ve canlı Bilanço/Haber takvimiyle ana grafiğe eşitlenir; doğrulanamayanlar sayaçta ayrı gösterilir.
     if (seq === state.radarSeq) {
-        const topReady = state.radarResults
-            .map((item, idx) => ({ item, idx }))
-            .filter(({ item }) => item && !item.error && item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE)
-            .sort((a, b) => (b.item.totalScore - a.item.totalScore))
-            .slice(0, 12);
+        const topReady = selectRadarVerifyCandidates(state.radarResults, RADAR_READY_MIN_SCORE);
 
         if (topReady.length > 0) {
             const upTf = getUpperTf(state.timeframe);
@@ -3605,7 +3618,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
             let vCursor = 0;
             let vDone = 0;
             if ($('radarProgressText')) {
-                $('radarProgressText').textContent = `Doğrulama: İlk ${topReady.length} güçlü aday için gerçek MTF & Bilanço kontrol ediliyor...`;
+                $('radarProgressText').textContent = `Doğrulama: ${topReady.length} aday için gerçek MTF & Bilanço kontrol ediliyor...`;
             }
 
             async function verifyWorker() {
@@ -3614,11 +3627,9 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                     const slot = topReady[vCursor++];
                     const { item, idx } = slot;
                     const sym = item.symbol;
-                    const src = resolveSource(sym, state.sourceMode);
-                    const cacheKey = `${src}:${sym}:${state.timeframe}`;
-                    const bars = (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV')
-                        ? state.bars
-                        : (state.radarBarsCache.get(cacheKey)?.bars || null);
+                    // İlk taramayla aynı kaynak ve mumlar (Rd3: kaynak modu farklıysa önbellek anahtarı tutmuyordu)
+                    const src = scanSrc.get(sym) || resolveSource(sym, state.sourceMode);
+                    const bars = scanBars.get(sym) || null;
                     if (!bars || bars.length < 25) {
                         vDone++;
                         continue;
@@ -3685,6 +3696,15 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
             await Promise.all(Array.from({ length: Math.min(4, topReady.length) }, () => verifyWorker()));
         }
+
+        // Öz-denetim kaydı (Rd4): doğrulama adaylarının son (doğrulama sonrası) sonucu kaydedilir
+        if (seq === state.radarSeq) {
+            for (const item of state.radarResults) {
+                if (item && !item.error && deferredAuditSyms.has(item.symbol) && scanBars.has(item.symbol)) {
+                    autoRecordRadarSignalToAudit(item, scanBars.get(item.symbol));
+                }
+            }
+        }
     }
 
     if (seq === state.radarSeq) {
@@ -3694,10 +3714,11 @@ async function runMarketRadar(universeId = state.radarUniverse) {
         if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = false;
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
-        const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= RADAR_READY_MIN_SCORE && x.actionable).length;
-        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${freshCount} doğrulanmış fırsat (${RADAR_READY_MIN_SCORE}+)`;
+        const readySum = summarizeRadarReady(state.radarResults, RADAR_READY_MIN_SCORE);
+        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${readySum.ready} fırsat (${RADAR_READY_MIN_SCORE}+)`
+            + ` — ${readySum.verified} doğrulandı${readySum.unverified ? `, ${readySum.unverified} doğrulanamadı` : ''}`;
         renderRadarResults();
-        checkRadarAudioAlerts(state.radarResults);
+        checkRadarAudioAlerts(state.radarResults, scanBars);
     }
 }
 

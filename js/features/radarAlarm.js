@@ -3,6 +3,7 @@
 // =====================================================================
 
 import { state } from '../appState.js?v=20261209a7';
+import { radarAlertKey } from '../radarUniverses.js?v=20261209a7';
 import { $, showToast } from '../ui/dom.js?v=20261209a7';
 import { runFavoritesRadar } from '../app.js?v=20261209a7';
 
@@ -30,12 +31,13 @@ export function playRadarChime() {
     } catch (e) { /* Tarayıcı ses oynatma politikası engelleyebilir */ }
 }
 
-export function checkRadarAudioAlerts(results) {
+export function checkRadarAudioAlerts(results, barsBySymbol = null) {
     const soundChk = $('radarSoundAlarm');
     if (!soundChk || !soundChk.checked) return;
     const freshHigh = results.filter(x => {
         if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat || !x.actionable) return false;
-        const key = `${x.symbol}|${state.timeframe}|${x.pat.conceptKey}|${x.pat.breakoutIdx ?? 'sq'}`;
+        // Anahtar kırılım mumunun zamanına bağlı (Rd2): yeni mumla kayan dizi indeksi tekrar alarm çaldırıyordu
+        const key = radarAlertKey(x, state.timeframe, barsBySymbol && barsBySymbol.get ? barsBySymbol.get(x.symbol) : null);
         if (state.radarAlertedKeys.has(key)) return false;
         state.radarAlertedKeys.add(key);
         return true;

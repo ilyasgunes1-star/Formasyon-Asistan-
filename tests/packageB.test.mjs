@@ -84,9 +84,16 @@ test('Paket B (Earnings): applySignalSafetyCaps caps score at 65 when earningsDa
     assert.equal(capped.scoreCapped, true);
     assert.ok(capped.capReasons.includes('Yaklaşan Bilanço Gap Riski'));
 
-    const safe = applySignalSafetyCaps({ rawScore: 88, pat, plan, earningsDaysAway: 5 });
-    assert.equal(safe.totalScore, 88);
-    assert.equal(safe.scoreCapped, false);
+    // O3: pencere işlem günüyle (earningsPolicy.js); Pazartesiden 7 takvim günü = 5 işlem günü → tavan yok
+    const realNow = Date.now;
+    Date.now = () => Date.UTC(2026, 2, 9, 19, 0);
+    try {
+        const safe = applySignalSafetyCaps({ rawScore: 88, pat, plan, earningsDaysAway: 7 });
+        assert.equal(safe.totalScore, 88);
+        assert.equal(safe.scoreCapped, false);
+    } finally {
+        Date.now = realNow;
+    }
 });
 
 test('Paket B (Audit Shadow & Breakdown): buildAuditRecord stores scoreBreakdown & 55-69 shadow without polluting 70+ KPIs', () => {

@@ -379,6 +379,48 @@ export function resampleToUpperTf(bars, tf) {
 
 export const RADAR_READY_MIN_SCORE = 70;
 
+// Radar 2. aşama doğrulaması (Rd1): gerçek üst vade + bilanço/etki ile yeniden puanlanacak adaylar.
+// 70'in 6 puan altına kadar olan sınır adaylar da doğrulanır (olumlu etki en fazla +6 ekleyebilir).
+export const RADAR_VERIFY_MARGIN = 6;
+export const RADAR_VERIFY_MAX = 40;
+
+export function isRadarVerifyCandidate(item, minScore = RADAR_READY_MIN_SCORE) {
+    return Boolean(item && !item.error && item.actionable && Number(item.totalScore) >= minScore - RADAR_VERIFY_MARGIN);
+}
+
+/** Doğrulanacak adaylar: skora göre azalan, en fazla `max`; { item, idx } (idx = sonuç dizisindeki yer) */
+export function selectRadarVerifyCandidates(results = [], minScore = RADAR_READY_MIN_SCORE, max = RADAR_VERIFY_MAX) {
+    return (Array.isArray(results) ? results : [])
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => isRadarVerifyCandidate(item, minScore))
+        .sort((a, b) => b.item.totalScore - a.item.totalScore)
+        .slice(0, max);
+}
+
+/** Bitiş sayacı: hazır (70+ ve işlem yapılabilir) fırsatların kaçı doğrulandı */
+export function summarizeRadarReady(results = [], minScore = RADAR_READY_MIN_SCORE) {
+    const ready = (Array.isArray(results) ? results : [])
+        .filter(x => x && !x.error && x.actionable && x.totalScore >= minScore);
+    const verified = ready.filter(x => x.radarVerified).length;
+    return { ready: ready.length, verified, unverified: ready.length - verified };
+}
+
+/**
+ * Sesli alarm anahtarı (Rd2): kırılım mumunun ZAMANINA bağlı. Dizi indeksi, veri penceresi kaydıkça (yeni mum)
+ * değiştiği için aynı kırılım için tekrar alarm çalıyordu.
+ */
+export function radarAlertKey(item, tf, bars = null) {
+    const pat = item && item.pat ? item.pat : {};
+    let anchor = 'sq';
+    if (pat.breakoutIdx !== null && pat.breakoutIdx !== undefined) {
+        const age = Number(item.breakoutAge);
+        const arr = Array.isArray(bars) ? bars : null;
+        const bar = arr && Number.isFinite(age) && age >= 0 && age < arr.length ? arr[arr.length - 1 - age] : null;
+        anchor = bar && Number.isFinite(Number(bar.time)) ? `t${bar.time}` : `i${pat.breakoutIdx}`;
+    }
+    return `${item && item.symbol}|${tf}|${pat.conceptKey}|${anchor}`;
+}
+
 /**
  * Bir radar sonucunun "Çifte Onaylı" (70+ onaylı kırılım + Tahmin Motoru A/B aynı yönde) olup olmadığını denetler.
  */
