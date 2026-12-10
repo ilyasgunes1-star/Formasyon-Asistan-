@@ -5,7 +5,7 @@
 // =====================================================================
 
 import { calcEMA, calcWilderRSI, calcADX, findPivots, calcSupertrend, calcMarketChopProfile } from './indicators.js?v=20261210a2';
-import { evaluateCandidate, detectReversalPatterns, lineValAt } from './patternEngine.js?v=20261210a2';
+import { evaluateCandidate, detectReversalPatterns, lineValAt, patternSelectionRank } from './patternEngine.js?v=20261210a2';
 import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261210a2';
 
 // Uyarlanabilir geri bildirim (calcBacktestFeedback) için 750+ barlık grafiklere uygun örneklem eşikleri
@@ -964,6 +964,9 @@ function buildBacktestCacheKey(bars, pivotN, scaleMode, strictTouches, feePct, m
  * - Giriş bir sonraki mumun açılışından (bars[t + 1].open) alınır; ileri tarama t + 1'den başlar.
  * - Komisyon kırpılmaz; 45 bar sonunda hâlâ kapanmamış işlemler TIMEOUT olarak kapanıştan yazılır.
  * - Aynı mumda hem başabaş hem TP2 değerse muhafazakâr olarak TP1 (başabaş) kapanışı yazılır.
+ * - P3: sinyal geri testiyle (js/signalBacktest.js) aynı plan/giriş kuralı — aday seçimi canlı gibi
+ *   patternSelectionRank ile, SL/TP canlı plandan (buildTradePlan, kırılım kapanışı; MTF duvarı yok),
+ *   açılış boşluğu stopu veya TP1'i geçtiyse işlem yok, işlemler üst üste binmez (önceki çıkıştan sonra).
  */
 export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictTouches = false, feePct = 0.0015, options = {}) {
     const n = Array.isArray(bars) ? bars.length : 0;
@@ -1013,7 +1016,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const ema50Arr = calcEMA(bars, 50);
     const stData = calcSupertrend(bars, 10, 3.0);
     const trades = [];
-    let lastTradeEntryIdx = -999;
+    // Sembol bir işlemdeyken yeni sinyal alınmaz (sinyal geri testindeki busyUntil ile aynı)
+    let busyUntilIdx = -1;
 
     const lookbackSpan = effectiveMaxLookback === Infinity
         ? (n - 45)
@@ -1022,7 +1026,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
     const endT = n - 6;
 
     for (let t = startT; t <= endT; t += 1) {
-        if (t - lastTradeEntryIdx < 8) continue;
+        if (t <= busyUntilIdx) continue;
 
         const causalH = [];
         for (let i = 0; i < highs.length; i++) {
@@ -1062,7 +1066,7 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
                             );
                             // Sıfır Lookahead: yalnızca tam t anında kırılan sinyalleri kabul et
                             if (cand && cand.breakoutDir && cand.breakoutIdx === t) {
-                                if (!best || cand.quality > best.quality) best = cand;
+                                if (!best || patternSelectionRank(cand) > patternSelectionRank(best)) best = cand;
                             }
                         }
                     }
@@ -1072,13 +1076,13 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
 
         const revCand = detectReversalPatterns(subBars, causalH, causalL, subAtr, null, false, scaleMode, strictTouches);
         if (revCand && revCand.breakoutDir && revCand.breakoutIdx === t) {
-            if (!best || revCand.quality > best.quality) best = revCand;
+            if (!best || patternSelectionRank(revCand) > patternSelectionRank(best)) best = revCand;
         }
 
         if (!best) continue;
         // Sinyal t kapanışında görülür; temkinli giriş bir sonraki mumun (t+1) açılışından yapılır
         const entryIdx = t + 1;
-        if (entryIdx - lastTradeEntryIdx < 8 || entryIdx >= n - 2) continue;
+        if (entryIdx >= n - 2) continue;
 
         // Kalite filtresi (Yalın-5 canlı motoruyla hizalı): tuzak mum, hacim < 1.05x, ADX < 20, EMA50 tersi ve testere kalkanı
         if (best.isWeakCloseTrap || best.isWeakBreakout || best.isExhaustionBreakout) continue;
@@ -1136,28 +1140,26 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             }
         }
 
-        const { sl } = calcStructuralStopLoss({
+        // P3: SL/TP canlı plandan (kırılım kapanışı bazlı); R:R eşiği de canlı planın lowRR kuralı
+        const plan = buildTradePlan({
             bars: subBars,
             pat: best,
             dir,
-            entry,
-            refAtr: atrAtBo,
-            hasBreakout: true,
-            isLog
+            atrArr: subAtr,
+            lastAtr: atrAtBo,
+            scaleMode,
+            useMtfWalls: false
         });
+        if (!plan || plan.lowRR) continue;
+        const { sl, tp1, tp2 } = plan;
+        if (![sl, tp1, tp2].every(Number.isFinite)) continue;
+        // Açılış boşluğu stopu veya TP1'i zaten geçtiyse işleme girilmez (sinyal geri testiyle aynı)
+        if (dir === 'bull' ? (entry <= sl || entry >= tp1) : (entry >= sl || entry <= tp1)) continue;
 
-        const { tp1, tp2 } = calcTargets({
-            entry,
-            dir,
-            initRes: best.initRes,
-            initSup: best.initSup,
-            isLog
-        });
-
+        // R hesabı gerçek dolum (t+1 açılışı) üzerinden
         const risk = Math.max(Math.abs(entry - sl), 1e-9);
         const rr1 = Math.abs(tp1 - entry) / risk;
         const rr2 = Math.abs(tp2 - entry) / risk;
-        if (rr2 < 1.50 || rr1 < 1.05) continue;
 
         const {
             outcome,
@@ -1318,7 +1320,8 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
         }
 
         const volInfo = calcBreakoutVolRatio(subBars, t, 20);
-        lastTradeEntryIdx = entryIdx;
+        // Veri sonunda açık kalan işlem sembolü sonuna kadar meşgul tutar
+        busyUntilIdx = outcome === 'OPEN' ? n : Math.max(exitIdx, runnerExitIdx);
         const exitBarTime = bars[exitIdx] ? bars[exitIdx].time : bars[entryIdx].time;
         const runnerExitBarTime = bars[runnerExitIdx] ? bars[runnerExitIdx].time : exitBarTime;
         const hybridC5ExitBarTime = bars[hybridC5ExitIdx] ? bars[hybridC5ExitIdx].time : runnerExitBarTime;
@@ -1330,6 +1333,9 @@ export function runMiniBacktest(bars, pivotN, atrArr, scaleMode = 'log', strictT
             dir,
             entry: Number(entry.toFixed(4)),
             sl: Number(sl.toFixed(4)),
+            planEntry: Number(plan.entry.toFixed(4)),
+            tp1: Number(tp1.toFixed(4)),
+            tp2: Number(tp2.toFixed(4)),
             name: best.name,
             conceptKey: best.conceptKey || 'unknown',
             quality: Math.round(Number(best.quality) || 0),

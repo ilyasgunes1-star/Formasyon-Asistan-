@@ -1235,7 +1235,7 @@ function buildReversalCandidate({
  * - İkili Dip (Double Bottom / W)
  * - Fincan & Kulp (Cup & Handle)
  */
-function patternSelectionRank(cand) {
+export function patternSelectionRank(cand) {
     if (!cand) return -1;
     let rank = cand.quality || 0;
     if (cand.breakoutDir && !cand.isWeakBreakout && !cand.isWeakCloseTrap && !cand.isExhaustionBreakout) {
