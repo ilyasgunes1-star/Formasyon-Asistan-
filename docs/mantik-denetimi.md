@@ -198,6 +198,56 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Çapalı VWAP: gün içi seans başı (UTC tarihi; ABD/BIST seansları tek UTC gününde kaldığı için doğru), günlükte YTD/majör pivot.
 - Hacim profili (POC, %70 değer alanı) doğru.
 
+## C7. Tahmin motoru bulguları (`js/forecastEngine.js`)
+
+Geleceği görme (lookahead) taraması temiz: tarih tekerrürü (analog) adayları `endIdx - 24`'te bitiyor ve sonuçları `endIdx` içinde
+kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anına kadarki EMA/RSI/ATR'yi kullanıyor ve sonucu
+`n - 1`'i aşmıyor; senaryo havuzu yalnız geçmiş getirilerden. Sorunlar, simülasyonun **planı ölçme biçiminde**:
+
+### F1. Bekleyen tetik planında stop riski girişten değil bugünkü fiyattan ölçülüyor — ÖNEMLİ (doğrulandı)
+- `runScenarioSimulation` (`:600-648`) TP1/SL temasını her senaryoda `lastClose`'tan başlatıyor; planın girişine (tetik seviyesine)
+  hiç dokunulup dokunulmadığına bakmıyor. Kırılım öncesi "Beklenen Tetik" planında fiyat tetiğe çıkmadan stopa inse bile senaryo
+  "önce SL" sayılıyor (G2 ile aynı hata, bu kez simülasyonda).
+- Örnek (sentetik veri, `mc.mjs`): tetik fiyatın %5 üstünde, SL %3 altında, TP1 %12 üstünde:
+  hesaplanan 10 mum → TP1 %0 / SL %30, 20 mum → TP1 %0 / SL %47. Aynı plan girişten başlasaydı: 10 mum → %1 / %0, 20 mum → %11 / %6.
+- Etki: `applyForecastSafetyCap` (`patternEngine.js:2584`) `slPct - tp1Pct >= 15` ile **66 tavanını** takıyor ve
+  "Yüksek Stop Riski" uyarısı gösteriyor. Ama bekleyen planlar zaten 64/68 "kırılım bekliyor" tavanında olduğundan skora etkisi
+  çoğunlukla görünmez; asıl yanıltıcı olan karttaki TP1/SL yüzdeleri, tahmini süre (`medianBarsToTp1`) ve opsiyon planlayıcının
+  bu süreyi kullanması (`optionsPlanner.js:105`).
+- Öneri: senaryo önce girişe temas etmeli (`entry` ile `lastClose` farklıysa); temas yoksa "tetiklenmedi" sayılmalı.
+
+### F2. Stop-risk tavanının ölçüldüğü vade plana göre değil, yön netliğine göre seçiliyor — ORTA (doğrulandı)
+- Tavan `forecast.horizons[forecast.bestHorizon]` kullanıyor. `bestHorizon` (`:950-956`) yön olasılığı + asimetri puanı en yüksek
+  vade (5/10/20); planla ilgisi yok. Uzun vadede senaryoların çoğu bir seviyeye değdiği için SL−TP1 farkı vadeyle büyüyor.
+- Aynı örnekte 5 mum seçildiğinde fark 13 (tavan yok), 10 mum seçilseydi 30 (tavan var). Yani tavanın takılıp takılmaması,
+  yön tahmininin hangi vadede daha "net" göründüğüne bağlı.
+- Öneri: plan için sabit bir vade (ör. 20 mum ya da planın beklenen süresi) kullanılmalı. **Geri testi etkiler**
+  (MC tavanı skor hattında, `signalPipeline.js:381`).
+
+### F3. Aynı mumda TP1 ve SL'ye değme hep SL sayılıyor + fitiller rastgele — KALİBRASYON
+- `:631-634` muhafazakâr seçim; fitil payı (`wickPad`) yola bağlı değil, her iki yönde bağımsız rastgele. Geniş oynaklıkta
+  "ikisine birden değdi → SL" oranı yükselip slPct'yi şişiriyor. Çıkış simülasyonu da aynı kuralı kullandığı için tutarlı, ama
+  15 puanlık eşiğin bu yanlılıkla birlikte kalibre edildiği unutulmamalı.
+
+### F4. Mevsimsellik pratikte hiç çalışmıyor — KÜÇÜK (aritmetik)
+- `calcCalendarSeasonality` en az **8 önceki yıl** istiyor. Veri `MAX_HISTORY_BARS = 1000` ile kesildiği için günlükte
+  yaklaşık 4 yıl var → hiçbir zaman aktif olmuyor.
+- Haftalıkta ~19 yıl var ama her yıl o ayda **en az 5 haftalık mum** şartı (`rec.count >= 5`) aranıyor; ayda çoğunlukla 4 mum
+  olduğundan yalnız 31 günlük aylarda sınırda 8 yıla ulaşabiliyor, şubatta asla.
+- Ayrıca aylık getiri ayın ilk kapanışından son kapanışına ölçülüyor (ilk günün getirisi kayıp; önceki ayın son kapanışı alınmalı).
+
+### F5. Doğruluk karnesi gerçek modeli ölçmüyor — KÜÇÜK / ŞEFFAFLIK
+- `runWalkForwardCalibration` "yön isabeti"ni yalnız 3 hızlı alt model + **sabit varsayılan ağırlıklarla** ölçüyor. Asıl tahminde
+  bulunan analog modeli, ADX/MTF/RS zenginleştirmesi, mum/mevsim eğimi ve öğrenilmiş ağırlıklar ölçülmüyor. Karttaki
+  "%X yön isabeti" ve A/B güven derecesi bu farklı modelden geliyor.
+- Analog ağırlığı (0,30) hiç doğrulanmadığı hâlde ölçeklenmiyor; diğer üç model %50 isabette 0,55 ile çarpıldığından analogun
+  payı ~%44'e çıkıyor.
+
+### F6. Küçük
+- İptal eşiği: boğada `lastClose * 0.5` tabanı var, ayıda tavan yok (asimetri).
+- `memoryRegime` kalibrasyona geçiriliyor ama kullanılmıyor (yorumla uyumlu, ölü parametre).
+- `dailyDrift` adı yanıltıcı; her zaman diliminde mum başına uygulanıyor (ATR/fiyat ölçeğiyle tutarlı, hata değil).
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -208,6 +258,8 @@ omurgası, 1,2–3,0×ATR sınırları), yuvarlak sayı kaydırması, kronolojik
 mini geri testte sıfır-lookahead pivot filtresi, erken koruma ve 4H hibrit çıkış simülasyonları, karne özeti, uyarlanabilir risk önerisi.
 Veri katmanı: ABD hisseleri için seans hizalı 4H birleştirme (yaz saati dahil), Yahoo düzeltilmiş kapanış oranı (yalnız günlük/haftalık),
 yinelenen zaman damgası temizliği, Binance mum dönüşümü ve Worker yedeği, MTF/endeks önbelleği.
+Tahmin motoru: analog tarayıcı ve ileri-yürüme kalibrasyonunda sıfır lookahead, tohumlu (tekrarlanabilir) rastgele sayı,
+kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yön puanı, iş günü bazlı projeksiyon zamanları.
 
 ## E. Sıradaki denetim alanları (öncelik sırasıyla)
 
@@ -216,7 +268,7 @@ yinelenen zaman damgası temizliği, Binance mum dönüşümü ve Worker yedeği
 3. ~~Günlük takibi~~ — tarandı (bkz. C4).
 4. ~~Canlı radar döngüsü~~ — tarandı (bkz. C5).
 5. ~~RSI motoru ve piyasa yapısı~~ — tarandı (bkz. C6).
-6. Tahmin motoru (Monte Carlo, ileri-yürüme kalibrasyonu) — MC stop-risk tavanını besliyor; lookahead riski.
+6. ~~Tahmin motoru~~ — tarandı (bkz. C7).
 7. Portföy geri testi ve rejim zaman çizelgeleri (`portfolioBacktest.js`) — giriş anında rejim/VIX lookahead'i.
 8. Bulut senkronizasyonu birleştirme mantığı (`cloudSyncUtils.js`) — veri kaybı riski.
 9. Opsiyon planlayıcı, sektör rotasyonu, etki motoru (bilanço gün hesabı).
