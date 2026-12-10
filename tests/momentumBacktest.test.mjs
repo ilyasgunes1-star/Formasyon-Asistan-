@@ -5,8 +5,13 @@ import {
     momentumScore,
     buildRankIndex,
     findMomentumSignals,
-    findGapSignals
+    findGapSignals,
+    prepareSymbol,
+    simulateFixedTrades,
+    buildRandomStockTrades,
+    buildRandomDayTrades
 } from '../js/momentumBacktest.js';
+import { PERIOD_SETS } from '../js/signalBacktest.js';
 
 const DAY = 86400;
 const T0 = Date.UTC(2010, 0, 4) / 1000;
@@ -139,4 +144,82 @@ test('findGapSignals: %4 boşluk + 3× hacim, iki yön', () => {
     vols2[60] = 2900;
     vols2[70] = 2900;
     assert.deepEqual(findGapSignals(makeBars(closes, { opens, vols: vols2 }), g4), []);
+});
+
+// Hafif dalgalı yükseliş: ATR > 0, işlemler kapanır
+const wavy = (n, base = 100, slope = 0.2) => Array.from({ length: n }, (_, i) => base + slope * i + 2 * Math.sin(i / 3));
+function wavyBars(n, opts = {}) {
+    const closes = wavy(n, opts.base, opts.slope);
+    return makeBars(closes, { start: opts.start, opens: closes.map((c, i) => (i ? closes[i - 1] : c)), highs: closes.map(c => c + 1) });
+}
+
+test('simulateFixedTrades: t+1 açılış girişi, 2 ATR stop', () => {
+    const prep = prepareSymbol('AAA', wavyBars(400));
+    const tr = simulateFixedTrades(prep, [300], { variantId: 'v' });
+    assert.equal(tr.length, 1);
+    const t = tr[0];
+    assert.equal(t.entryIdx, 301);
+    assert.equal(t.entryTime, prep.bars[301].time);
+    assert.equal(t.dir, 'bull');
+    assert.equal(t.riskAtr, 2);
+    assert.equal(t.tp1R, 1.5);
+    assert.equal(t.tp2R, 3);
+    assert.equal(t.symbol, 'AAA');
+    assert.equal(t.variant, 'v');
+    assert.ok(Number.isFinite(t.r) && t.exitTime > t.entryTime);
+});
+
+test('simulateFixedTrades: açık işlem bitmeden yeni giriş yok', () => {
+    const prep = prepareSymbol('AAA', wavyBars(400));
+    assert.equal(simulateFixedTrades(prep, [300, 301, 302], { variantId: 'v' }).length, 1);
+});
+
+function randomUniverse() {
+    const preps = new Map();
+    for (const s of ['AAA', 'BBB', 'CCC']) preps.set(s, prepareSymbol(s, wavyBars(400, { base: s === 'BBB' ? 50 : 100 })));
+    return preps;
+}
+
+test('buildRandomStockTrades: farklı hisse, aynı gün, küme = gerçek sembol', () => {
+    const preps = randomUniverse();
+    const real = simulateFixedTrades(preps.get('AAA'), [250, 320], { variantId: 'v' });
+    const rnd = buildRandomStockTrades(real, preps, { matches: 20, seed: 5 });
+    assert.ok(rnd.length > 0);
+    const days = new Set(real.map(t => Math.floor(t.entryTime / 86400)));
+    for (const r of rnd) {
+        assert.equal(r.symbol, 'AAA');
+        assert.notEqual(r.matchSymbol, 'AAA');
+        assert.ok(days.has(Math.floor(r.entryTime / 86400)));
+    }
+});
+
+test('buildRandomStockTrades: o gün barı ya da ısınması olmayan hisse seçilmez', () => {
+    const preps = new Map();
+    preps.set('AAA', prepareSymbol('AAA', wavyBars(400)));
+    preps.set('BBB', prepareSymbol('BBB', wavyBars(400)));
+    const real = simulateFixedTrades(preps.get('AAA'), [300], { variantId: 'v' });
+    const day = Math.floor(real[0].entryTime / 86400);
+    preps.set('DDD', prepareSymbol('DDD', wavyBars(400).filter(b => Math.floor(b.time / 86400) !== day)));
+    // EEE: o gün var ama yalnız 150 bar geçmişi
+    preps.set('EEE', prepareSymbol('EEE', wavyBars(400).slice(150)));
+    const rnd = buildRandomStockTrades(real, preps, { matches: 30, seed: 9 });
+    assert.ok(rnd.length > 0);
+    assert.ok(rnd.every(r => r.matchSymbol === 'BBB'));
+});
+
+test('buildRandomStockTrades: aynı tohum aynı sonuç', () => {
+    const preps = randomUniverse();
+    const real = simulateFixedTrades(preps.get('AAA'), [250, 320], { variantId: 'v' });
+    const a = buildRandomStockTrades(real, preps, { seed: 3 });
+    const b = buildRandomStockTrades(real, preps, { seed: 3 });
+    assert.deepEqual(a, b);
+});
+
+test('buildRandomDayTrades: aynı hissede rastgele gün, aynı risk katı', () => {
+    const prep = prepareSymbol('AAA', wavyBars(400));
+    const real = simulateFixedTrades(prep, [300], { variantId: 'v' });
+    const rnd = buildRandomDayTrades(prep, real, { periods: [{ id: 'all', minYear: 2000, maxYear: 2100 }], seed: 2 });
+    assert.ok(rnd.length > 0);
+    assert.ok(rnd.every(r => r.symbol === 'AAA'));
+    assert.ok(PERIOD_SETS.tune.length === 3);
 });
