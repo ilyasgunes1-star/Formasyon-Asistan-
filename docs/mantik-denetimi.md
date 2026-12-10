@@ -347,6 +347,12 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
   yazılıyor (`:448-450`, `:478-480`). Günlükteki "son eşitlemeden sonra oluşturulan" istisnası burada yok.
 - Ayarlar: `mergeSettingsWithCloud` bulut belgesi varsa **her alanda** bulutu seçiyor; çevrimdışı ya da oturum açmadan önce
   eklenen favoriler, risk ayarları vb. girişte siliniyor.
+- ✅ **DÜZELTİLDİ:** her cihaz son eşitlendiği bulut durumunu (taban) `fta_cloud_sync_bases_v1` içinde uid bazlı saklıyor
+  (öz-denetim için yalnız kimlikler, çizimler ve ayarların kanonik biçimi). Açılışta taban varsa öz-denetim, çizimler ve
+  ayarlar **üç yönlü** birleştiriliyor (ayarlarda alan/favori/`opts` anahtarı bazında); yalnız bu cihazda tabana göre değişen
+  kısım korunup buluta yazılıyor, öteki cihazın değişiklikleri de kaybolmuyor. Ayar dinleyicisi de bekleyen yerel değişikliği
+  ezmiyor. Taban yoksa (ilk giriş) eski davranış sürüyor. Testler: `tests/cloudSettingsThreeWay.test.mjs`,
+  `tests/cloudSyncRestart.test.mjs` (gerçek `cloudSync.js` ile kapan-aç senaryosu).
 
 ### S5. Durum birleştirmesi ve kilit tutarsızlığı — KÜÇÜK
 - Yerel durum buluttan "ileri" olsa da bulut terminal (`TP2/SL/CLOSED`) ise `buildJournalUpdatePatch` yama üretmiyor ve kural da
@@ -429,7 +435,7 @@ kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yö
 Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
-- Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, S4 (açılışta bulut kazanır).
+- Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, ~~S4 (açılışta bulut kazanır)~~ ✅.
 - Günlük: G1 (canlı mum yeniden değerlendirme), G2 (tetiklenmemiş plan), G3 (başlangıç mumu), G4 (zaman aşımı).
 - Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").

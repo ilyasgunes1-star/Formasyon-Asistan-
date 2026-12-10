@@ -43,6 +43,9 @@ test('S3: iki cihaz eşzamanlı yazınca öz-denetim kayıtları ve çizimler ka
     da.st.audit = [rec('base1', 1)];
     await A.initCloudSync(da.cb);
     await sleep(150);
+    // İki cihaz bu süreçte tek localStorage'ı paylaşıyor; B gerçek bir ikinci cihaz gibi A'nın kalıcı
+    // eşitleme tabanını (S4) görmemeli.
+    mem.delete('fta_cloud_sync_bases_v1');
     await B.initCloudSync(db.cb);
     await sleep(150);
     assert.deepEqual(db.st.audit.map(r => r.id), ['base1']);

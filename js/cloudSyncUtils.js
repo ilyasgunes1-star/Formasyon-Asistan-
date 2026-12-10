@@ -619,7 +619,49 @@ export function trimJournalToMax(list, maxItems = MAX_JOURNAL_ITEMS) {
     };
 }
 
-export function mergeSettingsWithCloud(localSettings, cloudSettings) {
+const SETTINGS_OBJECT_FIELDS = new Set(['opts', 'radarPrefs', 'portfolioBtCfg']);
+
+/**
+ * Ayarlar için alan bazında üç yönlü seçim (S4). `base` = bu cihazın son eşitlediği bulut ayarları.
+ * Yerelde tabana göre değişen alan yerelden, değişmeyen alan buluttan alınır; nesne alanlarında
+ * (opts, radarPrefs, portfolioBtCfg) aynı kural anahtar bazında, favorilerde ekleme/silme bazında uygulanır.
+ * Dönen nesne "etkin bulut" gibi davranır; temizleme mergeSettingsWithCloud içinde yapılır.
+ */
+function threeWaySettingsSource(baseSettings, localSettings, cloudSettings) {
+    const b = JSON.parse(settingsFingerprint(baseSettings));
+    const l = JSON.parse(settingsFingerprint(localSettings));
+    const c = JSON.parse(settingsFingerprint(cloudSettings));
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const out = { ...cloudSettings };
+    for (const field of Object.keys(c)) {
+        if (field === 'favorites') {
+            const baseSet = new Set(b.favorites);
+            const localSet = new Set(l.favorites);
+            const kept = c.favorites.filter(sym => !(baseSet.has(sym) && !localSet.has(sym)));
+            const added = l.favorites.filter(sym => !baseSet.has(sym) && !kept.includes(sym));
+            out.favorites = [...kept, ...added];
+        } else if (SETTINGS_OBJECT_FIELDS.has(field)) {
+            const merged = { ...c[field] };
+            for (const k of Object.keys(l[field] || {})) {
+                if (!same((l[field] || {})[k], (b[field] || {})[k])) merged[k] = l[field][k];
+            }
+            out[field] = merged;
+        } else if (!same(l[field], b[field])) {
+            out[field] = l[field];
+        }
+    }
+    return out;
+}
+
+export function mergeSettingsWithCloud(localSettings, cloudSettings, baseSettings = null) {
+    if (cloudSettings && baseSettings && typeof baseSettings === 'object') {
+        const effective = threeWaySettingsSource(baseSettings, localSettings || {}, cloudSettings);
+        const res = mergeSettingsWithCloud(localSettings, effective, null);
+        return {
+            ...res,
+            shouldPatchCloud: settingsFingerprint(res.resolved) !== settingsFingerprint(cloudSettings)
+        };
+    }
     if (!cloudSettings) {
         return {
             resolved: localSettings,
