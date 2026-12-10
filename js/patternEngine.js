@@ -3,8 +3,8 @@
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
-import { findPivots } from './indicators.js?v=20261210a5';
-import { EARNINGS_SCORE_CAP, isEarningsGapRisk } from './earningsPolicy.js?v=20261210a5';
+import { findPivots } from './indicators.js?v=20261210a6';
+import { EARNINGS_SCORE_CAP, isEarningsGapRisk } from './earningsPolicy.js?v=20261210a6';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;

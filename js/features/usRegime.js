@@ -2,14 +2,14 @@
 // ÜÇLÜ ABD PİYASA REJİMİ KALKANI (SPY • QQQ • ^VIX), SEKTÖR PUSULASI & OPSİYON KONTRAT REHBERİ
 // =====================================================================
 
-import { state } from '../appState.js?v=20261210a5';
-import { fetchBenchmarkCached, fetchYahooBars } from '../dataService.js?v=20261210a5';
-import { buildOptionsContractPlan } from '../optionsPlanner.js?v=20261210a5';
-import { evaluateFlexibleMacroShield, evaluateUsTripleRegime } from '../portfolioBacktest.js?v=20261210a5';
-import { US_SECTOR_ETFS, getStockSectorBadgeInfo, rankUsSectors } from '../sectorRotation.js?v=20261210a5';
-import { $ } from '../ui/dom.js?v=20261210a5';
-import { escHtml, fmtPrice } from '../ui/format.js?v=20261210a5';
-import { renderRadarResults } from '../app.js?v=20261210a5';
+import { state } from '../appState.js?v=20261210a6';
+import { fetchBenchmarkCached, fetchYahooBars } from '../dataService.js?v=20261210a6';
+import { buildOptionsContractPlan } from '../optionsPlanner.js?v=20261210a6';
+import { evaluateFlexibleMacroShield, evaluateUsTripleRegime } from '../portfolioBacktest.js?v=20261210a6';
+import { US_SECTOR_ETFS, getStockSectorBadgeInfo, rankUsSectors } from '../sectorRotation.js?v=20261210a6';
+import { $ } from '../ui/dom.js?v=20261210a6';
+import { escHtml, fmtPrice } from '../ui/format.js?v=20261210a6';
+import { renderRadarResults } from '../app.js?v=20261210a6';
 
 function renderUsTripleRegimeBar() {
     const r = state.usTripleRegime;

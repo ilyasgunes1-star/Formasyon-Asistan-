@@ -2,8 +2,8 @@
 // FORMASYON KARNESİ PENCERESİ (TARİHSEL İSABET KARTI)
 // =====================================================================
 
-import { $ } from '../ui/dom.js?v=20261210a5';
-import { escHtml } from '../ui/format.js?v=20261210a5';
+import { $ } from '../ui/dom.js?v=20261210a6';
+import { escHtml } from '../ui/format.js?v=20261210a6';
 
 export function buildPatternReportTooltip(card) {
     if (!card || card.grade === 'NO_DATA') {
