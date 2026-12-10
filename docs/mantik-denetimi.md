@@ -70,18 +70,23 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Düzeltme: İki mumlu kalıpları (Yutan, Delen, Kara Bulut) Marubozu'dan önce kontrol et.
 - ✅ **DÜZELTİLDİ:** Marubozu kontrolü Kara Bulut'tan sonraya taşındı. Test: `candleOrderB2`.
 
-## C. Gevşek tanımlar / küçük notlar (karar gerektirir)
+## C. Gevşek tanımlar / küçük notlar — ✅ düzeltildi (son madde hariç)
 
-- Sabah/Akşam Yıldızı (`:2034`): yıldız gövdesinin ilk mumun gövdesinden boşlukla ayrılması aranmıyor (`p2.open` ile kıyas).
-- Kayan Yıldız (`:2231`): Asılı Adam'daki "önceki yükseliş + yerel tepe" bağlam şartı yok; taban puan 19 olduğundan
-  kırılım sonrası ters mum uyarısını (60 tavanı) tetikleyebiliyor.
-- Yutan toleransı: açılış önceki kapanışın %0,8 ötesinde olabiliyor (tam yutma değil); açıklama metni "tamamen yutarak" diyor.
-- Ölü kod: üçgen apex `> 0.92` kontrolü (`:774`) hiç çalışmaz (daralma %88'i geçince aday zaten eleniyor).
-- Haftalık grafikte MTF = aynı grafik (`getUpperTf('1w') === '1w'`): +12/−18 MTF puanı EMA bileşeniyle çift sayım.
-- Yönsüz/kırılımsız formasyonda yön mum teyidinden alınıp aynı mum "uyumlu" sayılıyor (68 tavanı nedeniyle etkisi sınırlı).
-- Mum teyidi hacim ortalaması sıfır hacimli mumları sayıyor, `analyzeBreakoutQuality` saymıyor (aynı mum için iki RVOL).
-- Supertrend yön dönüşü mevcut mumun bandıyla kontrol ediliyor (TradingView önceki bandı kullanır; küçük farklar).
-- Geri testte veri sonunda açık kalan runner son kapanıştan kapanmış sayılıyor (son tarihleri hafifçe etkiler).
+- ~~Sabah/Akşam Yıldızı: yıldız gövdesinin ilk mumun gövdesinden ayrılması aranmıyor.~~ ✅ Yıldız gövdesi ilk mumun kapanışının
+  altında (Akşam: üstünde) kalmalı (%0,2 tolerans).
+- ~~Kayan Yıldız: "önceki yükseliş + yerel tepe" bağlam şartı yok.~~ ✅ Asılı Adam'daki gibi ≥%1,5 önceki yükseliş + 5 mumluk
+  yerel tepe şartı aranır (Ters Çekiç dalı değişmedi); bağlamsız fitil sonraki kontrollere düşer.
+- ~~Yutan toleransı açıklaması "tamamen yutarak" diyor.~~ ✅ Metin "yutarak (küçük gece boşluğu toleranslı)" oldu; tolerans aynı.
+- ~~Ölü kod: üçgen apex `> 0.92` kontrolü.~~ ✅ Kaldırıldı (açıklama yorumu bırakıldı).
+- ~~Haftalık grafikte MTF = aynı grafik.~~ ✅ Haftalık grafiğin üst vadesi artık **aylık** (haftalık mumlardan UTC aya göre
+  yeniden örneklenir; `prepareMtfBars`, `mtfTfLabel`). Skor hattı, radar doğrulama, MTF kartı ve tazeleme aynı kuralı kullanır.
+- ~~Yön mum teyidinden alınıp aynı mum "uyumlu" sayılıyor.~~ ✅ Bu durumda mum puanının yarısı verilir, uyum bonusu yok
+  (`evaluateCandleAlignment(candle, dir, dirFromCandle)` → `selfDirected`).
+- ~~Mum teyidi hacim ortalaması sıfır hacimli mumları sayıyor.~~ ✅ Geçersiz/sıfır hacim ortalamaya katılmaz.
+- ~~Supertrend yön dönüşü mevcut mumun bandıyla kontrol ediliyor.~~ ✅ Önceki mumun bandıyla (TradingView gibi).
+- Geri testte veri sonunda açık kalan runner son kapanıştan kapanmış sayılıyor (son tarihleri hafifçe etkiler) — not olarak kaldı.
+- Test: `tests/cNotes.test.mjs` (6 test, hepsi eski kodda başarısız). Skor hattını değiştirir: arşiv öncesi/sonrası kıyası
+  (`node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation`, haftalık için `--tf 1w`) kullanıcıda.
 
 ## C2. İşlem planı modülü (`js/tradePlanAndBacktest.js`) bulguları
 
@@ -524,7 +529,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**
 - ~~B1 (dönüş formasyonu geçersizleşme)~~ ✅, ~~B2 (Marubozu/yutan sırası)~~ ✅, ~~F2 (MC tavanı için sabit vade)~~ ✅, ~~Y1 (OBV eşiği)~~ ✅
-  (öncesi/sonrası arşiv kıyası kullanıcıda bekliyor), C notları (karar bekliyor).
+  (öncesi/sonrası arşiv kıyası kullanıcıda bekliyor), ~~C notları~~ ✅.
 - Arşiv verisi bu ortamda yok: `node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation` her alt grup için
   öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
 

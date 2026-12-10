@@ -336,11 +336,28 @@ export function isRadarItemActionable(item) {
  * Mevcut barlardan ek API isteği yapmadan üst zaman dilimi (MTF) barları üretir.
  * 15m -> 1h, 1h -> 4h, 4h -> 1d (UTC gün), 1d -> 1w (Pazartesi bazlı hafta), 1w -> 1w.
  */
+/**
+ * Haftalık grafiğin üst vadesi aylık mumlardır (C: önceden haftalığın üst vadesi yine haftalıktı; MTF puanı aynı
+ * grafiğin EMA trendini ikinci kez sayıyordu). Grafik zaman dilimine göre MTF etiketi.
+ */
+export function mtfTfLabel(chartTf, upperTf) {
+    return chartTf === '1w' ? '1mo' : upperTf;
+}
+
+/** Çekilen üst vade mumlarını MTF analizine hazırlar: haftalık grafikte aylığa toplar. */
+export function prepareMtfBars(fetchedBars, chartTf) {
+    return chartTf === '1w' ? resampleToUpperTf(fetchedBars, '1w') : fetchedBars;
+}
+
 export function resampleToUpperTf(bars, tf) {
     if (!Array.isArray(bars) || !bars.length) return [];
-    if (tf === '1w') return bars;
 
     const bucketOf = ts => {
+        if (tf === '1w') {
+            // 1w -> 1mo (UTC takvim ayı)
+            const d = new Date(ts * 1000);
+            return d.getUTCFullYear() * 12 + d.getUTCMonth();
+        }
         if (tf === '15m') return Math.floor(ts / 3600);
         if (tf === '1h') return Math.floor(ts / (4 * 3600));
         if (tf === '4h') return Math.floor(ts / 86400);

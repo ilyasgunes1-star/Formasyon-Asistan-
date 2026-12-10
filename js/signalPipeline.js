@@ -139,11 +139,13 @@ export function prepareSignalContext(bars, opts = {}) {
     const rsi = analyzeRSI(bars, opts.rsiPeriod);
 
     let dir = null;
+    // C: yönsüz formasyonda yön mum teyidinden alınırsa aynı mum kendini "uyumlu" teyit etmesin
+    let dirFromCandle = false;
     if (pat) {
         if (pat.breakoutDir) dir = pat.breakoutDir;
         else if (pat.bias === 'BOĞA') dir = 'bull';
         else if (pat.bias === 'AYI') dir = 'bear';
-        else if (candle.dir) dir = candle.dir;
+        else if (candle.dir) { dir = candle.dir; dirFromCandle = true; }
     }
 
     const ema200 = calcEMA(bars, 200);
@@ -166,7 +168,7 @@ export function prepareSignalContext(bars, opts = {}) {
         if (extraCtx && extraCtx.mtfDataOverride) {
             mtfData = extraCtx.mtfDataOverride;
         } else {
-            const upTf = getUpperTf(timeframe);
+            const upTf = timeframe === '1w' ? '1mo' : getUpperTf(timeframe);
             const upBars = resampleToUpperTf(bars, timeframe);
             if (upBars.length >= 25) {
                 mtfData = analyzeMtf(upBars, bars[n - 1].close, upTf);
@@ -229,7 +231,7 @@ export function prepareSignalContext(bars, opts = {}) {
 
     const chopProfile = pat ? calcMarketChopProfile(bars) : null;
 
-    const cdlAlign = evaluateCandleAlignment(candle, dir);
+    const cdlAlign = evaluateCandleAlignment(candle, dir, dirFromCandle);
 
     Object.assign(ctx, {
         candle,
