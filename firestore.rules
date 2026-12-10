@@ -185,7 +185,7 @@ service cloud.firestore {
         && (data.riskAmount == null || (data.riskAmount is number && data.riskAmount >= 0))
         && data.status is string
         && data.status.size() <= 12
-        && data.status in ['OPEN', 'TP1', 'TP2', 'SL', 'CLOSED']
+        && data.status in ['PENDING', 'OPEN', 'TP1', 'TP2', 'SL', 'CLOSED', 'CANCELLED']
         && data.hitTp1 is bool
         && data.lastPrice is number
         && data.lastPrice > 0
@@ -216,7 +216,7 @@ service cloud.firestore {
     }
 
     function isSignalActiveStatus(st) {
-      return st in ['OPEN', 'TP1'];
+      return st in ['PENDING', 'OPEN', 'TP1'];
     }
 
     // =========================================================
@@ -279,6 +279,8 @@ service cloud.firestore {
           && isValidJournalSignal(incoming(), userId, signalId)
           && isSignalActiveStatus(existing().status)
           && !(existing().status == 'TP1' && incoming().status == 'OPEN')
+          && !(existing().status != 'PENDING' && incoming().status == 'PENDING')
+          && !(existing().status != 'PENDING' && incoming().status == 'CANCELLED')
           && !(existing().hitTp1 == true && incoming().hitTp1 == false)
           && incoming().id == existing().id
           && incoming().ownerId == existing().ownerId

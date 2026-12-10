@@ -7,8 +7,8 @@ import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate 
 import { MAX_JOURNAL_ITEMS, trimJournalToMax } from '../cloudSyncUtils.js?v=20261209a7';
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a7';
 import { classifyAsset } from '../impactEngine.js?v=20261209a7';
-import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, replayJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, journalStatusBadge, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, replayJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $, showToast } from '../ui/dom.js?v=20261209a7';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a7';
 import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a7';
@@ -65,7 +65,7 @@ export function saveJournal() {
 function updateJournalBadge() {
     const b = $('journalCountBadge');
     if (!b) return;
-    const openCount = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1').length;
+    const openCount = state.journal.filter(x => isJournalActiveStatus(x.status)).length;
     b.textContent = openCount > 0 ? `${openCount}/${state.journal.length}` : `${state.journal.length}`;
 }
 
@@ -92,8 +92,8 @@ export function renderTrackedSignalCards() {
     }
 
     const filtered = state.journal.filter(tr => {
-        if (state.trackedFilter === 'open') return tr.status === 'OPEN' || tr.status === 'TP1';
-        if (state.trackedFilter === 'closed') return tr.status !== 'OPEN' && tr.status !== 'TP1';
+        if (state.trackedFilter === 'open') return isJournalActiveStatus(tr.status);
+        if (state.trackedFilter === 'closed') return !isJournalActiveStatus(tr.status);
         return true;
     });
 
@@ -194,7 +194,7 @@ export function bindExpandedModalEvents(modal) {
 
 function evaluateJournalWithBars(item, bars) {
     if (!item || !Array.isArray(bars) || !bars.length) return item;
-    if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+    if (!isJournalActiveStatus(item.status)) return item;
     // Takip anından itibaren tüm mumlar baştan değerlendirilir (aynı canlı mum tekrar gelse de sonuç değişmez)
     return replayJournalEntry(item, bars, TF_SECONDS[item.tf || '1d'] || 86400);
 }
@@ -206,7 +206,7 @@ export function syncJournalForActiveSymbol(sym, barsOrLastBar) {
     let changed = false;
     const updatedItems = [];
     state.journal = state.journal.map(item => {
-        if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
+        if (item.symbol === sym && isJournalActiveStatus(item.status)) {
             changed = true;
             const next = evaluateJournalWithBars(item, barsArr);
             updatedItems.push(next);
@@ -256,6 +256,7 @@ export function trackActiveSignal() {
     const fcDir = fcH ? fcH.direction : null;
     const fcGrade = fc ? fc.confidenceGrade : null;
     const assetSpec = classifyAsset(state.symbol);
+    const pendingTrigger = pl.hasBreakout === false;
     // Takibin başladığı mum ve o andaki yüksek/düşük: sonraki değerlendirmelerde bu mumda yalnız bunların
     // ötesine geçen hareket sayılır (takipten önceki gün içi dip/tepe SL/TP sayılmaz)
     const nowMs = Date.now();
@@ -286,7 +287,9 @@ export function trackActiveSignal() {
         tp2: pl.tp2,
         qty: sz ? sz.qty : null,
         riskAmount: sz ? sz.riskAmount : null,
-        status: 'OPEN',
+        // Kırılım yoksa giriş = beklenen tetik seviyesi: emir dolana kadar PENDING (G2)
+        status: pendingTrigger ? 'PENDING' : 'OPEN',
+        ...(pendingTrigger ? { pendingTrigger: true } : {}),
         hitTp1: false,
         lastPrice: pl.lastClose,
         liveR: 0,
@@ -312,7 +315,9 @@ export function trackActiveSignal() {
     for (const oldId of droppedIds) syncJournalDelete(oldId);
     renderJournalModal();
     updateCloudUi();
-    showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
+    showToast(pendingTrigger
+        ? `📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı: tetik ${fmtPrice(pl.entry)} görülünce açılacak.`
+        : `📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
 }
 
 export function renderJournalModal() {
@@ -335,15 +340,7 @@ export function renderJournalModal() {
     }
 
     box.innerHTML = state.journal.map(tr => {
-        const stCls = tr.status === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
-            tr.status === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
-            tr.status === 'CLOSED' ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' :
-            tr.status === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
-            'bg-card text-amber-300 border-amber-500/35';
-        const stTxt = tr.status === 'TP2' ? 'TP2 ★' :
-            tr.status === 'TP1' ? 'TP1 ✓ (BE)' :
-            tr.status === 'CLOSED' ? 'KAPALI ✓' :
-            tr.status === 'SL' ? 'STOP ✕' : 'AÇIK';
+        const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { tp1Text: 'TP1 ✓ (BE)', openCls: 'bg-card text-amber-300 border-amber-500/35' });
         const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? tr.realizedR : (tr.liveR || 0);
         const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-400';
         const dt = new Date(tr.createdAt);
@@ -381,7 +378,7 @@ export function renderJournalModal() {
 }
 
 export async function refreshJournalPrices() {
-    const openEntries = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
+    const openEntries = state.journal.filter(x => isJournalActiveStatus(x.status));
     if (!openEntries.length) {
         showToast('Güncellenecek açık işlem bulunmuyor.');
         return;
@@ -412,7 +409,7 @@ export async function refreshJournalPrices() {
     let updated = 0;
     const updatedItems = [];
     state.journal = state.journal.map(item => {
-        if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+        if (!isJournalActiveStatus(item.status)) return item;
         const bars = barsMap.get(`${item.symbol}|${item.tf || '1d'}`);
         if (!bars || !bars.length) return item;
         updated++;

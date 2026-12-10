@@ -149,6 +149,11 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Tekrar üretim: tetik 105, SL 96; fiyat 105'i hiç görmeden 95,8'e iniyor → `SL`, realizedR −1,02 (gerçekte emir hiç dolmazdı).
 - Düzeltme: Kırılımsız planlarda kayda `PENDING` durumu ver; tetik görülünce `OPEN`'a geç (giriş mumu dahil), görülmeden
   SL bölgesine inerse "iptal" say. Alternatif: kırılımsız planlarda takip butonunu kapat.
+- ✅ **DÜZELTİLDİ:** kırılımsız planlar `PENDING` (TETİK BEKLENİYOR) olarak kaydediliyor (`pendingTrigger`, buluta
+  `coachMetaJson` içinde). Tetik görülünce `OPEN` olup aynı mumdan itibaren normal kurallarla değerlendiriliyor (aynı mumda SL de
+  varsa muhafazakâr olarak SL); tetik görülmeden SL bölgesine inilirse `CANCELLED` (İPTAL, dolmadı) — isabet ve net R dışında.
+  `firestore.rules` yeni durumları ve geçişleri (OPEN/TP1 → PENDING yok, İPTAL yalnız PENDING'den) tanıyor; **kuralların yeniden
+  deploy edilmesi gerekir**. Testler: `tests/journalPending.test.mjs`, kural testi.
 
 ### G3. Takibin başladığı mum yanlış ele alınıyor — ORTA
 - Takip anında içinde bulunulan mum (`b.time < createdAt`) yeni mum filtresine hiç girmiyor; yeni mum yoksa yedek olarak
@@ -443,7 +448,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
 - Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, ~~S4 (açılışta bulut kazanır)~~ ✅.
-- Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, G2 (tetiklenmemiş plan), ~~G3 (başlangıç mumu)~~ ✅, G4 (zaman aşımı).
+- Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, ~~G2 (tetiklenmemiş plan)~~ ✅, ~~G3 (başlangıç mumu)~~ ✅, G4 (zaman aşımı).
 - Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
 - Risk: A1 (kasa modu pozisyon boyutu).

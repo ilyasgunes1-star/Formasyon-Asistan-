@@ -1759,8 +1759,30 @@ export function calcAdaptiveRiskSuggestion({
 export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPrice = null, openPrice = null, feePct = 0.0015) {
     if (!item || !Number.isFinite(latestPrice)) return item;
     // Daha önce kapanmış kayıtların realizedR değerlerine geriye dönük dokunma
-    if (item.status === 'TP2' || item.status === 'SL' || item.status === 'CLOSED') {
+    if (item.status === 'TP2' || item.status === 'SL' || item.status === 'CLOSED' || item.status === 'CANCELLED') {
         return { ...item, lastPrice: latestPrice };
+    }
+    // Beklenen tetik (G2): emir henüz dolmadı. Tetik görülürse aynı mumla OPEN olarak değerlendirmeye devam
+    // edilir (aynı mumda SL de varsa muhafazakâr olarak SL); tetik görülmeden SL bölgesine inilirse İPTAL.
+    if (item.status === 'PENDING') {
+        const e0 = Number(item.entry);
+        const s0 = Number(item.sl);
+        const hiP = Number.isFinite(highPrice) ? Math.max(highPrice, latestPrice) : latestPrice;
+        const loP = Number.isFinite(lowPrice) ? Math.min(lowPrice, latestPrice) : latestPrice;
+        const triggered = item.dir === 'bull' ? hiP >= e0 : loP <= e0;
+        if (!triggered) {
+            const slZone = item.dir === 'bull' ? loP <= s0 : hiP >= s0;
+            return {
+                ...item,
+                status: slZone ? 'CANCELLED' : 'PENDING',
+                hitTp1: false,
+                realizedR: null,
+                lastPrice: latestPrice,
+                liveR: 0,
+                updatedAt: Date.now()
+            };
+        }
+        return evaluateJournalEntry({ ...item, status: 'OPEN' }, latestPrice, highPrice, lowPrice, null, feePct);
     }
 
     const entry = Number(item.entry);
@@ -1863,7 +1885,7 @@ export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPri
  */
 export function replayJournalEntry(item, bars, tfSec = null) {
     if (!item || !Array.isArray(bars) || !bars.length) return item;
-    if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+    if (!isJournalActiveStatus(item.status)) return item;
     const tfS = Number(tfSec) > 0 ? Number(tfSec) : (JOURNAL_TF_SECONDS[item.tf || '1d'] || 86400);
     const createdSec = Math.floor(Number(item.createdAt || 0) / 1000);
     const sorted = bars.filter(b => b && Number.isFinite(Number(b.time)) && Number.isFinite(Number(b.close)))
@@ -1877,7 +1899,8 @@ export function replayJournalEntry(item, bars, tfSec = null) {
     const trackTime = Number(item.trackBarTime);
     const trackHi = Number(item.trackBarHigh);
     const trackLo = Number(item.trackBarLow);
-    let acc = { ...item, status: 'OPEN', hitTp1: false, realizedR: null };
+    const startStatus = item.pendingTrigger ? 'PENDING' : 'OPEN';
+    let acc = { ...item, status: startStatus, hitTp1: false, realizedR: null };
     for (const b of seq) {
         const t = Number(b.time);
         const close = Number(b.close);
@@ -1890,14 +1913,23 @@ export function replayJournalEntry(item, bars, tfSec = null) {
         } else {
             acc = evaluateJournalEntry(acc, close, Number(b.high), Number(b.low), Number(b.open));
         }
-        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED') break;
+        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED' || acc.status === 'CANCELLED') break;
     }
 
+    // Elimizdeki mumlar kaydın bilinen ilerlemesini açıklamıyorsa (başka cihazda daha uzun veri) geri alma
+    if (item.status === 'OPEN' && acc.status === 'PENDING') {
+        return evaluateJournalEntry(item, Number(lastBar.close));
+    }
     const knownTp1 = Boolean(item.hitTp1 || item.status === 'TP1');
     if (knownTp1 && acc.status === 'OPEN') {
         return evaluateJournalEntry(item, Number(lastBar.close));
     }
     return acc;
+}
+
+/** Günlük kaydı hâlâ izleniyor mu? (PENDING: tetik bekleniyor, OPEN: açık, TP1: kısmi kâr alındı) */
+export function isJournalActiveStatus(status) {
+    return status === 'OPEN' || status === 'TP1' || status === 'PENDING';
 }
 
 const JOURNAL_TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
@@ -1922,7 +1954,7 @@ export function findOpenDuplicateJournalEntry(journal, candidate, tolerancePct =
         return Math.abs(x - y) <= Math.max(Math.abs(x), Math.abs(y)) * tolerancePct;
     };
     return journal.find(item => item
-        && (item.status === 'OPEN' || item.status === 'TP1')
+        && isJournalActiveStatus(item.status)
         && norm(item.symbol) === norm(candidate.symbol)
         && norm(item.tf) === norm(candidate.tf)
         && item.dir === candidate.dir
@@ -1934,12 +1966,24 @@ export function findOpenDuplicateJournalEntry(journal, candidate, tolerancePct =
 export function calcJournalSummary(entries) {
     const list = Array.isArray(entries) ? entries : [];
     let open = 0;
+    let pending = 0;
+    let cancelled = 0;
     let wins = 0;
     let losses = 0;
     let realizedNetR = 0;
     let openUnrealizedR = 0;
 
     for (const e of list) {
+        if (e.status === 'CANCELLED') {
+            // Emir hiç dolmadı: isabet ve net R hesabına girmez
+            cancelled++;
+            continue;
+        }
+        if (e.status === 'PENDING') {
+            open++;
+            pending++;
+            continue;
+        }
         if (e.status === 'TP2' || (e.status === 'CLOSED' && (e.realizedR || 0) > 0)) {
             wins++;
             realizedNetR += Number(e.realizedR || 0);
@@ -1963,6 +2007,8 @@ export function calcJournalSummary(entries) {
     return {
         total: list.length,
         open,
+        pending,
+        cancelled,
         closed,
         wins,
         losses,

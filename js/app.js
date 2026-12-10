@@ -76,7 +76,8 @@ import {
     runMiniBacktest,
     aggregateBatchBacktest,
     calcBacktestFeedback,
-    calcAdaptiveRiskSuggestion
+    calcAdaptiveRiskSuggestion,
+    isJournalActiveStatus
 } from './tradePlanAndBacktest.js?v=20261209a7';
 
 import {
@@ -4308,9 +4309,9 @@ function bindEvents() {
     if ($('clearClosedJournalBtn')) {
         $('clearClosedJournalBtn').addEventListener('click', () => {
             const removedIds = state.journal
-                .filter(x => x.status !== 'OPEN' && x.status !== 'TP1')
+                .filter(x => !isJournalActiveStatus(x.status))
                 .map(x => x.id);
-            state.journal = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
+            state.journal = state.journal.filter(x => isJournalActiveStatus(x.status));
             saveJournal();
             if (removedIds.length) syncJournalDeleteMany(removedIds);
             renderJournalModal();

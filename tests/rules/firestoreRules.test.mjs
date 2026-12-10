@@ -190,6 +190,26 @@ test('günlük güncellemesi: uygulamanın fiyat/durum yaması kabul edilir, pla
     await assertFails(updateDoc(ref, { hitTp1: false, updatedAt: serverTimestamp() }));
 });
 
+test('bekleyen tetik (PENDING): oluşturulur, OPEN veya CANCELLED olur; geri dönüş ve açık kaydı iptal reddedilir', async () => {
+    await seedWorkspace();
+    const p = appJournal({ status: 'PENDING', pendingTrigger: true, lastPrice: 98, liveR: 0 });
+    const ts = { createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    const ref = doc(ownerDb(), 'users', OWNER_UID, 'journal', p.id);
+    await assertSucceeds(setDoc(ref, { ...p, ...ts }));
+
+    const cancel = buildJournalUpdatePatch(p, { ...p, status: 'CANCELLED', lastPrice: 94.5 });
+    await assertSucceeds(updateDoc(ref, { ...cancel, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'PENDING', updatedAt: serverTimestamp() })); // iptal terminal
+
+    const p2 = appJournal({ id: 'sig_1700000000001_cd34', status: 'PENDING', pendingTrigger: true, lastPrice: 98, liveR: 0 });
+    const ref2 = doc(ownerDb(), 'users', OWNER_UID, 'journal', p2.id);
+    await assertSucceeds(setDoc(ref2, { ...p2, ...ts }));
+    const open = buildJournalUpdatePatch(p2, { ...p2, status: 'OPEN', lastPrice: 100.5, liveR: 0.1 });
+    await assertSucceeds(updateDoc(ref2, { ...open, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref2, { status: 'PENDING', updatedAt: serverTimestamp() })); // OPEN → PENDING yok
+    await assertFails(updateDoc(ref2, { status: 'CANCELLED', updatedAt: serverTimestamp() })); // dolmuş emir iptal edilemez
+});
+
 test('kapanmış (SL/TP2) kayıt artık güncellenemez ama silinebilir', async () => {
     await seedWorkspace();
     const j = appJournal({ status: 'SL', realizedR: -1 });

@@ -10,8 +10,8 @@ export const MAX_JOURNAL_ITEMS = 80;
 
 export const VALID_TFS = ['15m', '1h', '4h', '1d', '1w'];
 export const VALID_DIRS = ['bull', 'bear'];
-export const VALID_STATUSES = ['OPEN', 'TP1', 'TP2', 'SL', 'CLOSED'];
-export const TERMINAL_STATUSES = new Set(['TP2', 'SL', 'CLOSED']);
+export const VALID_STATUSES = ['PENDING', 'OPEN', 'TP1', 'TP2', 'SL', 'CLOSED', 'CANCELLED'];
+export const TERMINAL_STATUSES = new Set(['TP2', 'SL', 'CLOSED', 'CANCELLED']);
 
 export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 export const SYMBOL_REGEX = /^[A-Z0-9._=\-\^/]+$/;
@@ -71,6 +71,8 @@ export const LEGACY_OPTS_KEYS = [
 export const OPTS_KEYS = Object.keys(DEFAULT_OPTS);
 
 const STATUS_RANK = {
+    PENDING: -1,
+    CANCELLED: 2,
     OPEN: 0,
     TP1: 1,
     CLOSED: 2,
@@ -425,6 +427,7 @@ export function sanitizeCoachMetaJson(raw) {
     if (typeof raw.forecastAligned === 'boolean') meta.forecastAligned = raw.forecastAligned;
     if (typeof raw.forecastConflict === 'boolean') meta.forecastConflict = raw.forecastConflict;
     if (typeof raw.marketBucket === 'string' && raw.marketBucket) meta.marketBucket = raw.marketBucket.slice(0, 48);
+    if (raw.pendingTrigger === true) meta.pendingTrigger = true;
     // Takibin başladığı mum ve o andaki yüksek/düşük (G3: başlangıç mumunda yalnız sonraki genişleme sayılır)
     if (['trackBarTime', 'trackBarHigh', 'trackBarLow'].every(k => Number.isFinite(Number(raw[k])) && raw[k] !== null && raw[k] !== '')) {
         meta.trackBarTime = Number(raw.trackBarTime);
@@ -491,6 +494,9 @@ export function buildJournalUpdatePatch(prevEntry, nextEntry) {
     const nextStatus = VALID_STATUSES.includes(nextEntry.status) ? nextEntry.status : prevEntry.status;
     // Prevent TP1 -> OPEN regression
     if (prevEntry.status === 'TP1' && nextStatus === 'OPEN') return null;
+    // Dolmuş emir tekrar "bekliyor"a dönemez; İPTAL yalnız bekleyen kayıttan gelir
+    if (prevEntry.status !== 'PENDING' && nextStatus === 'PENDING') return null;
+    if (nextStatus === 'CANCELLED' && prevEntry.status !== 'PENDING') return null;
 
     const nextHitTp1 = Boolean(prevEntry.hitTp1 || nextEntry.hitTp1 || nextStatus === 'TP1' || nextStatus === 'TP2');
     const nextLastPrice = Number(nextEntry.lastPrice);
