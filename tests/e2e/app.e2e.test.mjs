@@ -160,6 +160,28 @@ test('öz-denetim: kayıtlar mumlarla doğrulanır, dışa aktarılır', async (
     }
 });
 
+test('radar: favoriler taranır, 2. aşama doğrulaması ve sayaç hatasız çalışır (Rd1–Rd4)', async () => {
+    const { context, page, errors } = await openApp(browser, server.origin, { market: true });
+    try {
+        await page.waitForTimeout(1200);
+        await page.click('#openRadarBtn');
+        await page.click('[data-radar-cat="favorites"]');
+        await page.click('#runRadarScanBtn');
+        await page.waitForFunction(
+            () => /tarandı • \d+ fırsat \(70\+\) — \d+ doğrulandı/.test(document.getElementById('radarProgressText').textContent),
+            null,
+            { timeout: 60000 }
+        );
+        const msg = await text(page, 'radarProgressText');
+        const m = msg.match(/(\d+) fırsat \(70\+\) — (\d+) doğrulandı(?:, (\d+) doğrulanamadı)?/);
+        assert.ok(m, msg);
+        assert.equal(Number(m[1]), Number(m[2]) + Number(m[3] || 0));
+        assert.deepEqual(errors, []);
+    } finally {
+        await context.close();
+    }
+});
+
 test('bulut senkronizasyonu: yerel → bulut yükleme ve boş tarayıcıya geri yükleme', async () => {
     // 1) Yükleme: oturum açık, bulut boş; yerel değişiklikler buluta yazılmalı
     const up = await openApp(browser, server.origin, { cloud: true });

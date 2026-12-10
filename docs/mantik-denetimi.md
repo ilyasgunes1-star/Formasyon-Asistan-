@@ -202,19 +202,25 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   kurulumlar kaçıyor; ana grafik ise etki ve bilançoyu her sembolde uyguluyor (radar ↔ grafik farkı).
 - Düzeltme: Bilanço tarihini tüm 70+ (ve 64–69 sınır) adaylar için çek ya da doğrulanmamışları "doğrulanmadı" diye işaretleyip
   sayaçta ayrı göster; bitiş metnini `radarVerified` sayısına göre yaz.
+- ✅ **DÜZELTİLDİ:** `selectRadarVerifyCandidates` 70+ ve 64–69 sınır adayları skora göre en fazla 40'a kadar doğruluyor
+  (`RADAR_VERIFY_MAX`); bitiş metni `summarizeRadarReady` ile "N fırsat — X doğrulandı, Y doğrulanamadı" yazıyor.
+  Testler: `tests/radarVerify.test.mjs`, radar e2e testi.
 
 ### Rd2. Sesli alarm aynı kırılım için tekrar tekrar çalıyor — ORTA
 - Yer: `checkRadarAudioAlerts` anahtarı `pat.breakoutIdx` (dizi indeksi) içeriyor.
 - Sorun: Veri penceresi 1000 mumla sınırlı (`slice(-MAX_HISTORY_BARS)`, Binance `limit=1000`). Yeni mum gelince aynı kırılımın
   indeksi bir kayıyor → yeni anahtar → aynı sinyal için yeniden alarm. Kripto ve 15m'de her yeni mumda, 1d'de her gün.
 - Düzeltme: Anahtarda indeks yerine kırılım mumunun zaman damgasını (`bars[breakoutIdx].time`) kullan.
+- ✅ **DÜZELTİLDİ:** `radarAlertKey` kırılım mumunun zamanını kullanıyor (taramadaki mumlardan).
 
 ### Rd3. Doğrulama aşamasında kaynak uyuşmazlığı → doğrulama sessizce atlanıyor — KÜÇÜK
 - İlk tarama kaynağı `u.sourceHint` ile, doğrulama `resolveSource(sym, state.sourceMode)` ile seçiliyor. Kaynak modu "binance"
   seçili iken Yahoo evrenlerinde önbellek anahtarı eşleşmiyor, mum bulunamıyor ve aday doğrulanmadan geçiyor.
+- ✅ **DÜZELTİLDİ:** doğrulama ilk taramanın kaynağını ve mumlarını kullanıyor.
 
 ### Rd4. Öz-denetim kaydı doğrulama öncesi sonuçtan alınıyor — KÜÇÜK
 - `autoRecordRadarSignalToAudit` ilk tarama sonucunu kaydediyor; 2. aşamada bilanço/MTF ile düşen skor denetim kaydına yansımıyor.
+- ✅ **DÜZELTİLDİ:** doğrulama adayları öz-denetime doğrulama sonrası sonuçla kaydediliyor (tarama iptal edilirse kaydedilmez).
 
 ## C6. RSI motoru ve piyasa yapısı bulguları (kesin hata yok)
 
@@ -483,7 +489,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Tahmin: ~~F1 (bekleyen tetikte simülasyon girişten başlamalı)~~ ✅.
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
-- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), Rd1–Rd4 (radar doğrulama ve alarm), P1 (R:R güncel fiyattan),
+- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), ~~Rd1–Rd4 (radar doğrulama ve alarm)~~ ✅, P1 (R:R güncel fiyattan),
   O3 (bilanço eşiklerini tek yerde topla), O6.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**

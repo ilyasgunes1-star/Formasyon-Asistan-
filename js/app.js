@@ -105,6 +105,9 @@ import {
 
 import {
     RADAR_READY_MIN_SCORE,
+    isRadarVerifyCandidate,
+    selectRadarVerifyCandidates,
+    summarizeRadarReady,
     getRadarUniverse,
     getRadarUniversesByCategory,
     getRadarUniverseSymbols,
@@ -3524,6 +3527,11 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     const concurrency = throttle.concurrency;
     const cacheTtlMs = 3 * 60 * 1000;
     const startedAt = Date.now();
+    // Bu taramada kullanılan mumlar ve kaynak: doğrulama aynı veriyi kullanır (Rd3), alarm kırılım zamanını bulur (Rd2)
+    const scanBars = new Map();
+    const scanSrc = new Map();
+    // Doğrulama adayları öz-denetime doğrulama SONRASI sonuçla kaydedilir (Rd4)
+    const deferredAuditSyms = new Set();
 
     async function worker() {
         while (cursor < syms.length && seq === state.radarSeq) {
@@ -3562,8 +3570,11 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
                 const evaluated = evaluateRadarBars(sym, bars, label, benchCtx);
                 state.radarResults.push(evaluated);
+                scanBars.set(sym, bars);
+                scanSrc.set(sym, src);
                 verifyAuditRecordsForSymbol(sym, state.timeframe, bars);
-                autoRecordRadarSignalToAudit(evaluated, bars);
+                if (isRadarVerifyCandidate(evaluated, RADAR_READY_MIN_SCORE)) deferredAuditSyms.add(sym);
+                else autoRecordRadarSignalToAudit(evaluated, bars);
                 if (!evaluated.error && evaluated.totalScore >= RADAR_READY_MIN_SCORE && evaluated.actionable) {
                     strongActionable++;
                     foundStrongThisStep = true;
@@ -3590,13 +3601,10 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
     await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
 
-    // 2. Aşama Hızlı Doğrulama: İlk 12 taze 70+ adayı gerçek üst vade (MTF) ve canlı Bilanço/Haber takvimiyle ana grafiğe eşitle
+    // 2. Aşama Doğrulama (Rd1): 70+ ve 64–69 sınır adaylar (skora göre en fazla RADAR_VERIFY_MAX) gerçek üst vade (MTF)
+    // ve canlı Bilanço/Haber takvimiyle ana grafiğe eşitlenir; doğrulanamayanlar sayaçta ayrı gösterilir.
     if (seq === state.radarSeq) {
-        const topReady = state.radarResults
-            .map((item, idx) => ({ item, idx }))
-            .filter(({ item }) => item && !item.error && item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE)
-            .sort((a, b) => (b.item.totalScore - a.item.totalScore))
-            .slice(0, 12);
+        const topReady = selectRadarVerifyCandidates(state.radarResults, RADAR_READY_MIN_SCORE);
 
         if (topReady.length > 0) {
             const upTf = getUpperTf(state.timeframe);
@@ -3605,7 +3613,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
             let vCursor = 0;
             let vDone = 0;
             if ($('radarProgressText')) {
-                $('radarProgressText').textContent = `Doğrulama: İlk ${topReady.length} güçlü aday için gerçek MTF & Bilanço kontrol ediliyor...`;
+                $('radarProgressText').textContent = `Doğrulama: ${topReady.length} aday için gerçek MTF & Bilanço kontrol ediliyor...`;
             }
 
             async function verifyWorker() {
@@ -3614,11 +3622,9 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                     const slot = topReady[vCursor++];
                     const { item, idx } = slot;
                     const sym = item.symbol;
-                    const src = resolveSource(sym, state.sourceMode);
-                    const cacheKey = `${src}:${sym}:${state.timeframe}`;
-                    const bars = (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV')
-                        ? state.bars
-                        : (state.radarBarsCache.get(cacheKey)?.bars || null);
+                    // İlk taramayla aynı kaynak ve mumlar (Rd3: kaynak modu farklıysa önbellek anahtarı tutmuyordu)
+                    const src = scanSrc.get(sym) || resolveSource(sym, state.sourceMode);
+                    const bars = scanBars.get(sym) || null;
                     if (!bars || bars.length < 25) {
                         vDone++;
                         continue;
@@ -3685,6 +3691,15 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
             await Promise.all(Array.from({ length: Math.min(4, topReady.length) }, () => verifyWorker()));
         }
+
+        // Öz-denetim kaydı (Rd4): doğrulama adaylarının son (doğrulama sonrası) sonucu kaydedilir
+        if (seq === state.radarSeq) {
+            for (const item of state.radarResults) {
+                if (item && !item.error && deferredAuditSyms.has(item.symbol) && scanBars.has(item.symbol)) {
+                    autoRecordRadarSignalToAudit(item, scanBars.get(item.symbol));
+                }
+            }
+        }
     }
 
     if (seq === state.radarSeq) {
@@ -3694,10 +3709,11 @@ async function runMarketRadar(universeId = state.radarUniverse) {
         if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = false;
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
-        const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= RADAR_READY_MIN_SCORE && x.actionable).length;
-        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${freshCount} doğrulanmış fırsat (${RADAR_READY_MIN_SCORE}+)`;
+        const readySum = summarizeRadarReady(state.radarResults, RADAR_READY_MIN_SCORE);
+        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${readySum.ready} fırsat (${RADAR_READY_MIN_SCORE}+)`
+            + ` — ${readySum.verified} doğrulandı${readySum.unverified ? `, ${readySum.unverified} doğrulanamadı` : ''}`;
         renderRadarResults();
-        checkRadarAudioAlerts(state.radarResults);
+        checkRadarAudioAlerts(state.radarResults, scanBars);
     }
 }
 
