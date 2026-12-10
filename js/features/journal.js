@@ -4,11 +4,11 @@
 
 import { state } from '../appState.js?v=20261209a7';
 import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261209a7';
-import { MAX_JOURNAL_ITEMS, trimJournalToMax } from '../cloudSyncUtils.js?v=20261209a7';
+import { MAX_JOURNAL_ITEMS, archiveDroppedJournal, trimJournalToMax } from '../cloudSyncUtils.js?v=20261209a7';
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a7';
 import { classifyAsset } from '../impactEngine.js?v=20261209a7';
 import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, journalStatusBadge, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, replayJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, journalTrackBlockReason, replayJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $, showToast } from '../ui/dom.js?v=20261209a7';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a7';
 import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a7';
@@ -38,6 +38,30 @@ function saveJournalSnapshots() {
         state.journalSnapshots = pruned;
         localStorage.setItem(STORAGE_JOURNAL_SNAPS_KEY, JSON.stringify(pruned));
     } catch (e) { console.warn('[GunlukKartKaydi]', e); }
+}
+
+// Sınırdan düşen kapanmış kayıtların sonuç özeti (G4): isabet / net R istatistiği eski kayıtlar silinince değişmez
+const STORAGE_JOURNAL_ARCHIVE_KEY = 'fta_journal_archive_v1';
+
+function readJournalArchive() {
+    try {
+        const obj = JSON.parse(localStorage.getItem(STORAGE_JOURNAL_ARCHIVE_KEY) || 'null');
+        return obj && typeof obj === 'object' ? obj : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function addToJournalArchive(droppedItems) {
+    if (!droppedItems.length) return;
+    try {
+        localStorage.setItem(STORAGE_JOURNAL_ARCHIVE_KEY, JSON.stringify(archiveDroppedJournal(readJournalArchive(), droppedItems)));
+    } catch (e) { console.warn('[GunlukArsiv]', e); }
+}
+
+/** "Kapalıları temizle": kullanıcı geçmişi bilerek sildiğinde arşiv özeti de sıfırlanır */
+export function clearJournalArchive() {
+    try { localStorage.removeItem(STORAGE_JOURNAL_ARCHIVE_KEY); } catch (e) {}
 }
 
 export function loadJournal() {
@@ -73,7 +97,7 @@ export function renderTrackedSignalCards() {
     const grid = $('trackedCardsGrid');
     if (!grid) return;
 
-    const sum = calcJournalSummary(state.journal);
+    const sum = calcJournalSummary(state.journal, readJournalArchive());
     const badge = $('trackedCardsCountBadge');
     if (badge) {
         badge.textContent = sum.open > 0 ? `${sum.open} Açık / ${sum.total}` : `${sum.total}`;
@@ -229,6 +253,11 @@ export function trackActiveSignal() {
         return;
     }
     const pl = a.plan;
+    const blockReason = journalTrackBlockReason(pl);
+    if (blockReason) {
+        showToast(blockReason, 'warn');
+        return;
+    }
     const dup = findOpenDuplicateJournalEntry(state.journal, {
         symbol: state.symbol,
         tf: state.timeframe,
@@ -308,6 +337,8 @@ export function trackActiveSignal() {
     }
     state.journal.unshift(evaluated);
     const { kept, droppedIds } = trimJournalToMax(state.journal, MAX_JOURNAL_ITEMS);
+    const droppedSet = new Set(droppedIds);
+    addToJournalArchive(state.journal.filter(x => x && droppedSet.has(String(x.id))));
     state.journal = kept;
     saveJournal();
     syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
@@ -323,7 +354,7 @@ export function trackActiveSignal() {
 export function renderJournalModal() {
     const box = $('journalListContainer');
     if (!box) return;
-    const sum = calcJournalSummary(state.journal);
+    const sum = calcJournalSummary(state.journal, readJournalArchive());
     if ($('journalTotalVal')) $('journalTotalVal').textContent = sum.total;
     if ($('journalOpenVal')) $('journalOpenVal').textContent = sum.open;
     if ($('journalWinRateVal')) $('journalWinRateVal').textContent = `%${sum.winRate}`;
@@ -340,7 +371,7 @@ export function renderJournalModal() {
     }
 
     box.innerHTML = state.journal.map(tr => {
-        const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { tp1Text: 'TP1 ✓ (BE)', openCls: 'bg-card text-amber-300 border-amber-500/35' });
+        const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { tp1Text: 'TP1 ✓ (BE)', openCls: 'bg-card text-amber-300 border-amber-500/35', exitReason: tr.exitReason });
         const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? tr.realizedR : (tr.liveR || 0);
         const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-400';
         const dt = new Date(tr.createdAt);

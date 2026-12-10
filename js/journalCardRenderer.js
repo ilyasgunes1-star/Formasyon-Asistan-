@@ -374,7 +374,8 @@ export function renderMiniChartSvg(entry, snapshot, fmtPriceFn, opts = {}) {
 /**
  * Günlük kaydı durum rozeti (sınıf + metin). PENDING: tetik bekleniyor, CANCELLED: tetik görülmeden iptal (G2).
  */
-export function journalStatusBadge(status, { tp1Text = 'TP1 ✓', openCls = 'bg-amber-500/15 text-amber-300 border-amber-500/35' } = {}) {
+export function journalStatusBadge(status, { tp1Text = 'TP1 ✓', openCls = 'bg-amber-500/15 text-amber-300 border-amber-500/35', exitReason = null } = {}) {
+    if (status === 'CLOSED' && exitReason === 'timeout') return { cls: 'bg-sky-500/15 text-sky-300 border-sky-500/35', txt: 'SÜRE ⏱' };
     if (status === 'TP2') return { cls: 'bg-purple-500/20 text-purple-300 border-purple-500/40', txt: 'TP2 ★' };
     if (status === 'TP1') return { cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35', txt: tp1Text };
     if (status === 'CLOSED') return { cls: 'bg-sky-500/15 text-sky-300 border-sky-500/35', txt: 'KAPALI ✓' };
@@ -392,7 +393,7 @@ export function renderTrackedSignalCardHtml(tr, snapshot, fmtPriceFn, escHtmlFn)
     const esc = typeof escHtmlFn === 'function' ? escHtmlFn : (s => String(s ?? ''));
 
     const isBull = tr.dir === 'bull';
-    const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status);
+    const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { exitReason: tr.exitReason });
 
     const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? Number(tr.realizedR) : Number(tr.liveR || 0);
     const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-300';
@@ -515,7 +516,7 @@ export function renderExpandedSignalModalHtml(tr, snapshot, fmtPriceFn, escHtmlF
     const esc = typeof escHtmlFn === 'function' ? escHtmlFn : (s => String(s ?? ''));
 
     const isBull = tr.dir === 'bull';
-    const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { tp1Text: 'TP1 ✓ (BE)' });
+    const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { tp1Text: 'TP1 ✓ (BE)', exitReason: tr.exitReason });
 
     const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? Number(tr.realizedR) : Number(tr.liveR || 0);
     const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-300';

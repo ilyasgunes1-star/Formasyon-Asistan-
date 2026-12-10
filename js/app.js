@@ -158,6 +158,7 @@ import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/r
 import { handleCsvUpload } from './features/csvUpload.js?v=20261209a7';
 import {
     bindExpandedModalEvents,
+    clearJournalArchive,
     closeExpandedCardModal,
     loadJournal,
     openExpandedCardModal,
@@ -4312,6 +4313,7 @@ function bindEvents() {
                 .filter(x => !isJournalActiveStatus(x.status))
                 .map(x => x.id);
             state.journal = state.journal.filter(x => isJournalActiveStatus(x.status));
+            clearJournalArchive();
             saveJournal();
             if (removedIds.length) syncJournalDeleteMany(removedIds);
             renderJournalModal();

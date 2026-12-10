@@ -586,9 +586,8 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
         }
     }
 
-    const merged = [...byId.values()]
-        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0))
-        .slice(0, maxItems);
+    const merged = selectJournalWithinMax([...byId.values()]
+        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0)), maxItems);
 
     const keptIds = new Set(merged.map(x => x.id));
     return {
@@ -612,9 +611,8 @@ export function mergePendingLocalJournal(cloudList, localList, pendingUploadIds 
     const confirmedIds = [...pending].filter(id => cloudIds.has(id));
     const extras = (Array.isArray(localList) ? localList : [])
         .filter(x => x && x.id && pending.has(String(x.id)) && !cloudIds.has(String(x.id)));
-    const list = [...cloudArr, ...extras]
-        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0))
-        .slice(0, maxItems);
+    const list = selectJournalWithinMax([...cloudArr, ...extras]
+        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0)), maxItems);
     return { list, confirmedIds };
 }
 
@@ -625,10 +623,58 @@ export function mergePendingLocalJournal(cloudList, localList, pendingUploadIds 
 export function trimJournalToMax(list, maxItems = MAX_JOURNAL_ITEMS) {
     const arr = Array.isArray(list) ? list : [];
     if (arr.length <= maxItems) return { kept: arr, droppedIds: [] };
+    const kept = selectJournalWithinMax(arr, maxItems);
+    const keptSet = new Set(kept);
     return {
-        kept: arr.slice(0, maxItems),
-        droppedIds: arr.slice(maxItems).map(x => x && x.id).filter(Boolean).map(String)
+        kept,
+        droppedIds: arr.filter(x => !keptSet.has(x)).map(x => x && x.id).filter(Boolean).map(String)
     };
+}
+
+/**
+ * Sınır aşılınca hangi kayıtlar kalır (G4): izlenen (PENDING/OPEN/TP1) kayıtlar önce korunur, kalan yer en
+ * yeni kapanmış kayıtlarla doldurulur. Girdi sırası (en yeni başta) korunur.
+ */
+export function selectJournalWithinMax(list, maxItems = MAX_JOURNAL_ITEMS) {
+    const arr = (Array.isArray(list) ? list : []).filter(Boolean);
+    if (arr.length <= maxItems) return arr;
+    const active = arr.filter(x => !TERMINAL_STATUSES.has(x.status));
+    const keep = new Set(active.slice(0, maxItems));
+    for (const x of arr) {
+        if (keep.size >= maxItems) break;
+        keep.add(x);
+    }
+    return arr.filter(x => keep.has(x));
+}
+
+/**
+ * Sınırdan düşen kapanmış kayıtların sonuçlarını arşiv özetine ekler (G4): böylece isabet ve net R
+ * istatistiği eski kayıtlar silinince değişmez. Aynı kimlik iki kez sayılmaz. İptal ve açık kayıtlar sayılmaz.
+ */
+export function archiveDroppedJournal(prevArchive, droppedItems) {
+    const prev = prevArchive && typeof prevArchive === 'object' ? prevArchive : {};
+    const out = {
+        wins: Number(prev.wins) || 0,
+        losses: Number(prev.losses) || 0,
+        netR: Number(prev.netR) || 0,
+        ids: Array.isArray(prev.ids) ? prev.ids.map(String) : []
+    };
+    const seen = new Set(out.ids);
+    for (const e of (Array.isArray(droppedItems) ? droppedItems : [])) {
+        if (!e || !e.id || seen.has(String(e.id))) continue;
+        const r = Number(e.realizedR);
+        const isWin = e.status === 'TP2' || (e.status === 'CLOSED' && r > 0);
+        const isLoss = e.status === 'SL' || (e.status === 'CLOSED' && !(r > 0));
+        if (!isWin && !isLoss) continue;
+        if (isWin) out.wins++;
+        else out.losses++;
+        out.netR += Number.isFinite(r) ? r : (e.status === 'SL' ? -1 : 0);
+        seen.add(String(e.id));
+        out.ids.push(String(e.id));
+    }
+    out.netR = Number(out.netR.toFixed(4));
+    if (out.ids.length > 2000) out.ids = out.ids.slice(-2000);
+    return out;
 }
 
 const SETTINGS_OBJECT_FIELDS = new Set(['opts', 'radarPrefs', 'portfolioBtCfg']);

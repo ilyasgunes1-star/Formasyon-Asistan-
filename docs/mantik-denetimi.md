@@ -169,6 +169,13 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Takip, durumu bayat (`sl_zone`, `tp1_hit`, `late_entry`) planlara da izin veriyor; giriş geçmişteki kırılım kapanışı olarak kaydediliyor.
 - Geri testteki 45 mumluk zaman aşımı günlükte yok; TP1 sonrası kayıtlar süresiz açık kalabiliyor (geri testle kıyas bozulur).
 - Günlük 80 kayıtla sınırlı; en eski kayıtlar (kapanmış geçmiş dahil) silinip özet istatistikten düşüyor.
+- ✅ **DÜZELTİLDİ:** (1) `journalTrackBlockReason`: SL bölgesi, TP1/TP2 görülmüş, TP1 sonrası başabaş ve geç giriş durumundaki
+  planlar takibe alınamıyor (uyarı gösteriliyor). (2) Günlükte geri testle aynı zaman aşımı: dolum mumundan itibaren 45 mum
+  içinde sonuçlanmayan kayıt pencerenin son kapanmış mumunun kapanışından `CLOSED` (etiket "SÜRE ⏱"), TP1 alınmışsa TP1 payıyla
+  kapanıyor. (3) Sınırda önce en eski kapanmış kayıtlar düşüyor, izlenen kayıtlar korunuyor; düşen kapanmış kayıtların sonucu
+  yerel arşiv özetine (`fta_journal_archive_v1`) ekleniyor ve isabet/net R'ye katılıyor ("kapalıları temizle" arşivi de sıfırlar).
+  Sınır: arşiv yalnız bu cihazda tutulur; "SÜRE" etiketi de buluta taşınmaz (öteki cihazda "KAPALI" görünür).
+  Test: `tests/journalG4.test.mjs`.
 
 ## C5. Canlı radar döngüsü bulguları (`js/app.js` `runMarketRadar`, `js/features/radarAlarm.js`)
 
@@ -448,7 +455,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
 - Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, ~~S4 (açılışta bulut kazanır)~~ ✅.
-- Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, ~~G2 (tetiklenmemiş plan)~~ ✅, ~~G3 (başlangıç mumu)~~ ✅, G4 (zaman aşımı).
+- Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, ~~G2 (tetiklenmemiş plan)~~ ✅, ~~G3 (başlangıç mumu)~~ ✅, ~~G4 (zaman aşımı)~~ ✅.
 - Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
 - Risk: A1 (kasa modu pozisyon boyutu).

@@ -1901,7 +1901,11 @@ export function replayJournalEntry(item, bars, tfSec = null) {
     const trackLo = Number(item.trackBarLow);
     const startStatus = item.pendingTrigger ? 'PENDING' : 'OPEN';
     let acc = { ...item, status: startStatus, hitTp1: false, realizedR: null };
-    for (const b of seq) {
+    delete acc.exitReason;
+    const nowSec = Date.now() / 1000;
+    let fillPos = startStatus === 'PENDING' ? -1 : 0;
+    for (let k = 0; k < seq.length; k++) {
+        const b = seq[k];
         const t = Number(b.time);
         const close = Number(b.close);
         if (t <= createdSec) {
@@ -1914,6 +1918,13 @@ export function replayJournalEntry(item, bars, tfSec = null) {
             acc = evaluateJournalEntry(acc, close, Number(b.high), Number(b.low), Number(b.open));
         }
         if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED' || acc.status === 'CANCELLED') break;
+        if (fillPos < 0 && acc.status !== 'PENDING') fillPos = k;
+        // Zaman aşımı (G4): geri testteki gibi dolum mumundan itibaren 45 mum içinde sonuçlanmayan işlem,
+        // pencerenin son (kapanmış) mumunun kapanışından kapatılır; TP1 alınmışsa TP1 payıyla.
+        if (fillPos >= 0 && k >= fillPos + JOURNAL_TIMEOUT_BARS && t + tfS <= nowSec) {
+            acc = closeJournalOnTimeout(acc, close);
+            break;
+        }
     }
 
     // Elimizdeki mumlar kaydın bilinen ilerlemesini açıklamıyorsa (başka cihazda daha uzun veri) geri alma
@@ -1925,6 +1936,41 @@ export function replayJournalEntry(item, bars, tfSec = null) {
         return evaluateJournalEntry(item, Number(lastBar.close));
     }
     return acc;
+}
+
+/** Geri testle aynı zaman aşımı penceresi (dolum mumu + 45 mum) */
+export const JOURNAL_TIMEOUT_BARS = 45;
+
+function closeJournalOnTimeout(acc, closePx, feePct = 0.0015) {
+    const entry = Number(acc.entry);
+    const risk = Math.max(Math.abs(entry - Number(acc.sl)), 1e-9);
+    const rr1 = Math.abs(Number(acc.tp1) - entry) / risk;
+    const feeR = feePct > 0 ? (entry * feePct) / risk : 0;
+    const rawR = acc.hitTp1
+        ? TP1_TAKE_PROFIT_WEIGHT * rr1
+        : (acc.dir === 'bull' ? (closePx - entry) / risk : (entry - closePx) / risk);
+    return {
+        ...acc,
+        status: 'CLOSED',
+        exitReason: 'timeout',
+        realizedR: Number((rawR - feeR).toFixed(2)),
+        lastPrice: closePx,
+        updatedAt: Date.now()
+    };
+}
+
+/**
+ * Plan durumu artık takibe uygun değilse nedenini döndürür (G4): kurulum zaten sonuçlanmış (SL bölgesi,
+ * TP1/TP2 görülmüş, TP1 sonrası başabaş) ya da giriş geç (fiyat kırılımdan uzaklaşmış). Aksi hâlde null.
+ */
+export function journalTrackBlockReason(plan) {
+    const code = plan && plan.priceStatus ? plan.priceStatus.code : null;
+    if (code === 'sl_zone') return 'Bu kurulumda stop seviyesi zaten ihlal edildi; takibe alınamaz.';
+    if (code === 'tp2_hit') return 'Bu kurulum TP2 ile zaten sonuçlandı; takibe alınamaz.';
+    if (code === 'tp1_be') return 'Bu kurulum TP1 sonrası başabaşla zaten kapandı; takibe alınamaz.';
+    if (code === 'tp1_hit') return 'Bu kurulumda TP1 zaten görüldü; geçmiş girişle takip sonucu şişirir.';
+    if (code === 'late_entry') return 'Geç giriş: fiyat kırılımdan uzaklaştı. Retest bekleyin; fiyat girişe dönünce takibe alın.';
+    return null;
 }
 
 /** Günlük kaydı hâlâ izleniyor mu? (PENDING: tetik bekleniyor, OPEN: açık, TP1: kısmi kâr alındı) */
@@ -1963,7 +2009,7 @@ export function findOpenDuplicateJournalEntry(journal, candidate, tolerancePct =
         && near(item.sl, candidate.sl)) || null;
 }
 
-export function calcJournalSummary(entries) {
+export function calcJournalSummary(entries, archive = null) {
     const list = Array.isArray(entries) ? entries : [];
     let open = 0;
     let pending = 0;
@@ -1999,6 +2045,13 @@ export function calcJournalSummary(entries) {
         }
     }
 
+    // Sınırdan düşmüş kapanmış kayıtların arşiv özeti (G4)
+    const archived = archive ? (Number(archive.wins) || 0) + (Number(archive.losses) || 0) : 0;
+    if (archive) {
+        wins += Number(archive.wins) || 0;
+        losses += Number(archive.losses) || 0;
+        realizedNetR += Number(archive.netR) || 0;
+    }
     const closed = wins + losses;
     const winRate = closed > 0 ? Math.round((wins / closed) * 100) : 0;
     const cleanRealized = Number(realizedNetR.toFixed(2));
@@ -2009,6 +2062,7 @@ export function calcJournalSummary(entries) {
         open,
         pending,
         cancelled,
+        archived,
         closed,
         wins,
         losses,
