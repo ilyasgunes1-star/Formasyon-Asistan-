@@ -93,6 +93,36 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - `trailingRunner` açıklaması "Kalan %50" diyor; gerçek bölüşüm %20 / %80.
 - `calcTargets` ölçülen hareketi kırılan çizgiden değil giriş (kırılım kapanışı) fiyatından yansıtıyor (tasarım tercihi; değişirse sonuçlar değişir).
 
+## C3. Veri katmanı (`js/dataService.js`) bulguları
+
+### V1. Türkçe CSV (ondalık virgül) sessizce bozuk mumlara dönüşüyor — KESİN HATA (doğrulandı)
+- Yer: `parseCsvText` — sütunlar `/[;,]/` ile bölünüyor; `123,45` iki sütuna ayrılıyor.
+- Tekrar üretim: `2026-01-02;123,45;124,10;122,50;123,90;1000` →
+  `{open:123, high:45, low:124, close:10, volume:122}` — hata vermeden kabul ediliyor.
+- Ek: OHLC tutarlılık denetimi yok (high ≥ max(open, close), low ≤ min(open, close)); `GG.AA.YYYY` tarihleri tanınmıyor
+  (bu durumda en azından "en az 25 geçerli satır" hatası veriyor).
+- Düzeltme: Ayırıcıyı satırdan tespit et (`;` varsa yalnız `;` ile böl ve sayılarda `,` → `.`), OHLC tutarlılığı denetle,
+  `GG.AA.YYYY` / `GG/AA/YYYY` biçimlerini destekle.
+
+### V2. 4H birleştirme ABD dışı Yahoo sembollerini ABD seansına göre grupluyor — KESİN HATA (doğrulandı)
+- Yer: `isUsEquityYahooSymbol` yalnızca `.IS`, `USDT`, `=F`, `=X` dışlıyor; Avrupa (`.DE`, `.L`, `.PA`…), endeksler
+  (`^GDAXI`…) ve Yahoo kripto (`BTC-USD`, Binance yedeği) "ABD hissesi" sayılıyor.
+- Tekrar üretim: `SAP.DE` 9 saatlik mum → tek "4H" mum (aslında günlük); `BTC-USD` 24 saatlik mum → 3 mum [5, 14, 5] saat.
+  ABD (`AAPL`) doğru: [4, 3].
+- Düzeltme: ABD dışı sonekleri, `^` ile başlayan ABD dışı endeksleri ve `-USD` kripto çiftlerini dışla; tercihen
+  Yahoo `meta.exchangeTimezoneName` / `currentTradingPeriod` ile seans tespiti yap.
+
+### V3. 1H grafikte MTF (4H) farklı kovalarla üretiliyor — KÜÇÜK
+- `resampleToUpperTf` 1h→4h UTC 4 saatlik kovalar kullanıyor; ABD seansında yazın [3, 4], kışın [2, 4, 1] saatlik
+  düzensiz mumlar çıkıyor. 4H grafiğin kendisi ve radar 2. adım doğrulaması ise seans hizalı (4 + 3) kullanıyor.
+
+### V4. Doğrulanamadı: Yahoo günlük mum zaman damgası (A2'nin dayanağı)
+- Bu ortamdan Yahoo'ya erişim kapalı. A2 düzeltmesinden önce Worker üzerinden gerçek yanıtta günlük/haftalık mumların
+  `timestamp` değeri (seans açılışı mı, son işlem saati mi) kontrol edilmeli; düzeltme iki durumu da doğru ele almalı.
+
+### V5. Küçük
+- Endeks (benchmark) verisi 15 dk önbellekleniyor; 15m grafikte endeksin son mumu sembolden geride kalabilir (RS/korelasyon hizalaması etkilenir).
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -101,12 +131,13 @@ kırılım + sahte kırılım + retest, Fincan & Kulp, İkili Tepe/Dip, Fakey / 
 İşlem planı: hedef hesabı (log/lineer, boğa/ayı), kırılım sonrası yapısal stop (çizgi, kırılım mumu, salınım, kulp/omuz/bayrak/üçgen
 omurgası, 1,2–3,0×ATR sınırları), yuvarlak sayı kaydırması, kronolojik TP/SL durum sırası (çıkış simülasyonuyla tutarlı),
 mini geri testte sıfır-lookahead pivot filtresi, erken koruma ve 4H hibrit çıkış simülasyonları, karne özeti, uyarlanabilir risk önerisi.
+Veri katmanı: ABD hisseleri için seans hizalı 4H birleştirme (yaz saati dahil), Yahoo düzeltilmiş kapanış oranı (yalnız günlük/haftalık),
+yinelenen zaman damgası temizliği, Binance mum dönüşümü ve Worker yedeği, MTF/endeks önbelleği.
 
 ## E. Sıradaki denetim alanları (öncelik sırasıyla)
 
 1. ~~İşlem planı~~ — tarandı (bkz. C2).
-2. Veri katmanı: `parseYahooJson` düzeltilmiş kapanış oranı, `resampleBars` 4H ABD seans kovaları ve yaz saati,
-   eksik kova (`_expectedCount`) davranışı (`js/dataService.js`).
+2. ~~Veri katmanı~~ — tarandı (bkz. C3).
 3. Günlük takibi: `evaluateJournalEntry`, `calcJournalSummary` — aynı mumda TP/SL belirsizliği, R hesabı.
 4. Canlı radar döngüsü (`app.js` içinde `evaluateRadarBars` ve 2 adımlı doğrulama, sıralama, alarm).
 5. RSI motoru (uyumsuzluk / momentum kayması) ve piyasa yapısı (BOS/CHoCH), OBV, hacim profili / çapalı VWAP.
