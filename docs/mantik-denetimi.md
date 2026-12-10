@@ -90,6 +90,10 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Not: Sinyal geri testi R'yi gerçek dolum fiyatına göre ölçtüğü için test sonuçları gerçekçi; sorun canlı filtre/gösterimde.
 - Düzeltme önerisi: Canlı durum için son fiyattan "kalan R:R" hesapla; `late_entry` eşiğini ve/veya lowRR'yi buna bağla.
   (Geri testte de aynı filtre uygulanırsa sonuçlar değişir → B grubu gibi önce/sonra karşılaştırma gerekir.)
+- ✅ **DÜZELTİLDİ (canlı gösterim):** `calcRemainingRR` ile güncel fiyattan kalan R:R (`liveRr1/liveRr2/liveLowRR`) hesaplanıyor.
+  Plan kartında "kalan 1:x", kalan R:R düşükse uyarı notu + radar rozeti, günlüğe takip engeli, opsiyon "uygulanabilir"
+  kapısı ve "Raporu Kopyala" bunu kullanıyor. `priceStatus` kodu ve skor tavanları değişmedi → sinyal geri testi etkilenmez.
+  Geri teste aynı filtreyi uygulamak 3. tura (arşiv kıyası) bırakıldı.
 
 ### P2. Kırılım öncesi planlarda 3,5×ATR risk tavanı uygulanmıyor — KÜÇÜK
 - Yer: `calcStructuralStopLoss`, kırılım yok dalı: `maxAtrCap = 3.5` atanıyor ama yalnızca geniş kanallarda (3,2) uygulanıyor;
@@ -494,7 +498,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Tahmin: ~~F1 (bekleyen tetikte simülasyon girişten başlamalı)~~ ✅.
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
-- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), ~~Rd1–Rd4 (radar doğrulama ve alarm)~~ ✅, P1 (R:R güncel fiyattan),
+- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), ~~Rd1–Rd4 (radar doğrulama ve alarm)~~ ✅, ~~P1 (R:R güncel fiyattan)~~ ✅,
   ~~O3 (bilanço eşiklerini tek yerde topla)~~ ✅, ~~O6~~ ✅.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**

@@ -359,6 +359,22 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
     };
 }
 
+/**
+ * P1: Kalan risk/ödül — kırılım girişine göre değil, güncel fiyattan ölçülür (yalnız canlı gösterim/takip için;
+ * sinyal geri testi gerçek dolum fiyatıyla ölçtüğü için kullanmaz). Fiyat stop veya TP1'i aşmışsa null.
+ */
+export function calcRemainingRR({ dir, price, sl, tp1, tp2 }) {
+    if (![price, sl, tp1, tp2].every(Number.isFinite)) return null;
+    const bull = dir === 'bull';
+    const risk = bull ? price - sl : sl - price;
+    const rew1 = bull ? tp1 - price : price - tp1;
+    const rew2 = bull ? tp2 - price : price - tp2;
+    if (!(risk > 0) || !(rew1 > 0)) return null;
+    const rr1 = rew1 / risk;
+    const rr2 = Math.max(0, rew2) / risk;
+    return { rr1, rr2, lowRr1: rr1 < 1.05, lowRR: rr2 < 1.50 || rr1 < 1.05 };
+}
+
 export function buildTradePlan({
     bars,
     pat,
@@ -584,6 +600,11 @@ export function buildTradePlan({
         };
     }
 
+    // P1: girişe hâlâ uygun durumlarda güncel fiyattan kalan R:R (priceStatus kodu değişmez → geri test etkilenmez)
+    const liveRemaining = (hasBreakout && priceStatus && (priceStatus.code === 'entry_retest' || priceStatus.code === 'late_entry'))
+        ? calcRemainingRR({ dir, price: lastClose, sl, tp1, tp2 })
+        : null;
+
     // TP1 Sonrası Kalan %50 Kâr Takip Seviyesi — Supertrend (10, 3) + Başabaş Tabanı
     const stObj = (supertrend && supertrend.ready) ? supertrend : (bars.length >= 15 ? calcSupertrend(bars, 10, 3.0) : null);
     let trailingRunner = null;
@@ -654,6 +675,9 @@ export function buildTradePlan({
         mtfWallBlocked,
         lowRr1: rr1 < 1.05,
         lowRR: rr2 < 1.50 || rr1 < 1.05,
+        liveRr1: liveRemaining ? liveRemaining.rr1 : null,
+        liveRr2: liveRemaining ? liveRemaining.rr2 : null,
+        liveLowRR: Boolean(liveRemaining && liveRemaining.lowRR && !(rr2 < 1.50 || rr1 < 1.05)),
         slPct: ((sl - entry) / Math.max(entry, 1e-9)) * 100,
         tp1Pct: ((tp1 - entry) / Math.max(entry, 1e-9)) * 100,
         tp2Pct: ((tp2 - entry) / Math.max(entry, 1e-9)) * 100,
@@ -1975,6 +1999,10 @@ export function journalTrackBlockReason(plan) {
     if (code === 'tp1_be') return 'Bu kurulum TP1 sonrası başabaşla zaten kapandı; takibe alınamaz.';
     if (code === 'tp1_hit') return 'Bu kurulumda TP1 zaten görüldü; geçmiş girişle takip sonucu şişirir.';
     if (code === 'late_entry') return 'Geç giriş: fiyat kırılımdan uzaklaştı. Retest bekleyin; fiyat girişe dönünce takibe alın.';
+    if (plan && plan.liveLowRR) {
+        const rrTxt = Number.isFinite(plan.liveRr1) ? ` (TP1 1:${plan.liveRr1.toFixed(2)})` : '';
+        return `Kalan R:R düşük${rrTxt}: fiyat girişten uzaklaştı. Retest bekleyin; fiyat girişe dönünce takibe alın.`;
+    }
     return null;
 }
 

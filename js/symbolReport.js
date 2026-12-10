@@ -322,6 +322,9 @@ export function buildSymbolContext({
             rr1: Number.isFinite(plan.rr1) ? Number(plan.rr1.toFixed(2)) : null,
             rr2: Number.isFinite(plan.rr2) ? Number(plan.rr2.toFixed(2)) : null,
             lowRR: Boolean(plan.lowRR),
+            liveRr1: Number.isFinite(plan.liveRr1) ? Number(plan.liveRr1.toFixed(2)) : null,
+            liveRr2: Number.isFinite(plan.liveRr2) ? Number(plan.liveRr2.toFixed(2)) : null,
+            liveLowRR: Boolean(plan.liveLowRR),
             mtfCapped: Boolean(plan.mtfCapped),
             mtfWallBlocked: Boolean(plan.mtfWallBlocked),
             slAnchor: plan.slMeta ? `${plan.slMeta.anchorLabel} (${plan.slMeta.atrMultiple}×ATR)` : null,
@@ -785,6 +788,9 @@ export function buildSymbolReportText(report) {
         const anchorTxt = pl.slAnchor ? ` | Çapa: ${pl.slAnchor}` : '';
         lines.push(`• Yön: ${pl.direction} | Giriş: ${valOrDash(pl.entry)} | Stop-Loss: ${valOrDash(pl.stopLoss)} (Mesafe: %${valOrDash(pl.stopDistancePct)}${anchorTxt})`);
         lines.push(`• Hedef 1 (TP1): ${valOrDash(pl.tp1)} (R:R 1:${valOrDash(pl.rr1)}) | Hedef 2 (TP2): ${valOrDash(pl.tp2)} (R:R 1:${valOrDash(pl.rr2)})${pl.lowRR ? ' | Düşük R:R (<1:1.5)' : ''}`);
+        if (pl.liveRr1 !== null && pl.liveRr1 !== undefined) {
+            lines.push(`• Güncel fiyattan kalan R:R: TP1 1:${pl.liveRr1} | TP2 1:${valOrDash(pl.liveRr2)}${pl.liveLowRR ? ' | ⚠ Kalan R:R düşük — şimdi girmek planın R:R\'sini vermez' : ''}`);
+        }
         if (pl.priceStatusText) lines.push(`• Güncel Fiyat Konumu: ${pl.priceStatusText}`);
         if (pl.trailingRunner) {
             const tr = pl.trailingRunner;

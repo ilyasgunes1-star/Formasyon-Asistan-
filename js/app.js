@@ -1395,6 +1395,7 @@ export function updateUI() {
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
     if (a.pat && a.pat.isExhaustionBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Tükeniş Kırılımı (Retest Bekle)</span>');
+    if (a.plan && a.plan.liveLowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Güncel fiyattan kalan risk/ödül">⚠ Kalan R:R 1:${a.plan.liveRr1.toFixed(2)}</span>`);
     if (a.plan && a.plan.lowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${a.plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük R:R (<1.5)'}</span>`);
     if (a.scoreCapped) {
         const capHint = a.capReasons && a.capReasons.length ? `: ${escHtml(a.capReasons[0])}` : '';
@@ -1584,10 +1585,12 @@ export function updateUI() {
         $('planSlPct').textContent = `${pl.slPct >= 0 ? '+' : ''}${pl.slPct.toFixed(2)}%${slAtrTxt}`;
         $('planTp1Val').textContent = fmtPrice(pl.tp1);
         $('planTp1Pct').textContent = `${pl.tp1Pct >= 0 ? '+' : ''}${pl.tp1Pct.toFixed(2)}%`;
-        $('planRr1Val').textContent = `R:R 1:${pl.rr1.toFixed(2)}`;
+        // P1: fiyat girişten ilerlediyse güncel fiyattan kalan R:R'yi de göster
+        const liveRrTxt = (v, planV) => (Number.isFinite(v) && Math.abs(v - planV) >= 0.05) ? ` · kalan 1:${v.toFixed(2)}` : '';
+        $('planRr1Val').textContent = `R:R 1:${pl.rr1.toFixed(2)}${liveRrTxt(pl.liveRr1, pl.rr1)}`;
         $('planTp2Val').textContent = fmtPrice(pl.tp2);
         $('planTp2Pct').textContent = `${pl.tp2Pct >= 0 ? '+' : ''}${pl.tp2Pct.toFixed(2)}%`;
-        $('planRr2Val').textContent = `R:R 1:${pl.rr2.toFixed(2)}`;
+        $('planRr2Val').textContent = `R:R 1:${pl.rr2.toFixed(2)}${liveRrTxt(pl.liveRr2, pl.rr2)}`;
 
         if (statusBox && pl.priceStatus) {
             const ps = pl.priceStatus;
@@ -1647,11 +1650,12 @@ export function updateUI() {
 
         const notes = [];
         if (pl.lowRR) notes.push('⚠ Risk/Ödül oranı 1:1.5 altında; profesyonel kurala göre bu kurulumda risk yüksek.');
+        if (pl.liveLowRR) notes.push(`⚠ Fiyat girişten uzaklaştı: güncel fiyattan kalan R:R TP1 1:${pl.liveRr1.toFixed(2)} / TP2 1:${pl.liveRr2.toFixed(2)}. Şimdi girmek planın R:R'sini vermez; retest bekleyin.`);
         if (pl.mtfCapped) notes.push('ℹ Hedef, önünde yer alan yakın MTF Direnç/Destek duvarına göre otomatik sınırlandı.');
         if (notes.length) {
             guardBox.textContent = notes.join(' ');
             guardBox.className = `mt-2 p-2 rounded-xl border text-[11px] leading-snug ${
-                pl.lowRR ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
+                (pl.lowRR || pl.liveLowRR) ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
             }`;
             guardBox.classList.remove('hidden');
         } else {

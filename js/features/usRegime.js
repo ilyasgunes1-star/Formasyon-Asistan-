@@ -290,7 +290,7 @@ export function computeActiveOptionsPlan() {
         ? Math.max(0, (state.bars.length - 1) - pat.breakoutIdx)
         : null;
     const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
-    const actionable = Boolean(pat && plan && !plan.lowRR && !['tp1_hit', 'tp1_be', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
+    const actionable = Boolean(pat && plan && !plan.lowRR && !plan.liveLowRR && !['tp1_hit', 'tp1_be', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
     const earningsDaysAway = a.impactReport && Number.isFinite(a.impactReport.earningsDaysAway)
         ? a.impactReport.earningsDaysAway
         : null;
