@@ -69,12 +69,12 @@ def spearman_by_time(panel, pred, target):
     return float(rho.mean())
 
 
-def _side_stats(tr, side):
-    lo, hi = day_bootstrap_ci(tr[side + '_ex'], tr['day'])
+def _side_stats(tr, side, iterations=1000):
+    lo, hi = day_bootstrap_ci(tr[side + '_ex'], tr['day'], iterations=iterations)
     return {'mean': float(tr[side + '_ex'].mean()), 'lo': lo, 'hi': hi, 'net': float(tr[side + '_net'].mean())}
 
 
-def summarize(panel, pred, target, years):
+def summarize(panel, pred, target, years, iterations=1000):
     """`{yıl: {long, short, ic, n_times}, 'all': {...}}`."""
     yr = panel.loc[pred.index, 'year']
     out = {}
@@ -83,7 +83,7 @@ def summarize(panel, pred, target, years):
         if y != 'all' and p.empty:
             continue
         tr = tail_returns(panel, p, target)
-        out[y] = {s: _side_stats(tr, s) for s in SIDES}
+        out[y] = {s: _side_stats(tr, s, iterations) for s in SIDES}
         out[y]['ic'] = spearman_by_time(panel, p, target)
         out[y]['n_times'] = int(len(tr))
     return out
