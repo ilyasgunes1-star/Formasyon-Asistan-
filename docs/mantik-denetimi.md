@@ -110,7 +110,11 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Mini geri test (`runMiniBacktest`, arayüzdeki karne): SL/TP t+1 açılışından yeniden hesaplanıyor, MTF duvarı yok,
   aday seçimi `quality` ile (canlı: `patternSelectionRank`), işlemler üst üste binebiliyor (8 bar aralık, 45 bar tutma).
 - Etki: Arayüzdeki mini karne ile ablasyon sonuçları birebir kıyaslanamaz.
-- ℹ Not olarak kaldı (tasarım); kod değişmedi.
+- ✅ **DÜZELTİLDİ (mekanik kural birleştirildi):** mini karne artık aday seçiminde `patternSelectionRank`, SL/TP için canlı
+  `buildTradePlan` (kırılım kapanışı bazlı, `lowRR` eşiği), dolumda t+1 açılışı (boşluk SL veya TP1'i geçtiyse işlem yok)
+  kullanıyor; işlemler üst üste binmiyor (önceki çıkıştan sonra yeni giriş, açık kalan işlem sembolü sonuna kadar meşgul).
+  Bilerek kalan farklar: mini karnede MTF duvarı yok (üst vade verisi yok) ve skor eşiği yerine Yalın-5 formasyon filtreleri
+  kullanılıyor; yani mini karne "formasyon kalitesi", sinyal geri testi "birleşik skor" karnesidir. Test: `miniBacktestP3`.
 
 ### P4. Küçük
 - `trailingRunner` açıklaması "Kalan %50" diyor; gerçek bölüşüm %20 / %80.
@@ -529,7 +533,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
   öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
 
 **4. tur — portföy geri testi ve şeffaflık**
-- ~~PB2, PB4–PB6, F4, F5, O4, O5, P2, P4, V5, Y2~~ ✅; F3 ve P3 not olarak kaldı (kalibrasyon/tasarım).
+- ~~PB2, PB4–PB6, F4, F5, O4, O5, P2, P4, V5, Y2~~ ✅; F3 not olarak kaldı (kalibrasyon); ~~P3~~ ✅ ayrı PR'da.
 
 **Ölü kod temizliği (ayrı PR, isteğe bağlı)**
 - `dataService.js`: Binance uçları / `resolveSource`'un `binance` dalı, `isUsEquityYahooSymbol` dışı 4H birleştirme yolu.
