@@ -60,12 +60,15 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   Sonuç: `Ters OBO (TOBO) | kırılım=bull@56` — oysa 51. mumda dip 84,5 < baş 89,5 (formasyon bozulmuş).
 - Düzeltme: `buildReversalCandidate`'e sağ omuz/son tepe-dip sonrasından bugüne "baş (veya en uç tepe/dip) ötesinde kapanış"
   kontrolü ekle; varsa adayı ele. Geri test `longOnly` olduğu için yalnızca boğa dönüşleri sonuçları etkiler.
+- ✅ **DÜZELTİLDİ:** `buildReversalCandidate` `invalidationLevel` alıyor; OBO/TOBO (baş), İkili ve Üçlü Tepe/Dip (en uç tepe/dip)
+  için son tepe/dip sonrasından bugüne %0,5 toleransla baş ötesinde kapanış varsa aday üretilmiyor. Test: `reversalInvalidation`.
 
 ### B2. Güçlü Yutan mumlar "Marubozu" etiketi alıyor — ORTA
 - Yer: `detectSingleBarPattern`, Marubozu `js/patternEngine.js:2094` kontrolü Yutan `:2112`, Delen Mum ve Kara Bulut'tan önce.
 - Etki: Gövdesi mumun ≥%72'si olan yutanlar Marubozu sayılıyor (puan 24 vs 23). `candleBreakdownKey` isim kullandığı için
   ablasyon mum türü kırılımı çarpık. 70 eşiğinin hemen üstündeki birkaç işlem değişebilir.
 - Düzeltme: İki mumlu kalıpları (Yutan, Delen, Kara Bulut) Marubozu'dan önce kontrol et.
+- ✅ **DÜZELTİLDİ:** Marubozu kontrolü Kara Bulut'tan sonraya taşındı. Test: `candleOrderB2`.
 
 ## C. Gevşek tanımlar / küçük notlar (karar gerektirir)
 
@@ -233,6 +236,8 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - OBV iki dip arasında (en az 5 mum) genelde birkaç mum hacmi kadar oynadığı için yarım mumluk fark neredeyse her eşit/alçak dipte
   "anlamlı birikim" üretir; skora ±5 puan ekliyor. Ortalama da tüm geçmişten (≈1000 mum) hesaplanıyor, güncel hacim rejimini yansıtmıyor.
 - Öneri: Eşiği dipler arası mum sayısına ve son 50–100 mumluk ortalamaya bağla; değişiklik skoru etkiler → ablasyonla ölç.
+- ✅ **DÜZELTİLDİ:** eşik = son 60 mum ortalama hacmi × √(mum farkı) × 0,75 (`obvDivergenceMinDelta`). Katsayı kalibrasyondur,
+  ablasyonla doğrulanmalı. Test: `obvThresholdY1`.
 
 ### Y2. "En yakın FVG" aslında en son FVG — KÜÇÜK
 - `analyzeMarketStructure` son 25 mumda ileri tararken her bulunan boşlukla üzerine yazıyor; fiyata en yakın değil en son boşluk
@@ -273,6 +278,8 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
   yön tahmininin hangi vadede daha "net" göründüğüne bağlı.
 - Öneri: plan için sabit bir vade (ör. 20 mum ya da planın beklenen süresi) kullanılmalı. **Geri testi etkiler**
   (MC tavanı skor hattında, `signalPipeline.js:381`).
+- ✅ **DÜZELTİLDİ:** `MC_STOP_RISK_HORIZON = 20` ve `mcCapPlanOutcome`; skor hattı ve `applyForecastSafetyCap` aynı sabit vadeyi
+  kullanıyor, gösterim alanları en verimli vadede kaldı. Kilit fikstürü aynı değişiklikle güncellendi. Test: `mcCapHorizon`.
 
 ### F3. Aynı mumda TP1 ve SL'ye değme hep SL sayılıyor + fitiller rastgele — KALİBRASYON
 - `:631-634` muhafazakâr seçim; fitil payı (`wickPad`) yola bağlı değil, her iki yönde bağımsız rastgele. Geniş oynaklıkta
@@ -502,7 +509,8 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
   ~~O3 (bilanço eşiklerini tek yerde topla)~~ ✅, ~~O6~~ ✅.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**
-- B1 (dönüş formasyonu geçersizleşme), B2 (Marubozu/yutan sırası), F2 (MC tavanı için sabit vade), Y1 (OBV eşiği), C notları.
+- ~~B1 (dönüş formasyonu geçersizleşme)~~ ✅, ~~B2 (Marubozu/yutan sırası)~~ ✅, ~~F2 (MC tavanı için sabit vade)~~ ✅, ~~Y1 (OBV eşiği)~~ ✅
+  (öncesi/sonrası arşiv kıyası kullanıcıda bekliyor), C notları (karar bekliyor).
 - Arşiv verisi bu ortamda yok: `node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation` her alt grup için
   öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
 
