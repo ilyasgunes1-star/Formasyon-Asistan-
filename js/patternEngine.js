@@ -2585,6 +2585,23 @@ export function applySignalSafetyCaps({
  */
 export const MC_STOP_RISK_CAP_EXEMPT_TFS = Object.freeze(['1w']);
 
+/**
+ * F2: Stop-risk tavanı plan için sabit vadede ölçülür (yön netliğine göre seçilen "en verimli vade"ye bağlı değil).
+ * 20 mum, simülasyonun en uzun vadesi; işlem simülasyonu (45 mum) süresine en yakın olanıdır.
+ */
+export const MC_STOP_RISK_HORIZON = 20;
+
+/** Stop-risk tavanının kullandığı TP1/SL olasılıkları (sabit vade; yoksa en verimli vade, o da yoksa 10 mum). */
+export function mcCapPlanOutcome(forecast) {
+    if (!forecast || !forecast.ready || !forecast.horizons) return { tp1Pct: null, slPct: null };
+    const fh = forecast.horizons[MC_STOP_RISK_HORIZON] || forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
+    const po = fh && fh.planOutcome;
+    return {
+        tp1Pct: po && Number.isFinite(po.tp1Pct) ? po.tp1Pct : null,
+        slPct: po && Number.isFinite(po.slPct) ? po.slPct : null
+    };
+}
+
 export function applyForecastSafetyCap({
     totalScore,
     rawScore = totalScore,
@@ -2604,12 +2621,9 @@ export function applyForecastSafetyCap({
     if (forecast && forecast.ready && forecast.horizons) {
         const fh = forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
         if (!fDir && fh) fDir = fh.direction;
-        if (tp1Pct === null && fh && fh.planOutcome && Number.isFinite(fh.planOutcome.tp1Pct)) {
-            tp1Pct = fh.planOutcome.tp1Pct;
-        }
-        if (slPct === null && fh && fh.planOutcome && Number.isFinite(fh.planOutcome.slPct)) {
-            slPct = fh.planOutcome.slPct;
-        }
+        const capOutcome = mcCapPlanOutcome(forecast);
+        if (tp1Pct === null) tp1Pct = capOutcome.tp1Pct;
+        if (slPct === null) slPct = capOutcome.slPct;
     }
     const forecastConflict = Boolean(fDir && fDir !== 'neutral' && dir && fDir !== dir);
     const mcStopRiskHigh = Boolean(Number.isFinite(tp1Pct) && Number.isFinite(slPct) && (slPct - tp1Pct) >= 15);

@@ -28,7 +28,8 @@ import {
     calcEmaStretch,
     calcRsiScoreAndConflict,
     applySignalSafetyCaps,
-    applyForecastSafetyCap
+    applyForecastSafetyCap,
+    mcCapPlanOutcome
 } from './patternEngine.js?v=20261210a1';
 import { analyzeRSI } from './rsiEngine.js?v=20261210a1';
 import {
@@ -386,8 +387,9 @@ export function scoreSignalContext(ctx, components = null) {
                 capCodes: scoreInfo.capCodes || [],
                 dir,
                 forecastDir: fcOut.forecastDir,
-                forecastTp1Pct: fcOut.forecastTp1Pct,
-                forecastSlPct: fcOut.forecastSlPct,
+                // F2: tavan sabit vadede (MC_STOP_RISK_HORIZON) ölçülür; gösterim alanları en verimli vadede kalır
+                forecastTp1Pct: mcCapPlanOutcome(fc).tp1Pct,
+                forecastSlPct: mcCapPlanOutcome(fc).slPct,
                 timeframe: ctx.timeframe
             });
             fcOut.mcStopRiskHigh = Boolean(fcCap.mcStopRiskHigh);

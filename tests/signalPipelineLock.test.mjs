@@ -22,7 +22,7 @@ const IMPORTS = {
     'indicators.js': ['calcEMA', 'calcATR', 'calcADX', 'calcVolatilitySqueeze', 'calcVolumeProfileAndVWAP', 'analyzePocVwapAlignment',
         'analyzeOBV', 'analyzeTrendTemplateAndVCP', 'analyzeMarketStructure', 'calcRelativeStrength', 'calcMarketChopProfile', 'calcSupertrend'],
     'patternEngine.js': ['detectAutoPattern', 'detectCandleConfirm', 'evaluateCandleAlignment', 'calcSignalQualityModifiers',
-        'calcEmaStretch', 'calcRsiScoreAndConflict', 'applySignalSafetyCaps', 'applyForecastSafetyCap'],
+        'calcEmaStretch', 'calcRsiScoreAndConflict', 'applySignalSafetyCaps', 'applyForecastSafetyCap', 'mcCapPlanOutcome'],
     'rsiEngine.js': ['analyzeRSI'],
     'tradePlanAndBacktest.js': ['analyzeMtf', 'buildTradePlan', 'runMiniBacktest', 'calcBacktestFeedback'],
     'forecastEngine.js': ['buildForecastReport'],
