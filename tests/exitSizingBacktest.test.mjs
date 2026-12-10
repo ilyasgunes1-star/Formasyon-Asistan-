@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays, nearestHoldId, evaluateExitValue, SIZING_GRID, simulateSizedPortfolio, spyTrendEquity } from '../js/exitSizingBacktest.js';
+import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays, nearestHoldId, evaluateExitValue, SIZING_GRID, simulateSizedPortfolio, spyTrendEquity, MAX_DD_PCT, selectSizingCandidate, evaluatePreExam } from '../js/exitSizingBacktest.js';
 import { prepareSymbol, simulateFixedTrades } from '../js/momentumBacktest.js';
 
 const DAY = 86400;
@@ -340,4 +340,49 @@ test('spyTrendEquity: 200 GO altında nakitte kalır, üstüne çıkınca ertesi
     while (!(closes[j] < smaAt(j))) j++;
     const units = (1 - 0.00075) / bars[251].open;
     assert.ok(Math.abs(at(j + 1) - units * bars[j + 1].open * (1 - 0.00075)) < 1e-12);
+});
+
+const st = (cagr, dd, sharpe = 1) => ({ cagr, maxDrawdownPct: dd, sharpe });
+function sizingRow(riskPct, slots, dds, cagr) {
+    return { riskPct, slots, perPeriod: { t1: st(0.1, dds[0]), t2: st(0.1, dds[1]), t3: st(0.1, dds[2]) }, union: st(cagr, Math.max(...dds)) };
+}
+
+test('selectSizingCandidate: bir dönemde %20\'yi aşan ayar elenir, kalanlardan CAGR en yüksek seçilir', () => {
+    assert.equal(MAX_DD_PCT, 20);
+    const rows = [
+        sizingRow(0.03, 4, [10, 25, 12], 0.4),
+        sizingRow(0.02, 4, [10, 19.9, 20], 0.25),
+        sizingRow(0.01, 4, [5, 8, 9], 0.12),
+        sizingRow(0.015, 6, [10, 15, 14], 0.25)
+    ];
+    const pick = selectSizingCandidate(rows, { periods: P3 });
+    assert.equal(pick.riskPct, 0.015); // CAGR eşit → düşük risk
+});
+
+test('selectSizingCandidate: hiçbiri sınırda değilse null', () => {
+    assert.equal(selectSizingCandidate([sizingRow(0.03, 4, [21, 5, 5], 0.4)], { periods: P3 }), null);
+    assert.equal(selectSizingCandidate([{ riskPct: 0.01, slots: 4, perPeriod: { t1: st(0.1, null) }, union: st(0.1, 5) }], { periods: P3 }), null);
+});
+
+test('evaluatePreExam: üç şart da sağlanırsa geçer; CAGR %79 ise kalır', () => {
+    const spy = st(0.10, 15, 0.8);
+    const ok = evaluatePreExam({ strat: st(0.09, 18, 0.9), spyTrend: spy, trades: 100 });
+    assert.equal(ok.pass, true);
+    assert.deepEqual(ok.checks.map(c => c.id), ['dd', 'sharpe', 'cagr']);
+    const low = evaluatePreExam({ strat: st(0.079, 18, 0.9), spyTrend: spy, trades: 100 });
+    assert.equal(low.pass, false);
+    assert.equal(low.checks.find(c => c.id === 'cagr').pass, false);
+    assert.equal(evaluatePreExam({ strat: st(0.2, 21, 2), spyTrend: spy }).pass, false);
+    assert.equal(evaluatePreExam({ strat: st(0.2, 10, 0.8), spyTrend: spy }).pass, false);
+    // SPY trend CAGR negatifse strateji en az onun kadar olmalı
+    assert.equal(evaluatePreExam({ strat: st(-0.04, 10, 0.5), spyTrend: st(-0.05, 15, 0.1) }).checks.find(c => c.id === 'cagr').pass, true);
+});
+
+test('evaluatePreExam: minTrades 60, 59 işlem → geçmez, \'yetersiz veri\'', () => {
+    const res = evaluatePreExam({ strat: st(0.2, 10, 2), spyTrend: st(0.1, 15, 0.8), trades: 59, minTrades: 60 });
+    assert.equal(res.pass, false);
+    const c = res.checks.find(x => x.id === 'count');
+    assert.equal(c.pass, false);
+    assert.match(c.detail, /yetersiz veri/);
+    assert.equal(evaluatePreExam({ strat: st(0.2, 10, 2), spyTrend: st(0.1, 15, 0.8), trades: 60, minTrades: 60 }).pass, true);
 });

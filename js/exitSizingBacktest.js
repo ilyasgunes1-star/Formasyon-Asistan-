@@ -283,3 +283,52 @@ export function spyTrendEquity(spyBars = [], { fromTime = -Infinity, toTime = In
     }
     return out;
 }
+
+/** En büyük geçici düşüş sınırı (%) — kullanıcı kararı. */
+export const MAX_DD_PCT = 20;
+
+/**
+ * Aşama 2 seçimi (önceden sabit): her ayar döneminde maxDrawdownPct ≤ 20 olanlar içinde birleşik CAGR en yüksek;
+ * eşitlikte düşük risk%, sonra az slot. Uygun yoksa null.
+ */
+export function selectSizingCandidate(rows = [], { periods = null, maxDdPct = MAX_DD_PCT } = {}) {
+    const ok = rows.filter(row => {
+        const ids = periods ? periods.map(p => p.id) : Object.keys(row.perPeriod || {});
+        if (!ids.length || !row.union || !Number.isFinite(row.union.cagr)) return false;
+        return ids.every(id => {
+            const s = (row.perPeriod || {})[id];
+            return s && Number.isFinite(s.maxDrawdownPct) && s.maxDrawdownPct <= maxDdPct;
+        });
+    });
+    ok.sort((a, b) => (b.union.cagr - a.union.cagr) || (a.riskPct - b.riskPct) || (a.slots - b.slots));
+    return ok.length ? ok[0] : null;
+}
+
+const pct = v => (Number.isFinite(v) ? `%${(v * 100).toFixed(1)}` : '—');
+const num = v => (Number.isFinite(v) ? v.toFixed(2) : '—');
+
+/**
+ * Ön sınav / ileri test ölçütü (önceden sabit, hepsi): düşüş ≤ %20; Sharpe > SPY + 200 GO; CAGR ≥ SPY + 200 GO
+ * CAGR'ının %80'i (o negatifse en az onun kadar); minTrades > 0 ise işlem sayısı ≥ minTrades.
+ */
+export function evaluatePreExam({ strat = {}, spyTrend = {}, trades = 0, minTrades = 0, maxDdPct = MAX_DD_PCT } = {}) {
+    const checks = [];
+    const dd = strat.maxDrawdownPct;
+    checks.push({ id: 'dd', pass: Number.isFinite(dd) && dd <= maxDdPct, detail: `en büyük düşüş ${Number.isFinite(dd) ? `%${dd.toFixed(1)}` : '—'} (sınır %${maxDdPct})` });
+    checks.push({
+        id: 'sharpe',
+        pass: Number.isFinite(strat.sharpe) && Number.isFinite(spyTrend.sharpe) && strat.sharpe > spyTrend.sharpe,
+        detail: `Sharpe ${num(strat.sharpe)} / SPY + 200 GO ${num(spyTrend.sharpe)}`
+    });
+    const bar = Number.isFinite(spyTrend.cagr) ? (spyTrend.cagr > 0 ? 0.8 * spyTrend.cagr : spyTrend.cagr) : NaN;
+    checks.push({
+        id: 'cagr',
+        pass: Number.isFinite(strat.cagr) && Number.isFinite(bar) && strat.cagr >= bar,
+        detail: `yıllık getiri ${pct(strat.cagr)} / eşik ${pct(bar)} (SPY + 200 GO ${pct(spyTrend.cagr)})`
+    });
+    if (minTrades > 0) {
+        const enough = trades >= minTrades;
+        checks.push({ id: 'count', pass: enough, detail: enough ? `${trades} işlem` : `${trades} işlem < ${minTrades}: yetersiz veri` });
+    }
+    return { pass: checks.every(c => c.pass), checks };
+}
