@@ -66,16 +66,45 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Supertrend yön dönüşü mevcut mumun bandıyla kontrol ediliyor (TradingView önceki bandı kullanır; küçük farklar).
 - Geri testte veri sonunda açık kalan runner son kapanıştan kapanmış sayılıyor (son tarihleri hafifçe etkiler).
 
+## C2. İşlem planı modülü (`js/tradePlanAndBacktest.js`) bulguları
+
+### P1. R:R ve "Giriş / Retest Bölgesinde" durumu eski giriş fiyatına göre — ORTA
+- Yer: `buildTradePlan` (`entry = bars[breakoutIdx].close`, `lowRR`, `priceStatus`).
+- Sorun: R:R ve `lowRR` kırılım kapanışına göre hesaplanıyor; fiyat ilerledikçe güncellenmiyor. `late_entry` ancak
+  TP1 yolunun %40'ı aşılınca devreye giriyor. Örnek: plan rr1 = 1,2 iken fiyat TP1 yolunun %40'ında → kalan ödül 0,72R,
+  gerçek risk 1,48R → gerçek rr1 ≈ 0,49. Ekran hâlâ "Giriş / Retest Bölgesinde" ve rr1 1,2 gösterir; düşük R:R tavanı çalışmaz.
+- Not: Sinyal geri testi R'yi gerçek dolum fiyatına göre ölçtüğü için test sonuçları gerçekçi; sorun canlı filtre/gösterimde.
+- Düzeltme önerisi: Canlı durum için son fiyattan "kalan R:R" hesapla; `late_entry` eşiğini ve/veya lowRR'yi buna bağla.
+  (Geri testte de aynı filtre uygulanırsa sonuçlar değişir → B grubu gibi önce/sonra karşılaştırma gerekir.)
+
+### P2. Kırılım öncesi planlarda 3,5×ATR risk tavanı uygulanmıyor — KÜÇÜK
+- Yer: `calcStructuralStopLoss`, kırılım yok dalı: `maxAtrCap = 3.5` atanıyor ama yalnızca geniş kanallarda (3,2) uygulanıyor;
+  üçgen, takoz, dönüş formasyonlarında stop sınırsız uzaklaşabiliyor (ör. TOBO'da sağ omuz altı). Yorum "en fazla 3.0×ATR" diyor.
+- Etki: Yalnızca "Beklenen Tetik" planı (skor ≤68, geri testte işlem yok); kırılım gelince plan 3,0 tavanıyla yeniden hesaplanıyor.
+
+### P3. Üç farklı giriş/plan kuralı — TUTARSIZLIK
+- Canlı plan: giriş = kırılım kapanışı, SL/TP oradan, MTF duvarı TP'yi kırpıyor.
+- Sinyal geri testi: SL/TP canlı plandan, dolum t+1 açılışı.
+- Mini geri test (`runMiniBacktest`, arayüzdeki karne): SL/TP t+1 açılışından yeniden hesaplanıyor, MTF duvarı yok,
+  aday seçimi `quality` ile (canlı: `patternSelectionRank`), işlemler üst üste binebiliyor (8 bar aralık, 45 bar tutma).
+- Etki: Arayüzdeki mini karne ile ablasyon sonuçları birebir kıyaslanamaz.
+
+### P4. Küçük
+- `trailingRunner` açıklaması "Kalan %50" diyor; gerçek bölüşüm %20 / %80.
+- `calcTargets` ölçülen hareketi kırılan çizgiden değil giriş (kırılım kapanışı) fiyatından yansıtıyor (tasarım tercihi; değişirse sonuçlar değişir).
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
 güvenlik tavanları, RSI puanlaması, trend bütçesi / POC-VWAP ayrıştırması, kanal/üçgen/takoz/bayrak sınıflandırması,
 kırılım + sahte kırılım + retest, Fincan & Kulp, İkili Tepe/Dip, Fakey / Kicker / Üç İçten / Harami / Üç Beyaz Asker.
+İşlem planı: hedef hesabı (log/lineer, boğa/ayı), kırılım sonrası yapısal stop (çizgi, kırılım mumu, salınım, kulp/omuz/bayrak/üçgen
+omurgası, 1,2–3,0×ATR sınırları), yuvarlak sayı kaydırması, kronolojik TP/SL durum sırası (çıkış simülasyonuyla tutarlı),
+mini geri testte sıfır-lookahead pivot filtresi, erken koruma ve 4H hibrit çıkış simülasyonları, karne özeti, uyarlanabilir risk önerisi.
 
 ## E. Sıradaki denetim alanları (öncelik sırasıyla)
 
-1. İşlem planı: `buildTradePlan`, `calcStructuralStopLoss`, `calcTargets`, `avoidRoundNumberMagnet`, `priceStatus`
-   (`js/tradePlanAndBacktest.js`) — her sinyalin SL/TP/R:R'si; `lowRR` ve `sl_zone` tavanları ile geri test sonuçları buna bağlı.
+1. ~~İşlem planı~~ — tarandı (bkz. C2).
 2. Veri katmanı: `parseYahooJson` düzeltilmiş kapanış oranı, `resampleBars` 4H ABD seans kovaları ve yaz saati,
    eksik kova (`_expectedCount`) davranışı (`js/dataService.js`).
 3. Günlük takibi: `evaluateJournalEntry`, `calcJournalSummary` — aynı mumda TP/SL belirsizliği, R hesabı.
