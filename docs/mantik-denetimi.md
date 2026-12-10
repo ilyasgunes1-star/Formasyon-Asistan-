@@ -394,6 +394,7 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
   çıkış" notu hiç gösterilmiyor; önerilen kontrat bilançoyu (IV crush) içinden geçiriyor.
 - Örnek: 1D kurulum, bilanço 37 gün sonra, öneri "30–45 DTE" → uyarı yok.
 - Öneri: ham gün farkını (ör. 0–120) sakla; skor tavanı ve etki faktörleri kendi eşiklerini zaten uyguluyor.
+- ✅ **DÜZELTİLDİ (O2 ile birlikte):** `calcEarningsDaysAway` (`js/dataService.js`) 0–120 gün döndürüyor. Test: `tests/earningsDays.test.mjs`.
 
 ### O2. Bilanço açıklandıktan sonra da aynı gün "BUGÜN" sayılıyor — ORTA (aritmetik doğrulandı)
 - `Math.ceil((ts - now) / gün)`: açıklama birkaç saat önce olduysa sonuç `-0` → `-0 >= 0` ve `-0 === 0` doğru.
@@ -401,6 +402,9 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
   oysa IV çöküşü gerçekleşmiş, bilanço sonrası kurulum tam da o an aranıyor.
 - Yahoo'nun `calendarEvents.earningsDate` damgası saat yerine yalnız tarih (00:00 UTC) taşıyorsa, ABD akşamı yarınki bilanço da
   negatif fark → "BUGÜN" çıkabilir (damga biçimi bu ortamdan doğrulanamadı).
+- ✅ **DÜZELTİLDİ:** gün farkı ABD Doğu saatine göre takvim günüyle hesaplanıyor; saati bilinen ve geçmişte kalan bilanço `null`
+  (bugün sabah açıklandıysa "BUGÜN" değil), bugün kapanış sonrası olan 0. Yalnız tarih taşıyan (00:00 UTC) damga o takvim
+  gününün bilançosu sayılıyor; ABD akşamı yarınki bilanço artık 1 gün.
 
 ### O3. Bilanço eşikleri modüller arasında farklı — TUTARSIZLIK
 - Skor tavanı 0–4 gün (65), etki motoru 0–5 gün (−3) ve 6–14 gün (−1), opsiyon engeli 0–7 gün, opsiyon uyarısı 8+ gün.
@@ -460,7 +464,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, ~~S4 (açılışta bulut kazanır)~~ ✅.
 - Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, ~~G2 (tetiklenmemiş plan)~~ ✅, ~~G3 (başlangıç mumu)~~ ✅, ~~G4 (zaman aşımı)~~ ✅.
 - Veri: ~~V1 (Türkçe CSV)~~ ✅.
-- Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
+- Bilanço/opsiyon: ~~O1 (31–90 gün bilanço görünmüyor)~~ ✅, ~~O2 (açıklama sonrası "BUGÜN")~~ ✅.
 - Risk: A1 (kasa modu pozisyon boyutu).
 - Tahmin: F1 (bekleyen tetikte simülasyon girişten başlamalı).
 

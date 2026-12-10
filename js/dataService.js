@@ -1051,6 +1051,32 @@ export async function fetchCryptoNewsCached(baseCoin = 'BTC', workerUrl = '') {
     return fetchWorkerNewsCached(`${coin}-USD`, workerUrl);
 }
 
+const EARNINGS_MAX_DAYS = 120;
+const nyDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+function ymdToDayNum(ymd) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    return Date.UTC(y, m - 1, d) / 86400000;
+}
+
+/**
+ * Bilançoya kalan takvim günü (ABD Doğu saatine göre), 0 = bugün (O1/O2).
+ * - 0–120 gün döner (opsiyon vadesi 90 güne kadar kontrol edildiği için); daha uzak / geçmiş → null.
+ * - Saati bilinen damga geçmişteyse (ör. bugün sabah açıklandı) null: IV çöküşü gerçekleşti.
+ * - Yalnız tarih taşıyan damga (00:00 UTC) o takvim gününün bilançosu sayılır; saat bilinmediği için o gün boyunca 0.
+ */
+export function calcEarningsDaysAway(tsSec, nowMs = Date.now()) {
+    const ts = Number(tsSec);
+    if (!Number.isFinite(ts) || ts <= 0) return null;
+    const dateOnly = ts % 86400 === 0;
+    if (!dateOnly && ts * 1000 <= nowMs) return null;
+    const eventDay = dateOnly ? ts / 86400 : ymdToDayNum(nyDateFmt.format(new Date(ts * 1000)));
+    const today = ymdToDayNum(nyDateFmt.format(new Date(nowMs)));
+    const diff = Math.round(eventDay - today);
+    if (diff < 0 || diff > EARNINGS_MAX_DAYS) return null;
+    return diff + 0;
+}
+
 export async function fetchWorkerNewsCached(sym, workerUrl = '') {
     const clean = String(sym || '').toUpperCase().trim();
     if (!workerUrl) {
@@ -1079,14 +1105,8 @@ export async function fetchWorkerNewsCached(sym, workerUrl = '') {
             })).filter(h => h.title)
             : [];
 
-        let earningsDaysAway = null;
         const hasEarningsTs = Number.isFinite(j.earningsDate) && j.earningsDate > 0;
-        if (hasEarningsTs) {
-            const diffDays = Math.ceil((j.earningsDate * 1000 - Date.now()) / 86400000);
-            if (diffDays >= 0 && diffDays <= 30) {
-                earningsDaysAway = diffDays;
-            }
-        }
+        const earningsDaysAway = hasEarningsTs ? calcEarningsDaysAway(j.earningsDate) : null;
 
         const rawStatus = typeof j.earningsStatus === 'string' ? j.earningsStatus : null;
         const earningsStatus = (rawStatus === 'ok' || rawStatus === 'none' || rawStatus === 'unavailable')
