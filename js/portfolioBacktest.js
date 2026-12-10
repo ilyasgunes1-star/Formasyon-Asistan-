@@ -1,7 +1,7 @@
 // =====================================================================
 // GERÇEK VERİ PORTFÖY, PİYASA REJİMİ KALKANI & WALK-FORWARD MOTORU
 // Kronolojik eşzamanlı pozisyon sınırı, Endeks EMA50/EMA200 Rejim Kalkanı
-// (sıfır lookahead), bileşik bakiye eğrisi, İlk %50 / Son %50 (OOS) ve Yıllık Kırılım
+// (sıfır lookahead), bileşik bakiye eğrisi, İlk %50 / Son %50 zaman dilimi ve Yıllık Kırılım
 // =====================================================================
 
 import { FLEXIBLE_MACRO_SHIELD, isFlexibleMacroShieldPass } from './strategyConfig.js?v=20261210a1';
@@ -396,6 +396,34 @@ export function isTradeAllowedByRegime(dir, regimePoint, regimeGate = 'off') {
     return isBull ? (regimePoint.above50 === true) : (regimePoint.above50 === false);
 }
 
+/**
+ * PB5: Ana portföy eğrisiyle aynı yöntem — işlemler giriş sırasıyla açılır, çıkış sırasıyla kapanır, risk girişteki
+ * bakiyeyle ölçülür. Başlangıç bakiyesi 1; dönen değer son bakiye ve en büyük düşüş (%).
+ */
+function simulateEquityPath(trades, riskFrac) {
+    let eq = 1.0;
+    let peakEq = 1.0;
+    let maxDdPct = 0;
+    const open = [];
+    const settle = (cutoff) => {
+        open.sort((a, b) => a.exitTime - b.exitTime);
+        while (open.length && open[0].exitTime < cutoff) {
+            const d = open.shift();
+            eq = Math.max(0.01, eq + d.entryEq * riskFrac * d.r);
+            if (eq > peakEq) peakEq = eq;
+            const ddPct = peakEq > 0 ? ((peakEq - eq) / peakEq) * 100 : 0;
+            if (ddPct > maxDdPct) maxDdPct = ddPct;
+        }
+    };
+    const sorted = [...trades].sort((a, b) => (a.entryTime || 0) - (b.entryTime || 0));
+    for (const tr of sorted) {
+        settle(tr.entryTime || 0);
+        open.push({ exitTime: Number.isFinite(tr.exitTime) ? tr.exitTime : (tr.entryTime || 0), r: Number(tr.pnlR) || 0, entryEq: eq });
+    }
+    settle(Number.POSITIVE_INFINITY);
+    return { eq, maxDdPct };
+}
+
 function computeSegmentStats(trades, riskPct = 1.0) {
     let closed = 0;
     let wins = 0;
@@ -409,7 +437,6 @@ function computeSegmentStats(trades, riskPct = 1.0) {
     let peakR = 0;
     let maxDdR = 0;
     let eq = 1.0;
-    let peakEq = 1.0;
     let maxDdPct = 0;
     const riskFrac = Math.max(0.001, Number(riskPct) / 100);
 
@@ -432,11 +459,10 @@ function computeSegmentStats(trades, riskPct = 1.0) {
         const ddR = peakR - cumR;
         if (ddR > maxDdR) maxDdR = ddR;
 
-        eq = Math.max(0.01, eq * (1 + riskFrac * r));
-        if (eq > peakEq) peakEq = eq;
-        const ddPct = peakEq > 0 ? ((peakEq - eq) / peakEq) * 100 : 0;
-        if (ddPct > maxDdPct) maxDdPct = ddPct;
     }
+    const path = simulateEquityPath(trades, riskFrac);
+    eq = path.eq;
+    maxDdPct = path.maxDdPct;
 
     const winRate = closed > 0 ? Math.round((wins / closed) * 100) : 0;
     const profitFactor = grossLossR > 0
@@ -511,6 +537,8 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
     // 1) Tüm sembollerdeki kapanmış gerçek işlemleri kronolojik havuzda topla
     const pool = [];
     let skippedByRegime = 0;
+    // PB2: Kalkan açıkken endeks rejimi bilinmediği için (veri yok / EMA henüz oluşmamış) filtrelenmeden geçen işlemler
+    let uncoveredByRegime = 0;
     let skippedByVix = 0;
     let skippedByQuality = 0;
     let skippedByVolume = 0;
@@ -541,6 +569,12 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             if (minVolRatio > 0 && (!Number.isFinite(volVal) || volVal < minVolRatio)) {
                 skippedByVolume++;
                 continue;
+            }
+
+            if (regimeGate !== 'off') {
+                const regPtCov = timeline && timeline.length ? lookupRegimeAtTime(timeline, entryTime) : null;
+                if (!regPtCov) uncoveredByRegime++;
+                else if (regimeGate === 'strict' && (tr.dir || 'bull') === 'bull' && regPtCov.above200 === null) uncoveredByRegime++;
             }
 
             if (regimeGate === 'flexible' && timeline && timeline.length) {
@@ -640,9 +674,11 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
 
     const settleClosedUpTo = (cutoffTime) => {
         active.sort((a, b) => a.exitTime - b.exitTime);
-        while (active.length > 0 && active[0].exitTime <= cutoffTime) {
+        // PB4: exitTime çıkış mumunun açılış damgası; o mumun açılışında giren işlem için pozisyon hâlâ açık sayılır
+        while (active.length > 0 && active[0].exitTime < cutoffTime) {
             const done = active.shift();
-            equity = Math.max(1, equity * (1 + riskFrac * done.pnlR));
+            // PB5: risk, pozisyonun açıldığı andaki bakiyenin yüzdesidir (eşzamanlı pozisyonlarda kapanış sırası sonucu değiştirmez)
+            equity = Math.max(1, equity + done.entryEquity * riskFrac * done.pnlR);
             if (equity > peakEquity) peakEquity = equity;
             const ddPct = peakEquity > 0 ? ((peakEquity - equity) / peakEquity) * 100 : 0;
             if (ddPct > maxDrawdownPct) maxDrawdownPct = ddPct;
@@ -678,10 +714,10 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
                 continue;
             }
         }
-        active.push({ symbol: tr.symbol, sectorEtf: tr.sectorEtf, exitTime: tr.exitTime, pnlR: tr.pnlR });
+        active.push({ symbol: tr.symbol, sectorEtf: tr.sectorEtf, exitTime: tr.exitTime, pnlR: tr.pnlR, entryEquity: equity });
         taken.push(tr);
     }
-    settleClosedUpTo(Number.MAX_SAFE_INTEGER);
+    settleClosedUpTo(Number.POSITIVE_INFINITY);
 
     // 3) Genel portföy özet metrikleri
     const overall = computeSegmentStats(taken, riskPct);
@@ -691,7 +727,8 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         ? Number((totalReturnPct / maxDrawdownPct).toFixed(2))
         : (totalReturnPct > 0 ? 9.99 : 0);
 
-    // 4) Walk-Forward (İlk %50 Gözlem vs Son %50 İleri Test / Out-of-Sample)
+    // 4) İlk %50 / Son %50 zaman dilimi tutarlılığı (PB6: parametre ilk yarıda öğrenilmediği için gerçek bir
+    //    ileri test / örneklem dışı test değildir; filtreler tüm dönem görülerek seçilir)
     const splitIdx = Math.floor(taken.length / 2);
     const isTrades = taken.slice(0, splitIdx);
     const oosTrades = taken.slice(splitIdx);
@@ -704,28 +741,28 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
             code: 'low_sample',
             label: 'ℹ️ Yetersiz Örneklem',
             tone: 'amber',
-            reason: `Sağlam Walk-Forward kıyaslaması için en az 16 portföy işlemi gerekir (şu an ${taken.length}).`
+            reason: `Sağlam ilk/son yarı kıyaslaması için en az 16 portföy işlemi gerekir (şu an ${taken.length}).`
         };
     } else if (outOfSample.profitFactor >= 1.25 && outOfSample.netR > 0) {
         stability = {
             code: 'robust',
-            label: '✅ Tutarlı (İleri Test Onaylı)',
+            label: '✅ Son Yarıda Tutarlı',
             tone: 'emerald',
-            reason: `Son %50 ileri testte PF ${outOfSample.profitFactor.toFixed(2)} ve ${outOfSample.netR >= 0 ? '+' : ''}${outOfSample.netR.toFixed(1)}R ile avantajını korudu.`
+            reason: `Son %50 dilimde PF ${outOfSample.profitFactor.toFixed(2)} ve ${outOfSample.netR >= 0 ? '+' : ''}${outOfSample.netR.toFixed(1)}R ile avantajını korudu.`
         };
     } else if (outOfSample.profitFactor >= 1.0 && outOfSample.netR >= 0) {
         stability = {
             code: 'regime_sensitive',
             label: '⚠️ Rejim Hassasiyeti',
             tone: 'amber',
-            reason: `Son %50 ileri test pozitif ama zayıflamış (PF ${outOfSample.profitFactor.toFixed(2)}). Sıkı filtre (80+ / taze kırılım) önerilir.`
+            reason: `Son %50 dilim pozitif ama zayıflamış (PF ${outOfSample.profitFactor.toFixed(2)}). Sıkı filtre (80+ / taze kırılım) önerilir.`
         };
     } else {
         stability = {
             code: 'weak_oos',
-            label: '❌ İleri Testte Zayıf',
+            label: '❌ Son Yarıda Zayıf',
             tone: 'rose',
-            reason: `Son %50 ileri test negatif (${outOfSample.netR.toFixed(1)}R, PF ${outOfSample.profitFactor.toFixed(2)}). Bu evren/zaman dilimi mevcut rejimde zorlanıyor.`
+            reason: `Son %50 dilim negatif (${outOfSample.netR.toFixed(1)}R, PF ${outOfSample.profitFactor.toFixed(2)}). Bu evren/zaman dilimi mevcut rejimde zorlanıyor.`
         };
     }
 
@@ -900,6 +937,8 @@ export function simulatePortfolioWalkForward(entries = [], options = {}) {
         totalPoolTrades: pool.length,
         takenTrades: taken.length,
         skippedByRegime,
+        uncoveredByRegime,
+        regimeBenchmarkMissing: regimeGate !== 'off' && usedBenchArr.length === 0,
         skippedByVix,
         skippedByQuality,
         skippedByVolume,
@@ -1000,13 +1039,16 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
             ? 'Supertrend (10,3) Koşucu (%20 TP1 / %80 Takip)'
             : 'Sabit TP2';
     const capLbl = sim.config.maxConcurrent > 0 ? `Maks. ${sim.config.maxConcurrent} eşzamanlı` : 'Sınırsız';
-    const regLbl = sim.config.regimeGate === 'flexible'
-        ? `🛡️ Esnek Kalkan (${(sim.benchmarkSymbols || []).join(', ') || 'SPY'}>EMA50 & VIX<30/EMA20)`
-        : sim.config.regimeGate === 'strict'
-            ? `🛡️ Sıkı (EMA50+200: ${(sim.benchmarkSymbols || []).join(', ') || 'Endeks'})`
-            : sim.config.regimeGate === 'ema50'
-                ? `🛡️ EMA50 Uyumu (${(sim.benchmarkSymbols || []).join(', ') || 'Endeks'})`
-                : 'Kapalı';
+    const benchNames = (sim.benchmarkSymbols || []).join(', ');
+    const regLbl = sim.config.regimeGate !== 'off' && sim.regimeBenchmarkMissing
+        ? '⚠ Endeks verisi yok — kalkan uygulanmadı'
+        : sim.config.regimeGate === 'flexible'
+            ? `🛡️ Esnek Kalkan (${benchNames}>EMA50 & VIX<30/EMA20)`
+            : sim.config.regimeGate === 'strict'
+                ? `🛡️ Sıkı (EMA50+200: ${benchNames})`
+                : sim.config.regimeGate === 'ema50'
+                    ? `🛡️ EMA50 Uyumu (${benchNames})`
+                    : 'Kapalı';
     const vixLbl = sim.config.vixMax > 0 ? `VIX < ${sim.config.vixMax}` : 'Kapalı';
     const volLbl = sim.config.minVolRatio > 0 ? `≥ ${sim.config.minVolRatio}x` : 'Tümü';
     const dirLbl = sim.config.dirFilter === 'bull' ? 'Sadece Long' : sim.config.dirFilter === 'bear' ? 'Sadece Short' : 'Long + Short';
@@ -1016,6 +1058,7 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
 
     const skipParts = [];
     if (sim.skippedByRegime > 0) skipParts.push(`${sim.skippedByRegime} rejim kalkanı`);
+    if (sim.uncoveredByRegime > 0) skipParts.push(`${sim.uncoveredByRegime} işlem rejim verisi olmadan geçti`);
     if (sim.skippedByVix > 0) skipParts.push(`${sim.skippedByVix} VIX kalkanı`);
     if (sim.skippedByVolume > 0) skipParts.push(`${sim.skippedByVolume} düşük hacim`);
     if (sim.skippedByQuality > 0) skipParts.push(`${sim.skippedByQuality} kalite altı`);
@@ -1051,11 +1094,11 @@ export function formatPortfolioReportMarkdown(sim, meta = {}) {
 
     lines.push(
         ``,
-        `### 🔬 Walk-Forward Doğrulaması (${sim.walkForward.stability.label})`,
+        `### 🔬 İlk / Son Yarı Tutarlılığı (${sim.walkForward.stability.label})`,
         `| Dönem | Tarih | İşlem | İsabet | PF | Net R | Getiri | Maks DD |`,
         `|---|---|---:|---:|---:|---:|---:|---:|`,
         `| İlk %50 (Gözlem) | ${sim.walkForward.inSample.startDate} → ${sim.walkForward.inSample.endDate} | ${sim.walkForward.inSample.closed} | %${sim.walkForward.inSample.winRate} | ${pfTxt(sim.walkForward.inSample.profitFactor)} | ${sgn(sim.walkForward.inSample.netR)}R | ${sgn(sim.walkForward.inSample.returnPct)}% | -%${sim.walkForward.inSample.maxDrawdownPct} |`,
-        `| Son %50 (İleri Test) | ${sim.walkForward.outOfSample.startDate} → ${sim.walkForward.outOfSample.endDate} | ${sim.walkForward.outOfSample.closed} | %${sim.walkForward.outOfSample.winRate} | ${pfTxt(sim.walkForward.outOfSample.profitFactor)} | ${sgn(sim.walkForward.outOfSample.netR)}R | ${sgn(sim.walkForward.outOfSample.returnPct)}% | -%${sim.walkForward.outOfSample.maxDrawdownPct} |`
+        `| Son %50 (zaman dilimi) | ${sim.walkForward.outOfSample.startDate} → ${sim.walkForward.outOfSample.endDate} | ${sim.walkForward.outOfSample.closed} | %${sim.walkForward.outOfSample.winRate} | ${pfTxt(sim.walkForward.outOfSample.profitFactor)} | ${sgn(sim.walkForward.outOfSample.netR)}R | ${sgn(sim.walkForward.outOfSample.returnPct)}% | -%${sim.walkForward.outOfSample.maxDrawdownPct} |`
     );
 
     if (sim.annual && sim.annual.length) {

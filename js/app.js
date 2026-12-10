@@ -2500,7 +2500,7 @@ export function renderBatchBacktestReport() {
             : 'px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400 hover:text-white';
         const benchTag = (pSim.benchmarkSymbols && pSim.benchmarkSymbols.length)
             ? pSim.benchmarkSymbols.join(', ')
-            : (hasBenchTimelines ? Object.keys(benchTimelines).join(', ') : '');
+            : (pSim.regimeBenchmarkMissing ? '⚠ endeks verisi yok' : (hasBenchTimelines ? Object.keys(benchTimelines).join(', ') : ''));
 
         const controlsHtml = `
             <div class="space-y-1.5 text-[10px]">
@@ -2614,6 +2614,7 @@ export function renderBatchBacktestReport() {
 
             const skipParts = [];
             if (pSim.skippedByRegime > 0) skipParts.push(`${pSim.skippedByRegime} rejim`);
+            if (pSim.uncoveredByRegime > 0) skipParts.push(`${pSim.uncoveredByRegime} rejimsiz geçti`);
             if (pSim.skippedByVolume > 0) skipParts.push(`${pSim.skippedByVolume} hacim`);
             if (pSim.skippedBySectorCap > 0) skipParts.push(`${pSim.skippedBySectorCap} sektör`);
             skipParts.push(`${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`);
@@ -2675,7 +2676,7 @@ export function renderBatchBacktestReport() {
                             <div class="text-[10px] font-mono text-slate-400">${skipLabel}</div>
                         </div>
                         <div class="p-2 rounded-lg bg-card/80 border border-borderc col-span-2 sm:col-span-1">
-                            <div class="text-[10px] text-slate-400">İleri Test (Son %50)</div>
+                            <div class="text-[10px] text-slate-400" title="Zaman bölmesi; parametreler ilk yarıda öğrenilmediği için gerçek ileri test değildir">Son %50 Dilim</div>
                             <div class="font-mono font-extrabold text-sm ${pfColor(oosSeg.profitFactor)} tabular-nums">PF ${pfFmt(oosSeg.profitFactor)}</div>
                             <div class="text-[10px] font-mono ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)} • ${pctFmt(oosSeg.returnPct)}</div>
                         </div>
@@ -2693,7 +2694,7 @@ export function renderBatchBacktestReport() {
 
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
                         <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
-                            <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">🔬 Walk-Forward (İlk %50 Gözlem vs Son %50 İleri Test)</div>
+                            <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">🔬 İlk %50 / Son %50 Tutarlılığı (zaman bölmesi — filtreler tüm dönem görülerek seçildiği için gerçek ileri test değildir)</div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-[10px]">
                                     <thead class="text-slate-400 font-mono">
@@ -2716,7 +2717,7 @@ export function renderBatchBacktestReport() {
                                             <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${isSeg.maxDrawdownPct}</td>
                                         </tr>
                                         <tr class="border-t border-borderc/60 bg-sky-500/5">
-                                            <td class="py-1 px-2 font-bold text-sky-200">Son %50 (OOS) <span class="text-[9px] text-slate-400 font-mono block">${escHtml(oosSeg.startDate)} → ${escHtml(oosSeg.endDate)}</span></td>
+                                            <td class="py-1 px-2 font-bold text-sky-200">Son %50 <span class="text-[9px] text-slate-400 font-mono block">${escHtml(oosSeg.startDate)} → ${escHtml(oosSeg.endDate)}</span></td>
                                             <td class="py-1 px-1.5 text-right font-mono">${oosSeg.closed}</td>
                                             <td class="py-1 px-1.5 text-right font-mono">%${oosSeg.winRate}</td>
                                             <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(oosSeg.profitFactor)}">${pfFmt(oosSeg.profitFactor)}</td>
