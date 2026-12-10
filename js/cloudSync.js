@@ -17,13 +17,13 @@ import {
     collection,
     query,
     where,
-    limit,
     getDoc,
     getDocs,
     setDoc,
     updateDoc,
     deleteDoc,
     onSnapshot,
+    runTransaction,
     serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
@@ -37,9 +37,12 @@ import {
     cloudDocToLocalJournal,
     buildJournalUpdatePatch,
     mergeJournalLists,
+    mergePendingLocalJournal,
     mergeSettingsWithCloud,
     sanitizeSignalId,
     mergeAuditLists,
+    threeWayMergeAudit,
+    threeWayMergeDrawings,
     sanitizeAuditCloudPayload,
     parseAuditCloudPayload,
     parsePatternReportCloudPayload,
@@ -65,6 +68,12 @@ export const OperationType = Object.freeze({
 });
 
 const STORAGE_CLOUD_SYNC_META_KEY = 'fta_cloud_sync_meta_v1';
+// Buluta yazılamamış günlük kayıtlarının kimlikleri (uid bazlı, kalıcı): birleştirme ve canlı
+// dinleyici bunları "başka cihazda silinmiş" sayıp atmaz; açılışta yeniden yüklenir.
+const STORAGE_PENDING_JOURNAL_KEY = 'fta_cloud_pending_journal_v1';
+// Üç yönlü birleştirme tabanlarının kalıcı kopyası (uid bazlı): ayarlar (tam), öz-denetim (yalnız
+// kimlikler), çizimler (tam). Açılışta "bulut her zaman kazanır" yerine birleştirme yapılabilsin (S4).
+const STORAGE_SYNC_BASES_KEY = 'fta_cloud_sync_bases_v1';
 
 let app = null;
 let db = null;
@@ -96,6 +105,54 @@ let currentDetail = '';
 let lastSyncedSettingsFp = '';
 let lastSyncedAuditFp = '';
 let lastSyncedDrawingsFp = '';
+// Üç yönlü birleştirme tabanı: bu cihazın son gördüğü/yazdığı bulut durumu (S3). null = bilinmiyor.
+let auditBase = null;
+let drawingsBase = null;
+let settingsBase = null;
+
+function readSyncBases(uid) {
+    if (!uid) return {};
+    try {
+        const all = JSON.parse(localStorage.getItem(STORAGE_SYNC_BASES_KEY) || '{}');
+        const mine = all && typeof all === 'object' ? all[uid] : null;
+        return mine && typeof mine === 'object' ? mine : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function persistSyncBase(field, value) {
+    const uid = currentUser && currentUser.uid;
+    if (!uid) return;
+    try {
+        const all = JSON.parse(localStorage.getItem(STORAGE_SYNC_BASES_KEY) || '{}') || {};
+        const mine = all[uid] && typeof all[uid] === 'object' ? all[uid] : {};
+        if (value === null || value === undefined) delete mine[field];
+        else mine[field] = value;
+        all[uid] = mine;
+        localStorage.setItem(STORAGE_SYNC_BASES_KEY, JSON.stringify(all));
+    } catch (e) { /* localStorage erişilemez / dolu olabilir: taban yalnız bellekte kalır */ }
+}
+
+function setAuditBase(records) {
+    auditBase = Array.isArray(records) ? records : null;
+    persistSyncBase('auditIds', auditBase ? auditBase.filter(r => r && r.id).map(r => String(r.id)) : null);
+}
+
+function setDrawingsBase(map) {
+    drawingsBase = map && typeof map === 'object' ? map : null;
+    persistSyncBase('drawings', drawingsBase);
+}
+
+function setSettingsBase(settings) {
+    settingsBase = settings && typeof settings === 'object' ? JSON.parse(settingsFingerprint(settings)) : null;
+    persistSyncBase('settings', settingsBase);
+}
+
+// Kalıcı kimlik listesinden üç yönlü birleştirme için taban kayıtları (yalnız kimlik kullanılır)
+function auditBaseFromIds(ids) {
+    return Array.isArray(ids) ? ids.map(id => ({ id: String(id), symbol: '_' })) : null;
+}
 let cloudJournalCache = new Map();
 let callbacks = null;
 
@@ -112,6 +169,34 @@ function trackPendingOp(promise) {
     pendingOps.add(promise);
     promise.finally(() => pendingOps.delete(promise));
     return promise;
+}
+
+function readPendingJournalStore() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_PENDING_JOURNAL_KEY) || '{}');
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function getPendingJournalUploads(uid) {
+    if (!uid) return [];
+    const ids = readPendingJournalStore()[uid];
+    return Array.isArray(ids) ? ids.map(String) : [];
+}
+
+function updatePendingJournalUploads(uid, addIds = [], removeIds = []) {
+    if (!uid) return;
+    try {
+        const store = readPendingJournalStore();
+        const set = new Set(Array.isArray(store[uid]) ? store[uid].map(String) : []);
+        for (const id of addIds) if (id) set.add(String(id));
+        for (const id of removeIds) if (id) set.delete(String(id));
+        if (set.size) store[uid] = [...set].slice(-200);
+        else delete store[uid];
+        localStorage.setItem(STORAGE_PENDING_JOURNAL_KEY, JSON.stringify(store));
+    } catch (e) { /* localStorage erişilemez olabilir */ }
 }
 
 function getDeviceSyncMeta(uid) {
@@ -294,7 +379,10 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     }
 
     const localSettings = callbacks && callbacks.getLocalSettings ? callbacks.getLocalSettings() : {};
-    const mergedSet = mergeSettingsWithCloud(localSettings, cloudSettings);
+    const persistedBases = readSyncBases(uid);
+    // Kalıcı taban varsa ayarlar alan bazında üç yönlü birleştirilir (S4); yoksa bulut kazanır.
+    settingsBase = persistedBases.settings && typeof persistedBases.settings === 'object' ? persistedBases.settings : null;
+    const mergedSet = mergeSettingsWithCloud(localSettings, cloudSettings, settingsBase);
 
     if (mergedSet.shouldUploadInitial) {
         const clean = sanitizeSettingsPayload(mergedSet.resolved, uid);
@@ -305,6 +393,7 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
                 updatedAt: serverTimestamp()
             });
             lastSyncedSettingsFp = settingsFingerprint(clean);
+            setSettingsBase(clean);
         } catch (err) {
             if (isPermDenied(err)) {
                 needsRulesUpgrade = true;
@@ -315,12 +404,14 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
                     updatedAt: serverTimestamp()
                 });
                 lastSyncedSettingsFp = settingsFingerprint(clean);
+                setSettingsBase(clean);
             } else {
                 handleFirestoreError(err, OperationType.CREATE, userPath);
             }
         }
     } else {
         lastSyncedSettingsFp = settingsFingerprint(mergedSet.resolved);
+        setSettingsBase(cloudSettings);
         if (callbacks && callbacks.applyCloudSettings) {
             callbacks.applyCloudSettings(mergedSet.resolved);
         }
@@ -328,6 +419,7 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             const clean = sanitizeSettingsPayload(mergedSet.resolved, uid);
             try {
                 await writeSettingsUpdateWithFallback(userRef, clean);
+                setSettingsBase(clean);
             } catch (err) {
                 handleFirestoreError(err, OperationType.UPDATE, userPath);
             }
@@ -339,10 +431,12 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     // 2. Sinyal Günlüğü eşitleme:
     // İlk kez bağlanan cihazda yerel kayıtlar buluta taşınır; önceden bağlanmış cihazda
     // bulut tek gerçek kaynaktır (başka cihazda silinen kayıtlar asla diriltilmez).
+    // Sorguda limit YOK: Firestore sıralamasız sorguyu belge kimliğine göre artan döndürür ve
+    // kimlikler zaman damgasıyla başladığından limit en ESKİ kayıtları getirirdi. Bulut,
+    // MAX_JOURNAL_ITEMS sınırında budandığı için tüm koleksiyonu okumak küçük kalır.
     const journalQuery = query(
         collection(db, 'users', uid, 'journal'),
-        where('ownerId', '==', uid),
-        limit(100)
+        where('ownerId', '==', uid)
     );
 
     // Açılış sırasında (workspaceReady olmadan önce) kuyruğa alınmış silme/eklemeleri önce uygula
@@ -365,7 +459,9 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (!clean) continue;
             try {
                 await writeJournalDocWithFallback(uid, clean);
+                updatePendingJournalUploads(uid, [], [clean.id]);
             } catch (err) {
+                updatePendingJournalUploads(uid, [clean.id]);
                 lastSyncError = `Kayıt hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
             }
         }
@@ -389,12 +485,24 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     }
 
     const localJournal = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
-    const { merged, localOnlyToUpload, localAheadToUpdate } = mergeJournalLists(
+    const { merged, localOnlyToUpload, localAheadToUpdate, cloudOverflowToDelete } = mergeJournalLists(
         localJournal,
         cloudJournalItems,
         MAX_JOURNAL_ITEMS,
-        { authoritativeCloud, lastCloudSyncAt: syncMeta.lastSyncedAt }
+        { authoritativeCloud, lastCloudSyncAt: syncMeta.lastSyncedAt, pendingUploadIds: getPendingJournalUploads(uid) }
     );
+
+    // Sınırın dışında kalan eski bulut kayıtlarını buda (hiçbir cihazda görünmüyorlar)
+    if (Array.isArray(cloudOverflowToDelete) && cloudOverflowToDelete.length) {
+        for (const oldId of cloudOverflowToDelete) {
+            try {
+                await deleteDoc(doc(db, 'users', uid, 'journal', oldId));
+                cloudJournalCache.delete(oldId);
+            } catch (err) {
+                console.warn('[CloudSync] journal prune skipped:', oldId, err);
+            }
+        }
+    }
 
     if (localOnlyToUpload.length) {
         for (const item of localOnlyToUpload) {
@@ -402,7 +510,9 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (!clean) continue;
             try {
                 await writeJournalDocWithFallback(uid, clean);
+                updatePendingJournalUploads(uid, [], [clean.id]);
             } catch (err) {
+                updatePendingJournalUploads(uid, [clean.id]);
                 lastSyncError = `Günlük yazma (${clean.symbol}): ${formatCloudErrShort(err)}`;
                 console.warn('[CloudSync] journal upload skipped:', clean.id, err);
             }
@@ -437,6 +547,7 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     const auditRef = doc(db, 'users', uid, 'appdata', 'self_audit');
     const drawingsRef = doc(db, 'users', uid, 'appdata', 'drawings');
     let appDataSupported = true;
+    const deferredAppdataUploads = { audit: false, drawings: false };
 
     try {
         const [aSnap, dSnap] = await Promise.all([getDoc(auditRef), getDoc(drawingsRef)]);
@@ -445,9 +556,14 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         const localAudit = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
         const localPatternReport = callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null;
 
-        const resolvedAudit = (authoritativeCloud && aSnap.exists())
-            ? cloudAudit
-            : mergeAuditLists(localAudit, cloudAudit);
+        // Kalıcı taban varsa kapanış/çevrimdışı değişiklikleri korumak için üç yönlü birleştir (S4)
+        const persistedAuditBase = auditBaseFromIds(persistedBases.auditIds);
+        const auditThreeWay = Boolean(authoritativeCloud && aSnap.exists() && persistedAuditBase);
+        const resolvedAudit = auditThreeWay
+            ? threeWayMergeAudit(persistedAuditBase, localAudit, cloudAudit)
+            : (authoritativeCloud && aSnap.exists())
+                ? cloudAudit
+                : mergeAuditLists(localAudit, cloudAudit);
         const resolvedPatternReport = mergePatternReportStores(localPatternReport, cloudPatternReport);
 
         const cloudPrFp = patternReportStoreFingerprint(cloudPatternReport);
@@ -455,7 +571,11 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         const cloudCombinedFp = auditFingerprint(cloudAudit, cloudPrFp);
         const resolvedCombinedFp = auditFingerprint(resolvedAudit, resolvedPrFp);
 
-        lastSyncedAuditFp = resolvedCombinedFp;
+        // Üç yönlü durumda fark işlemli yazımla gönderilir (aşağıda); o yüzden "eşitlenen" = bulut
+        lastSyncedAuditFp = auditThreeWay ? cloudCombinedFp : resolvedCombinedFp;
+        if (auditThreeWay && auditFingerprint(resolvedAudit) !== auditFingerprint(cloudAudit)) {
+            deferredAppdataUploads.audit = true;
+        }
         if (callbacks && callbacks.applyCloudAudit) {
             callbacks.applyCloudAudit(resolvedAudit);
         }
@@ -466,26 +586,39 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             (!authoritativeCloud && resolvedAudit.length && auditFingerprint(resolvedAudit) !== auditFingerprint(cloudAudit)) ||
             (!isPatternReportStoreEmpty(resolvedPatternReport) && resolvedPrFp !== cloudPrFp)
         );
+        setAuditBase(aSnap.exists() ? cloudAudit : null);
         if (shouldUploadAuditEnvelope && resolvedCombinedFp !== cloudCombinedFp) {
             const cleanAud = sanitizeAuditCloudPayload(resolvedAudit, uid, resolvedPatternReport);
             if (cleanAud) {
                 await setDoc(auditRef, { ...cleanAud, updatedAt: serverTimestamp() });
+                setAuditBase(resolvedAudit);
             }
         }
 
         const cloudDraw = dSnap.exists() ? parseDrawingsCloudPayload(dSnap.data()) : {};
         const localDraw = callbacks && callbacks.getLocalDrawings ? callbacks.getLocalDrawings() : {};
-        const resolvedDraw = (authoritativeCloud && dSnap.exists())
-            ? cloudDraw
-            : mergeDrawingsMaps(localDraw, cloudDraw);
-        lastSyncedDrawingsFp = drawingsFingerprint(resolvedDraw);
+        const persistedDrawBase = persistedBases.drawings && typeof persistedBases.drawings === 'object'
+            ? persistedBases.drawings
+            : null;
+        const drawThreeWay = Boolean(authoritativeCloud && dSnap.exists() && persistedDrawBase);
+        const resolvedDraw = drawThreeWay
+            ? threeWayMergeDrawings(persistedDrawBase, localDraw, cloudDraw)
+            : (authoritativeCloud && dSnap.exists())
+                ? cloudDraw
+                : mergeDrawingsMaps(localDraw, cloudDraw);
+        lastSyncedDrawingsFp = drawThreeWay ? drawingsFingerprint(cloudDraw) : drawingsFingerprint(resolvedDraw);
+        if (drawThreeWay && drawingsFingerprint(resolvedDraw) !== drawingsFingerprint(cloudDraw)) {
+            deferredAppdataUploads.drawings = true;
+        }
         if (callbacks && callbacks.applyCloudDrawings) {
             callbacks.applyCloudDrawings(resolvedDraw);
         }
+        setDrawingsBase(dSnap.exists() ? cloudDraw : null);
         if (!authoritativeCloud && Object.keys(resolvedDraw).length && drawingsFingerprint(resolvedDraw) !== drawingsFingerprint(cloudDraw)) {
             const cleanDraw = sanitizeDrawingsCloudPayload(resolvedDraw, uid);
             if (cleanDraw) {
                 await setDoc(drawingsRef, { ...cleanDraw, updatedAt: serverTimestamp() });
+                setDrawingsBase(resolvedDraw);
             }
         }
     } catch (err) {
@@ -505,8 +638,17 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         if (fp === lastSyncedSettingsFp) return;
         lastSyncedSettingsFp = fp;
         markDeviceSynced(uid);
+        // Bu cihazın henüz gönderilmemiş ayar değişikliklerini koruyarak uygula (S4)
+        const localNow = callbacks && callbacks.getLocalSettings ? callbacks.getLocalSettings() : null;
+        const mergedSettings = (settingsBase && localNow)
+            ? mergeSettingsWithCloud(localNow, data, settingsBase).resolved
+            : data;
+        setSettingsBase(data);
         if (callbacks && callbacks.applyCloudSettings) {
-            callbacks.applyCloudSettings(data);
+            callbacks.applyCloudSettings(mergedSettings);
+        }
+        if (settingsFingerprint(mergedSettings) !== fp) {
+            scheduleSettingsSync(mergedSettings);
         }
     }, err => {
         try {
@@ -527,11 +669,19 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
                 nextMap.set(localFmt.id, localFmt);
             }
         });
-        nextList.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
         cloudJournalCache = nextMap;
         markDeviceSynced(uid);
+        // Buluta henüz yazılamamış yerel kayıtları bulut listesiyle değiştirirken düşürme
+        const localNow = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
+        const { list: mergedLive, confirmedIds } = mergePendingLocalJournal(
+            nextList,
+            localNow,
+            getPendingJournalUploads(uid),
+            MAX_JOURNAL_ITEMS
+        );
+        if (confirmedIds.length) updatePendingJournalUploads(uid, [], confirmedIds);
         if (callbacks && callbacks.applyCloudJournal) {
-            callbacks.applyCloudJournal(nextList.slice(0, MAX_JOURNAL_ITEMS));
+            callbacks.applyCloudJournal(mergedLive);
         }
         emitCountsRefresh();
     }, err => {
@@ -558,8 +708,15 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (fp === lastSyncedAuditFp) return;
             lastSyncedAuditFp = fp;
             markDeviceSynced(uid);
+            // Bu cihazın henüz yazılmamış değişikliklerini koruyarak uygula (S3)
+            const localAuditNow = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : [];
+            const mergedAudit = threeWayMergeAudit(auditBase, localAuditNow, cloudAudit);
+            setAuditBase(cloudAudit);
             if (callbacks && callbacks.applyCloudAudit) {
-                callbacks.applyCloudAudit(cloudAudit);
+                callbacks.applyCloudAudit(mergedAudit);
+            }
+            if (auditFingerprint(mergedAudit) !== auditFingerprint(cloudAudit)) {
+                scheduleAuditSync(mergedAudit);
             }
             if (cloudPatternReport && callbacks && callbacks.applyCloudPatternReport) {
                 callbacks.applyCloudPatternReport(mergedPatternReport);
@@ -573,10 +730,25 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (fp === lastSyncedDrawingsFp) return;
             lastSyncedDrawingsFp = fp;
             markDeviceSynced(uid);
+            // Bu cihazın henüz yazılmamış çizim değişikliklerini koruyarak uygula (S3)
+            const localDrawNow = callbacks && callbacks.getLocalDrawings ? callbacks.getLocalDrawings() : {};
+            const mergedDraw = threeWayMergeDrawings(drawingsBase, localDrawNow, cloudDraw);
+            setDrawingsBase(cloudDraw);
             if (callbacks && callbacks.applyCloudDrawings) {
-                callbacks.applyCloudDrawings(cloudDraw);
+                callbacks.applyCloudDrawings(mergedDraw);
+            }
+            if (drawingsFingerprint(mergedDraw) !== fp) {
+                scheduleDrawingsSync(mergedDraw);
             }
         }, () => {});
+    }
+
+    // Açılışta üç yönlü birleştirmeyle ortaya çıkan yerel farkları işlemli yazımla gönder (S4)
+    if (appDataSupported && deferredAppdataUploads.audit && callbacks && callbacks.getLocalAudit) {
+        scheduleAuditSync(callbacks.getLocalAudit());
+    }
+    if (appDataSupported && deferredAppdataUploads.drawings && callbacks && callbacks.getLocalDrawings) {
+        scheduleDrawingsSync(callbacks.getLocalDrawings());
     }
 
     emitStatus('synced', needsRulesUpgrade ? 'Eşitlendi (Öz-Denetim için kural güncellemesi bekleniyor)' : 'Tüm cihazlarla tam senkron');
@@ -755,6 +927,7 @@ async function commitSettingsSync(localSettings) {
     try {
         await writeSettingsUpdateWithFallback(doc(db, 'users', uid), clean);
         lastSyncedSettingsFp = nextFp;
+        setSettingsBase(clean);
         markDeviceSynced(uid);
     } catch (err) {
         if (callbacks && callbacks.onNotice) {
@@ -783,24 +956,43 @@ export function scheduleSettingsSync(localSettings) {
 
 async function commitAuditSync(records, patternReportOverride = undefined) {
     if (!isCloudSynced() || needsRulesUpgrade) return;
-    const safeRecords = Array.isArray(records)
-        ? records
-        : (callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : []);
+    // Zamanlama anındaki kopya yerine güncel yerel durumu kullan: arada canlı dinleyici uzak
+    // eklemeleri yerele uygulamış olabilir; eski kopya bunları "yerelde silinmiş" gösterirdi (S3).
+    const latestLocal = callbacks && callbacks.getLocalAudit ? callbacks.getLocalAudit() : null;
+    const safeRecords = Array.isArray(latestLocal) ? latestLocal : (Array.isArray(records) ? records : []);
     const patternReport = patternReportOverride !== undefined
         ? patternReportOverride
         : (callbacks && callbacks.getLocalPatternReport ? callbacks.getLocalPatternReport() : null);
     const uid = currentUser.uid;
-    const clean = sanitizeAuditCloudPayload(safeRecords, uid, patternReport);
-    if (!clean) return;
-    const nextFp = auditFingerprint(safeRecords, patternReportStoreFingerprint(patternReport));
-    if (nextFp === lastSyncedAuditFp) return;
+    const localFp = auditFingerprint(safeRecords, patternReportStoreFingerprint(patternReport));
+    if (localFp === lastSyncedAuditFp) return;
+    const auditRef = doc(db, 'users', uid, 'appdata', 'self_audit');
     try {
-        await setDoc(doc(db, 'users', uid, 'appdata', 'self_audit'), {
-            ...clean,
-            updatedAt: serverTimestamp()
+        // Tüm belgeyi körlemesine ezmek yerine güncel bulut durumuyla üç yönlü birleştir (S3).
+        // İşlem (transaction): okuma ile yazma arasında başka cihaz yazarsa işlem yeniden çalışır.
+        const result = await runTransaction(db, async tx => {
+            const remoteSnap = await tx.get(auditRef);
+            const remoteAudit = remoteSnap.exists() ? parseAuditCloudPayload(remoteSnap.data()) : [];
+            const remotePr = remoteSnap.exists() ? parsePatternReportCloudPayload(remoteSnap.data()) : null;
+            const merged = threeWayMergeAudit(remoteSnap.exists() ? auditBase : null, safeRecords, remoteAudit);
+            const mergedPrStore = remotePr ? mergePatternReportStores(patternReport, remotePr) : patternReport;
+            const cleanPayload = sanitizeAuditCloudPayload(merged, uid, mergedPrStore);
+            if (!cleanPayload) return null;
+            const fp = auditFingerprint(merged, patternReportStoreFingerprint(mergedPrStore));
+            const remoteFp = auditFingerprint(remoteAudit, patternReportStoreFingerprint(remotePr));
+            if (!remoteSnap.exists() || fp !== remoteFp) {
+                tx.set(auditRef, { ...cleanPayload, updatedAt: serverTimestamp() });
+            }
+            return { mergedRecords: merged, nextFp: fp };
         });
+        if (!result) return;
+        const { mergedRecords, nextFp } = result;
         lastSyncedAuditFp = nextFp;
+        setAuditBase(mergedRecords);
         markDeviceSynced(uid);
+        if (auditFingerprint(mergedRecords) !== auditFingerprint(safeRecords) && callbacks && callbacks.applyCloudAudit) {
+            callbacks.applyCloudAudit(mergedRecords);
+        }
     } catch (err) {
         if (isPermDenied(err)) {
             needsRulesUpgrade = true;
@@ -841,20 +1033,37 @@ export function schedulePatternReportSync(patternReportStore) {
     }, 600);
 }
 
-async function commitDrawingsSync(drawingsMap) {
-    if (!isCloudSynced() || needsRulesUpgrade || !drawingsMap) return;
+async function commitDrawingsSync(scheduledMap) {
+    if (!isCloudSynced() || needsRulesUpgrade || !scheduledMap) return;
+    // Güncel yerel çizimleri kullan (bkz. commitAuditSync notu)
+    const latestDraw = callbacks && callbacks.getLocalDrawings ? callbacks.getLocalDrawings() : null;
+    const drawingsMap = latestDraw && typeof latestDraw === 'object' ? latestDraw : scheduledMap;
     const uid = currentUser.uid;
-    const clean = sanitizeDrawingsCloudPayload(drawingsMap, uid);
-    if (!clean) return;
-    const nextFp = drawingsFingerprint(drawingsMap);
-    if (nextFp === lastSyncedDrawingsFp) return;
+    if (drawingsFingerprint(drawingsMap) === lastSyncedDrawingsFp) return;
+    const drawingsRef = doc(db, 'users', uid, 'appdata', 'drawings');
     try {
-        await setDoc(doc(db, 'users', uid, 'appdata', 'drawings'), {
-            ...clean,
-            updatedAt: serverTimestamp()
+        // Güncel bulut durumuyla üç yönlü birleştir; silinen çizimler dirilmez (S3).
+        // İşlem (transaction): okuma ile yazma arasında başka cihaz yazarsa işlem yeniden çalışır.
+        const result = await runTransaction(db, async tx => {
+            const remoteSnap = await tx.get(drawingsRef);
+            const remoteDraw = remoteSnap.exists() ? parseDrawingsCloudPayload(remoteSnap.data()) : {};
+            const merged = threeWayMergeDrawings(remoteSnap.exists() ? drawingsBase : null, drawingsMap, remoteDraw);
+            const cleanPayload = sanitizeDrawingsCloudPayload(merged, uid);
+            if (!cleanPayload) return null;
+            const fp = drawingsFingerprint(merged);
+            if (!remoteSnap.exists() || fp !== drawingsFingerprint(remoteDraw)) {
+                tx.set(drawingsRef, { ...cleanPayload, updatedAt: serverTimestamp() });
+            }
+            return { mergedDraw: merged, nextFp: fp };
         });
+        if (!result) return;
+        const { mergedDraw, nextFp } = result;
         lastSyncedDrawingsFp = nextFp;
+        setDrawingsBase(mergedDraw);
         markDeviceSynced(uid);
+        if (nextFp !== drawingsFingerprint(drawingsMap) && callbacks && callbacks.applyCloudDrawings) {
+            callbacks.applyCloudDrawings(mergedDraw);
+        }
     } catch (err) {
         if (isPermDenied(err)) {
             needsRulesUpgrade = true;
@@ -961,6 +1170,8 @@ export async function syncJournalCreate(entry) {
         if (rawId) {
             queuedJournalDeletes.delete(rawId);
             queuedJournalCreates.set(rawId, entry);
+            // Sekme eşitleme bitmeden kapanırsa kayıt sonraki açılışta da yüklensin
+            if (currentUser && currentUser.uid) updatePendingJournalUploads(currentUser.uid, [rawId]);
         }
         return;
     }
@@ -975,10 +1186,12 @@ export async function syncJournalCreate(entry) {
     return trackPendingOp((async () => {
         try {
             await writeJournalDocWithFallback(uid, clean);
+            updatePendingJournalUploads(uid, [], [clean.id]);
             lastSyncError = '';
             markDeviceSynced(uid);
             emitCountsRefresh();
         } catch (err) {
+            updatePendingJournalUploads(uid, [clean.id]);
             lastSyncError = `Kayıt hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
             emitCountsRefresh();
             if (callbacks && callbacks.onNotice) {
@@ -1023,6 +1236,7 @@ export async function syncJournalDelete(signalId) {
     if (!signalId) return;
     const cleanId = sanitizeSignalId(signalId);
     if (!cleanId) return;
+    if (currentUser && currentUser.uid) updatePendingJournalUploads(currentUser.uid, [], [cleanId]);
     if (!isCloudSynced()) {
         queuedJournalCreates.delete(cleanId);
         queuedJournalDeletes.add(cleanId);
@@ -1090,6 +1304,7 @@ export async function forcePushLocalToCloud() {
             const cleanSet = sanitizeSettingsPayload(localSettings, uid);
             await writeSettingsUpdateWithFallback(doc(db, 'users', uid), cleanSet);
             lastSyncedSettingsFp = settingsFingerprint(cleanSet);
+            setSettingsBase(cleanSet);
         }
 
         // 2. Takibe Alınan Sinyalleri (Journal) kesin eşitle
@@ -1102,8 +1317,7 @@ export async function forcePushLocalToCloud() {
 
         const journalQuery = query(
             collection(db, 'users', uid, 'journal'),
-            where('ownerId', '==', uid),
-            limit(100)
+            where('ownerId', '==', uid)
         );
         const jSnap = await getDocs(journalQuery);
         const existingCloudIds = new Set();
@@ -1132,6 +1346,7 @@ export async function forcePushLocalToCloud() {
             if (!existingCloudIds.has(id)) {
                 try {
                     await writeJournalDocWithFallback(uid, clean);
+                    updatePendingJournalUploads(uid, [], [id]);
                     uploaded++;
                 } catch (err) {
                     failed++;
@@ -1152,6 +1367,7 @@ export async function forcePushLocalToCloud() {
                         updatedAt: serverTimestamp()
                     });
                     lastSyncedAuditFp = auditFingerprint(localAudit, patternReportStoreFingerprint(localPatternReport));
+                    setAuditBase(localAudit);
                 }
             } catch (err) {
                 if (!isPermDenied(err)) {

@@ -36,7 +36,7 @@ import {
     buildTradePlan
 } from './tradePlanAndBacktest.js?v=20261209a7';
 import { buildForecastReport } from './forecastEngine.js?v=20261209a7';
-import { TF_SECONDS, getUpperTf } from './dataService.js?v=20261209a7';
+import { getUpperTf, isBarLive } from './dataService.js?v=20261209a7';
 import { isRadarItemActionable, resampleToUpperTf } from './radarUniverses.js?v=20261209a7';
 
 /**
@@ -114,9 +114,9 @@ export function prepareSignalContext(bars, opts = {}) {
     if (typeof opts.liveLastBar === 'boolean') {
         liveLastBar = opts.liveLastBar;
     } else {
-        const tfSec = TF_SECONDS[timeframe] || 86400;
+        // Seans kapanışını (16:00 ET) bilen canlılık tespiti (A2)
         const nowSec = Number.isFinite(opts.nowSec) ? opts.nowSec : Math.floor(Date.now() / 1000);
-        liveLastBar = (nowSec - bars[n - 1].time) < tfSec;
+        liveLastBar = isBarLive(bars[n - 1].time, timeframe, nowSec);
     }
 
     const pat = detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode, strictTouches);
@@ -134,7 +134,7 @@ export function prepareSignalContext(bars, opts = {}) {
         return ctx;
     }
 
-    const candle = detectCandleConfirm(bars, pat);
+    const candle = detectCandleConfirm(bars, pat, liveLastBar);
     const rsi = analyzeRSI(bars, opts.rsiPeriod);
 
     let dir = null;

@@ -4,10 +4,11 @@
 
 import { state } from '../appState.js?v=20261209a7';
 import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261209a7';
+import { MAX_JOURNAL_ITEMS, archiveDroppedJournal, trimJournalToMax } from '../cloudSyncUtils.js?v=20261209a7';
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a7';
 import { classifyAsset } from '../impactEngine.js?v=20261209a7';
-import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, journalStatusBadge, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, journalTrackBlockReason, replayJournalEntry, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $, showToast } from '../ui/dom.js?v=20261209a7';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a7';
 import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a7';
@@ -39,6 +40,30 @@ function saveJournalSnapshots() {
     } catch (e) { console.warn('[GunlukKartKaydi]', e); }
 }
 
+// Sınırdan düşen kapanmış kayıtların sonuç özeti (G4): isabet / net R istatistiği eski kayıtlar silinince değişmez
+const STORAGE_JOURNAL_ARCHIVE_KEY = 'fta_journal_archive_v1';
+
+function readJournalArchive() {
+    try {
+        const obj = JSON.parse(localStorage.getItem(STORAGE_JOURNAL_ARCHIVE_KEY) || 'null');
+        return obj && typeof obj === 'object' ? obj : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function addToJournalArchive(droppedItems) {
+    if (!droppedItems.length) return;
+    try {
+        localStorage.setItem(STORAGE_JOURNAL_ARCHIVE_KEY, JSON.stringify(archiveDroppedJournal(readJournalArchive(), droppedItems)));
+    } catch (e) { console.warn('[GunlukArsiv]', e); }
+}
+
+/** "Kapalıları temizle": kullanıcı geçmişi bilerek sildiğinde arşiv özeti de sıfırlanır */
+export function clearJournalArchive() {
+    try { localStorage.removeItem(STORAGE_JOURNAL_ARCHIVE_KEY); } catch (e) {}
+}
+
 export function loadJournal() {
     try {
         const raw = localStorage.getItem(STORAGE_JOURNAL_KEY);
@@ -64,7 +89,7 @@ export function saveJournal() {
 function updateJournalBadge() {
     const b = $('journalCountBadge');
     if (!b) return;
-    const openCount = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1').length;
+    const openCount = state.journal.filter(x => isJournalActiveStatus(x.status)).length;
     b.textContent = openCount > 0 ? `${openCount}/${state.journal.length}` : `${state.journal.length}`;
 }
 
@@ -72,7 +97,7 @@ export function renderTrackedSignalCards() {
     const grid = $('trackedCardsGrid');
     if (!grid) return;
 
-    const sum = calcJournalSummary(state.journal);
+    const sum = calcJournalSummary(state.journal, readJournalArchive());
     const badge = $('trackedCardsCountBadge');
     if (badge) {
         badge.textContent = sum.open > 0 ? `${sum.open} Açık / ${sum.total}` : `${sum.total}`;
@@ -91,8 +116,8 @@ export function renderTrackedSignalCards() {
     }
 
     const filtered = state.journal.filter(tr => {
-        if (state.trackedFilter === 'open') return tr.status === 'OPEN' || tr.status === 'TP1';
-        if (state.trackedFilter === 'closed') return tr.status !== 'OPEN' && tr.status !== 'TP1';
+        if (state.trackedFilter === 'open') return isJournalActiveStatus(tr.status);
+        if (state.trackedFilter === 'closed') return !isJournalActiveStatus(tr.status);
         return true;
     });
 
@@ -193,21 +218,9 @@ export function bindExpandedModalEvents(modal) {
 
 function evaluateJournalWithBars(item, bars) {
     if (!item || !Array.isArray(bars) || !bars.length) return item;
-    if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
-    const tfSec = TF_SECONDS[item.tf || '1d'] || 86400;
-    const createdSec = Math.floor(Number(item.createdAt || 0) / 1000);
-    const refSec = Math.floor(Number(item.updatedAt || item.createdAt || 0) / 1000);
-    const newerBars = createdSec > 0
-        ? bars.filter(b => b && Number(b.time) > createdSec && (Number(b.time) + tfSec) > refSec)
-        : (refSec > 0 ? bars.filter(b => b && (Number(b.time) + tfSec) > refSec) : []);
-    const seq = newerBars.length ? newerBars : [bars[bars.length - 1]];
-    let acc = item;
-    for (const b of seq) {
-        if (!b) continue;
-        acc = evaluateJournalEntry(acc, b.close, b.high, b.low, b.open);
-        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED') break;
-    }
-    return acc;
+    if (!isJournalActiveStatus(item.status)) return item;
+    // Takip anından itibaren tüm mumlar baştan değerlendirilir (aynı canlı mum tekrar gelse de sonuç değişmez)
+    return replayJournalEntry(item, bars, TF_SECONDS[item.tf || '1d'] || 86400);
 }
 
 export function syncJournalForActiveSymbol(sym, barsOrLastBar) {
@@ -217,7 +230,7 @@ export function syncJournalForActiveSymbol(sym, barsOrLastBar) {
     let changed = false;
     const updatedItems = [];
     state.journal = state.journal.map(item => {
-        if (item.symbol === sym && (item.status === 'OPEN' || item.status === 'TP1')) {
+        if (item.symbol === sym && isJournalActiveStatus(item.status)) {
             changed = true;
             const next = evaluateJournalWithBars(item, barsArr);
             updatedItems.push(next);
@@ -240,6 +253,11 @@ export function trackActiveSignal() {
         return;
     }
     const pl = a.plan;
+    const blockReason = journalTrackBlockReason(pl);
+    if (blockReason) {
+        showToast(blockReason, 'warn');
+        return;
+    }
     const dup = findOpenDuplicateJournalEntry(state.journal, {
         symbol: state.symbol,
         tf: state.timeframe,
@@ -260,13 +278,22 @@ export function trackActiveSignal() {
         tp1: pl.tp1,
         tp2: pl.tp2,
         dir: pl.dir,
-        mode: state.riskSizingMode !== 'equity' ? 'budget' : 'equity'
+        mode: sizingModeOf(state.riskSizingMode)
     });
     const fc = a.forecast && a.forecast.ready ? a.forecast : null;
     const fcH = fc ? (fc.horizons[fc.bestHorizon] || fc.horizons[10]) : null;
     const fcDir = fcH ? fcH.direction : null;
     const fcGrade = fc ? fc.confidenceGrade : null;
     const assetSpec = classifyAsset(state.symbol);
+    const pendingTrigger = pl.hasBreakout === false;
+    // Takibin başladığı mum ve o andaki yüksek/düşük: sonraki değerlendirmelerde bu mumda yalnız bunların
+    // ötesine geçen hareket sayılır (takipten önceki gün içi dip/tepe SL/TP sayılmaz)
+    const nowMs = Date.now();
+    const tfSecNow = TF_SECONDS[state.timeframe] || 86400;
+    const curBar = Array.isArray(state.bars) && state.bars.length ? state.bars[state.bars.length - 1] : null;
+    const trackBar = curBar && Number(curBar.time) <= nowMs / 1000 && nowMs / 1000 < Number(curBar.time) + tfSecNow
+        ? { trackBarTime: Number(curBar.time), trackBarHigh: Number(curBar.high), trackBarLow: Number(curBar.low) }
+        : {};
 
     const entryObj = {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -289,12 +316,15 @@ export function trackActiveSignal() {
         tp2: pl.tp2,
         qty: sz ? sz.qty : null,
         riskAmount: sz ? sz.riskAmount : null,
-        status: 'OPEN',
+        // Kırılım yoksa giriş = beklenen tetik seviyesi: emir dolana kadar PENDING (G2)
+        status: pendingTrigger ? 'PENDING' : 'OPEN',
+        ...(pendingTrigger ? { pendingTrigger: true } : {}),
         hitTp1: false,
         lastPrice: pl.lastClose,
         liveR: 0,
         realizedR: null,
-        createdAt: Date.now()
+        ...trackBar,
+        createdAt: nowMs
     };
     const evaluated = evaluateJournalEntry(entryObj, pl.lastClose);
     const snap = buildSignalSnapshot({
@@ -306,18 +336,25 @@ export function trackActiveSignal() {
         state.journalSnapshots[evaluated.id] = snap;
     }
     state.journal.unshift(evaluated);
-    if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
+    const { kept, droppedIds } = trimJournalToMax(state.journal, MAX_JOURNAL_ITEMS);
+    const droppedSet = new Set(droppedIds);
+    addToJournalArchive(state.journal.filter(x => x && droppedSet.has(String(x.id))));
+    state.journal = kept;
     saveJournal();
     syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
+    // Yerelde sınırdan düşen kayıtlar buluttan da silinir (aksi hâlde bulut sınırsız büyür)
+    for (const oldId of droppedIds) syncJournalDelete(oldId);
     renderJournalModal();
     updateCloudUi();
-    showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
+    showToast(pendingTrigger
+        ? `📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı: tetik ${fmtPrice(pl.entry)} görülünce açılacak.`
+        : `📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);
 }
 
 export function renderJournalModal() {
     const box = $('journalListContainer');
     if (!box) return;
-    const sum = calcJournalSummary(state.journal);
+    const sum = calcJournalSummary(state.journal, readJournalArchive());
     if ($('journalTotalVal')) $('journalTotalVal').textContent = sum.total;
     if ($('journalOpenVal')) $('journalOpenVal').textContent = sum.open;
     if ($('journalWinRateVal')) $('journalWinRateVal').textContent = `%${sum.winRate}`;
@@ -334,15 +371,7 @@ export function renderJournalModal() {
     }
 
     box.innerHTML = state.journal.map(tr => {
-        const stCls = tr.status === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
-            tr.status === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
-            tr.status === 'CLOSED' ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' :
-            tr.status === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
-            'bg-card text-amber-300 border-amber-500/35';
-        const stTxt = tr.status === 'TP2' ? 'TP2 ★' :
-            tr.status === 'TP1' ? 'TP1 ✓ (BE)' :
-            tr.status === 'CLOSED' ? 'KAPALI ✓' :
-            tr.status === 'SL' ? 'STOP ✕' : 'AÇIK';
+        const { cls: stCls, txt: stTxt } = journalStatusBadge(tr.status, { tp1Text: 'TP1 ✓ (BE)', openCls: 'bg-card text-amber-300 border-amber-500/35', exitReason: tr.exitReason });
         const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? tr.realizedR : (tr.liveR || 0);
         const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-400';
         const dt = new Date(tr.createdAt);
@@ -380,7 +409,7 @@ export function renderJournalModal() {
 }
 
 export async function refreshJournalPrices() {
-    const openEntries = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
+    const openEntries = state.journal.filter(x => isJournalActiveStatus(x.status));
     if (!openEntries.length) {
         showToast('Güncellenecek açık işlem bulunmuyor.');
         return;
@@ -411,7 +440,7 @@ export async function refreshJournalPrices() {
     let updated = 0;
     const updatedItems = [];
     state.journal = state.journal.map(item => {
-        if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+        if (!isJournalActiveStatus(item.status)) return item;
         const bars = barsMap.get(`${item.symbol}|${item.tf || '1d'}`);
         if (!bars || !bars.length) return item;
         updated++;

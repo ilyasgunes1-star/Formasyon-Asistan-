@@ -860,7 +860,7 @@ export function buildSymbolReportText(report) {
             lines.push(`• Fiyat Koridoru: Alt ${valOrDash(hb.bearPrice)} | Orta ${valOrDash(hb.medianPrice)} | Üst ${valOrDash(hb.bullPrice)}`);
             if (hb.planOutcome) {
                 const po = hb.planOutcome;
-                lines.push(`• Hedef vs Stop Temas Olasılığı: Önce TP1 %${po.tp1Pct} | Önce Stop %${po.slPct} | Arada %${po.neitherPct}`);
+                lines.push(`• Hedef vs Stop Temas Olasılığı: Önce TP1 %${po.tp1Pct} | Önce Stop %${po.slPct} | Arada %${po.neitherPct}${po.needsTrigger ? ` (bekleyen tetik: dolmadan iptal %${po.notFilledPct})` : ''}`);
             }
         }
         if (fc.invalidationPrice !== null && fc.invalidationPrice !== undefined) lines.push(`• Tahmin İptal Eşiği: ${fc.invalidationPrice}`);

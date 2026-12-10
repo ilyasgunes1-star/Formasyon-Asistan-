@@ -920,6 +920,36 @@ export async function fetchBenchmarkCached(spec, tf, workerUrl = '') {
     return bars;
 }
 
+// CSV hücresindeki sayıyı okur. Türkçe biçim (";" ayırıcılı dosyada "1.234,56") ondalık virgülle çözülür (V1).
+function parseCsvNumber(raw, decimalComma) {
+    let str = String(raw == null ? '' : raw).trim().replace(/\s+/g, '');
+    if (!str) return NaN;
+    if (decimalComma && str.includes(',')) {
+        str = str.replace(/\./g, '').replace(',', '.');
+    } else if (decimalComma && /^\d{1,3}(\.\d{3})+$/.test(str)) {
+        // Yalnız binlik noktalı tam sayı (ör. hacim 1.500.000)
+        str = str.replace(/\./g, '');
+    }
+    return Number(str);
+}
+
+// Zaman damgası: saniye/milisaniye sayısı, ISO tarih veya GG.AA.YYYY / GG/AA/YYYY [SS:DD[:ss]] (UTC)
+function parseCsvTimestamp(rawTs) {
+    const raw = String(rawTs || '').trim();
+    if (!raw) return NaN;
+    const numTs = Number(raw);
+    if (Number.isFinite(numTs)) return numTs > 1e12 ? Math.floor(numTs / 1000) : Math.floor(numTs);
+    const m = raw.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+        const [, d, mo, y, hh = '0', mi = '0', ss = '0'] = m;
+        const ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mi), Number(ss));
+        const dt = new Date(ms);
+        if (dt.getUTCDate() !== Number(d) || dt.getUTCMonth() !== Number(mo) - 1) return NaN;
+        return Math.floor(ms / 1000);
+    }
+    return Math.floor(Date.parse(raw) / 1000);
+}
+
 export function parseCsvText(csvText, maxBars = MAX_HISTORY_BARS) {
     const lines = String(csvText || '').trim().split(/\r?\n/);
     const bars = [];
@@ -927,20 +957,21 @@ export function parseCsvText(csvText, maxBars = MAX_HISTORY_BARS) {
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
-        const cols = line.split(/[;,]/).map(s => s.trim());
+        // Ayırıcı satırdan tespit edilir: ";" (Türkçe Excel) veya sekme varsa virgül ondalık işaretidir
+        const sep = line.includes(';') ? ';' : (line.includes('\t') ? '\t' : ',');
+        const decimalComma = sep !== ',';
+        const cols = line.split(sep).map(x => x.trim());
         if (cols.length < 5) continue;
-        // Başlık satırını atla
-        const rawTs = cols[0];
-        const o = Number(cols[1]);
-        const h = Number(cols[2]);
-        const l = Number(cols[3]);
-        const c = Number(cols[4]);
-        const v = Number(cols[5]) || 0;
+        // Başlık satırı sayı olmadığı için aşağıda elenir
+        const o = parseCsvNumber(cols[1], decimalComma);
+        const h = parseCsvNumber(cols[2], decimalComma);
+        const l = parseCsvNumber(cols[3], decimalComma);
+        const c = parseCsvNumber(cols[4], decimalComma);
+        const v = parseCsvNumber(cols[5], decimalComma) || 0;
         if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c) || c <= 0) continue;
-        const numTs = Number(rawTs);
-        const ts = Number.isFinite(numTs) && rawTs !== ''
-            ? (numTs > 1e12 ? Math.floor(numTs / 1000) : Math.floor(numTs))
-            : Math.floor(Date.parse(rawTs) / 1000);
+        // OHLC tutarlılığı: yüksek en büyük, düşük en küçük olmalı
+        if (l <= 0 || h < Math.max(o, c) || l > Math.min(o, c)) continue;
+        const ts = parseCsvTimestamp(cols[0]);
         if (!Number.isFinite(ts) || seen.has(ts)) continue;
         seen.add(ts);
         bars.push({ time: ts, open: o, high: h, low: l, close: c, volume: v });
@@ -1020,6 +1051,71 @@ export async function fetchCryptoNewsCached(baseCoin = 'BTC', workerUrl = '') {
     return fetchWorkerNewsCached(`${coin}-USD`, workerUrl);
 }
 
+const EARNINGS_MAX_DAYS = 120;
+const nyDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+function ymdToDayNum(ymd) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    return Date.UTC(y, m - 1, d) / 86400000;
+}
+
+/**
+ * Bilançoya kalan takvim günü (ABD Doğu saatine göre), 0 = bugün (O1/O2).
+ * - 0–120 gün döner (opsiyon vadesi 90 güne kadar kontrol edildiği için); daha uzak / geçmiş → null.
+ * - Saati bilinen damga geçmişteyse (ör. bugün sabah açıklandı) null: IV çöküşü gerçekleşti.
+ * - Yalnız tarih taşıyan damga (00:00 UTC) o takvim gününün bilançosu sayılır; saat bilinmediği için o gün boyunca 0.
+ */
+export function calcEarningsDaysAway(tsSec, nowMs = Date.now()) {
+    const ts = Number(tsSec);
+    if (!Number.isFinite(ts) || ts <= 0) return null;
+    const dateOnly = ts % 86400 === 0;
+    if (!dateOnly && ts * 1000 <= nowMs) return null;
+    const eventDay = dateOnly ? ts / 86400 : ymdToDayNum(nyDateFmt.format(new Date(ts * 1000)));
+    const today = ymdToDayNum(nyDateFmt.format(new Date(nowMs)));
+    const diff = Math.round(eventDay - today);
+    if (diff < 0 || diff > EARNINGS_MAX_DAYS) return null;
+    return diff + 0;
+}
+
+const nyClockFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const US_SESSION_CLOSE_MIN = 16 * 60;
+
+function nyDayNum(sec) {
+    return ymdToDayNum(nyDateFmt.format(new Date(sec * 1000)));
+}
+
+function nyMinutes(sec) {
+    const [h, m] = nyClockFmt.format(new Date(sec * 1000)).split(':').map(Number);
+    return h * 60 + m;
+}
+
+/**
+ * Son mum hâlâ oluşuyor mu? (A2) ABD seansına göre: mum, seans kapanışında (16:00 ET) kapanır.
+ * - 1d: mumun işlem günü bugün (New York) ve saat 16:00 ET'den önce. Yalnız tarih (00:00 UTC) damgası o günün mumu sayılır.
+ * - 1w: mumun haftasının Cuma 16:00 ET'sinden önce.
+ * - gün içi (4h, 1h, 15m): mum süresi dolmamış ve o günün 16:00 ET'sinden önce.
+ * Yarım günler (13:00 kapanış) ve tatiller ayrıca bilinmez: o günlerde 13:00–16:00 arası mum canlı sayılabilir.
+ */
+export function isBarLive(barTimeSec, tf, nowSec = Date.now() / 1000) {
+    const t = Number(barTimeSec);
+    const now = Number(nowSec);
+    if (!Number.isFinite(t) || !Number.isFinite(now) || now < t) return false;
+    const key = tf === '1wk' ? '1w' : tf;
+    const barDay = (key === '1d' || key === '1w') && t % 86400 === 0 ? t / 86400 : nyDayNum(t);
+    const today = nyDayNum(now);
+    const nowMin = nyMinutes(now);
+    const beforeClose = nowMin < US_SESSION_CLOSE_MIN;
+    if (key === '1d') return barDay === today && beforeClose;
+    if (key === '1w') {
+        const wd = (barDay + 4) % 7; // 0 = Pazar
+        const friday = barDay + Math.max(0, 5 - wd);
+        return today < friday || (today === friday && beforeClose);
+    }
+    const tfSec = TF_SECONDS[key];
+    if (!tfSec) return (now - t) < 86400;
+    return (now - t) < tfSec && barDay === today && beforeClose;
+}
+
 export async function fetchWorkerNewsCached(sym, workerUrl = '') {
     const clean = String(sym || '').toUpperCase().trim();
     if (!workerUrl) {
@@ -1048,14 +1144,8 @@ export async function fetchWorkerNewsCached(sym, workerUrl = '') {
             })).filter(h => h.title)
             : [];
 
-        let earningsDaysAway = null;
         const hasEarningsTs = Number.isFinite(j.earningsDate) && j.earningsDate > 0;
-        if (hasEarningsTs) {
-            const diffDays = Math.ceil((j.earningsDate * 1000 - Date.now()) / 86400000);
-            if (diffDays >= 0 && diffDays <= 30) {
-                earningsDaysAway = diffDays;
-            }
-        }
+        const earningsDaysAway = hasEarningsTs ? calcEarningsDaysAway(j.earningsDate) : null;
 
         const rawStatus = typeof j.earningsStatus === 'string' ? j.earningsStatus : null;
         const earningsStatus = (rawStatus === 'ok' || rawStatus === 'none' || rawStatus === 'unavailable')

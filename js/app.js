@@ -10,7 +10,7 @@ import {
     DEFAULT_FAVORITES,
     REFRESH_MS_CRYPTO,
     REFRESH_MS_YAHOO,
-    TF_SECONDS,
+    isBarLive,
     WORKER_CODE,
     resolveSource,
     getUpperTf,
@@ -76,7 +76,8 @@ import {
     runMiniBacktest,
     aggregateBatchBacktest,
     calcBacktestFeedback,
-    calcAdaptiveRiskSuggestion
+    calcAdaptiveRiskSuggestion,
+    isJournalActiveStatus
 } from './tradePlanAndBacktest.js?v=20261209a7';
 
 import {
@@ -157,6 +158,7 @@ import { loadRiskConfig, saveRiskConfig, updateRiskSizingUI } from './features/r
 import { handleCsvUpload } from './features/csvUpload.js?v=20261209a7';
 import {
     bindExpandedModalEvents,
+    clearJournalArchive,
     closeExpandedCardModal,
     loadJournal,
     openExpandedCardModal,
@@ -408,9 +410,8 @@ export function runAnalysis() {
     const supertrend = calcSupertrend(bars, 10, 3.0);
 
     // Canlı (kapanmamış) son mum tespiti
-    const tfSec = TF_SECONDS[state.timeframe] || 86400;
-    const nowSec = Math.floor(Date.now() / 1000);
-    const liveLastBar = state.activeSource !== 'CSV' && (nowSec - bars[n - 1].time) < tfSec;
+    // Seans kapanışını (16:00 ET) bilen canlılık tespiti (A2)
+    const liveLastBar = state.activeSource !== 'CSV' && isBarLive(bars[n - 1].time, state.timeframe);
 
     const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     let pat = null;
@@ -436,7 +437,7 @@ export function runAnalysis() {
         pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
     }
 
-    const candle = detectCandleConfirm(bars, pat);
+    const candle = detectCandleConfirm(bars, pat, liveLastBar);
     const rsi = analyzeRSI(bars, state.rsiPeriod);
 
     // İşlem Yönü
@@ -831,7 +832,8 @@ export function renderForecastCard() {
         $('forecastPlanProbRow').innerHTML = `
             <span class="text-emerald-400 font-bold">TP1 Önce: %${po.tp1Pct}</span>
             <span class="text-rose-400 font-bold">Stop Önce: %${po.slPct}</span>
-            <span class="text-slate-400">Arada: %${po.neitherPct}</span>
+            <span class="text-slate-400">Arada: %${po.neitherPct}</span>${po.needsTrigger ? `
+            <span class="text-slate-500" title="Bekleyen tetik: senaryo önce girişe temas etmeli; temas etmeden stop bölgesine inen senaryolarda emir hiç dolmaz">Tetik dolmadan iptal: %${po.notFilledPct}</span>` : ''}
         `;
     } else {
         planBox.classList.add('hidden');
@@ -1376,7 +1378,7 @@ export function updateUI() {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${msAligned ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/15 text-amber-300 border-amber-500/40'}">${msAligned ? '✓' : '⚠'} ${escHtml(ms.label)}</span>`);
     }
     if (a.candle && a.candle.postBreakoutWarning) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})</span>`);
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})${a.candle.postBreakoutWarning.preliminary ? ' — mum kapanmadı' : ''}</span>`);
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
     if (a.mcStopRiskHigh) {
@@ -4308,9 +4310,10 @@ function bindEvents() {
     if ($('clearClosedJournalBtn')) {
         $('clearClosedJournalBtn').addEventListener('click', () => {
             const removedIds = state.journal
-                .filter(x => x.status !== 'OPEN' && x.status !== 'TP1')
+                .filter(x => !isJournalActiveStatus(x.status))
                 .map(x => x.id);
-            state.journal = state.journal.filter(x => x.status === 'OPEN' || x.status === 'TP1');
+            state.journal = state.journal.filter(x => isJournalActiveStatus(x.status));
+            clearJournalArchive();
             saveJournal();
             if (removedIds.length) syncJournalDeleteMany(removedIds);
             renderJournalModal();

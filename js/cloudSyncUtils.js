@@ -10,8 +10,8 @@ export const MAX_JOURNAL_ITEMS = 80;
 
 export const VALID_TFS = ['15m', '1h', '4h', '1d', '1w'];
 export const VALID_DIRS = ['bull', 'bear'];
-export const VALID_STATUSES = ['OPEN', 'TP1', 'TP2', 'SL', 'CLOSED'];
-export const TERMINAL_STATUSES = new Set(['TP2', 'SL', 'CLOSED']);
+export const VALID_STATUSES = ['PENDING', 'OPEN', 'TP1', 'TP2', 'SL', 'CLOSED', 'CANCELLED'];
+export const TERMINAL_STATUSES = new Set(['TP2', 'SL', 'CLOSED', 'CANCELLED']);
 
 export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 export const SYMBOL_REGEX = /^[A-Z0-9._=\-\^/]+$/;
@@ -71,6 +71,8 @@ export const LEGACY_OPTS_KEYS = [
 export const OPTS_KEYS = Object.keys(DEFAULT_OPTS);
 
 const STATUS_RANK = {
+    PENDING: -1,
+    CANCELLED: 2,
     OPEN: 0,
     TP1: 1,
     CLOSED: 2,
@@ -425,6 +427,13 @@ export function sanitizeCoachMetaJson(raw) {
     if (typeof raw.forecastAligned === 'boolean') meta.forecastAligned = raw.forecastAligned;
     if (typeof raw.forecastConflict === 'boolean') meta.forecastConflict = raw.forecastConflict;
     if (typeof raw.marketBucket === 'string' && raw.marketBucket) meta.marketBucket = raw.marketBucket.slice(0, 48);
+    if (raw.pendingTrigger === true) meta.pendingTrigger = true;
+    // Takibin başladığı mum ve o andaki yüksek/düşük (G3: başlangıç mumunda yalnız sonraki genişleme sayılır)
+    if (['trackBarTime', 'trackBarHigh', 'trackBarLow'].every(k => Number.isFinite(Number(raw[k])) && raw[k] !== null && raw[k] !== '')) {
+        meta.trackBarTime = Number(raw.trackBarTime);
+        meta.trackBarHigh = Number(raw.trackBarHigh);
+        meta.trackBarLow = Number(raw.trackBarLow);
+    }
     if (!Object.keys(meta).length) return null;
     const str = JSON.stringify(meta);
     return str.length <= 2048 ? str : null;
@@ -485,6 +494,9 @@ export function buildJournalUpdatePatch(prevEntry, nextEntry) {
     const nextStatus = VALID_STATUSES.includes(nextEntry.status) ? nextEntry.status : prevEntry.status;
     // Prevent TP1 -> OPEN regression
     if (prevEntry.status === 'TP1' && nextStatus === 'OPEN') return null;
+    // Dolmuş emir tekrar "bekliyor"a dönemez; İPTAL yalnız bekleyen kayıttan gelir
+    if (prevEntry.status !== 'PENDING' && nextStatus === 'PENDING') return null;
+    if (nextStatus === 'CANCELLED' && prevEntry.status !== 'PENDING') return null;
 
     const nextHitTp1 = Boolean(prevEntry.hitTp1 || nextEntry.hitTp1 || nextStatus === 'TP1' || nextStatus === 'TP2');
     const nextLastPrice = Number(nextEntry.lastPrice);
@@ -524,6 +536,12 @@ export function buildJournalUpdatePatch(prevEntry, nextEntry) {
 export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_ITEMS, opts = {}) {
     const authoritativeCloud = Boolean(opts && opts.authoritativeCloud);
     const lastCloudSyncAt = Number(opts && opts.lastCloudSyncAt) || 0;
+    // Buluta yazılamamış (yüklenmeyi bekleyen) kayıtlar: "başka cihazda silinmiş" sayılmaz
+    const pendingIds = new Set(
+        (Array.isArray(opts && opts.pendingUploadIds) ? opts.pendingUploadIds : [])
+            .map(id => sanitizeSignalId(id))
+            .filter(Boolean)
+    );
 
     const byId = new Map();
     const cloudIds = new Set();
@@ -549,7 +567,7 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
                 // başka bir cihazda SİLİNMİŞTİR — asla diriltme! Yalnızca son eşitlemeden
                 // SONRA çevrimdışı eklenmiş gerçek yeni kayıtları yükle.
                 const createdMs = Number(normalized.createdAt || normalized.createdAtMs || 0);
-                if (lastCloudSyncAt > 0 && createdMs > lastCloudSyncAt) {
+                if (pendingIds.has(cleanId) || (lastCloudSyncAt > 0 && createdMs > lastCloudSyncAt)) {
                     byId.set(cleanId, normalized);
                     localOnlyToUpload.push(normalized);
                 }
@@ -568,19 +586,140 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
         }
     }
 
-    const merged = [...byId.values()]
-        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0))
-        .slice(0, maxItems);
+    const merged = selectJournalWithinMax([...byId.values()]
+        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0)), maxItems);
 
     const keptIds = new Set(merged.map(x => x.id));
     return {
         merged,
         localOnlyToUpload: localOnlyToUpload.filter(x => keptIds.has(x.id)),
-        localAheadToUpdate: localAheadToUpdate.filter(x => keptIds.has(x.next.id))
+        localAheadToUpdate: localAheadToUpdate.filter(x => keptIds.has(x.next.id)),
+        // Sınırın (maxItems) dışında kalan eski bulut kayıtları: hiçbir cihazda görünmezler,
+        // bulutta birikmeleri okuma maliyetini büyütür; çağıran taraf bunları buluttan siler.
+        cloudOverflowToDelete: [...cloudIds].filter(id => !keptIds.has(id))
     };
 }
 
-export function mergeSettingsWithCloud(localSettings, cloudSettings) {
+/**
+ * Canlı günlük dinleyicisi bulut listesini uygularken, buluta henüz yazılamamış (bekleyen)
+ * yerel kayıtları korur. Bulutta görünen bekleyen kimlikler `confirmedIds` ile döner.
+ */
+export function mergePendingLocalJournal(cloudList, localList, pendingUploadIds = [], maxItems = MAX_JOURNAL_ITEMS) {
+    const cloudArr = Array.isArray(cloudList) ? cloudList.filter(x => x && x.id) : [];
+    const cloudIds = new Set(cloudArr.map(x => String(x.id)));
+    const pending = new Set((Array.isArray(pendingUploadIds) ? pendingUploadIds : []).map(String));
+    const confirmedIds = [...pending].filter(id => cloudIds.has(id));
+    const extras = (Array.isArray(localList) ? localList : [])
+        .filter(x => x && x.id && pending.has(String(x.id)) && !cloudIds.has(String(x.id)));
+    const list = selectJournalWithinMax([...cloudArr, ...extras]
+        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0)), maxItems);
+    return { list, confirmedIds };
+}
+
+/**
+ * Yerel günlüğü (en yeni başta) maxItems'a kırpar ve düşen kayıtların kimliklerini döndürür;
+ * düşen kayıtlar buluttan da silinmelidir (aksi hâlde bulut sınırsız büyür).
+ */
+export function trimJournalToMax(list, maxItems = MAX_JOURNAL_ITEMS) {
+    const arr = Array.isArray(list) ? list : [];
+    if (arr.length <= maxItems) return { kept: arr, droppedIds: [] };
+    const kept = selectJournalWithinMax(arr, maxItems);
+    const keptSet = new Set(kept);
+    return {
+        kept,
+        droppedIds: arr.filter(x => !keptSet.has(x)).map(x => x && x.id).filter(Boolean).map(String)
+    };
+}
+
+/**
+ * Sınır aşılınca hangi kayıtlar kalır (G4): izlenen (PENDING/OPEN/TP1) kayıtlar önce korunur, kalan yer en
+ * yeni kapanmış kayıtlarla doldurulur. Girdi sırası (en yeni başta) korunur.
+ */
+export function selectJournalWithinMax(list, maxItems = MAX_JOURNAL_ITEMS) {
+    const arr = (Array.isArray(list) ? list : []).filter(Boolean);
+    if (arr.length <= maxItems) return arr;
+    const active = arr.filter(x => !TERMINAL_STATUSES.has(x.status));
+    const keep = new Set(active.slice(0, maxItems));
+    for (const x of arr) {
+        if (keep.size >= maxItems) break;
+        keep.add(x);
+    }
+    return arr.filter(x => keep.has(x));
+}
+
+/**
+ * Sınırdan düşen kapanmış kayıtların sonuçlarını arşiv özetine ekler (G4): böylece isabet ve net R
+ * istatistiği eski kayıtlar silinince değişmez. Aynı kimlik iki kez sayılmaz. İptal ve açık kayıtlar sayılmaz.
+ */
+export function archiveDroppedJournal(prevArchive, droppedItems) {
+    const prev = prevArchive && typeof prevArchive === 'object' ? prevArchive : {};
+    const out = {
+        wins: Number(prev.wins) || 0,
+        losses: Number(prev.losses) || 0,
+        netR: Number(prev.netR) || 0,
+        ids: Array.isArray(prev.ids) ? prev.ids.map(String) : []
+    };
+    const seen = new Set(out.ids);
+    for (const e of (Array.isArray(droppedItems) ? droppedItems : [])) {
+        if (!e || !e.id || seen.has(String(e.id))) continue;
+        const r = Number(e.realizedR);
+        const isWin = e.status === 'TP2' || (e.status === 'CLOSED' && r > 0);
+        const isLoss = e.status === 'SL' || (e.status === 'CLOSED' && !(r > 0));
+        if (!isWin && !isLoss) continue;
+        if (isWin) out.wins++;
+        else out.losses++;
+        out.netR += Number.isFinite(r) ? r : (e.status === 'SL' ? -1 : 0);
+        seen.add(String(e.id));
+        out.ids.push(String(e.id));
+    }
+    out.netR = Number(out.netR.toFixed(4));
+    if (out.ids.length > 2000) out.ids = out.ids.slice(-2000);
+    return out;
+}
+
+const SETTINGS_OBJECT_FIELDS = new Set(['opts', 'radarPrefs', 'portfolioBtCfg']);
+
+/**
+ * Ayarlar için alan bazında üç yönlü seçim (S4). `base` = bu cihazın son eşitlediği bulut ayarları.
+ * Yerelde tabana göre değişen alan yerelden, değişmeyen alan buluttan alınır; nesne alanlarında
+ * (opts, radarPrefs, portfolioBtCfg) aynı kural anahtar bazında, favorilerde ekleme/silme bazında uygulanır.
+ * Dönen nesne "etkin bulut" gibi davranır; temizleme mergeSettingsWithCloud içinde yapılır.
+ */
+function threeWaySettingsSource(baseSettings, localSettings, cloudSettings) {
+    const b = JSON.parse(settingsFingerprint(baseSettings));
+    const l = JSON.parse(settingsFingerprint(localSettings));
+    const c = JSON.parse(settingsFingerprint(cloudSettings));
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const out = { ...cloudSettings };
+    for (const field of Object.keys(c)) {
+        if (field === 'favorites') {
+            const baseSet = new Set(b.favorites);
+            const localSet = new Set(l.favorites);
+            const kept = c.favorites.filter(sym => !(baseSet.has(sym) && !localSet.has(sym)));
+            const added = l.favorites.filter(sym => !baseSet.has(sym) && !kept.includes(sym));
+            out.favorites = [...kept, ...added];
+        } else if (SETTINGS_OBJECT_FIELDS.has(field)) {
+            const merged = { ...c[field] };
+            for (const k of Object.keys(l[field] || {})) {
+                if (!same((l[field] || {})[k], (b[field] || {})[k])) merged[k] = l[field][k];
+            }
+            out[field] = merged;
+        } else if (!same(l[field], b[field])) {
+            out[field] = l[field];
+        }
+    }
+    return out;
+}
+
+export function mergeSettingsWithCloud(localSettings, cloudSettings, baseSettings = null) {
+    if (cloudSettings && baseSettings && typeof baseSettings === 'object') {
+        const effective = threeWaySettingsSource(baseSettings, localSettings || {}, cloudSettings);
+        const res = mergeSettingsWithCloud(localSettings, effective, null);
+        return {
+            ...res,
+            shouldPatchCloud: settingsFingerprint(res.resolved) !== settingsFingerprint(cloudSettings)
+        };
+    }
     if (!cloudSettings) {
         return {
             resolved: localSettings,
@@ -660,33 +799,35 @@ function trimAuditByPrimaryQuota(records, maxItems = MAX_CLOUD_AUDIT_ITEMS) {
         .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
 }
 
+function pickBetterAudit(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    const mergeCommittee = (winner, other) => {
+        if (!winner.committee && other.committee) return { ...winner, committee: other.committee };
+        if (winner.committee && other.committee) {
+            const ta = Number(winner.committee.evaluatedAt) || 0;
+            const tb = Number(other.committee.evaluatedAt) || 0;
+            if (tb > ta) return { ...winner, committee: other.committee };
+        }
+        return winner;
+    };
+    const ra = AUDIT_STATUS_RANK[a.status] ?? 0;
+    const rb = AUDIT_STATUS_RANK[b.status] ?? 0;
+    if (rb !== ra) return rb > ra ? mergeCommittee(b, a) : mergeCommittee(a, b);
+    const fa = a.forecastEvaluated ? 1 : 0;
+    const fb = b.forecastEvaluated ? 1 : 0;
+    if (fb !== fa) return fb > fa ? mergeCommittee(b, a) : mergeCommittee(a, b);
+    const ba = Number(a.barsElapsed) || 0;
+    const bb = Number(b.barsElapsed) || 0;
+    if (bb !== ba) return bb > ba ? mergeCommittee(b, a) : mergeCommittee(a, b);
+    return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0)
+        ? mergeCommittee(b, a)
+        : mergeCommittee(a, b);
+}
+
 export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems = MAX_CLOUD_AUDIT_ITEMS) {
     const byId = new Map();
-    const pickBetter = (a, b) => {
-        if (!a) return b;
-        if (!b) return a;
-        const mergeCommittee = (winner, other) => {
-            if (!winner.committee && other.committee) return { ...winner, committee: other.committee };
-            if (winner.committee && other.committee) {
-                const ta = Number(winner.committee.evaluatedAt) || 0;
-                const tb = Number(other.committee.evaluatedAt) || 0;
-                if (tb > ta) return { ...winner, committee: other.committee };
-            }
-            return winner;
-        };
-        const ra = AUDIT_STATUS_RANK[a.status] ?? 0;
-        const rb = AUDIT_STATUS_RANK[b.status] ?? 0;
-        if (rb !== ra) return rb > ra ? mergeCommittee(b, a) : mergeCommittee(a, b);
-        const fa = a.forecastEvaluated ? 1 : 0;
-        const fb = b.forecastEvaluated ? 1 : 0;
-        if (fb !== fa) return fb > fa ? mergeCommittee(b, a) : mergeCommittee(a, b);
-        const ba = Number(a.barsElapsed) || 0;
-        const bb = Number(b.barsElapsed) || 0;
-        if (bb !== ba) return bb > ba ? mergeCommittee(b, a) : mergeCommittee(a, b);
-        return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0)
-            ? mergeCommittee(b, a)
-            : mergeCommittee(a, b);
-    };
+    const pickBetter = pickBetterAudit;
 
     for (const r of (Array.isArray(cloudRecords) ? cloudRecords : [])) {
         if (!r || !r.id || !r.symbol) continue;
@@ -701,6 +842,33 @@ export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems =
     const sortedAll = Array.from(byId.values())
         .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
     return trimAuditByPrimaryQuota(sortedAll, maxItems);
+}
+
+/**
+ * Öz-denetim defteri için üç yönlü birleştirme. `base` = bu cihazın son eşitlediği bulut durumu.
+ * - Yerelde eklenen (tabanda yok) kayıtlar eklenir; yerelde silinen (tabanda var, yerelde yok) silinir.
+ * - Uzakta eklenenler korunur; uzakta silinenler (tabanda var, uzakta yok) yeniden eklenmez.
+ * - İki tarafta da olan kayıtta ilerlemiş durum kazanır.
+ * Taban yoksa (ilk eşitleme) silme varsayılmaz: düz birleşim yapılır.
+ */
+export function threeWayMergeAudit(base, local, remote, maxItems = MAX_CLOUD_AUDIT_ITEMS) {
+    const valid = arr => (Array.isArray(arr) ? arr : []).filter(r => r && r.id && r.symbol);
+    if (!Array.isArray(base)) return mergeAuditLists(local, remote, maxItems);
+    const baseIds = new Set(valid(base).map(r => String(r.id)));
+    const localById = new Map(valid(local).map(r => [String(r.id), r]));
+    const out = new Map();
+    for (const r of valid(remote)) {
+        const k = String(r.id);
+        if (baseIds.has(k) && !localById.has(k)) continue; // bu cihazda silindi
+        out.set(k, localById.has(k) ? pickBetterAudit(r, localById.get(k)) : r);
+    }
+    for (const [k, r] of localById) {
+        if (out.has(k)) continue;
+        if (baseIds.has(k)) continue; // uzakta silindi
+        out.set(k, r); // bu cihazda eklendi
+    }
+    const sorted = [...out.values()].sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
+    return trimAuditByPrimaryQuota(sorted, maxItems);
 }
 
 export function sanitizeAuditCloudPayload(records = [], uid, patternReportStore = null) {
@@ -792,6 +960,55 @@ export function mergeDrawingsMaps(localMap = {}, cloudMap = {}) {
         for (const d of lArr) { if (d && typeof d === 'object') byKey.set(keyOf(d), d); }
         const combined = Array.from(byKey.values()).slice(-60);
         if (combined.length) out[sym] = combined;
+    }
+    return out;
+}
+
+/**
+ * Grafik çizimleri için üç yönlü birleştirme (sembol bazında, çizim kimliği / imzası üzerinden).
+ * Kurallar `threeWayMergeAudit` ile aynı; aynı çizim iki tarafta da varsa ve bu cihazda tabana göre
+ * değiştiyse yerel sürüm, değilse uzak sürüm kullanılır. Taban yoksa düz birleşim yapılır.
+ */
+export function threeWayMergeDrawings(base, local, remote) {
+    if (!base || typeof base !== 'object') return mergeDrawingsMaps(local, remote);
+    const keyOf = d => (d && d.id ? String(d.id) : JSON.stringify(d));
+    const asMap = (obj) => {
+        const m = new Map();
+        const src = obj && typeof obj === 'object' ? obj : {};
+        for (const [rawSym, arr] of Object.entries(src)) {
+            const sym = sanitizeSymbol(rawSym);
+            if (!sym || !Array.isArray(arr)) continue;
+            const inner = m.get(sym) || new Map();
+            for (const d of arr) if (d && typeof d === 'object') inner.set(keyOf(d), d);
+            m.set(sym, inner);
+        }
+        return m;
+    };
+    const bMap = asMap(base);
+    const lMap = asMap(local);
+    const rMap = asMap(remote);
+    const out = {};
+    const syms = new Set([...bMap.keys(), ...lMap.keys(), ...rMap.keys()]);
+    for (const sym of syms) {
+        const b = bMap.get(sym) || new Map();
+        const l = lMap.get(sym) || new Map();
+        const r = rMap.get(sym) || new Map();
+        const result = [];
+        for (const [k, d] of r) {
+            if (b.has(k) && !l.has(k)) continue; // bu cihazda silindi
+            if (l.has(k)) {
+                const changedLocally = !b.has(k) || JSON.stringify(b.get(k)) !== JSON.stringify(l.get(k));
+                result.push(changedLocally ? l.get(k) : d);
+            } else {
+                result.push(d);
+            }
+        }
+        for (const [k, d] of l) {
+            if (r.has(k) || b.has(k)) continue; // zaten eklendi ya da uzakta silindi
+            result.push(d);
+        }
+        const trimmed = result.slice(-60);
+        if (trimmed.length) out[sym] = trimmed;
     }
     return out;
 }
