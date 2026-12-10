@@ -52,7 +52,9 @@ export function calcCalendarSeasonality(bars, timeframe = '1d') {
     const targetMonth = lastDate.getUTCMonth();
     const curYear = lastDate.getUTCFullYear();
 
-    // Her önceki yıl için ilgili ayın ilk ve son kapanışını topla
+    // F4: Her önceki yıl için ay getirisi = önceki ayın son kapanışı → bu ayın son kapanışı (ilk mumun getirisi dahil).
+    // Ayda en az mum şartı zaman dilimine göre: günlükte 15, haftalıkta 3 (ay çoğunlukla 4 haftalık mum içerir).
+    const minBarsInMonth = timeframe === '1w' ? 3 : 15;
     const byYear = new Map();
     for (let i = 0; i < bars.length; i++) {
         const d = new Date(bars[i].time * 1000);
@@ -60,14 +62,16 @@ export function calcCalendarSeasonality(bars, timeframe = '1d') {
         if (y === curYear) continue;
         if (d.getUTCMonth() !== targetMonth) continue;
         const rec = byYear.get(y);
-        if (!rec) byYear.set(y, { first: bars[i].close, last: bars[i].close, count: 1 });
-        else { rec.last = bars[i].close; rec.count++; }
+        if (!rec) {
+            const base = i > 0 ? bars[i - 1].close : null;
+            byYear.set(y, { base, last: bars[i].close, count: 1 });
+        } else { rec.last = bars[i].close; rec.count++; }
     }
 
     const rets = [];
     byYear.forEach(rec => {
-        if (rec.count >= 5 && rec.first > 0) {
-            rets.push(((rec.last - rec.first) / rec.first) * 100);
+        if (rec.count >= minBarsInMonth && rec.base > 0) {
+            rets.push(((rec.last - rec.base) / rec.base) * 100);
         }
     });
 
@@ -511,7 +515,8 @@ function runWalkForwardCalibration({ bars, logRets, ema20, ema50, ema200, rsiArr
         },
         bestModelName,
         summary: stats.ens.total >= 5
-            ? `Son ${stats.ens.total} geçmiş kontrol noktasında %${dirAccuracyPct} yön isabeti, %${corridorHitPct} koridor başarısı (En güçlü: ${bestModelName}).`
+            // F5: ölçülen model asıl tahmin değil; tarih tekerrürü (analog), zenginleştirme ve öğrenilmiş ağırlıklar dahil değil
+            ? `Son ${stats.ens.total} geçmiş kontrol noktasında hızlı 3 alt model (trend, aşırılık, kısa baskı; tarih tekerrürü hariç) %${dirAccuracyPct} yön isabeti, %${corridorHitPct} koridor başarısı verdi (En güçlü: ${bestModelName}). Asıl tahminin isabeti değildir.`
             : 'Geçmiş örneklem sınırlı; dengeli ağırlıklar uygulandı.'
     };
 }
@@ -741,7 +746,12 @@ export function runScenarioSimulation({
             const medianBarsToTp1 = b.barsToTp1.length ? Math.round(quantile(b.barsToTp1, 0.50)) : null;
             // Bekleyen tetikte: tetik görülmeden stop bölgesine inilen (emri hiç dolmayan) senaryo yüzdesi
             const notFilledPct = needsTrigger ? Math.round((b.notFilled / simCount) * 100) : 0;
-            planOutcomeByH[h] = { tp1Pct, slPct, neitherPct, tp2Pct, medianBarsToTp1, notFilledPct, needsTrigger };
+            // O4: TÜM senaryoların medyan TP1 süresi (değmeyenler "vadeden uzun" sayılır). Senaryoların yarısı vade içinde
+            // TP1'e değmediyse medyan vadenin ötesindedir (etaBeyondHorizon).
+            const half = Math.ceil(simCount / 2);
+            const etaBeyondHorizon = b.barsToTp1.length < half;
+            const etaBarsAll = etaBeyondHorizon ? null : b.barsToTp1[half - 1];
+            planOutcomeByH[h] = { tp1Pct, slPct, neitherPct, tp2Pct, medianBarsToTp1, etaBarsAll, etaBeyondHorizon, notFilledPct, needsTrigger };
         }
     }
 

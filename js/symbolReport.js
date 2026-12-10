@@ -870,7 +870,7 @@ export function buildSymbolReportText(report) {
             }
         }
         if (fc.invalidationPrice !== null && fc.invalidationPrice !== undefined) lines.push(`• Tahmin İptal Eşiği: ${fc.invalidationPrice}`);
-        lines.push(`• Geçmiş Yön İsabeti %${valOrDash(fc.walkForwardAccuracyPct)} | Koridor Başarısı %${valOrDash(fc.corridorHitPct)} | Benzer Dönem: ${fc.analogCount}`);
+        lines.push(`• Geçmiş Yön İsabeti (hızlı 3 alt model, tarih tekerrürü hariç) %${valOrDash(fc.walkForwardAccuracyPct)} | Koridor Başarısı %${valOrDash(fc.corridorHitPct)} | Benzer Dönem: ${fc.analogCount}`);
         if (fc.seasonalityNote) lines.push(`• Mevsimsellik: ${fc.seasonalityNote}`);
     }
 

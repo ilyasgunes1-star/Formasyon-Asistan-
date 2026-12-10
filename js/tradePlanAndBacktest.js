@@ -189,7 +189,8 @@ export function avoidRoundNumberMagnet(sl, dir, entry, refAtr, maxAtrCap = 3.0) 
  * 1) Kırılım sonrası: kırılan çizgi (0.75×ATR tampon) + kırılım mumu + son 4 barlık yerel pivot
  *    + formasyona özel yapısal omurga (Bayrak/Flama, Dar Üçgen kırılım anı karşı kenarı, Kulp/Sağ Omuz) korunur.
  * 2) Fitilli/gürültülü piyasalarda otomatik +0.20×ATR fitil koruma tamponu ekler.
- * 3) En az 1.20×ATR (+fitil bonusu) nefes payı bırakır (erken fitil stop avını azaltır), en fazla 3.0×ATR risk tavanı uygular.
+ * 3) En az 1.20×ATR (+fitil bonusu) nefes payı bırakır (erken fitil stop avını azaltır), en fazla 3.0×ATR risk tavanı uygular. Kırılım öncesi planda yapısal stop (kulp/omuz altı) korunur;
+ *    3.5×ATR'yi aşarsa stop yapının içine çekilmez, slMeta.wideRisk ile işaretlenir (P2).
  * 4) Psikolojik yuvarlak sayıların (4.00, 50, 100 vb.) hemen önüne düşen stopları duvarın arkasına taşır.
  */
 export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreakout, isLog }) {
@@ -354,7 +355,9 @@ export function calcStructuralStopLoss({ bars, pat, dir, entry, refAtr, hasBreak
             atrMultiple,
             roundProtected: roundAdj.roundProtected,
             wickAdjusted,
-            anchorLabel
+            anchorLabel,
+            // P2: kırılım öncesi planda yapısal stop risk tavanını aşıyor (stop korunur, plan uyarı gösterir)
+            wideRisk: !hasBreakout && refAtr > 0 && Math.abs(entry - sl) > maxAtrCap * refAtr + 1e-9
         }
     };
 }
@@ -605,7 +608,7 @@ export function buildTradePlan({
         ? calcRemainingRR({ dir, price: lastClose, sl, tp1, tp2 })
         : null;
 
-    // TP1 Sonrası Kalan %50 Kâr Takip Seviyesi — Supertrend (10, 3) + Başabaş Tabanı
+    // TP1 Sonrası Kalan %80 Kâr Takip Seviyesi (P4: bölüşüm %20 TP1 / %80 takip) — Supertrend (10, 3) + Başabaş Tabanı
     const stObj = (supertrend && supertrend.ready) ? supertrend : (bars.length >= 15 ? calcSupertrend(bars, 10, 3.0) : null);
     let trailingRunner = null;
     if (stObj && stObj.ready && stObj.last && Number.isFinite(stObj.last.value)) {

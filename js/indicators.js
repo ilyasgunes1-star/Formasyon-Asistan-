@@ -923,7 +923,7 @@ export function analyzeMarketStructure(bars, pivotN = 4, atrArr = null) {
         }
     }
 
-    // Doldurulmamış Fiyat Boşlukları (FVG — son 25 bar)
+    // Doldurulmamış Fiyat Boşlukları (FVG — son 25 bar; fiyata en yakın olan seçilir)
     let nearestBullFvg = null;
     let nearestBearFvg = null;
     const fvgStart = Math.max(2, n - 25);
@@ -941,12 +941,10 @@ export function analyzeMarketStructure(bars, pivotN = 4, atrArr = null) {
                 if (bars[j].low <= bars[i - 2].high) { filled = true; break; }
             }
             if (!filled && lastClose >= bars[i - 2].high) {
-                nearestBullFvg = {
-                    dir: 'bull',
-                    idx: i - 1,
-                    bottom: bars[i - 2].high,
-                    top: bars[i].low
-                };
+                // Y2: fiyata en yakın boşluk (fiyat içindeyse mesafe 0); eşitlikte en yenisi
+                const cand = { dir: 'bull', idx: i - 1, bottom: bars[i - 2].high, top: bars[i].low };
+                const dist = Math.max(0, lastClose - cand.top);
+                if (!nearestBullFvg || dist <= Math.max(0, lastClose - nearestBullFvg.top)) nearestBullFvg = cand;
             }
         }
 
@@ -958,12 +956,9 @@ export function analyzeMarketStructure(bars, pivotN = 4, atrArr = null) {
                 if (bars[j].high >= bars[i - 2].low) { filled = true; break; }
             }
             if (!filled && lastClose <= bars[i - 2].low) {
-                nearestBearFvg = {
-                    dir: 'bear',
-                    idx: i - 1,
-                    bottom: bars[i].high,
-                    top: bars[i - 2].low
-                };
+                const cand = { dir: 'bear', idx: i - 1, bottom: bars[i].high, top: bars[i - 2].low };
+                const dist = Math.max(0, cand.bottom - lastClose);
+                if (!nearestBearFvg || dist <= Math.max(0, nearestBearFvg.bottom - lastClose)) nearestBearFvg = cand;
             }
         }
     }

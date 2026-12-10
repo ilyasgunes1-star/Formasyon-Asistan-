@@ -183,16 +183,30 @@ function calcLastEma(bars, period = 50) {
  * @param {Array} spyBars
  */
 export function rankUsSectors(sectorBarsMap = {}, spyBars = []) {
-    const spyRet20 = calcReturnPct(spyBars, 20) ?? 0;
-    const spyRet60 = calcReturnPct(spyBars, 60) ?? 0;
+    const spyArr = Array.isArray(spyBars) ? spyBars : [];
+    const spyLastTime = spyArr.length ? Number(spyArr[spyArr.length - 1].time) : null;
+    const trimTo = (arr, endTime) => {
+        if (!Number.isFinite(endTime)) return arr;
+        let k = arr.length;
+        while (k > 0 && Number(arr[k - 1].time) > endTime) k--;
+        return k === arr.length ? arr : arr.slice(0, k);
+    };
 
     const list = [];
     for (const meta of US_SECTOR_ETFS) {
         const bars = sectorBarsMap[meta.etf];
         if (!Array.isArray(bars) || bars.length < 25) continue;
         const lastClose = Number(bars[bars.length - 1].close);
-        const ret20 = calcReturnPct(bars, 20);
-        const ret60 = calcReturnPct(bars, Math.min(60, bars.length - 1));
+        // O5: RS, ETF ile SPY'nin ortak son tarihine kadar ve aynı mum sayısıyla ölçülür (canlı/eksik mum farkı karışmaz)
+        const etfLastTime = Number(bars[bars.length - 1].time);
+        const endTime = Number.isFinite(spyLastTime) && Number.isFinite(etfLastTime) ? Math.min(spyLastTime, etfLastTime) : null;
+        const etfAl = trimTo(bars, endTime);
+        const spyAl = trimTo(spyArr, endTime);
+        const w60 = Math.min(60, etfAl.length - 1, Math.max(1, spyAl.length - 1));
+        const ret20 = calcReturnPct(etfAl, 20);
+        const ret60 = calcReturnPct(etfAl, w60);
+        const spyRet20 = calcReturnPct(spyAl, 20) ?? 0;
+        const spyRet60 = calcReturnPct(spyAl, w60) ?? 0;
         const ema50 = calcLastEma(bars, 50);
         const above50 = Number.isFinite(ema50) ? lastClose >= ema50 : null;
         const rs20 = ret20 !== null ? Number((ret20 - spyRet20).toFixed(1)) : 0;
@@ -240,8 +254,8 @@ export function rankUsSectors(sectorBarsMap = {}, spyBars = []) {
     return {
         ready: list.length >= 4,
         updatedAt: Date.now(),
-        spyRet20,
-        spyRet60,
+        spyRet20: calcReturnPct(spyArr, 20) ?? 0,
+        spyRet60: calcReturnPct(spyArr, 60) ?? 0,
         list,
         byEtf,
         leaders,
@@ -329,7 +343,7 @@ export function computeSectorBreadthMap(items = []) {
 
 /**
  * Canlı 1W / 4H (Faz 4 C3/C4) için dinamik sektör breadth (> %50 EMA50 üstü) kalkanı.
- * - Öncelik 1: `breadthMap[etf]` (en az 2 hisse ölçüldüyse `above50Pct > minBreadthPct`)
+ * - Öncelik 1: `breadthMap[etf]` (en az 3 hisse, ya da oybirlikli 2 hisse ölçüldüyse `above50Pct > minBreadthPct`)
  * - Öncelik 2: `sectorReport.byEtf[etf].above50` (sektör ETF'i EMA50 üstündeyse true)
  * - Sektör eşleşmesi yoksa veya veri henüz hazır değilse (non-US / emtia vb.) engellemez (`pass: true`).
  */
@@ -342,7 +356,11 @@ export function isSectorBreadthBullish(symbol, sectorReport = null, opts = {}) {
     }
     const bMap = opts.breadthMap || (sectorReport && sectorReport.breadthByEtf) || null;
     const bEntry = bMap && bMap[etf];
-    if (bEntry && Number.isFinite(bEntry.above50Pct) && (bEntry.total || 0) >= 2) {
+    // O5: 2 hisselik örneklemde 1/1 bölünme (%50) tek hisseye bağlı; ancak oybirliği (0/2, 2/2) karar verir,
+    // aksi hâlde ETF EMA50'ye düşülür
+    const bTotal = bEntry ? (bEntry.total || 0) : 0;
+    const bDecisive = bTotal >= 3 || (bTotal === 2 && (bEntry.above === 0 || bEntry.above === 2));
+    if (bEntry && Number.isFinite(bEntry.above50Pct) && bDecisive) {
         const pass = bEntry.above50Pct > minPct;
         return {
             pass,

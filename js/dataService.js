@@ -910,11 +910,21 @@ export async function fetchMtfCached(src, sym, upperTf, workerUrl = '') {
     return bars;
 }
 
+/**
+ * V5: Endeks (benchmark) önbellek süresi grafiğin mum süresine bağlı: mumun üçte birinden uzun tutulmaz
+ * (15m grafikte 5 dk), en fazla MTF önbellek süresi. Böylece endeksin son mumu sembolden geride kalmaz.
+ */
+export function benchCacheTtlMs(tf) {
+    const sec = TF_SECONDS[tf];
+    if (!Number.isFinite(sec) || sec <= 0) return MTF_CACHE_TTL;
+    return Math.min(MTF_CACHE_TTL, Math.max(60000, Math.round(sec * 1000 / 3)));
+}
+
 export async function fetchBenchmarkCached(spec, tf, workerUrl = '') {
     if (!spec || spec.exempt || !spec.symbol) return null;
     const k = `${spec.src}:${spec.symbol}:${tf}`;
     const c = benchCache.get(k);
-    if (c && Date.now() - c.ts < MTF_CACHE_TTL) return c.bars;
+    if (c && Date.now() - c.ts < benchCacheTtlMs(tf)) return c.bars;
     const bars = await fetchBars(spec.src, spec.symbol, tf, workerUrl);
     benchCache.set(k, { ts: Date.now(), bars });
     return bars;
