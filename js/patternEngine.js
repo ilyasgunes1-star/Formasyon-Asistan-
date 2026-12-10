@@ -525,21 +525,32 @@ export function evaluateCandidate(
     // Düzeltme 5: Sahte Kırılım (İçeri Geri Dönüş / Failed Breakout) Koruması
     const curRes = lineValAt(u1, u2, n - 1, isLog);
     const curSup = lineValAt(l1, l2, n - 1, isLog);
-    if (breakoutIdx !== null && breakoutIdx < n - 1) {
-        const lastC = bars[n - 1].close;
-        const lastAtrVal = (atrArr && Number.isFinite(atrArr[n - 1]) && atrArr[n - 1] > 0) ? atrArr[n - 1] : null;
-        const slipTolR = Math.max(curRes * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
-        const slipTolS = Math.max(curSup * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
+    // A3: kapanmamış (canlı) son mum bu kesin karara girmez; yalnız canlı mumun içeri sarkması uyarı olarak işaretlenir
+    let liveSlipWarning = false;
+    const lastClosedIdx = liveLastBar ? n - 2 : n - 1;
+    if (breakoutIdx !== null && liveLastBar && breakoutIdx < n - 1) {
+        const lc = bars[n - 1].close;
+        const tolR = Math.max(curRes * 0.004, 0);
+        const tolS = Math.max(curSup * 0.004, 0);
+        liveSlipWarning = (breakoutDir === 'bull' && lc < curRes - tolR) || (breakoutDir === 'bear' && lc > curSup + tolS);
+    }
+    if (breakoutIdx !== null && breakoutIdx < lastClosedIdx) {
+        const lastC = bars[lastClosedIdx].close;
+        const lastAtrVal = (atrArr && Number.isFinite(atrArr[lastClosedIdx]) && atrArr[lastClosedIdx] > 0) ? atrArr[lastClosedIdx] : null;
+        const resAtLast = lineValAt(u1, u2, lastClosedIdx, isLog);
+        const supAtLast = lineValAt(l1, l2, lastClosedIdx, isLog);
+        const slipTolR = Math.max(resAtLast * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
+        const slipTolS = Math.max(supAtLast * 0.004, lastAtrVal ? lastAtrVal * 0.20 : 0);
         let deepInsideCount = 0;
-        for (let k = breakoutIdx + 1; k < n; k++) {
+        for (let k = breakoutIdx + 1; k <= lastClosedIdx; k++) {
             const rk = lineValAt(u1, u2, k, isLog);
             const sk = lineValAt(l1, l2, k, isLog);
             if (breakoutDir === 'bull' && bars[k].close < rk - slipTolR) deepInsideCount++;
             else if (breakoutDir === 'bear' && bars[k].close > sk + slipTolS) deepInsideCount++;
         }
         const slippedBack =
-            (breakoutDir === 'bull' && lastC < curRes - slipTolR) ||
-            (breakoutDir === 'bear' && lastC > curSup + slipTolS) ||
+            (breakoutDir === 'bull' && lastC < resAtLast - slipTolR) ||
+            (breakoutDir === 'bear' && lastC > supAtLast + slipTolS) ||
             deepInsideCount >= 2;
         if (slippedBack) {
             if (!isManual) return null;
@@ -930,6 +941,7 @@ export function evaluateCandidate(
         breakoutDir,
         breakoutIdx,
         failedBreakout,
+        liveSlipWarning,
         isPreliminaryBreakout,
         breakoutAtrRatio,
         isWeakBreakout,
@@ -2285,7 +2297,7 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
  * 22+ Mum & Hacim Teyit Formasyonu (ATR büyüklük şartı, konum bağlamı, zayıf kalıp tavanı
  * ve kırılım sonrası ters dönüş mumu alarmı dahil)
  */
-export function detectCandleConfirm(bars, pat) {
+export function detectCandleConfirm(bars, pat, liveLastBar = false) {
     const n = bars.length;
     if (n < 25) {
         return {
@@ -2329,8 +2341,11 @@ export function detectCandleConfirm(bars, pat) {
     if (pat && pat.breakoutIdx !== null && pat.breakoutDir && pat.breakoutIdx < n - 1) {
         const latestSig = detectSingleBarPattern(bars, n - 1, null, false);
         if (latestSig.found && latestSig.dir && latestSig.dir !== pat.breakoutDir && latestSig.baseScore >= 19) {
-            postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: n - 1 };
-            desc = `${desc} ⚠ Son mumda ters dönüş uyarısı: ${latestSig.name}.`;
+            // A3: canlı (kapanmamış) mumdaki ters dönüş yalnız ön uyarıdır; skor tavanı uygulanmaz
+            postBreakoutWarning = { name: latestSig.name, dir: latestSig.dir, idx: n - 1, preliminary: Boolean(liveLastBar) };
+            desc = liveLastBar
+                ? `${desc} ⚠ Son (kapanmamış) mumda olası ters dönüş: ${latestSig.name} — kapanış bekleniyor.`
+                : `${desc} ⚠ Son mumda ters dönüş uyarısı: ${latestSig.name}.`;
         } else if (pat.retestConfirmed && pat.retestIdx !== null && pat.retestIdx > pat.breakoutIdx && pat.retestIdx < n) {
             const retSig = detectSingleBarPattern(bars, pat.retestIdx, null, false);
             if (retSig.found && retSig.dir === pat.breakoutDir && retSig.baseScore >= 18) {
@@ -2503,7 +2518,7 @@ export function applySignalSafetyCaps({
     if (pat.isWeakBreakout) applyCap(63, 'Cılız Kırılım Mumu', 'WEAK_BREAKOUT');
     if (pat.isWeakCloseTrap) applyCap(62, 'Fitilli Zayıf Kapanış', 'WEAK_CLOSE_TRAP');
     if (pat.isExhaustionBreakout) applyCap(64, 'Tükeniş Kırılımı — Retest Bekle', 'EXHAUSTION');
-    if (candle && candle.postBreakoutWarning) {
+    if (candle && candle.postBreakoutWarning && !candle.postBreakoutWarning.preliminary) {
         applyCap(60, `Ters Dönüş Mumu (${candle.postBreakoutWarning.name})`, 'COUNTER_CANDLE');
     }
     if (cdlAlign && cdlAlign.conflict) applyCap(58, 'Ters Mum Teyidi', 'COUNTER_CANDLE');

@@ -26,7 +26,7 @@ const IMPORTS = {
     'rsiEngine.js': ['analyzeRSI'],
     'tradePlanAndBacktest.js': ['analyzeMtf', 'buildTradePlan', 'runMiniBacktest', 'calcBacktestFeedback'],
     'forecastEngine.js': ['buildForecastReport'],
-    'dataService.js': ['TF_SECONDS', 'getUpperTf', 'resolveSymbolInfo'],
+    'dataService.js': ['TF_SECONDS', 'getUpperTf', 'resolveSymbolInfo', 'isBarLive'],
     'autocompleteService.js': ['LOCAL_SYMBOLS'],
     'radarUniverses.js': ['isRadarItemActionable', 'isRadarItemDoubleConfirmed', 'resampleToUpperTf'],
     'optionsPlanner.js': ['buildOptionsContractPlan'],

@@ -5,9 +5,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     const squeeze = calcVolatilitySqueeze(bars, atrArr);
     const adx = calcADX(bars, 14);
 
-    const tfSec = TF_SECONDS[state.timeframe] || 86400;
     const nowSec = Math.floor(Date.now() / 1000);
-    const liveLastBar = (nowSec - bars[n - 1].time) < tfSec;
+    const liveLastBar = isBarLive(bars[n - 1].time, state.timeframe, nowSec);
 
     const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     const pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
@@ -68,7 +67,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         };
     }
 
-    const candle = detectCandleConfirm(bars, pat);
+    const candle = detectCandleConfirm(bars, pat, liveLastBar);
     const rsi = analyzeRSI(bars, state.rsiPeriod);
 
     let dir = null;

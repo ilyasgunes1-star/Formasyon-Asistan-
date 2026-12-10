@@ -10,7 +10,7 @@ import {
     DEFAULT_FAVORITES,
     REFRESH_MS_CRYPTO,
     REFRESH_MS_YAHOO,
-    TF_SECONDS,
+    isBarLive,
     WORKER_CODE,
     resolveSource,
     getUpperTf,
@@ -410,9 +410,8 @@ export function runAnalysis() {
     const supertrend = calcSupertrend(bars, 10, 3.0);
 
     // Canlı (kapanmamış) son mum tespiti
-    const tfSec = TF_SECONDS[state.timeframe] || 86400;
-    const nowSec = Math.floor(Date.now() / 1000);
-    const liveLastBar = state.activeSource !== 'CSV' && (nowSec - bars[n - 1].time) < tfSec;
+    // Seans kapanışını (16:00 ET) bilen canlılık tespiti (A2)
+    const liveLastBar = state.activeSource !== 'CSV' && isBarLive(bars[n - 1].time, state.timeframe);
 
     const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     let pat = null;
@@ -438,7 +437,7 @@ export function runAnalysis() {
         pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
     }
 
-    const candle = detectCandleConfirm(bars, pat);
+    const candle = detectCandleConfirm(bars, pat, liveLastBar);
     const rsi = analyzeRSI(bars, state.rsiPeriod);
 
     // İşlem Yönü
@@ -1379,7 +1378,7 @@ export function updateUI() {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${msAligned ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/15 text-amber-300 border-amber-500/40'}">${msAligned ? '✓' : '⚠'} ${escHtml(ms.label)}</span>`);
     }
     if (a.candle && a.candle.postBreakoutWarning) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})</span>`);
+        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})${a.candle.postBreakoutWarning.preliminary ? ' — mum kapanmadı' : ''}</span>`);
     }
     if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
     if (a.mcStopRiskHigh) {

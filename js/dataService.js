@@ -1077,6 +1077,45 @@ export function calcEarningsDaysAway(tsSec, nowMs = Date.now()) {
     return diff + 0;
 }
 
+const nyClockFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const US_SESSION_CLOSE_MIN = 16 * 60;
+
+function nyDayNum(sec) {
+    return ymdToDayNum(nyDateFmt.format(new Date(sec * 1000)));
+}
+
+function nyMinutes(sec) {
+    const [h, m] = nyClockFmt.format(new Date(sec * 1000)).split(':').map(Number);
+    return h * 60 + m;
+}
+
+/**
+ * Son mum hâlâ oluşuyor mu? (A2) ABD seansına göre: mum, seans kapanışında (16:00 ET) kapanır.
+ * - 1d: mumun işlem günü bugün (New York) ve saat 16:00 ET'den önce. Yalnız tarih (00:00 UTC) damgası o günün mumu sayılır.
+ * - 1w: mumun haftasının Cuma 16:00 ET'sinden önce.
+ * - gün içi (4h, 1h, 15m): mum süresi dolmamış ve o günün 16:00 ET'sinden önce.
+ * Yarım günler (13:00 kapanış) ve tatiller ayrıca bilinmez: o günlerde 13:00–16:00 arası mum canlı sayılabilir.
+ */
+export function isBarLive(barTimeSec, tf, nowSec = Date.now() / 1000) {
+    const t = Number(barTimeSec);
+    const now = Number(nowSec);
+    if (!Number.isFinite(t) || !Number.isFinite(now) || now < t) return false;
+    const key = tf === '1wk' ? '1w' : tf;
+    const barDay = (key === '1d' || key === '1w') && t % 86400 === 0 ? t / 86400 : nyDayNum(t);
+    const today = nyDayNum(now);
+    const nowMin = nyMinutes(now);
+    const beforeClose = nowMin < US_SESSION_CLOSE_MIN;
+    if (key === '1d') return barDay === today && beforeClose;
+    if (key === '1w') {
+        const wd = (barDay + 4) % 7; // 0 = Pazar
+        const friday = barDay + Math.max(0, 5 - wd);
+        return today < friday || (today === friday && beforeClose);
+    }
+    const tfSec = TF_SECONDS[key];
+    if (!tfSec) return (now - t) < 86400;
+    return (now - t) < tfSec && barDay === today && beforeClose;
+}
+
 export async function fetchWorkerNewsCached(sym, workerUrl = '') {
     const clean = String(sym || '').toUpperCase().trim();
     if (!workerUrl) {

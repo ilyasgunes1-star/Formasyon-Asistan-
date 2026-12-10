@@ -30,12 +30,20 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Düzeltme: Canlılığı seans sonuna göre belirle (1d: o günün 16:00 ET; 1w: o haftanın Cuma 16:00 ET;
   gün içi: mum başlangıcı + süre, ama seans kapanışıyla sınırlı) veya Yahoo `meta.currentTradingPeriod` kullan.
   Not: Yahoo zaman damgası varsayımı canlı veriyle doğrulanmalı.
+- ✅ **DÜZELTİLDİ:** `isBarLive` (`js/dataService.js`) seans kapanışını (16:00 ET, yaz/kış saati dahil) biliyor: günlük mum
+  o günün 16:00'ında, haftalık mum Cuma 16:00'da, gün içi mum süresi dolunca veya 16:00'da kapanıyor; yalnız tarih damgası
+  (00:00 UTC) o günün mumu sayılıyor. Ana analiz ve radar hattı bunu kullanıyor; geri test (`liveLastBar: false`) etkilenmiyor.
+  Yarım günler/tatiller ayrıca bilinmiyor. Kilit testindeki eski metin aynı değişiklikle güncellendi.
+  Test: `tests/liveBarSession.test.mjs`.
 
 ### A3. Kapanmamış son mum kesin kararlarda kullanılıyor — ORTA
 - `detectCandleConfirm` (`js/patternEngine.js:2332` civarı): yarım oluşmuş son mum ters dönüş mumu sayılıp skoru 60'ta kesebiliyor.
 - `evaluateCandidate` sahte kırılım kontrolü (`js/patternEngine.js:545`): canlı mumda çizgi altına sarkma
   otomatik modda formasyonu tamamen siliyor. Sinyaller gün içinde gelip gidiyor.
 - Düzeltme önerisi: Canlı mumu bu iki kararda yok say (veya yalnızca bilgi/uyarı olarak göster).
+- ✅ **DÜZELTİLDİ:** sahte kırılım kontrolü son KAPANMIŞ muma bakıyor; canlı mumun içeri sarkması formasyonu silmiyor,
+  `liveSlipWarning` olarak işaretleniyor. Canlı mumdaki ters dönüş `postBreakoutWarning.preliminary` (rozet: "mum kapanmadı")
+  ve 60 tavanı uygulanmıyor. Kapanmış mumlarda ve geri testte davranış aynı. Test: `tests/liveBarDecisions.test.mjs`.
 
 ## B. Geri test sonuçlarını KISMEN DEĞİŞTİRECEK düzeltmeler (2. grup)
 
@@ -475,7 +483,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Tahmin: ~~F1 (bekleyen tetikte simülasyon girişten başlamalı)~~ ✅.
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
-- A2/A3 (kapanmış/kapanmamış mum ayrımı; V4 doğrulaması gerekir), Rd1–Rd4 (radar doğrulama ve alarm), P1 (R:R güncel fiyattan),
+- ~~A2/A3 (kapanmış/kapanmamış mum ayrımı)~~ ✅ (Yahoo damga varsayımı canlı veriyle doğrulanmalı), Rd1–Rd4 (radar doğrulama ve alarm), P1 (R:R güncel fiyattan),
   O3 (bilanço eşiklerini tek yerde topla), O6.
 
 **3. tur — skor hattı / sinyal geri testini değiştirenler (öncesi-sonrası arşiv kıyası gerekir)**
