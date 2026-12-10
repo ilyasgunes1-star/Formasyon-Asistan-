@@ -641,6 +641,6 @@ export const CONCEPTS = {
         category: 'Piyasa & Araçlar',
         nedir: 'ABD hisse/ETF fiyatları, sembol araması, haberler ve bilanço takvimi sizin Cloudflare Worker adresiniz üzerinden Yahoo Finance\'tan alınır.',
         neSoyler: 'Fiyatlar yalnızca normal seansı (New York 09:30–16:00) kapsar; açılış öncesi (pre-market) ve kapanış sonrası işlemler gösterilmez. Bu yüzden seans dışında görünen fiyat son normal seans kapanışıdır ve seans dışı fiyat gösteren aracı kurum uygulamalarından farklı olabilir. Worker fiyat yanıtları kısa süre önbelleğe alınır (gün içi mumlarda 20 sn, günlük mumlarda 60 sn).',
-        nasil: '• "Worker Ayarla" penceresinden Worker adresini kaydedin; Worker kodu güncellendiğinde "Kodu Kopyala" ile Cloudflare\'e yeniden yükleyin.\n• Seans içinde fiyat birkaç saniye gecikmeli olabilir; kesin emir fiyatı için aracı kurumunuzu esas alın.'
+        nasil: '• "Worker Ayarla" penceresinden Worker adresini kaydedin; Worker kodu güncellendiğinde "Kodu Kopyala" ile Cloudflare\'e yeniden yükleyin.\n• Sistem ABD odaklıdır ama arama kutusundan BIST hissesi (ör. THYAO → THYAO.IS) veya kripto (ör. bitcoin → BTC-USD) da bulunup grafiği açılabilir; tarama listeleri ve ABD rejim kalkanları bu varlıklar için ayarlanmamıştır, sonuçları yalnızca bilgi amaçlı değerlendirin.\n• Seans içinde fiyat birkaç saniye gecikmeli olabilir; kesin emir fiyatı için aracı kurumunuzu esas alın.'
     }
 };

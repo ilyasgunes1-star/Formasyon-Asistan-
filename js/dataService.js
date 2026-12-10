@@ -477,9 +477,10 @@ export function resolveSymbolInfo(sym, source = 'auto', localSymbols = [], asset
 
     const cryptoLike = isCrypto(clean);
     if (cryptoLike) {
-        const qMatch = clean.match(/(USDT|USDC|FDUSD|BUSD|TRY|BTC|ETH)$/);
-        const quote = qMatch ? qMatch[1] : 'USDT';
-        const base = qMatch ? clean.slice(0, -quote.length) : clean;
+        const dashIdx = clean.lastIndexOf('-');
+        const qMatch = dashIdx > 0 ? null : clean.match(/(USDT|USDC|FDUSD|BUSD|TRY|BTC|ETH)$/);
+        const quote = dashIdx > 0 ? clean.slice(dashIdx + 1) : (qMatch ? qMatch[1] : 'USDT');
+        const base = dashIdx > 0 ? clean.slice(0, dashIdx) : (qMatch ? clean.slice(0, -quote.length) : clean);
         if (!currency) currency = quote;
         if (!exchange) exchange = 'Binance';
         if (!typeLabel) typeLabel = 'Kripto';
@@ -545,8 +546,14 @@ export function resolveSymbolInfo(sym, source = 'auto', localSymbols = [], asset
     };
 }
 
+/** Yahoo kripto biçimi: BTC-USD, SOL-EUR, ETH-TRY… (BRK-B gibi hisse sınıfları eşleşmez). */
+export function isYahooCrypto(sym) {
+    return /^[A-Z0-9]{2,15}-(USD|USDT|USDC|EUR|TRY|GBP|JPY|BTC|ETH)$/.test(String(sym || '').toUpperCase().trim());
+}
+
 export function isCrypto(sym) {
     const s = (sym || '').toUpperCase().trim();
+    if (isYahooCrypto(s)) return true;
     if (s.includes('.') || s.includes('=') || s.startsWith('^')) return false;
     return /(USDT|USDC|BUSD|FDUSD|BTC|ETH|TRY)$/.test(s) && s.length >= 5;
 }
@@ -592,6 +599,9 @@ export function getBenchmarkSpec(sym) {
     if ((s.endsWith('=F') && !US_EQUITY_FUTURES.has(s)) || COMMODITY_ETFS.has(s)) {
         return { symbol: null, src: null, market: 'Bağımsız Emtia', isSelf: false, exempt: true };
     }
+    if (isCrypto(s)) {
+        return { symbol: 'BTC-USD', src: 'yahoo', market: 'Kripto Lideri', isSelf: s === 'BTC-USD' || s === 'BTCUSDT', exempt: false };
+    }
     if (s.endsWith('.IS')) {
         return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST Lideri', isSelf: s === 'XU100.IS', exempt: false };
     }
@@ -634,7 +644,7 @@ const _etFormatter = (typeof Intl !== 'undefined' && Intl.DateTimeFormat)
 function isUsEquityYahooSymbol(sym) {
     const s = String(sym || '').toUpperCase().trim();
     if (!s) return false;
-    if (s.endsWith('.IS') || s.endsWith('USDT') || s.includes('=F') || s.includes('=X')) return false;
+    if (s.endsWith('.IS') || s.endsWith('USDT') || s.includes('=F') || s.includes('=X') || isYahooCrypto(s)) return false;
     return true;
 }
 
@@ -1026,18 +1036,50 @@ function nyMinutes(sec) {
     return h * 60 + m;
 }
 
+// BIST: İstanbul sabit UTC+3, kapanış seansı 18:10 TSİ'de biter
+const IST_OFFSET_SEC = 3 * 3600;
+const BIST_SESSION_CLOSE_MIN = 18 * 60 + 10;
+
+function istDayNum(sec) {
+    return Math.floor((sec + IST_OFFSET_SEC) / 86400);
+}
+
+function istMinutes(sec) {
+    return Math.floor((((sec + IST_OFFSET_SEC) % 86400) + 86400) % 86400 / 60);
+}
+
 /**
  * Son mum hâlâ oluşuyor mu? (A2) ABD seansına göre: mum, seans kapanışında (16:00 ET) kapanır.
+ * `symbol` verilirse: kripto (BTC-USD, BTCUSDT…) 7/24 işlem görür, mum süresi dolana kadar canlıdır;
+ * BIST (.IS) 18:10 TSİ kapanışına göre değerlendirilir. Diğer semboller ABD kuralını kullanır.
  * - 1d: mumun işlem günü bugün (New York) ve saat 16:00 ET'den önce. Yalnız tarih (00:00 UTC) damgası o günün mumu sayılır.
  * - 1w: mumun haftasının Cuma 16:00 ET'sinden önce.
  * - gün içi (4h, 1h, 15m): mum süresi dolmamış ve o günün 16:00 ET'sinden önce.
  * Yarım günler (13:00 kapanış) ve tatiller ayrıca bilinmez: o günlerde 13:00–16:00 arası mum canlı sayılabilir.
  */
-export function isBarLive(barTimeSec, tf, nowSec = Date.now() / 1000) {
+export function isBarLive(barTimeSec, tf, nowSec = Date.now() / 1000, symbol = '') {
     const t = Number(barTimeSec);
     const now = Number(nowSec);
     if (!Number.isFinite(t) || !Number.isFinite(now) || now < t) return false;
     const key = tf === '1wk' ? '1w' : tf;
+    const sym = String(symbol || '').toUpperCase().trim();
+    if (sym && isCrypto(sym)) {
+        return (now - t) < (TF_SECONDS[key] || 86400);
+    }
+    if (sym.endsWith('.IS')) {
+        const bDay = istDayNum(t);
+        const tDay = istDayNum(now);
+        const beforeBistClose = istMinutes(now) < BIST_SESSION_CLOSE_MIN;
+        if (key === '1d') return bDay === tDay && beforeBistClose;
+        if (key === '1w') {
+            const wd = (bDay + 4) % 7; // 0 = Pazar
+            const friday = bDay + Math.max(0, 5 - wd);
+            return tDay < friday || (tDay === friday && beforeBistClose);
+        }
+        const tfSecB = TF_SECONDS[key];
+        if (!tfSecB) return (now - t) < 86400;
+        return (now - t) < tfSecB && bDay === tDay && beforeBistClose;
+    }
     const barDay = (key === '1d' || key === '1w') && t % 86400 === 0 ? t / 86400 : nyDayNum(t);
     const today = nyDayNum(now);
     const nowMin = nyMinutes(now);

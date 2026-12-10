@@ -96,6 +96,7 @@ function isAllDefault(comps) {
  *  - useMtf, useMtfWalls, useBench, hybridExit4h
  *  - benchCtx ({ benchData, benchBars }), extraCtx ({ mtfDataOverride, impactMod, earningsDaysAway, radarVerified })
  *  - nowSec (canlı son mum tespiti için; varsayılan Date.now()) veya liveLastBar (doğrudan)
+ *  - symbol (isteğe bağlı: kripto/BIST için seans kuralı)
  */
 export function prepareSignalContext(bars, opts = {}) {
     const timeframe = opts.timeframe || '1d';
@@ -117,7 +118,7 @@ export function prepareSignalContext(bars, opts = {}) {
     } else {
         // Seans kapanışını (16:00 ET) bilen canlılık tespiti (A2)
         const nowSec = Number.isFinite(opts.nowSec) ? opts.nowSec : Math.floor(Date.now() / 1000);
-        liveLastBar = isBarLive(bars[n - 1].time, timeframe, nowSec);
+        liveLastBar = isBarLive(bars[n - 1].time, timeframe, nowSec, opts.symbol || '');
     }
 
     const pat = detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode, strictTouches);
