@@ -780,10 +780,10 @@ export function evaluateCandidate(
         return null;
     }
 
-    // Üçgen Tepe (Apex) Sıkışma Zamanlaması: çok geç (%92+ uca yapışmış) üçgenleri otomatikte ele
+    // Üçgen Tepe (Apex) Sıkışma Zamanlaması (kalite puanında kullanılır). Not: "%92+ uca yapışmış" eleme kontrolü
+    // kaldırıldı — daralma %88'i geçen adaylar yukarıda zaten eleniyor, kontrol hiç çalışmıyordu (ölü kod).
     const isTriangle = conceptKey === 'asc_triangle' || conceptKey === 'desc_triangle' || conceptKey === 'sym_triangle';
     const apexProgress = 1 - widthRatio;
-    if (!isManual && isTriangle && apexProgress > 0.92) return null;
 
     // Hacim Daralması
     const midIdx = Math.floor((startCommon + checkEnd) / 2);
@@ -2063,7 +2063,8 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
     else if (
         hasPowerBody &&
         p2 && p2Red && (p2Body / p2Range >= 0.45) &&
-        (pBody / pRange <= 0.35) && (Math.max(p.open, p.close) <= p2.open) &&
+        (pBody / pRange <= 0.35) && (Math.max(p.open, p.close) <= p2.close * 1.002) && // C: yıldız gövdesi ilk gövdenin altında
+        
         isGreen && (body / range >= 0.45) && b.close > (p2.open + p2.close) / 2
     ) {
         found = true;
@@ -2077,7 +2078,8 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
     else if (
         hasPowerBody &&
         p2 && p2Green && (p2Body / p2Range >= 0.45) &&
-        (pBody / pRange <= 0.35) && (Math.min(p.open, p.close) >= p2.open) &&
+        (pBody / pRange <= 0.35) && (Math.min(p.open, p.close) >= p2.close * 0.998) && // C: yıldız gövdesi ilk gövdenin üstünde
+        
         isRed && (body / range >= 0.45) && b.close < (p2.open + p2.close) / 2
     ) {
         found = true;
@@ -2126,7 +2128,7 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         conceptKey = 'candle_engulfing';
         dir = 'bull';
         baseScore = 23;
-        desc = 'Yeşil mum önceki kırmızı gövdeyi tamamen yutarak güçlü dönüş verdi.';
+        desc = 'Yeşil mum önceki kırmızı gövdeyi yutarak (küçük gece boşluğu toleranslı) güçlü dönüş verdi.';
     }
     // 14. Ayı Yutan (Bearish Engulfing — ABD küçük gece boşluğu toleransı %0.8)
     else if (hasPowerBody && isRed && pGreen && b.close < p.open && b.open >= p.close * 0.992 && body > pBody) {
@@ -2135,7 +2137,7 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         conceptKey = 'candle_engulfing';
         dir = 'bear';
         baseScore = 23;
-        desc = 'Kırmızı mum önceki yeşil gövdeyi tamamen yutarak satış baskısını onayladı.';
+        desc = 'Kırmızı mum önceki yeşil gövdeyi yutarak (küçük gece boşluğu toleranslı) satış baskısını onayladı.';
     }
     // 15. Delen Mum (Piercing Line - Boğa)
     else if (
@@ -2257,7 +2259,11 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         }
     }
     // 22. Kayan Yıldız (Shooting Star - Ayı) vs Ters Çekiç (Inverted Hammer - Boğa)
-    else if (hasReversalWick && upWick >= body * 2 && loWick <= body * 0.6) {
+    // C: bağlamsız (yükseliş/yerel tepe yok) uzun üst fitil Kayan Yıldız sayılmaz; sonraki kontrollere düşer
+    else if (
+        hasReversalWick && upWick >= body * 2 && loWick <= body * 0.6 &&
+        ((pRed && b.close <= p.close && (!pat || pat.breakoutDir !== 'bear')) || (prevMovePct >= 0.015 && isLocalHigh5))
+    ) {
         if (pRed && b.close <= p.close && (!pat || pat.breakoutDir !== 'bear')) {
             found = true;
             name = 'Ters Çekiç (Boğa)';
@@ -2267,6 +2273,7 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
             maxScoreCap = 21;
             desc = 'Düşüş mumu ardından uzun üst fitille alıcıların tabanı yoklamaya başladığı görüldü.';
         } else {
+            // C: Kayan Yıldız yalnız önceki yükseliş + yerel tepe bağlamında (Asılı Adam ile aynı şart)
             found = true;
             name = 'Kayan Yıldız (Ayı)';
             conceptKey = 'candle_shooting_star';
@@ -2333,10 +2340,15 @@ export function detectCandleConfirm(bars, pat, liveLastBar = false) {
     const idx = pat && pat.breakoutIdx !== null ? pat.breakoutIdx : n - 1;
     const b = bars[idx];
 
+    // C: sıfır/eksik hacimli mumlar ortalamaya katılmaz (analyzeBreakoutQuality ile aynı RVOL)
     let vSum = 0;
+    let vCnt = 0;
     const vStart = Math.max(0, idx - 20);
-    for (let i = vStart; i < idx; i++) vSum += bars[i].volume;
-    const vAvg = idx > vStart ? vSum / (idx - vStart) : 0;
+    for (let i = vStart; i < idx; i++) {
+        const v = bars[i].volume;
+        if (Number.isFinite(v) && v > 0) { vSum += v; vCnt++; }
+    }
+    const vAvg = vCnt > 0 ? vSum / vCnt : 0;
     const volRatio = vAvg > 0 ? b.volume / vAvg : 1;
 
     const primary = detectSingleBarPattern(bars, idx, pat, true);
@@ -2399,9 +2411,13 @@ export function detectCandleConfirm(bars, pat, liveLastBar = false) {
  * Düzeltme 3: Mum teyidi yönü ile formasyon/işlem yönü uyumunu kontrol eder.
  * Ters yöndeki mum teyidi artı puan yerine 0 puan + ceza (-10) üretir.
  */
-export function evaluateCandleAlignment(candle, dir) {
+export function evaluateCandleAlignment(candle, dir, dirFromCandle = false) {
     if (!candle || !candle.found) {
         return { effectiveScore: 0, mod: 0, aligned: false, conflict: false };
+    }
+    // C: Yön mumdan alındıysa mum hem yönü belirleyip hem kendini teyit etmiş olur → yarım puan, "uyumlu" sayılmaz
+    if (dirFromCandle && candle.dir && candle.dir === dir) {
+        return { effectiveScore: Math.round((candle.score || 0) * 0.5), mod: 0, aligned: false, conflict: false, selfDirected: true };
     }
     if (!dir || !candle.dir || candle.dir === dir) {
         return { effectiveScore: candle.score || 0, mod: 0, aligned: true, conflict: false };

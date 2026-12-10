@@ -71,11 +71,12 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     const rsi = analyzeRSI(bars, state.rsiPeriod);
 
     let dir = null;
+    let dirFromCandle = false;
     if (pat) {
         if (pat.breakoutDir) dir = pat.breakoutDir;
         else if (pat.bias === 'BOĞA') dir = 'bull';
         else if (pat.bias === 'AYI') dir = 'bear';
-        else if (candle.dir) dir = candle.dir;
+        else if (candle.dir) { dir = candle.dir; dirFromCandle = true; }
     }
 
     const ema200 = calcEMA(bars, 200);
@@ -98,7 +99,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         if (extraCtx && extraCtx.mtfDataOverride) {
             mtfData = extraCtx.mtfDataOverride;
         } else {
-            const upTf = getUpperTf(state.timeframe);
+            const upTf = state.timeframe === '1w' ? '1mo' : getUpperTf(state.timeframe);
             const upBars = resampleToUpperTf(bars, state.timeframe);
             if (upBars.length >= 25) {
                 mtfData = analyzeMtf(upBars, bars[n - 1].close, upTf);
@@ -176,7 +177,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     });
 
     const patScore = pat ? pat.score : 0;
-    const cdlAlign = evaluateCandleAlignment(candle, dir);
+    const cdlAlign = evaluateCandleAlignment(candle, dir, dirFromCandle);
     const cdlScore = cdlAlign.effectiveScore;
     const extraImpactMod = (extraCtx && Number.isFinite(Number(extraCtx.impactMod))) ? Number(extraCtx.impactMod) : 0;
     const extraEarningsDays = (extraCtx && Number.isFinite(Number(extraCtx.earningsDaysAway))) ? Number(extraCtx.earningsDaysAway) : null;
