@@ -11,12 +11,12 @@ import {
     calcADX,
     calcVolatilitySqueeze,
     calcSupertrend
-} from './indicators.js?v=20261210a6';
-import { detectAutoPattern, detectCandleConfirm } from './patternEngine.js?v=20261210a6';
-import { analyzeRSI } from './rsiEngine.js?v=20261210a6';
-import { analyzeMtf, buildTradePlan } from './tradePlanAndBacktest.js?v=20261210a6';
-import { getUpperTf, isBarLive } from './dataService.js?v=20261210a6';
-import { isRadarItemActionable, resampleToUpperTf } from './radarUniverses.js?v=20261210a6';
+} from './indicators.js?v=20261210a7';
+import { detectAutoPattern, detectCandleConfirm } from './patternEngine.js?v=20261210a7';
+import { analyzeRSI } from './rsiEngine.js?v=20261210a7';
+import { analyzeMtf, buildTradePlan } from './tradePlanAndBacktest.js?v=20261210a7';
+import { getUpperTf, isBarLive } from './dataService.js?v=20261210a7';
+import { isRadarItemActionable, resampleToUpperTf } from './radarUniverses.js?v=20261210a7';
 
 /**
  * İşlem yönü: kırılım yönü, yoksa formasyon eğilimi, o da yoksa mum teyidinin yönü.

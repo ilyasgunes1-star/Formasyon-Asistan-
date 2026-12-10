@@ -3,7 +3,7 @@
 // Endeks EMA50/EMA200 rejimi, Esnek Makro Kalkan ve Üçlü ABD Rejim Kalkanı (sıfır lookahead)
 // =====================================================================
 
-import { FLEXIBLE_MACRO_SHIELD, isFlexibleMacroShieldPass } from './strategyConfig.js?v=20261210a6';
+import { FLEXIBLE_MACRO_SHIELD, isFlexibleMacroShieldPass } from './strategyConfig.js?v=20261210a7';
 
 function toEpochSec(t) {
     const n = Number(t);

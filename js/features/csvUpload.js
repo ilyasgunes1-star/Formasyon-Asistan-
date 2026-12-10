@@ -2,10 +2,10 @@
 // CSV YÜKLEYİCİ
 // =====================================================================
 
-import { state } from '../appState.js?v=20261210a6';
-import { parseCsvText } from '../dataService.js?v=20261210a6';
-import { $, showToast } from '../ui/dom.js?v=20261210a6';
-import { runAnalysis, stopAutoRefresh, updateLiveBadge, updateManualBanner } from '../app.js?v=20261210a6';
+import { state } from '../appState.js?v=20261210a7';
+import { parseCsvText } from '../dataService.js?v=20261210a7';
+import { $, showToast } from '../ui/dom.js?v=20261210a7';
+import { runAnalysis, stopAutoRefresh, updateLiveBadge, updateManualBanner } from '../app.js?v=20261210a7';
 
 export function handleCsvUpload(file) {
     if (!file) return;

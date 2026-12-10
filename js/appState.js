@@ -4,8 +4,8 @@
 // nesnenin kendisi yeniden atanmaz, böylece tüm içe aktaranlar aynı referansı görür.
 // =====================================================================
 
-import { STORAGE_WORKER_KEY, DEFAULT_WORKER_URL, STORAGE_SCALE_KEY } from './dataService.js?v=20261210a6';
-import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from './strategyConfig.js?v=20261210a6';
+import { STORAGE_WORKER_KEY, DEFAULT_WORKER_URL, STORAGE_SCALE_KEY } from './dataService.js?v=20261210a7';
+import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from './strategyConfig.js?v=20261210a7';
 
 export const state = {
     symbol: 'NVDA',
