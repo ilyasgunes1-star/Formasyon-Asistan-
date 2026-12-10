@@ -524,6 +524,12 @@ export function buildJournalUpdatePatch(prevEntry, nextEntry) {
 export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_ITEMS, opts = {}) {
     const authoritativeCloud = Boolean(opts && opts.authoritativeCloud);
     const lastCloudSyncAt = Number(opts && opts.lastCloudSyncAt) || 0;
+    // Buluta yazılamamış (yüklenmeyi bekleyen) kayıtlar: "başka cihazda silinmiş" sayılmaz
+    const pendingIds = new Set(
+        (Array.isArray(opts && opts.pendingUploadIds) ? opts.pendingUploadIds : [])
+            .map(id => sanitizeSignalId(id))
+            .filter(Boolean)
+    );
 
     const byId = new Map();
     const cloudIds = new Set();
@@ -549,7 +555,7 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
                 // başka bir cihazda SİLİNMİŞTİR — asla diriltme! Yalnızca son eşitlemeden
                 // SONRA çevrimdışı eklenmiş gerçek yeni kayıtları yükle.
                 const createdMs = Number(normalized.createdAt || normalized.createdAtMs || 0);
-                if (lastCloudSyncAt > 0 && createdMs > lastCloudSyncAt) {
+                if (pendingIds.has(cleanId) || (lastCloudSyncAt > 0 && createdMs > lastCloudSyncAt)) {
                     byId.set(cleanId, normalized);
                     localOnlyToUpload.push(normalized);
                 }
@@ -581,6 +587,23 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
         // bulutta birikmeleri okuma maliyetini büyütür; çağıran taraf bunları buluttan siler.
         cloudOverflowToDelete: [...cloudIds].filter(id => !keptIds.has(id))
     };
+}
+
+/**
+ * Canlı günlük dinleyicisi bulut listesini uygularken, buluta henüz yazılamamış (bekleyen)
+ * yerel kayıtları korur. Bulutta görünen bekleyen kimlikler `confirmedIds` ile döner.
+ */
+export function mergePendingLocalJournal(cloudList, localList, pendingUploadIds = [], maxItems = MAX_JOURNAL_ITEMS) {
+    const cloudArr = Array.isArray(cloudList) ? cloudList.filter(x => x && x.id) : [];
+    const cloudIds = new Set(cloudArr.map(x => String(x.id)));
+    const pending = new Set((Array.isArray(pendingUploadIds) ? pendingUploadIds : []).map(String));
+    const confirmedIds = [...pending].filter(id => cloudIds.has(id));
+    const extras = (Array.isArray(localList) ? localList : [])
+        .filter(x => x && x.id && pending.has(String(x.id)) && !cloudIds.has(String(x.id)));
+    const list = [...cloudArr, ...extras]
+        .sort((a, b) => Number(b.createdAt || b.createdAtMs || 0) - Number(a.createdAt || a.createdAtMs || 0))
+        .slice(0, maxItems);
+    return { list, confirmedIds };
 }
 
 /**

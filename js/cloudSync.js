@@ -36,6 +36,7 @@ import {
     cloudDocToLocalJournal,
     buildJournalUpdatePatch,
     mergeJournalLists,
+    mergePendingLocalJournal,
     mergeSettingsWithCloud,
     sanitizeSignalId,
     mergeAuditLists,
@@ -64,6 +65,9 @@ export const OperationType = Object.freeze({
 });
 
 const STORAGE_CLOUD_SYNC_META_KEY = 'fta_cloud_sync_meta_v1';
+// Buluta yazılamamış günlük kayıtlarının kimlikleri (uid bazlı, kalıcı): birleştirme ve canlı
+// dinleyici bunları "başka cihazda silinmiş" sayıp atmaz; açılışta yeniden yüklenir.
+const STORAGE_PENDING_JOURNAL_KEY = 'fta_cloud_pending_journal_v1';
 
 let app = null;
 let db = null;
@@ -111,6 +115,34 @@ function trackPendingOp(promise) {
     pendingOps.add(promise);
     promise.finally(() => pendingOps.delete(promise));
     return promise;
+}
+
+function readPendingJournalStore() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_PENDING_JOURNAL_KEY) || '{}');
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function getPendingJournalUploads(uid) {
+    if (!uid) return [];
+    const ids = readPendingJournalStore()[uid];
+    return Array.isArray(ids) ? ids.map(String) : [];
+}
+
+function updatePendingJournalUploads(uid, addIds = [], removeIds = []) {
+    if (!uid) return;
+    try {
+        const store = readPendingJournalStore();
+        const set = new Set(Array.isArray(store[uid]) ? store[uid].map(String) : []);
+        for (const id of addIds) if (id) set.add(String(id));
+        for (const id of removeIds) if (id) set.delete(String(id));
+        if (set.size) store[uid] = [...set].slice(-200);
+        else delete store[uid];
+        localStorage.setItem(STORAGE_PENDING_JOURNAL_KEY, JSON.stringify(store));
+    } catch (e) { /* localStorage erişilemez olabilir */ }
 }
 
 function getDeviceSyncMeta(uid) {
@@ -366,7 +398,9 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (!clean) continue;
             try {
                 await writeJournalDocWithFallback(uid, clean);
+                updatePendingJournalUploads(uid, [], [clean.id]);
             } catch (err) {
+                updatePendingJournalUploads(uid, [clean.id]);
                 lastSyncError = `Kayıt hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
             }
         }
@@ -394,7 +428,7 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
         localJournal,
         cloudJournalItems,
         MAX_JOURNAL_ITEMS,
-        { authoritativeCloud, lastCloudSyncAt: syncMeta.lastSyncedAt }
+        { authoritativeCloud, lastCloudSyncAt: syncMeta.lastSyncedAt, pendingUploadIds: getPendingJournalUploads(uid) }
     );
 
     // Sınırın dışında kalan eski bulut kayıtlarını buda (hiçbir cihazda görünmüyorlar)
@@ -415,7 +449,9 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
             if (!clean) continue;
             try {
                 await writeJournalDocWithFallback(uid, clean);
+                updatePendingJournalUploads(uid, [], [clean.id]);
             } catch (err) {
+                updatePendingJournalUploads(uid, [clean.id]);
                 lastSyncError = `Günlük yazma (${clean.symbol}): ${formatCloudErrShort(err)}`;
                 console.warn('[CloudSync] journal upload skipped:', clean.id, err);
             }
@@ -540,11 +576,19 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
                 nextMap.set(localFmt.id, localFmt);
             }
         });
-        nextList.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
         cloudJournalCache = nextMap;
         markDeviceSynced(uid);
+        // Buluta henüz yazılamamış yerel kayıtları bulut listesiyle değiştirirken düşürme
+        const localNow = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
+        const { list: mergedLive, confirmedIds } = mergePendingLocalJournal(
+            nextList,
+            localNow,
+            getPendingJournalUploads(uid),
+            MAX_JOURNAL_ITEMS
+        );
+        if (confirmedIds.length) updatePendingJournalUploads(uid, [], confirmedIds);
         if (callbacks && callbacks.applyCloudJournal) {
-            callbacks.applyCloudJournal(nextList.slice(0, MAX_JOURNAL_ITEMS));
+            callbacks.applyCloudJournal(mergedLive);
         }
         emitCountsRefresh();
     }, err => {
@@ -974,6 +1018,8 @@ export async function syncJournalCreate(entry) {
         if (rawId) {
             queuedJournalDeletes.delete(rawId);
             queuedJournalCreates.set(rawId, entry);
+            // Sekme eşitleme bitmeden kapanırsa kayıt sonraki açılışta da yüklensin
+            if (currentUser && currentUser.uid) updatePendingJournalUploads(currentUser.uid, [rawId]);
         }
         return;
     }
@@ -988,10 +1034,12 @@ export async function syncJournalCreate(entry) {
     return trackPendingOp((async () => {
         try {
             await writeJournalDocWithFallback(uid, clean);
+            updatePendingJournalUploads(uid, [], [clean.id]);
             lastSyncError = '';
             markDeviceSynced(uid);
             emitCountsRefresh();
         } catch (err) {
+            updatePendingJournalUploads(uid, [clean.id]);
             lastSyncError = `Kayıt hatası (${clean.symbol}): ${formatCloudErrShort(err)}`;
             emitCountsRefresh();
             if (callbacks && callbacks.onNotice) {
@@ -1036,6 +1084,7 @@ export async function syncJournalDelete(signalId) {
     if (!signalId) return;
     const cleanId = sanitizeSignalId(signalId);
     if (!cleanId) return;
+    if (currentUser && currentUser.uid) updatePendingJournalUploads(currentUser.uid, [], [cleanId]);
     if (!isCloudSynced()) {
         queuedJournalCreates.delete(cleanId);
         queuedJournalDeletes.add(cleanId);
@@ -1144,6 +1193,7 @@ export async function forcePushLocalToCloud() {
             if (!existingCloudIds.has(id)) {
                 try {
                     await writeJournalDocWithFallback(uid, clean);
+                    updatePendingJournalUploads(uid, [], [id]);
                     uploaded++;
                 } catch (err) {
                     failed++;
