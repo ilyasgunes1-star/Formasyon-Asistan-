@@ -192,3 +192,94 @@ export function evaluateExitValue({ medians = {}, ciByRef = {}, unionCiByRef = {
     const adders = rows.filter(r => r.adds).sort((a, b) => (b.unionDeltaLo ?? -Infinity) - (a.unionDeltaLo ?? -Infinity));
     return { rows, selected: adders.length ? adders[0].exitId : null };
 }
+
+/** Aşama 2 ızgarası (önceden sabit): risk% × slot. */
+export const SIZING_GRID = Object.freeze([0.005, 0.01, 0.015, 0.02, 0.03].flatMap(riskPct => [4, 6, 8, 12].map(slots => Object.freeze({ riskPct, slots }))));
+
+/**
+ * Gün gün büyüklüklü portföy (kaldıraçsız). trades akış sırasında (çakışma süzülmemiş) gelir.
+ * Gün içi sıra: açılışta girişler (önceki gün sonu özsermayesiyle boyut), kapanışta çıkışlar.
+ * Boyut = min(özsermaye×risk%/risk, özsermaye/slot/giriş, nakit/giriş). Açık pozisyon tam adetle kapanıştan
+ * değerlenir; çıkışta nakit += adet × (giriş + risk × r).
+ * @returns {{points:{time,equity}[], taken:number, exposureAvg:number, exposureMax:number}}
+ */
+export function simulateSizedPortfolio(trades = [], preps, calendar = [], { riskPct = 0.01, slots = 4, startEquity = 1 } = {}) {
+    const byEntryDay = new Map();
+    for (const t of trades) {
+        const k = dayKey(t.entryTime);
+        if (!byEntryDay.has(k)) byEntryDay.set(k, []);
+        byEntryDay.get(k).push(t);
+    }
+    let cash = startEquity;
+    let eq = startEquity;
+    const open = []; // { t, units, lastClose }
+    const points = [];
+    let taken = 0;
+    let expSum = 0;
+    let expMax = 0;
+    for (const time of calendar) {
+        const k = dayKey(time);
+        for (const t of byEntryDay.get(k) || []) {
+            if (open.length >= slots) break;
+            if (open.some(p => p.t.symbol === t.symbol)) continue;
+            if (!(t.entry > 0) || !(t.risk > 0)) continue;
+            const units = Math.min((eq * riskPct) / t.risk, eq / slots / t.entry, cash / t.entry);
+            if (!(units > 0)) continue;
+            cash -= units * t.entry;
+            open.push({ t, units, lastClose: t.entry });
+            taken++;
+        }
+        let posValue = 0;
+        for (let n = open.length - 1; n >= 0; n--) {
+            const p = open[n];
+            if (dayKey(p.t.exitTime) <= k) {
+                cash += p.units * (p.t.entry + p.t.risk * p.t.r);
+                open.splice(n, 1);
+                continue;
+            }
+            const prep = preps.get(p.t.symbol);
+            const idx = prep ? prep.idxByDay.get(k) : undefined;
+            if (idx !== undefined) p.lastClose = prep.bars[idx].close;
+            posValue += p.units * p.lastClose;
+        }
+        eq = cash + posValue;
+        const exp = eq > 0 ? posValue / eq : 0;
+        expSum += exp;
+        if (exp > expMax) expMax = exp;
+        points.push({ time, equity: eq });
+    }
+    return { points, taken, exposureAvg: points.length ? expSum / points.length : 0, exposureMax: expMax };
+}
+
+/**
+ * SPY + 200 GO: kapanış GO'nun üstündeyse ertesi açılışta al/tut, değilse ertesi açılışta nakde geç.
+ * Ücret gidiş-dönüş feePct (her geçişte yarısı). Eğri [fromTime, toTime] barlarında, 1'den başlar, nakitle başlar.
+ */
+export function spyTrendEquity(spyBars = [], { fromTime = -Infinity, toTime = Infinity, feePct = 0.0015, sma = 200 } = {}) {
+    const bars = spyBars.filter(b => b && Number.isFinite(b.close) && b.close > 0);
+    const half = feePct / 2;
+    const above = new Array(bars.length).fill(false);
+    let sum = 0;
+    for (let j = 0; j < bars.length; j++) {
+        sum += bars[j].close;
+        if (j >= sma) sum -= bars[j - sma].close;
+        if (j >= sma - 1) above[j] = bars[j].close > sum / sma;
+    }
+    const out = [];
+    let cash = 1;
+    let units = 0;
+    for (let j = 0; j < bars.length; j++) {
+        const b = bars[j];
+        if (b.time < fromTime || b.time > toTime) continue;
+        const want = j > 0 && above[j - 1];
+        if (want && units === 0) {
+            units = (cash * (1 - half)) / b.open;
+            cash = 0;
+        } else if (!want && units > 0) {
+            cash = units * b.open * (1 - half);
+            units = 0;
+        }
+        out.push({ time: b.time, equity: units > 0 ? units * b.close : cash });
+    }
+    return out;
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays, nearestHoldId, evaluateExitValue } from '../js/exitSizingBacktest.js';
+import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays, nearestHoldId, evaluateExitValue, SIZING_GRID, simulateSizedPortfolio, spyTrendEquity } from '../js/exitSizingBacktest.js';
 import { prepareSymbol, simulateFixedTrades } from '../js/momentumBacktest.js';
 
 const DAY = 86400;
@@ -271,4 +271,73 @@ test('evaluateExitValue: hiçbiri katmazsa selected null; medyanı olmayan değe
     const res = evaluateExitValue({ medians: { e0_mevcut: 12, t_atr: null, t_st: 12 }, ciByRef: { h10: ci }, unionCiByRef: { h10: uni }, periods: P3 });
     assert.equal(res.rows.find(r => r.exitId === 't_atr').adds, false);
     assert.equal(res.selected, null);
+});
+
+function mkTrade(preps, symbol, entryIdx, exitIdx, r, risk = 2) {
+    const bars = preps.get(symbol).bars;
+    return { symbol, entryIdx, exitIdx, entryTime: bars[entryIdx].time, exitTime: bars[exitIdx].time, entry: bars[entryIdx].open, risk, r };
+}
+
+test('SIZING_GRID: 5 risk × 4 slot = 20 ayar', () => {
+    assert.equal(SIZING_GRID.length, 20);
+    assert.deepEqual([...new Set(SIZING_GRID.map(g => g.riskPct))], [0.005, 0.01, 0.015, 0.02, 0.03]);
+    assert.deepEqual([...new Set(SIZING_GRID.map(g => g.slots))], [4, 6, 8, 12]);
+});
+
+test('simulateSizedPortfolio: boyut = özsermaye×risk%/risk, özsermaye/slot ve nakitle sınırlı', () => {
+    const preps = makePreps([{ symbol: 'A', len: 400 }]);
+    const cal = calendarOf(400);
+    const tr = mkTrade(preps, 'A', 250, 260, 1.5);
+    // risk sınırı bağlar: 1 × 0,001 / 2 = 0,0005 adet
+    const a = simulateSizedPortfolio([tr], preps, cal, { riskPct: 0.001, slots: 4 });
+    assert.equal(a.taken, 1);
+    assert.ok(Math.abs(a.points[a.points.length - 1].equity - (1 + 0.0005 * 2 * 1.5)) < 1e-12);
+    // slot sınırı bağlar: 1 / 4 / giriş
+    const b = simulateSizedPortfolio([tr], preps, cal, { riskPct: 0.05, slots: 4 });
+    const units = 0.25 / tr.entry;
+    assert.ok(Math.abs(b.points[b.points.length - 1].equity - (1 + units * 2 * 1.5)) < 1e-12);
+    assert.equal(b.points.length, 400);
+});
+
+test('simulateSizedPortfolio: slot doluyken ve aynı hissede açık pozisyon varken giriş alınmaz', () => {
+    const preps = makePreps([{ symbol: 'A', len: 400 }, { symbol: 'B', len: 400 }]);
+    const cal = calendarOf(400);
+    const oneSlot = simulateSizedPortfolio([mkTrade(preps, 'A', 250, 260, 1), mkTrade(preps, 'B', 255, 265, 1)], preps, cal, { riskPct: 0.01, slots: 1 });
+    assert.equal(oneSlot.taken, 1);
+    const same = simulateSizedPortfolio([mkTrade(preps, 'A', 250, 260, 1), mkTrade(preps, 'A', 255, 265, 1), mkTrade(preps, 'B', 255, 265, 1)], preps, cal, { riskPct: 0.01, slots: 4 });
+    assert.equal(same.taken, 2);
+    // çıkış günü kapanışta boşalan slot aynı günün açılışında kullanılamaz
+    const sameDay = simulateSizedPortfolio([mkTrade(preps, 'A', 250, 260, 1), mkTrade(preps, 'B', 260, 270, 1)], preps, cal, { riskPct: 0.01, slots: 1 });
+    assert.equal(sameDay.taken, 1);
+});
+
+test('simulateSizedPortfolio: nakit hiçbir gün negatif olmaz (kaldıraç yok)', () => {
+    const syms = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const preps = makePreps(syms.map(symbol => ({ symbol, len: 400 })));
+    const trades = [];
+    for (let d = 210; d < 380; d += 3) for (const s of syms) trades.push(mkTrade(preps, s, d, d + 12, -1, 0.5));
+    const res = simulateSizedPortfolio(trades, preps, calendarOf(400), { riskPct: 0.03, slots: 4 });
+    assert.ok(res.taken > 10);
+    assert.ok(res.exposureMax <= 1 + 1e-12);
+    assert.ok(res.exposureAvg > 0 && res.exposureAvg <= 1);
+});
+
+test('spyTrendEquity: 200 GO altında nakitte kalır, üstüne çıkınca ertesi açılışta girer, her geçişte ücret düşer', () => {
+    const steps = [...new Array(250).fill(0), ...new Array(20).fill(1), ...new Array(30).fill(-5)];
+    const bars = barsFromSteps(steps, 300);
+    const eq = spyTrendEquity(bars, { fromTime: bars[240].time });
+    const at = k => eq.find(p => p.time === bars[k].time).equity;
+    assert.equal(eq[0].time, bars[240].time);
+    assert.equal(at(249), 1);
+    assert.equal(at(250), 1); // 250. kapanış 301 > GO → 251 açılışında girer
+    assert.ok(Math.abs(at(251) - (1 - 0.00075) * bars[251].close / bars[251].open) < 1e-12);
+    const tail = eq.slice(-5).map(p => p.equity);
+    assert.ok(tail.every(v => v === tail[0]));
+    // çıkış: ilk GO altı kapanışın ertesi açılışında, ücret düşülerek
+    let j = 270;
+    const closes = bars.map(b => b.close);
+    const smaAt = k => closes.slice(k - 199, k + 1).reduce((a, b) => a + b, 0) / 200;
+    while (!(closes[j] < smaAt(j))) j++;
+    const units = (1 - 0.00075) / bars[251].open;
+    assert.ok(Math.abs(at(j + 1) - units * bars[j + 1].open * (1 - 0.00075)) < 1e-12);
 });
