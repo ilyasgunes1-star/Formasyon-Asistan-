@@ -102,6 +102,7 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Yer: `calcStructuralStopLoss`, kırılım yok dalı: `maxAtrCap = 3.5` atanıyor ama yalnızca geniş kanallarda (3,2) uygulanıyor;
   üçgen, takoz, dönüş formasyonlarında stop sınırsız uzaklaşabiliyor (ör. TOBO'da sağ omuz altı). Yorum "en fazla 3.0×ATR" diyor.
 - Etki: Yalnızca "Beklenen Tetik" planı (skor ≤68, geri testte işlem yok); kırılım gelince plan 3,0 tavanıyla yeniden hesaplanıyor.
+- ✅ **DÜZELTİLDİ (uyarı olarak):** stopu tavana çekmek onu yapının (kulp/omuz) içine taşıyacağı için stop korunuyor; tavan aşılırsa `slMeta.wideRisk` ve plan kartında uyarı. Test: `preBreakoutAtrCapP2`.
 
 ### P3. Üç farklı giriş/plan kuralı — TUTARSIZLIK
 - Canlı plan: giriş = kırılım kapanışı, SL/TP oradan, MTF duvarı TP'yi kırpıyor.
@@ -109,10 +110,12 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Mini geri test (`runMiniBacktest`, arayüzdeki karne): SL/TP t+1 açılışından yeniden hesaplanıyor, MTF duvarı yok,
   aday seçimi `quality` ile (canlı: `patternSelectionRank`), işlemler üst üste binebiliyor (8 bar aralık, 45 bar tutma).
 - Etki: Arayüzdeki mini karne ile ablasyon sonuçları birebir kıyaslanamaz.
+- ℹ Not olarak kaldı (tasarım); kod değişmedi.
 
 ### P4. Küçük
 - `trailingRunner` açıklaması "Kalan %50" diyor; gerçek bölüşüm %20 / %80.
 - `calcTargets` ölçülen hareketi kırılan çizgiden değil giriş (kırılım kapanışı) fiyatından yansıtıyor (tasarım tercihi; değişirse sonuçlar değişir).
+- ✅ Takip seviyesi açıklaması %20/%80 bölüşümle düzeltildi; `calcTargets` tasarım tercihi olarak kaldı.
 
 ## C3. Veri katmanı (`js/dataService.js`) bulguları
 
@@ -146,6 +149,7 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 
 ### V5. Küçük
 - Endeks (benchmark) verisi 15 dk önbellekleniyor; 15m grafikte endeksin son mumu sembolden geride kalabilir (RS/korelasyon hizalaması etkilenir).
+- ✅ **DÜZELTİLDİ:** endeks önbelleği mum süresinin üçte birini aşmıyor (`benchCacheTtlMs`, 15m'de 5 dk). Test: `benchCacheV5`.
 
 ## C4. Sinyal günlüğü takibi bulguları
 
@@ -242,6 +246,7 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 ### Y2. "En yakın FVG" aslında en son FVG — KÜÇÜK
 - `analyzeMarketStructure` son 25 mumda ileri tararken her bulunan boşlukla üzerine yazıyor; fiyata en yakın değil en son boşluk
   dönüyor. Tahmin motoru bunu Monte Carlo'da mıknatıs seviye olarak kullanıyor (`forecastEngine.js:584`).
+- ✅ **DÜZELTİLDİ:** fiyata en yakın doldurulmamış boşluk seçiliyor (fiyat içindeyse mesafe 0). Test: `nearestFvgY2`.
 
 ### Y3. Not
 - RSI uyumsuzlukları, başarısız salınım ve 50 kırılımı tanımları tutarlı; pivotlar sağ tarafta 3 mum teyitli (geleceği görmüyor).
@@ -285,6 +290,7 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
 - `:631-634` muhafazakâr seçim; fitil payı (`wickPad`) yola bağlı değil, her iki yönde bağımsız rastgele. Geniş oynaklıkta
   "ikisine birden değdi → SL" oranı yükselip slPct'yi şişiriyor. Çıkış simülasyonu da aynı kuralı kullandığı için tutarlı, ama
   15 puanlık eşiğin bu yanlılıkla birlikte kalibre edildiği unutulmamalı.
+- ℹ Not olarak kaldı (kalibrasyon); kod değişmedi.
 
 ### F4. Mevsimsellik pratikte hiç çalışmıyor — KÜÇÜK (aritmetik)
 - `calcCalendarSeasonality` en az **8 önceki yıl** istiyor. Veri `MAX_HISTORY_BARS = 1000` ile kesildiği için günlükte
@@ -292,6 +298,7 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
 - Haftalıkta ~19 yıl var ama her yıl o ayda **en az 5 haftalık mum** şartı (`rec.count >= 5`) aranıyor; ayda çoğunlukla 4 mum
   olduğundan yalnız 31 günlük aylarda sınırda 8 yıla ulaşabiliyor, şubatta asla.
 - Ayrıca aylık getiri ayın ilk kapanışından son kapanışına ölçülüyor (ilk günün getirisi kayıp; önceki ayın son kapanışı alınmalı).
+- ✅ **DÜZELTİLDİ:** aylık getiri önceki ayın son kapanışından; ayda en az mum şartı haftalıkta 3, günlükte 15. 8 yıl şartı korundu → haftalıkta çalışıyor, günlükte (~4 yıl veri) bilinçli olarak kapalı. Test: `seasonalityF4`.
 
 ### F5. Doğruluk karnesi gerçek modeli ölçmüyor — KÜÇÜK / ŞEFFAFLIK
 - `runWalkForwardCalibration` "yön isabeti"ni yalnız 3 hızlı alt model + **sabit varsayılan ağırlıklarla** ölçüyor. Asıl tahminde
@@ -299,6 +306,7 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
   "%X yön isabeti" ve A/B güven derecesi bu farklı modelden geliyor.
 - Analog ağırlığı (0,30) hiç doğrulanmadığı hâlde ölçeklenmiyor; diğer üç model %50 isabette 0,55 ile çarpıldığından analogun
   payı ~%44'e çıkıyor.
+- ✅ **ŞEFFAFLIK:** karne metni ölçülenin hızlı 3 alt model olduğunu ve asıl tahminin isabeti olmadığını yazıyor. Analog ağırlığının ölçeklenmesi tahmini (ve MC tavanı üzerinden skoru) değiştireceği için yapılmadı.
 
 ### F6. Küçük
 - İptal eşiği: boğada `lastClose * 0.5` tabanı var, ayıda tavan yok (asimetri).
@@ -324,6 +332,7 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
   (`formatPortfolioReportMarkdown`, `:1004`) yine "Esnek Kalkan (SPY>EMA50 …)" yazıyor (varsayılan 'SPY'). "Kalkanlı vs kalkansız"
   kıyası aynı sonucu verip kalkanın işe yaramadığı izlenimi yaratabiliyor.
 - Öneri: kapsanmayan işlem sayısını ayrı göster (ör. `uncoveredByRegime`), endeks yoksa uyarı ver.
+- ✅ **DÜZELTİLDİ:** kalkan açıkken rejim verisi olmadan geçen işlemler `uncoveredByRegime` ile ayrı sayılıyor (Sıkı modda EMA200 yokken de); endeks hiç yoksa `regimeBenchmarkMissing` ve rapor/arayüz "kalkan uygulanmadı" diyor. İşlemler yine kabul ediliyor (davranış aynı, görünür hâle geldi). Test: `portfolioRound4`.
 
 ### PB3. Esnek kalkan / VIX filtresi ABD dışı evrenlere de ABD VIX'i uyguluyor — KAPSAM DIŞI (yalnız ABD evrenleri kaldı)
 - `regimeGate: 'flexible'` ve `vixMax`, evren BIST, kripto ya da Avrupa olsa da `^VIX`'e bakıyor; esnek kalkandaki "SPY" aslında
@@ -334,18 +343,21 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 - `exitTime` çıkışın gerçekleştiği mumun **açılış** damgası. `settleClosedUpTo(tr.entryTime)` `exitTime <= entryTime` ile o mumun
   açılışında giren yeni işlem için yer açıyor; oysa yeni işlem açılışta giriyor, eski pozisyon mum içinde çıkıyor (kısa süre üst üste).
   Aynı sembolde de "çıkış mumunda yeniden giriş" kabul ediliyor. Etkisi küçük ama sistematik olarak iyimser.
+- ✅ **DÜZELTİLDİ:** pozisyon `exitTime < entryTime` ise kapanmış sayılıyor; çıkış mumunun açılışında giren işlem kapasite/aynı sembol kalkanına takılıyor.
 
 ### PB5. Bileşik getiri, pozisyonun açılışındaki değil kapanışındaki bakiyeyle ölçekleniyor — KÜÇÜK
 - `equity *= 1 + risk × R` kapanış anında uygulanıyor. Eşzamanlı 5 pozisyonda risk, girişteki bakiyenin %1'i olmalı; arada kapanan
   kazançlı işlemler sonraki kapanışların etkisini büyütüyor (kayıpta tersi). Sıralama etkisi küçük; toplam R değişmiyor.
 - `computeSegmentStats` ise eşzamanlılığı yok sayıp giriş sırasına göre ardışık bileşikliyor; İlk/Son %50 ve yıllık tablolardaki
   `returnPct`/`maxDrawdownPct`, ana portföy eğrisiyle aynı yöntemle hesaplanmıyor (ana eğri çıkış sırası, segmentler giriş sırası).
+- ✅ **DÜZELTİLDİ:** risk pozisyonun açıldığı andaki bakiyeyle ölçülüyor; İlk/Son %50 ve yıllık tablolar ana eğriyle aynı yöntemle (`simulateEquityPath`) hesaplanıyor.
 
 ### PB6. "İleri Test (OOS)" adı yanıltıcı — ŞEFFAFLIK
 - Son %50 yalnızca zaman bölmesi; hiçbir parametre ilk yarıda öğrenilmiyor. Kullanıcı filtreleri (kalite, hacim, rejim, VIX) tüm
   dönemin sonucuna bakarak seçtiği için ikinci yarı da "görülmüş" veri. "✅ İleri Test Onaylı" ifadesi gerçek dışı örneklem
   güvencesi gibi okunuyor; "Son yarı tutarlılığı" daha doğru olur.
 - Açık (`OPEN`) işlemler havuza hiç girmiyor; son ~45 mumdaki kaybeden/kazanan açık pozisyonlar hem sonuçta hem kapasitede yok.
+- ✅ **DÜZELTİLDİ:** portföy zaman bölmesi "İleri Test / OOS" yerine "Son %50 dilim / Son yarıda tutarlı" olarak sunuluyor ve arayüzde gerçek ileri test olmadığı yazıyor. (Sinyal geri testindeki 2023–2026 dönemi gerçek ayrık doğrulama olduğu için adı korundu.) Açık işlemlerin havuza girmemesi değişmedi (not).
 
 ### PB7. Not
 - Al-Tut kıyası ilk girişten son çıkışa kadar, doğru. Yıllık ve 12 aylık kayan pencere giriş tarihine göre, tutarlı.
@@ -448,6 +460,7 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 - `etaBars` = `bestHorizon` vadesinde TP1'e değen senaryoların medyanı (`medianBarsToTp1`). `bestHorizon` 5 seçildiyse ETA en fazla
   5 olur → "45–60 DTE" hiçbir zaman seçilmez; 10'da da 10'u aşamaz (eşik 11). Ayrıca yalnız vade içinde değenler sayıldığından
   medyan aşağı yanlı. F1/F2 (bekleyen tetik ve vade seçimi) da bu değeri etkiliyor.
+- ✅ **DÜZELTİLDİ:** DTE süresi 20 mum vadesinde TÜM senaryoların medyanından (`etaBarsAll`); senaryoların yarısı 20 mumda TP1 görmüyorsa (`etaBeyondHorizon`) uzun vade seçiliyor. Test: `optionsEtaO4`.
 
 ### O5. Sektör rotasyonu ve breadth — KÜÇÜK
 - `rankUsSectors` getirileri tarih hizalamadan "son mumdan N mum geri" ile ölçüyor; bir ETF'nin son mumu (canlı / eksik gün) SPY'den
@@ -455,6 +468,7 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 - `isSectorBreadthBullish`: yalnız **2 hisse** ölçülmüşse karar veriyor ve eşik katı `> %50` → 2'de 1 (%50) kalkanı kapatıyor.
 - Yarı iletkenler `SMH`, yazılım/donanım `XLK` ayrı sektör sayılıyor; portföy geri testindeki "sektör başına en fazla N" sınırı
   NVDA + MSFT + AAPL'ı farklı sektör kabul ediyor (tasarım notu).
+- ✅ **DÜZELTİLDİ:** RS ETF ile SPY'nin ortak son tarihine kadar ve aynı mum sayısıyla ölçülüyor; breadth en az 3 hisse ya da oybirlikli 2 hisseyle karar veriyor (1/1 bölünmede ETF EMA50). Sektör eşlemesi (SMH/XLK) tasarım notu olarak kaldı. Test: `sectorAlignO5`.
 
 ### O6. Portföy yoğunlaşması faktörü eski/tetiklenmemiş kayıtları açık sayıyor — KÜÇÜK
 - `analyzePortfolioConcentration` günlükte `OPEN`/`TP1` olan her kaydı açık pozisyon sayıyor. G2 (tetiklenmemiş "Beklenen Tetik")
@@ -515,7 +529,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
   öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
 
 **4. tur — portföy geri testi ve şeffaflık**
-- PB2, PB4–PB6, F3–F5, O4–O5, P2–P4, V5, Y2.
+- ~~PB2, PB4–PB6, F4, F5, O4, O5, P2, P4, V5, Y2~~ ✅; F3 ve P3 not olarak kaldı (kalibrasyon/tasarım).
 
 **Ölü kod temizliği (ayrı PR, isteğe bağlı)**
 - `dataService.js`: Binance uçları / `resolveSource`'un `binance` dalı, `isUsEquityYahooSymbol` dışı 4H birleştirme yolu.
