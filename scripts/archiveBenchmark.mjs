@@ -1112,12 +1112,12 @@ export function checkFinalLock(tf, { lockDir = 'benchmarks', forceFinal = false 
     return p;
 }
 
-function writeFinalLock(tf, { lockDir = 'benchmarks', symbols = 0 } = {}) {
+export function writeFinalLock(tf, { lockDir = 'benchmarks', symbols = 0 } = {}) {
     fs.mkdirSync(lockDir, { recursive: true });
     fs.writeFileSync(finalLockPath(tf, lockDir), JSON.stringify({ generatedAt: new Date().toISOString(), tf, symbols }, null, 2), 'utf8');
 }
 
-function readSymbolList(filePath) {
+export function readSymbolList(filePath) {
     return new Set(fs.readFileSync(filePath, 'utf8').split(/\r?\n/).map(x => x.trim().toUpperCase()).filter(Boolean));
 }
 
