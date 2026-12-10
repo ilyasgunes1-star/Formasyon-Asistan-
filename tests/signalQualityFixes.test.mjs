@@ -6,8 +6,7 @@ import {
     lineValAt,
     evaluateCandidate,
     detectReversalPatterns,
-    detectCandleConfirm,
-    evaluateCandleAlignment
+    detectCandleConfirm
 } from '../js/patternEngine.js';
 import { buildTradePlan } from '../js/tradePlanAndBacktest.js';
 import { getBenchmarkSpec, fetchBenchmarkCached } from '../js/dataService.js';
@@ -104,42 +103,6 @@ test('Quality Fix 2: Floating trendline with clustered early touches is rejected
         'log'
     );
     assert.equal(pat, null, 'Pattern with floating upper line and clustered touches must be rejected');
-});
-
-test('Quality Fix 3 & 4: Opposing candle penalizes score and mid-channel candle loses full zone weight', () => {
-    const bullCandle = { found: true, dir: 'bull', score: 28 };
-    const bearCandle = { found: true, dir: 'bear', score: 28 };
-
-    const aligned = evaluateCandleAlignment(bullCandle, 'bull');
-    assert.equal(aligned.effectiveScore, 28);
-    assert.equal(aligned.mod, 0);
-    assert.equal(aligned.conflict, false);
-
-    const opposed = evaluateCandleAlignment(bearCandle, 'bull');
-    assert.equal(opposed.effectiveScore, 0, 'Opposing candle must grant 0 positive score');
-    assert.equal(opposed.mod, -10, 'Opposing candle must apply -10 conflict penalty');
-    assert.equal(opposed.conflict, true);
-
-    // Mid-channel candle (far from curRes=130 and curSup=70)
-    const baseTime = 1730000000;
-    const bars = [];
-    for (let i = 0; i < 26; i++) {
-        bars.push({ time: baseTime + i * 3600, open: 100, high: 101, low: 99, close: 100, volume: 100000 });
-    }
-    // Strong bull marubozu right in the middle of [70, 130]
-    bars.push({ time: baseTime + 26 * 3600, open: 98, high: 102.2, low: 97.9, close: 102.0, volume: 220000 });
-
-    const patMid = { breakoutIdx: null, curRes: 130, curSup: 70 };
-    const midRes = detectCandleConfirm(bars, patMid);
-    assert.equal(midRes.found, true);
-    assert.equal(midRes.inZone, false);
-    assert.ok(midRes.score <= 6, `Mid-channel candle score should be heavily reduced (<=6), got ${midRes.score}`);
-
-    // Same candle near support (curSup=96, curRes=130) gets full score
-    const patNear = { breakoutIdx: null, curRes: 130, curSup: 96 };
-    const nearRes = detectCandleConfirm(bars, patNear);
-    assert.equal(nearRes.inZone, true);
-    assert.ok(nearRes.score >= 25, `Support-zone candle should retain full score, got ${nearRes.score}`);
 });
 
 test('Quality Fix 5: Failed breakout (slipped back inside pattern) is rejected automatically and flagged manually', () => {

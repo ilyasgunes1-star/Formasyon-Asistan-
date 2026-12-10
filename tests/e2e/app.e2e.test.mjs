@@ -168,12 +168,12 @@ test('radar: favoriler taranır, 2. aşama doğrulaması ve sayaç hatasız çal
         await page.click('[data-radar-cat="favorites"]');
         await page.click('#runRadarScanBtn');
         await page.waitForFunction(
-            () => /tarandı • \d+ fırsat \(70\+\) — \d+ doğrulandı/.test(document.getElementById('radarProgressText').textContent),
+            () => /tarandı • \d+ onaylı kırılım — \d+ doğrulandı/.test(document.getElementById('radarProgressText').textContent),
             null,
             { timeout: 60000 }
         );
         const msg = await text(page, 'radarProgressText');
-        const m = msg.match(/(\d+) fırsat \(70\+\) — (\d+) doğrulandı(?:, (\d+) doğrulanamadı)?/);
+        const m = msg.match(/(\d+) onaylı kırılım — (\d+) doğrulandı(?:, (\d+) doğrulanamadı)?/);
         assert.ok(m, msg);
         assert.equal(Number(m[1]), Number(m[2]) + Number(m[3] || 0));
         assert.deepEqual(errors, []);

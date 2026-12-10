@@ -7,8 +7,6 @@ import {
     analyzeMarketStructure,
     calcRelativeStrength
 } from '../js/indicators.js';
-import { calcSignalQualityModifiers } from '../js/patternEngine.js';
-import { runMiniBacktest, calcBacktestFeedback } from '../js/tradePlanAndBacktest.js';
 import { CONCEPTS } from '../js/glossaryData.js';
 
 test('Pro Engine A: Minervini Trend Template (Stage 2 Bull & Stage 4 Bear) and VCP contraction', () => {
@@ -71,16 +69,6 @@ test('Pro Engine A: Minervini Trend Template (Stage 2 Bull & Stage 4 Bear) and V
     assert.equal(resBear.stage, 'STAGE4_BEAR');
     assert.ok(resBear.bearScore >= 4);
 
-    // Modifier check: Stage 2 (+5) + VCP (max +4 anti-inflation) = +9 on LONG; Stage 4 gives -7 falling knife penalty on LONG
-    const dummyPat = { conceptKey: 'falling_wedge', breakoutIdx: null, chartShape: null };
-    const goodMod = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, trendVcp: resBull });
-    assert.equal(goodMod.trendAligned, true);
-    assert.equal(goodMod.vcpConfirmed, true);
-    assert.equal(goodMod.trendVcpMod, 9);
-
-    const knifeMod = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, trendVcp: resBear });
-    assert.equal(knifeMod.fallingKnife, true);
-    assert.equal(knifeMod.trendVcpMod, -7);
 });
 
 test('Pro Engine B: Market Structure (Bullish CHoCH + Unfilled Bullish FVG)', () => {
@@ -139,15 +127,6 @@ test('Pro Engine B: Market Structure (Bullish CHoCH + Unfilled Bullish FVG)', ()
     assert.equal(ms.eventDir, 'bull');
     assert.ok(ms.nearestBullFvg, 'Unfilled bullish FVG must be detected');
     assert.ok(ms.nearestBullFvg.top > ms.nearestBullFvg.bottom);
-
-    const dummyPat = { conceptKey: 'falling_wedge', breakoutIdx: null, chartShape: null };
-    const aligned = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, marketStructure: ms });
-    assert.equal(aligned.structureAligned, true);
-    assert.equal(aligned.structureMod, 5);
-
-    const opposed = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bear', adxLast: null, marketStructure: ms });
-    assert.equal(opposed.structureOpposed, true);
-    assert.equal(opposed.structureMod, -6);
 });
 
 test('Pro Engine D: Relative Strength (William O\'Neil / Mansfield RS Leader vs Laggard)', () => {
@@ -178,54 +157,4 @@ test('Pro Engine D: Relative Strength (William O\'Neil / Mansfield RS Leader vs 
     assert.equal(rsLaggard.rsAboveMa, false);
     assert.ok(rsLaggard.rsChg20Pct < -5);
 
-    const dummyPat = { conceptKey: 'asc_triangle', breakoutIdx: null, chartShape: null };
-    const leaderMod = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, relStrength: rsLeader });
-    assert.equal(leaderMod.rsLeader, true);
-    assert.equal(leaderMod.rsMod, 5);
-
-    const laggardMod = calcSignalQualityModifiers({ pat: dummyPat, dir: 'bull', adxLast: null, relStrength: rsLaggard });
-    assert.equal(laggardMod.rsLaggard, true);
-    assert.equal(laggardMod.rsMod, -5);
-});
-
-test('Pro Engine F: Professional Backtest Metrics (Profit Factor, Expectancy, Max Drawdown, Fees) & Glossary Keys', () => {
-    const baseTime = 1700000000;
-    const bars = [];
-    for (let i = 0; i < 320; i++) {
-        const c = 100 + Math.sin(i / 15) * 10 + i * 0.05;
-        bars.push({
-            time: baseTime + i * 3600,
-            open: c - 0.3,
-            high: c + 1.2,
-            low: c - 1.2,
-            close: c,
-            volume: 120000
-        });
-    }
-    const atr = calcATR(bars, 14);
-    const bt = runMiniBacktest(bars, 4, atr, 'log', false, 0.0015);
-    assert.equal(typeof bt.profitFactor, 'number');
-    assert.equal(typeof bt.expectancyR, 'number');
-    assert.equal(typeof bt.maxConsecLoss, 'number');
-    assert.equal(typeof bt.maxDrawdownR, 'number');
-    assert.equal(bt.feePct, 0.0015);
-
-    // Feedback recognizes high Profit Factor even when winRate is moderate (e.g., 50% WR with 2.1 PF)
-    const pfStrong = calcBacktestFeedback({
-        total: 40,
-        closed: 40,
-        winRate: 50,
-        netR: 12.6,
-        profitFactor: 2.2,
-        expectancyR: 0.32,
-        byPattern: {}
-    }, 'sym_triangle');
-    assert.equal(pfStrong.status, 'strong');
-    assert.equal(pfStrong.mod, 4);
-    assert.ok(pfStrong.label.includes('KF 2.20'));
-
-    // All 4 new glossary concepts exist
-    for (const k of ['trend_vcp', 'market_structure', 'relative_strength', 'profit_factor']) {
-        assert.ok(CONCEPTS[k] && CONCEPTS[k].title && CONCEPTS[k].nedir, `Missing glossary key: ${k}`);
-    }
 });

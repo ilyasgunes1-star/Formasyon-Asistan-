@@ -398,15 +398,15 @@ export function renderTrackedSignalCardHtml(tr, snapshot, fmtPriceFn, escHtmlFn)
     const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? Number(tr.realizedR) : Number(tr.liveR || 0);
     const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-300';
 
-    const score = Number.isFinite(Number(tr.score)) ? Math.round(Number(tr.score)) : 0;
-    const scoreCol = score >= 75 ? 'bg-emerald-400' : score >= 55 ? 'bg-sky-400' : score >= 40 ? 'bg-amber-400' : 'bg-rose-400';
-    const scoreTxtCol = score >= 75 ? 'text-emerald-300' : score >= 55 ? 'text-sky-300' : score >= 40 ? 'text-amber-300' : 'text-rose-300';
-    const verdictTxt = score >= 75 ? 'GÜÇLÜ' : score >= 55 ? 'ORTA' : 'TEMKİNLİ';
 
     const risk = Math.abs((Number(tr.entry) || 0) - (Number(tr.sl) || 0));
     const rr1Calc = risk > 0 ? Math.abs((Number(tr.tp1) || 0) - (Number(tr.entry) || 0)) / risk : null;
     const rr2Calc = risk > 0 ? Math.abs((Number(tr.tp2) || 0) - (Number(tr.entry) || 0)) / risk : null;
     const meta = (snapshot && snapshot.meta) || {};
+    const qRaw = Number.isFinite(meta.patQuality) ? meta.patQuality : Number(tr.patQuality);
+    const quality = Number.isFinite(qRaw) ? Math.round(qRaw) : null;
+    const qualityCol = quality === null ? 'bg-slate-500' : quality >= 75 ? 'bg-emerald-400' : quality >= 55 ? 'bg-sky-400' : 'bg-amber-400';
+    const breakoutTxt = meta.isBreakout === true ? 'KIRILIM ONAYLI' : meta.isBreakout === false ? 'SIKIŞMA' : '';
     const rr1Str = Number.isFinite(meta.rr1) ? meta.rr1.toFixed(1) : (rr1Calc ? rr1Calc.toFixed(1) : '-');
     const rr2Str = Number.isFinite(meta.rr2) ? meta.rr2.toFixed(1) : (rr2Calc ? rr2Calc.toFixed(1) : '-');
 
@@ -454,20 +454,19 @@ export function renderTrackedSignalCardHtml(tr, snapshot, fmtPriceFn, escHtmlFn)
             </div>
         </div>
 
-        <!-- Alt Satır: Genel Bilgiler (Güven Skoru, Formasyon, Mum/Hacim, İşlem Planı) -->
+        <!-- Alt Satır: Genel Bilgiler (Formasyon Kalitesi, Formasyon, Mum/Hacim, İşlem Planı) -->
         <div class="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-            <!-- Birleşik Güven Skoru -->
+            <!-- Formasyon Kalitesi -->
             <div class="bg-appbg/75 rounded-xl p-2 border border-borderc/70 flex flex-col justify-between gap-1">
                 <div class="flex items-center justify-between gap-1">
-                    <span class="text-[10px] text-slate-400 font-semibold uppercase tracking-wide">Güven Skoru</span>
-                    <span class="font-mono text-[10px] font-bold ${scoreTxtCol}">${verdictTxt}</span>
+                    <span class="text-[10px] text-slate-400 font-semibold uppercase tracking-wide">Formasyon Kalitesi</span>
+                    <span class="font-mono text-[10px] font-bold text-slate-300">${breakoutTxt}</span>
                 </div>
                 <div class="flex items-baseline gap-1 font-mono tabular-nums">
-                    <span class="text-base font-bold text-white">${score}</span>
-                    <span class="text-[10px] text-slate-400">/ 100</span>
+                    <span class="text-base font-bold text-white">${quality === null ? '-' : `%${quality}`}</span>
                 </div>
                 <div class="w-full h-1.5 bg-panel rounded-full overflow-hidden border border-borderc/70">
-                    <div class="h-full ${scoreCol} rounded-full" style="width: ${Math.max(0, Math.min(100, score))}%;"></div>
+                    <div class="h-full ${qualityCol} rounded-full" style="width: ${quality === null ? 0 : Math.max(0, Math.min(100, quality))}%;"></div>
                 </div>
             </div>
 
@@ -521,15 +520,15 @@ export function renderExpandedSignalModalHtml(tr, snapshot, fmtPriceFn, escHtmlF
     const dispR = tr.realizedR !== null && tr.realizedR !== undefined ? Number(tr.realizedR) : Number(tr.liveR || 0);
     const rCls = dispR > 0 ? 'text-emerald-400' : dispR < 0 ? 'text-rose-400' : 'text-slate-300';
 
-    const score = Number.isFinite(Number(tr.score)) ? Math.round(Number(tr.score)) : 0;
-    const scoreCol = score >= 75 ? 'bg-emerald-400' : score >= 55 ? 'bg-sky-400' : score >= 40 ? 'bg-amber-400' : 'bg-rose-400';
-    const scoreTxtCol = score >= 75 ? 'text-emerald-300' : score >= 55 ? 'text-sky-300' : score >= 40 ? 'text-amber-300' : 'text-rose-300';
-    const verdictTxt = score >= 75 ? 'GÜÇLÜ KURULUM' : score >= 55 ? 'ORTA / İZLENEBİLİR' : 'TEMKİNLİ';
 
     const risk = Math.abs((Number(tr.entry) || 0) - (Number(tr.sl) || 0));
     const rr1Calc = risk > 0 ? Math.abs((Number(tr.tp1) || 0) - (Number(tr.entry) || 0)) / risk : null;
     const rr2Calc = risk > 0 ? Math.abs((Number(tr.tp2) || 0) - (Number(tr.entry) || 0)) / risk : null;
     const meta = (snapshot && snapshot.meta) || {};
+    const qRaw = Number.isFinite(meta.patQuality) ? meta.patQuality : Number(tr.patQuality);
+    const quality = Number.isFinite(qRaw) ? Math.round(qRaw) : null;
+    const qualityCol = quality === null ? 'bg-slate-500' : quality >= 75 ? 'bg-emerald-400' : quality >= 55 ? 'bg-sky-400' : 'bg-amber-400';
+    const breakoutTxt = meta.isBreakout === true ? 'KIRILIM ONAYLI' : meta.isBreakout === false ? 'SIKIŞMA' : '';
     const rr1Str = Number.isFinite(meta.rr1) ? meta.rr1.toFixed(2) : (rr1Calc ? rr1Calc.toFixed(2) : '-');
     const rr2Str = Number.isFinite(meta.rr2) ? meta.rr2.toFixed(2) : (rr2Calc ? rr2Calc.toFixed(2) : '-');
 
@@ -579,18 +578,17 @@ export function renderExpandedSignalModalHtml(tr, snapshot, fmtPriceFn, escHtmlF
 
             <!-- Geniş Özet Kutuları -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <!-- Birleşik Güven Skoru -->
+                <!-- Formasyon Kalitesi -->
                 <div class="bg-card/85 rounded-xl p-3.5 border border-borderc flex flex-col justify-between gap-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Birleşik Güven Skoru</span>
-                        <span class="font-mono text-[10px] font-bold ${scoreTxtCol}">${verdictTxt}</span>
+                        <span class="text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Formasyon Kalitesi</span>
+                        <span class="font-mono text-[10px] font-bold text-slate-300">${breakoutTxt}</span>
                     </div>
                     <div class="flex items-baseline gap-1.5 font-mono tabular-nums">
-                        <span class="text-2xl font-bold text-white">${score}</span>
-                        <span class="text-xs text-slate-400">/ 100</span>
+                        <span class="text-2xl font-bold text-white">${quality === null ? '-' : `%${quality}`}</span>
                     </div>
                     <div class="w-full h-2 bg-appbg rounded-full overflow-hidden border border-borderc">
-                        <div class="h-full ${scoreCol} rounded-full" style="width: ${Math.max(0, Math.min(100, score))}%;"></div>
+                        <div class="h-full ${qualityCol} rounded-full" style="width: ${quality === null ? 0 : Math.max(0, Math.min(100, quality))}%;"></div>
                     </div>
                 </div>
 

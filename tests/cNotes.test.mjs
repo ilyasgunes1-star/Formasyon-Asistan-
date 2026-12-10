@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resampleToUpperTf, prepareMtfBars, mtfTfLabel } from '../js/radarUniverses.js';
-import { detectCandleConfirm, evaluateCandleAlignment } from '../js/patternEngine.js';
+import { detectCandleConfirm } from '../js/patternEngine.js';
 import { calcSupertrend } from '../js/indicators.js';
 
 const DAY = 86400;
@@ -22,16 +22,6 @@ test('C: haftalık grafiğin üst vadesi aylık mumlardır (aynı grafik değil)
     assert.equal(prepareMtfBars(weekly, '1d'), weekly);
     assert.equal(mtfTfLabel('1w', '1w'), '1mo');
     assert.equal(mtfTfLabel('1d', '1w'), '1w');
-});
-
-test('C: yön mumdan alındıysa mum kendini "uyumlu" teyit etmez, yarım puan alır', () => {
-    const candle = { found: true, dir: 'bull', score: 24 };
-    const self = evaluateCandleAlignment(candle, 'bull', true);
-    assert.equal(self.aligned, false);
-    assert.equal(self.effectiveScore, 12);
-    const normal = evaluateCandleAlignment(candle, 'bull');
-    assert.equal(normal.aligned, true);
-    assert.equal(normal.effectiveScore, 24);
 });
 
 test('C: Sabah Yıldızı yıldız gövdesi ilk mumun gövdesinin altında olmalı', () => {

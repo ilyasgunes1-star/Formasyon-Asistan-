@@ -3,6 +3,12 @@
 Tarih: 2026-12-10 · Kod tabanı: `main` @ 29d3556 (sürüm etiketi `20261209a7`)
 Durum: **Bulgular kayıt altında, henüz düzeltilmedi.** Her düzeltmeden önce hatayı yakalayan test yazılacak.
 
+> **Kaldırılan sistemler (2026-12-10):** Birleşik Güven Skoru, Tahmin & Olasılık motoru (`forecastEngine`, Monte Carlo),
+> Mini Backtest Karnesi (`runMiniBacktest`), Toplu Geçmiş Testi, Tarihsel Formasyon Karnesi, portföy simülasyonu
+> (`portfolioBacktest`), `signalBacktest.js` ve `scripts/archiveBenchmark.mjs` uygulamadan çıkarıldı. Bu modüllere ait
+> bulgular (ör. C7, C8 ve skor/tavan/arşiv ablasyonu maddeleri) artık geçersizdir; yalnız tarihsel kayıt olarak duruyor.
+> Rejim zaman çizelgeleri `js/marketRegime.js`'e taşındı.
+
 > **Kapsam notu:** Uygulama artık yalnız ABD hisse/ETF, 4H / 1D / 1W ve ABD evrenleriyle çalışıyor. 1H/15m, Binance/kripto ve BIST
 > eski sistemden kalma; arayüzden kaldırıldı. Bunlara dayanan bulgular (V2, V3, PB1, PB3) **kapsam dışı** işaretlendi. Kodda hâlâ
 > izleri var (bkz. F bölümü, "Ölü kod temizliği"). CSV yükleme arayüzde durduğu için V1 geçerli.

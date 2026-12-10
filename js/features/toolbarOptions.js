@@ -22,7 +22,6 @@ export function readToolbarOptsFromDom() {
         bench: $('chkBench') ? Boolean($('chkBench').checked) : DEFAULT_OPTS.bench,
         impact: $('chkImpact') ? Boolean($('chkImpact').checked) : DEFAULT_OPTS.impact,
         strictTouches: $('chkStrictTouches') ? Boolean($('chkStrictTouches').checked) : DEFAULT_OPTS.strictTouches,
-        forecastCone: $('chkForecastCone') ? Boolean($('chkForecastCone').checked) : DEFAULT_OPTS.forecastCone,
         supertrend: $('chkSupertrend') ? Boolean($('chkSupertrend').checked) : DEFAULT_OPTS.supertrend
     };
 }
@@ -40,7 +39,6 @@ export function applyToolbarOptsToDom(opts) {
     if ($('chkBench')) $('chkBench').checked = Boolean(o.bench);
     if ($('chkImpact')) $('chkImpact').checked = Boolean(o.impact);
     if ($('chkStrictTouches')) $('chkStrictTouches').checked = Boolean(o.strictTouches);
-    if ($('chkForecastCone')) $('chkForecastCone').checked = Boolean(o.forecastCone);
     if ($('chkSupertrend')) $('chkSupertrend').checked = Boolean(o.supertrend);
 }
 

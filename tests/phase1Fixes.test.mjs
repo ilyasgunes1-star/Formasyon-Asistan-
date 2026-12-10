@@ -16,12 +16,10 @@ import {
 import { analyzeRSI } from '../js/rsiEngine.js';
 import {
     buildTradePlan,
-    calcStructuralStopLoss,
-    runMiniBacktest
+    calcStructuralStopLoss
 } from '../js/tradePlanAndBacktest.js';
 import { verifyAuditRecordWithBars } from '../js/selfAuditAgent.js';
 import { isRadarItemActionable } from '../js/radarUniverses.js';
-import { simulatePortfolioWalkForward } from '../js/portfolioBacktest.js';
 import { detectReversalPatterns } from '../js/patternEngine.js';
 
 function makeBar(time, open, high, low, close, volume = 1000) {
@@ -194,101 +192,6 @@ test('Phase 1.3B: calcStructuralStopLoss pins TIGHT_CONT_KEYS opposite rail at b
 });
 
 // =====================================================================
-// 4) runMiniBacktest t+1 Açılış Boşluğu (Gap) Geçerlilik Filtresi
-// =====================================================================
-test('Phase 1.4: runMiniBacktest rejects negative t+1 gap back inside broken line and >40% TP1 chasing gap', () => {
-    // Build a clean ascending triangle breakout at t=80 with strong uptrend (EMA50 below, ADX >= 20)
-    const startTs = 1650000000;
-    const makeBaseBars = (tsOffset = 0) => {
-        const baseTs = startTs + tsOffset;
-        const bars = [];
-        // Strong prior uptrend 60 -> 100 over 50 bars
-        for (let i = 0; i < 50; i++) {
-            const c = 60 + i * 0.8;
-            bars.push(makeBar(baseTs + i * 86400, c - 0.3, c + 0.7, c - 0.7, c, 1000));
-        }
-        // Ascending triangle: flat resistance ~100, rising lows 92 -> 98 over 30 bars
-        const patternCloses = [
-            99.8, 97.0, 94.0, 92.2, 95.0, 98.0, 99.9, 97.5, 95.2, 93.8,
-            96.0, 98.5, 99.8, 98.0, 96.2, 95.4, 97.2, 99.0, 99.9, 98.4,
-            97.0, 96.8, 98.0, 99.2, 99.8, 98.8, 98.2, 98.9, 99.5, 99.6
-        ];
-        for (let i = 0; i < patternCloses.length; i++) {
-            const c = patternCloses[i];
-            const hi = Math.min(100.0, c + 0.5);
-            const lo = c - 0.5;
-            bars.push(makeBar(baseTs + bars.length * 86400, c - 0.2, hi, lo, c, 1000));
-        }
-        // Breakout bar t = 80: clean strong breakout above 100 -> close = 101.6
-        bars.push(makeBar(baseTs + bars.length * 86400, 99.7, 101.8, 99.6, 101.6, 3000));
-        // Entry bar t + 1 = 81: normal open at 101.7
-        bars.push(makeBar(baseTs + bars.length * 86400, 101.7, 103.5, 101.2, 103.0, 2000));
-        // Follow-through bars so trade closes cleanly
-        for (let i = 0; i < 15; i++) {
-            const c = 103.5 + i * 0.8;
-            bars.push(makeBar(baseTs + bars.length * 86400, c - 0.3, c + 0.8, c - 0.5, c, 1500));
-        }
-        return bars;
-    };
-
-    const normalBars = makeBaseBars(0);
-    const btNormal = runMiniBacktest(normalBars, 3, calcATR(normalBars, 14), 'linear', false, 0.0015);
-
-    // Negative gap: t+1 opens deep back inside the pattern (94.0 < broken resistance line)
-    const negGapBars = makeBaseBars(86400 * 365);
-    negGapBars[81] = makeBar(negGapBars[81].time, 94.0, 103.5, 93.8, 103.0, 2000);
-    const btNegGap = runMiniBacktest(negGapBars, 3, calcATR(negGapBars, 14), 'linear', false, 0.0015);
-
-    // Positive chasing gap: t+1 opens at 106.0 (>40% of TP1 distance above 101.6)
-    const chaseGapBars = makeBaseBars(86400 * 730);
-    chaseGapBars[81] = makeBar(chaseGapBars[81].time, 106.0, 107.0, 105.5, 106.5, 2000);
-    const btChaseGap = runMiniBacktest(chaseGapBars, 3, calcATR(chaseGapBars, 14), 'linear', false, 0.0015);
-
-    const hasTradeAt81 = (bt, barsRef) => bt.allTrades.some(tr => tr.time === barsRef[81].time);
-    assert.equal(hasTradeAt81(btNormal, normalBars), true, 'Normal t+1 open must trigger trade at bar 81');
-    assert.equal(hasTradeAt81(btNegGap, negGapBars), false, 'Negative t+1 open gap inside broken line must be rejected');
-    assert.equal(hasTradeAt81(btChaseGap, chaseGapBars), false, 'Positive t+1 chasing gap >40% of TP1 distance must be rejected');
-});
-
-// =====================================================================
-// 5) portfolioBacktest allTrades Tam Geçmiş Okuma Koruması
-// =====================================================================
-test('Phase 1.5: simulatePortfolioWalkForward reads full allTrades instead of truncated 6-item trades', () => {
-    const baseTs = 1700000000;
-    const fullTrades = [];
-    for (let i = 0; i < 10; i++) {
-        fullTrades.push({
-            time: baseTs + i * 20 * 86400,
-            exitTime: baseTs + (i * 20 + 5) * 86400,
-            runnerExitTime: baseTs + (i * 20 + 5) * 86400,
-            dir: 'bull',
-            name: 'Üçgen',
-            conceptKey: 'asc_triangle',
-            quality: 80,
-            outcome: 'TP2',
-            rVal: 1.5,
-            runnerR: 2.0
-        });
-    }
-
-    const entries = [{
-        symbol: 'AAPL',
-        backtest: {
-            trades: fullTrades.slice(-6).reverse(),
-            allTrades: fullTrades
-        }
-    }];
-
-    const sim = simulatePortfolioWalkForward(entries, { exitMode: 'runner', maxConcurrent: 5, riskPct: 1.0 });
-    assert.equal(sim.totalPoolTrades, 10, 'Must read all 10 trades from allTrades, not truncated 6');
-    assert.equal(sim.takenTrades, 10);
-
-    // Fallback compatibility when allTrades is absent
-    const legacySim = simulatePortfolioWalkForward([{ symbol: 'AAPL', backtest: { trades: fullTrades.slice(0, 4) } }]);
-    assert.equal(legacySim.takenTrades, 4);
-});
-
-// =====================================================================
 // 6) buildReversalCandidate Gerçek Kırılım Barı Tespiti
 // =====================================================================
 test('Phase 1.6: detectReversalPatterns finds true first breakout bar from searchStartIdx and rejects >8-bar-old breakouts', () => {
@@ -373,25 +276,3 @@ test('Phase 1.7: analyzeMarketStructure zero look-ahead, calcMarketMemory Lo-Mac
 // =====================================================================
 // 8) Tam Yerel Arşiv Backtest Desteği (maxLookback & parseCsvText maxBars)
 // =====================================================================
-test('Phase 1.8: parseCsvText supports optional maxBars (0 = unlimited) and runMiniBacktest supports options.maxLookback', () => {
-    const startTs = 1500000000;
-    const rows = ['time,open,high,low,close,volume'];
-    for (let i = 0; i < 1250; i++) {
-        const p = 100 + Math.sin(i / 10) * 5;
-        rows.push(`${startTs + i * 86400},${p.toFixed(2)},${(p + 1).toFixed(2)},${(p - 1).toFixed(2)},${p.toFixed(2)},1000`);
-    }
-    const csv = rows.join('\n');
-
-    const defBars = parseCsvText(csv);
-    assert.equal(defBars.length, MAX_HISTORY_BARS, 'Default parseCsvText must preserve MAX_HISTORY_BARS=1000');
-
-    const fullBars = parseCsvText(csv, 0);
-    assert.equal(fullBars.length, 1250, 'parseCsvText(csv, 0) must not truncate');
-
-    const atrArr = calcATR(fullBars, 14);
-    const btDefault = runMiniBacktest(fullBars, 4, atrArr, 'log', false, 0.0015);
-    const btAll = runMiniBacktest(fullBars, 4, atrArr, 'log', false, 0.0015, { maxLookback: 0 });
-    assert.ok(btDefault && Array.isArray(btDefault.allTrades));
-    assert.ok(btAll && Array.isArray(btAll.allTrades));
-    assert.notEqual(btDefault, btAll, 'Cache key must separate default 750 lookback from unlimited lookback');
-});

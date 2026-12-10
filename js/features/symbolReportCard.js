@@ -6,7 +6,6 @@
 
 import { state } from '../appState.js?v=20261210a6';
 import { computeActiveOptionsPlan } from '../features/usRegime.js?v=20261210a6';
-import { formatReportCardSummary } from '../patternReportCard.js?v=20261210a6';
 import { getStockSectorBadgeInfo } from '../sectorRotation.js?v=20261210a6';
 import { buildSymbolReport, buildSymbolReportText } from '../symbolReport.js?v=20261210a6';
 import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a6';
@@ -49,7 +48,6 @@ export function buildActiveSymbolReportText() {
         mtfData: state.mtfData,
         benchData: state.benchData,
         impactFeed: state.impactFeed,
-        patternReportCard: safe(() => formatReportCardSummary(state.activePatternReportCard)),
         positionSizing,
         sizingConfig: { mode: state.riskSizingMode, equity: state.riskEquity, riskPct: state.riskPct },
         optionsPlan: safe(() => computeActiveOptionsPlan()),

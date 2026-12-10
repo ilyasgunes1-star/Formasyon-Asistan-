@@ -390,32 +390,18 @@ export function resampleToUpperTf(bars, tf) {
     return out;
 }
 
-export const RADAR_READY_MIN_SCORE = 70;
-
-// Radar 2. aşama doğrulaması (Rd1): gerçek üst vade + bilanço/etki ile yeniden puanlanacak adaylar.
-// 70'in 6 puan altına kadar olan sınır adaylar da doğrulanır (olumlu etki en fazla +6 ekleyebilir).
-export const RADAR_VERIFY_MARGIN = 6;
-export const RADAR_VERIFY_MAX = 40;
-
-export function isRadarVerifyCandidate(item, minScore = RADAR_READY_MIN_SCORE) {
-    return Boolean(item && !item.error && item.actionable && Number(item.totalScore) >= minScore - RADAR_VERIFY_MARGIN);
+/**
+ * Onaylı kırılım: kırılım mumu kapanmış (ön kırılım değil) bir formasyon kırılımı.
+ */
+export function isRadarItemConfirmedBreakout(item) {
+    return Boolean(item && !item.error && item.pat && item.hasBreakout && !item.isPreliminary);
 }
 
-/** Doğrulanacak adaylar: skora göre azalan, en fazla `max`; { item, idx } (idx = sonuç dizisindeki yer) */
-export function selectRadarVerifyCandidates(results = [], minScore = RADAR_READY_MIN_SCORE, max = RADAR_VERIFY_MAX) {
-    return (Array.isArray(results) ? results : [])
-        .map((item, idx) => ({ item, idx }))
-        .filter(({ item }) => isRadarVerifyCandidate(item, minScore))
-        .sort((a, b) => b.item.totalScore - a.item.totalScore)
-        .slice(0, max);
-}
-
-/** Bitiş sayacı: hazır (70+ ve işlem yapılabilir) fırsatların kaçı doğrulandı */
-export function summarizeRadarReady(results = [], minScore = RADAR_READY_MIN_SCORE) {
-    const ready = (Array.isArray(results) ? results : [])
-        .filter(x => x && !x.error && x.actionable && x.totalScore >= minScore);
-    const verified = ready.filter(x => x.radarVerified).length;
-    return { ready: ready.length, verified, unverified: ready.length - verified };
+/**
+ * "İşleme Hazır": onaylı kırılım + geçerli, hâlâ taze işlem planı (TP1/Geç Giriş/Stop/Düşük R:R hariç).
+ */
+export function isRadarItemReady(item) {
+    return Boolean(isRadarItemConfirmedBreakout(item) && item.plan && isRadarItemActionable(item));
 }
 
 /**
@@ -435,28 +421,18 @@ export function radarAlertKey(item, tf, bars = null) {
 }
 
 /**
- * Bir radar sonucunun "Çifte Onaylı" (70+ onaylı kırılım + Tahmin Motoru A/B aynı yönde) olup olmadığını denetler.
- */
-export function isRadarItemDoubleConfirmed(item) {
-    if (!isRadarItemActionable(item)) return false;
-    if (Number(item.totalScore) < RADAR_READY_MIN_SCORE || !item.hasBreakout) return false;
-    const grade = item.forecastGrade || (item.forecast && item.forecast.confidenceGrade) || null;
-    const fDir = item.forecastDir || null;
-    return (grade === 'A' || grade === 'B') && Boolean(item.dir && fDir && fDir === item.dir);
-}
-
-/**
- * Bir radar sonucunun "Kırılım Eşiğinde (İzleme Listesi)" olup olmadığını denetler.
- * Kırılmamış yapılara 64-68 güvenlik tavanı uygulandığı için 58+ puanlı temiz kurulumları ayırır.
+ * Bir radar sonucunun "Kırılım Eşiğinde (İzleme Listesi)" olup olmadığını denetler:
+ * henüz kırılmamış, taze ve işlem planı geçerli formasyon.
  */
 export function isRadarItemWatchlist(item) {
     if (!isRadarItemActionable(item)) return false;
     const code = item.statusCode || (item.plan && item.plan.priceStatus && item.plan.priceStatus.code) || null;
-    return code === 'awaiting_breakout' && Number(item.totalScore) >= 58;
+    return code === 'awaiting_breakout';
 }
 
 /**
  * Taranan piyasanın tek bakışta genel röntgenini (Piyasa Nabzı) çıkarır.
+ * Eğilim, işleme uygun (taze) formasyonların yön dağılımından hesaplanır.
  */
 export function calcRadarMarketPulse(results = []) {
     const list = Array.isArray(results) ? results.filter(x => x && !x.error) : [];
@@ -465,22 +441,21 @@ export function calcRadarMarketPulse(results = []) {
     let readyLong = 0;
     let readyShort = 0;
     let watchlistCount = 0;
-    let doubleConfirmedCount = 0;
     let bullTilt = 0;
     let bearTilt = 0;
 
     for (const item of list) {
-        const actionable = isRadarItemActionable(item);
-        if (actionable && Number(item.totalScore) >= RADAR_READY_MIN_SCORE) {
+        if (isRadarItemReady(item)) {
             readyCount++;
             if (item.dir === 'bull') readyLong++;
             else if (item.dir === 'bear') readyShort++;
         }
         if (isRadarItemWatchlist(item)) watchlistCount++;
-        if (isRadarItemDoubleConfirmed(item)) doubleConfirmedCount++;
 
-        if (item.dir === 'bull' && Number(item.totalScore) >= 55) bullTilt++;
-        else if (item.dir === 'bear' && Number(item.totalScore) >= 55) bearTilt++;
+        if (isRadarItemActionable(item)) {
+            if (item.dir === 'bull') bullTilt++;
+            else if (item.dir === 'bear') bearTilt++;
+        }
     }
 
     const dirTotal = bullTilt + bearTilt;
@@ -500,45 +475,36 @@ export function calcRadarMarketPulse(results = []) {
         readyLong,
         readyShort,
         watchlistCount,
-        doubleConfirmedCount,
         bullBiasPct,
         bearBiasPct,
         marketTiltLabel
     };
 }
 
-/**
- * 460 piyasalık Yalın-5 doğrulamasında kanıtlanmış Akıllı Öncelik puanı:
- * Doygunlaşan 95–100 skor yerine yüksek R:R, pozitif Monte Carlo avantajı (TP1% - SL%)
- * ve Retest teyidini öne çıkararak en yüksek Kâr Faktörlü fırsatları en üste taşır.
- */
-export function calcRadarSmartPriority(item) {
-    if (!item || item.error) return -9999;
-    const rr2 = (item.plan && Number.isFinite(item.plan.rr2)) ? Math.max(0, item.plan.rr2) : 0;
-    const hasTpSl = Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct);
-    const mcEdge = hasTpSl
-        ? Math.max(-15, Math.min(35, item.forecastTp1Pct - item.forecastSlPct))
-        : (Number.isFinite(item.forecastTp1Pct) ? Math.max(-10, Math.min(20, item.forecastTp1Pct - 45)) : 0);
-    const retestBonus = item.retestConfirmed ? 4 : 0;
-    const readyBonus = (item.hasBreakout && Number(item.totalScore) >= RADAR_READY_MIN_SCORE && isRadarItemActionable(item)) ? 6 : 0;
-    const scoreTie = (Number(item.totalScore) || 0) * 0.1;
-    return Number((Math.min(4.5, rr2) * 14 + mcEdge * 0.7 + retestBonus + readyBonus + scoreTie).toFixed(2));
+export const RADAR_SORT_OPTIONS = Object.freeze(['quality', 'rr2', 'volRatio']);
+export const DEFAULT_RADAR_SORT = 'quality';
+
+function patternQualityOf(item) {
+    return item && item.pat && Number.isFinite(Number(item.pat.quality)) ? Number(item.pat.quality) : -1;
+}
+
+function rr2Of(item) {
+    return item && item.plan && Number.isFinite(item.plan.rr2) ? item.plan.rr2 : -1;
 }
 
 /**
- * Radar sonuçlarını seçili sekme (ready/watchlist/double/all), yön (all/bull/bear)
- * ve akıllı sıralamaya (smart/rr2/mcEdge/score/tp1Prob/asymmetry) göre süzer ve sıralar.
- * Varsayılan olarak yalnızca 70+ ve taze/işleme uygun fırsatları döndürür.
+ * Radar sonuçlarını seçili sekme (ready/watchlist/all), yön (all/bull/bear)
+ * ve sıralamaya (quality/rr2/volRatio) göre süzer ve sıralar.
+ * Varsayılan olarak yalnızca onaylı kırılımlı ve taze/işleme uygun fırsatları döndürür.
  */
 export function filterAndSortRadarResults(
     results,
     {
-        onlyStrong70 = true,
+        onlyConfirmed = true,
         onlyActionable = true,
-        minScore = RADAR_READY_MIN_SCORE,
         preset = null,
         dirFilter = 'all',
-        sortBy = 'score',
+        sortBy = DEFAULT_RADAR_SORT,
         minVolRatio = 0,
         sectorBreadthShield = false,
         sectorReport = null,
@@ -548,14 +514,12 @@ export function filterAndSortRadarResults(
     let list = Array.isArray(results) ? [...results] : [];
 
     if (preset === 'ready') {
-        list = list.filter(x => !x.error && Number(x.totalScore) >= minScore && isRadarItemActionable(x));
+        list = list.filter(isRadarItemReady);
     } else if (preset === 'watchlist') {
         list = list.filter(isRadarItemWatchlist);
-    } else if (preset === 'double') {
-        list = list.filter(isRadarItemDoubleConfirmed);
     } else {
-        if (onlyStrong70) {
-            list = list.filter(x => !x.error && Number(x.totalScore) >= minScore);
+        if (onlyConfirmed) {
+            list = list.filter(isRadarItemConfirmedBreakout);
         }
         if (onlyActionable) {
             list = list.filter(isRadarItemActionable);
@@ -597,22 +561,8 @@ export function filterAndSortRadarResults(
             const vr = getVolRatio(item);
             return vr !== null ? vr : -1;
         }
-        if (sortBy === 'smart') return calcRadarSmartPriority(item);
-        if (sortBy === 'mcEdge') {
-            if (Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct)) {
-                return item.forecastTp1Pct - item.forecastSlPct;
-            }
-            return Number.isFinite(item.forecastTp1Pct) ? item.forecastTp1Pct - 50 : -999;
-        }
-        if (sortBy === 'tp1Prob') return Number.isFinite(item.forecastTp1Pct) ? item.forecastTp1Pct : -1;
-        if (sortBy === 'rr2') return (item.plan && Number.isFinite(item.plan.rr2)) ? item.plan.rr2 : -1;
-        if (sortBy === 'asymmetry') {
-            if (!Number.isFinite(item.forecastAsymmetry)) return -1;
-            return item.dir === 'bear'
-                ? (1 / Math.max(item.forecastAsymmetry, 0.1))
-                : item.forecastAsymmetry;
-        }
-        return Number(item.totalScore) || 0;
+        if (sortBy === 'rr2') return rr2Of(item);
+        return patternQualityOf(item);
     };
 
     list.sort((a, b) => {
@@ -621,10 +571,12 @@ export function filterAndSortRadarResults(
         const ma = metricOf(a);
         const mb = metricOf(b);
         if (mb !== ma) return mb - ma;
-        const pa = calcRadarSmartPriority(a);
-        const pb = calcRadarSmartPriority(b);
-        if (pb !== pa) return pb - pa;
-        if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+        const qa = patternQualityOf(a);
+        const qb = patternQualityOf(b);
+        if (qb !== qa) return qb - qa;
+        const ra = rr2Of(a);
+        const rb = rr2Of(b);
+        if (rb !== ra) return rb - ra;
         return Number(b.hasBreakout) - Number(a.hasBreakout);
     });
 
@@ -651,7 +603,7 @@ export function applyFaz4LiveRadarFilter(
 ) {
     const normTf = normalizeLiveTimeframe(tf, '1d');
     const rule = getTfStrategyRule(normTf, { hybridExit4h });
-    const effSort = sortBy || (rule.rankByVolume ? 'volRatio' : 'smart');
+    const effSort = sortBy || (rule.rankByVolume ? 'volRatio' : DEFAULT_RADAR_SORT);
     const items = filterAndSortRadarResults(results, {
         preset,
         dirFilter: longOnly ? 'bull' : 'all',
@@ -688,7 +640,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
         `Aşağıda ${universeLabel} (${String(timeframe).toUpperCase()}) taramasından süzülen en güçlü ${top.length} fırsat yer alıyor.`,
         '',
         'GÖREVİN:',
-        '1) Bu fırsatları risk/ödül (R:R), kırılım kalitesi, stop güvenliği ve Monte Carlo olasılık avantajı açısından birbirleriyle kıyasla.',
+        '1) Bu fırsatları risk/ödül (R:R), kırılım kalitesi, stop güvenliği ve hacim teyidi açısından birbirleriyle kıyasla.',
         '2) Bugün en temiz, en düşük tuzak riskli 1–2 tanesini öncelik sırasına koy ve nedenlerini net açıkla.',
         '3) Diğerlerinde gördüğün gizli riskleri veya "bekle / pas geç" sebeplerini kısa maddelerle belirt.',
         '4) Tamamen sade, anlaşılır Türkçe ile yanıt ver.',
@@ -697,7 +649,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
 
     if (pulse && pulse.scanned > 0) {
         lines.push(`=== PİYASA NABZI (${universeLabel}) ===`);
-        lines.push(`Taranan: ${pulse.scanned} | İşleme Hazır (${RADAR_READY_MIN_SCORE}+): ${pulse.readyCount} (${pulse.readyLong} LONG / ${pulse.readyShort} SHORT) | Kırılım Eşiğinde: ${pulse.watchlistCount} | Çifte Onaylı: ${pulse.doubleConfirmedCount} | Genel Eğilim: ${pulse.marketTiltLabel}`);
+        lines.push(`Taranan: ${pulse.scanned} | İşleme Hazır (Onaylı Kırılım): ${pulse.readyCount} (${pulse.readyLong} LONG / ${pulse.readyShort} SHORT) | Kırılım Eşiğinde: ${pulse.watchlistCount} | Genel Eğilim: ${pulse.marketTiltLabel}`);
         lines.push('');
     }
 
@@ -708,7 +660,7 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
         const nameTxt = (it.symbolInfo && it.symbolInfo.name) ? ` (${it.symbolInfo.name})` : '';
         const patName = it.pat ? it.pat.name : 'Formasyon Yok';
         const cdlName = it.candle && it.candle.found ? it.candle.name : 'Mum Teyidi Yok';
-        lines.push(`\n${idx + 1}. ${it.symbol}${nameTxt} — ${dirTxt} | Skor: ${it.totalScore}/100 | Fiyat: ${curSym}${fmt(it.price)}`);
+        lines.push(`\n${idx + 1}. ${it.symbol}${nameTxt} — ${dirTxt} | Formasyon Kalitesi: %${it.pat ? it.pat.quality : '-'} | Fiyat: ${curSym}${fmt(it.price)}`);
         lines.push(`   • Formasyon & Mum: ${patName} | ${cdlName} | Durum: ${it.statusText || it.statusCode || '-'}`);
         if (it.plan) {
             const slInfo = it.slMeta ? ` (${it.slMeta.anchorLabel}, ${it.slMeta.atrMultiple}×ATR${it.slMeta.roundProtected ? `, ${it.slMeta.roundProtected} korumalı` : ''})` : '';
@@ -718,15 +670,6 @@ export function buildRadarBatchChatPrompt(items = [], { universeLabel = 'Piyasa 
                 const lockTxt = tr.aboveBreakeven && tr.lockedR > 0 ? ` (+${tr.lockedR}R kilitli)` : ' (Başabaş tabanı)';
                 lines.push(`   • TP1 (%20) Sonrası Kalan %80 Takip (Supertrend 10, 3): ${curSym}${fmt(tr.activeStop)}${lockTxt}`);
             }
-        }
-        if (it.forecastGrade) {
-            const fDirTxt = it.forecastDir === 'bull' ? `Yükseliş %${it.forecastUpPct}` : it.forecastDir === 'bear' ? `Düşüş %${it.forecastDownPct}` : `Kararsız %${it.forecastUpPct}/%${it.forecastDownPct}`;
-            const tpSlTxt = Number.isFinite(it.forecastTp1Pct) ? ` | Önce TP1 %${it.forecastTp1Pct} vs Stop %${it.forecastSlPct}` : '';
-            const invTxt = Number.isFinite(it.forecastInvalidation) ? ` | İptal Eşiği: ${curSym}${fmt(it.forecastInvalidation)}` : '';
-            lines.push(`   • Tahmin Motoru (${it.forecastHorizon || 10}m): Güven ${it.forecastGrade} (${fDirTxt})${tpSlTxt} | Asimetri: ${it.forecastAsymmetry || '-'}x${invTxt}`);
-        }
-        if (Array.isArray(it.capReasons) && it.capReasons.length) {
-            lines.push(`   • Dikkat / Güvenlik Tavanı: ${it.capReasons.join(', ')}`);
         }
     });
 

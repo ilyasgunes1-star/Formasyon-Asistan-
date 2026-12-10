@@ -1,17 +1,15 @@
 // =====================================================================
 // SİSTEM ÖZ-DENETİM AJANI (CANLI SİNYAL DEFTERİ, MUM MUM DOĞRULAMA & KALİBRASYON)
 // =====================================================================
-// Sistemin kendi ürettiği tüm taze 70+ kırılım sinyallerini tarafsız kaydeder,
+// Sistemin kendi ürettiği taze onaylı kırılım sinyallerini (kırılım + geçerli plan) tarafsız kaydeder,
 // tarayıcı kapalı kalsa bile aradaki gerçek mumları sırayla okuyarak:
 // 1) Kronolojik TP1 / TP2 / Stop / Süre Aşımı sonucunu doğrular
 // 2) MAE / MFE ve "Kıl Payı Stop (Stop Avı)" oranını ölçer
-// 3) Bileşen bazlı A/B sınavı (Çifte Onay, Retest, Hacim, Trend, Skor) çıkarır
-// 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
-// 5) Son dönem performans kayması (Drift) uyarısı üretir
+// 3) Son dönem performans kayması (Drift) uyarısı üretir
 
 import { calcSupertrend } from './indicators.js?v=20261210a6';
 import { classifyAsset } from './impactEngine.js?v=20261210a6';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261210a6';
+import { isRadarItemActionable } from './radarUniverses.js?v=20261210a6';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;
@@ -23,14 +21,6 @@ function round2(v) {
     return Number((Number(v) || 0).toFixed(2));
 }
 
-function getScoreBand(score) {
-    const s = Number(score) || 0;
-    if (s >= 80) return '80+';
-    if (s >= 75) return '75–79';
-    if (s >= AUDIT_PRIMARY_MIN_SCORE) return '70–74';
-    return '55–69';
-}
-
 function normalizeAdxRegime(adxLast) {
     if (!adxLast || !Number.isFinite(adxLast.adx)) return 'Belirsiz';
     if (adxLast.adx >= 25) return 'Güçlü Trend';
@@ -38,26 +28,10 @@ function normalizeAdxRegime(adxLast) {
     return 'Yatay / Zayıf';
 }
 
-function sanitizeScoreBreakdown(sb) {
-    if (!sb || typeof sb !== 'object') return null;
-    const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
-    return {
-        form: num(sb.form),
-        candle: num(sb.candle),
-        rsi: num(sb.rsi),
-        mtf: num(sb.mtf),
-        bench: num(sb.bench),
-        impact: num(sb.impact),
-        qualTotal: num(sb.qualTotal)
-    };
-}
-
 /**
- * Ana grafik veya Sinyal Radarından üretilen taze 70+ onaylı kırılım sinyalini
- * (veya allowShadow: true iken 55–69 gölge kalibrasyon sinyalini) standart bir Öz-Denetim kaydına çevirir.
+ * Ana grafik veya Sinyal Radarından üretilen taze onaylı kırılım sinyalini (kapanmış mumla kırılım +
+ * geçerli/taze işlem planı) standart bir Öz-Denetim kaydına çevirir.
  */
-export const AUDIT_PRIMARY_MIN_SCORE = 70;
-
 export function buildAuditRecord({
     symbol,
     tf = '1d',
@@ -68,17 +42,9 @@ export function buildAuditRecord({
     candle,
     plan,
     adxLast,
-    totalScore,
-    qualMods = null,
-    forecast = null,
-    radarItem = null,
-    scoreBreakdown = null,
-    allowShadow = false
+    radarItem = null
 } = {}) {
     if (!symbol || !pat || !plan || !plan.dir) return null;
-    const numScore = Number(totalScore);
-    const isShadow = Boolean(allowShadow && numScore >= 55 && numScore < AUDIT_PRIMARY_MIN_SCORE);
-    if (numScore < AUDIT_PRIMARY_MIN_SCORE && !isShadow) return null;
 
     // Kırılmamış veya bayatlamış (TP1/TP2/SL/Geç Giriş/Düşük R:R) sinyalleri kaydetme
     const hasBreakout = Boolean(pat.breakoutDir || (radarItem && radarItem.hasBreakout));
@@ -100,51 +66,7 @@ export function buildAuditRecord({
     const cleanTf = String(tf || '1d').toLowerCase().trim();
     const assetSpec = classifyAsset(cleanSym);
 
-    // Tahmin Motoru anlık mührü (chart forecast nesnesi veya radarItem özet alanları)
-    let forecastGrade = null;
-    let forecastDir = null;
-    let forecastHorizon = 10;
-    let forecastBearPrice = null;
-    let forecastBullPrice = null;
-    let forecastTp1Pct = null;
-    let forecastUpPct = null;
-    let forecastDownPct = null;
-
-    if (forecast && forecast.ready) {
-        const fh = forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
-        forecastGrade = forecast.confidenceGrade || null;
-        forecastHorizon = fh ? fh.horizon : (forecast.bestHorizon || 10);
-        forecastDir = fh ? fh.direction : null;
-        forecastBearPrice = fh && Number.isFinite(fh.bearPrice) ? fh.bearPrice : null;
-        forecastBullPrice = fh && Number.isFinite(fh.bullPrice) ? fh.bullPrice : null;
-        forecastTp1Pct = fh && fh.planOutcome && Number.isFinite(fh.planOutcome.tp1Pct) ? fh.planOutcome.tp1Pct : null;
-        forecastUpPct = fh && Number.isFinite(fh.upPct) ? fh.upPct : null;
-        forecastDownPct = fh && Number.isFinite(fh.downPct) ? fh.downPct : null;
-    } else if (radarItem && radarItem.forecastGrade) {
-        forecastGrade = radarItem.forecastGrade;
-        forecastHorizon = radarItem.forecastHorizon || 10;
-        forecastDir = radarItem.forecastDir || null;
-        forecastTp1Pct = Number.isFinite(radarItem.forecastTp1Pct) ? radarItem.forecastTp1Pct : null;
-        forecastUpPct = Number.isFinite(radarItem.forecastUpPct) ? radarItem.forecastUpPct : null;
-        forecastDownPct = Number.isFinite(radarItem.forecastDownPct) ? radarItem.forecastDownPct : null;
-    }
-
-    const doubleConfirmed = isRadarItemDoubleConfirmed({
-        error: null,
-        pat,
-        plan,
-        statusCode,
-        totalScore,
-        hasBreakout: true,
-        dir,
-        forecastGrade,
-        forecastDir
-    });
-    const forecastConflict = Boolean(forecastDir && forecastDir !== 'neutral' && dir && forecastDir !== dir);
-
-    const q = qualMods || radarItem || {};
     const barTs = Number(signalBarTime) || Math.floor(Date.now() / 1000);
-    const cleanBreakdown = sanitizeScoreBreakdown(scoreBreakdown || (radarItem && radarItem.scoreBreakdown));
 
     return {
         id: `aud_${barTs}_${cleanSym}_${cleanTf}_${Math.random().toString(36).slice(2, 6)}`,
@@ -158,10 +80,7 @@ export function buildAuditRecord({
         dir,
         patName: pat.name || 'Formasyon',
         candleName: candle && candle.found ? candle.name : 'Mum Teyidi Yok',
-        score: numScore,
-        scoreBand: getScoreBand(numScore),
-        isShadow,
-        scoreBreakdown: cleanBreakdown,
+        patQuality: Number.isFinite(Number(pat.quality)) ? Number(pat.quality) : null,
         priceAtSignal: Number.isFinite(Number(price)) ? Number(price) : entry,
         entry,
         sl,
@@ -173,26 +92,10 @@ export function buildAuditRecord({
         adxRegime: normalizeAdxRegime(adxLast),
         adxVal: adxLast && Number.isFinite(adxLast.adx) ? round2(adxLast.adx) : null,
         flags: {
-            doubleConfirmed,
-            forecastConflict,
             retestConfirmed: Boolean(pat.retestConfirmed || (radarItem && radarItem.retestConfirmed)),
-            trendAligned: Boolean(q.trendAligned),
-            vcpConfirmed: Boolean(q.vcpConfirmed),
-            obvAligned: Boolean(q.obvAligned),
             strongVolume: Boolean(pat.isStrongBreakoutClose || (radarItem && radarItem.isStrongBreakoutClose)),
-            structureAligned: Boolean(q.structureAligned),
             liquiditySweep: Boolean((pat.liquiditySweep && pat.liquiditySweep.dir === dir) || (radarItem && radarItem.liquiditySweep))
         },
-        forecast: forecastGrade ? {
-            grade: forecastGrade,
-            dir: forecastDir,
-            horizon: forecastHorizon,
-            bearPrice: forecastBearPrice,
-            bullPrice: forecastBullPrice,
-            tp1Pct: forecastTp1Pct,
-            upPct: forecastUpPct,
-            downPct: forecastDownPct
-        } : null,
         // Canlı doğrulama alanları
         status: 'OPEN', // OPEN | TP1_OPEN | TP2 | TP1_BE | SL | EXPIRED
         hitTp1: false,
@@ -204,21 +107,13 @@ export function buildAuditRecord({
         maeR: 0,
         mfeR: 0,
         stoppedThenTp1: false,
-        forecastEvaluated: false,
-        forecastDirHit: null,
-        forecastCorridorHit: null,
         lastPrice: Number.isFinite(Number(price)) ? Number(price) : entry,
         lastVerifiedAt: Date.now()
     };
 }
 
-const MAX_PRIMARY_AUDIT_RECORDS = 350;
-const MAX_SHADOW_AUDIT_RECORDS = 150;
-
 /**
- * Aynı sinyali tekrar kaydetmeden (dedup) listeye ekler.
- * Gerçek 70+ kayıtlar (en fazla 350) ve gölge 55–69 kayıtlar (en fazla 150) ayrı kotalarda tutulur;
- * gölge kayıtlar asla gerçek 70+ kayıtları listeden itmez.
+ * Aynı sinyali tekrar kaydetmeden (dedup) listeye ekler; en yeni MAX_AUDIT_RECORDS kayıt tutulur.
  * Dönen değer: { added: boolean, records: Array }
  */
 export function appendAuditRecordIfNew(records = [], candidate) {
@@ -237,33 +132,16 @@ export function appendAuditRecordIfNew(records = [], candidate) {
     if (exists) return { added: false, records: list };
     list.unshift(candidate);
 
-    const out = [];
-    let primaryCnt = 0;
-    let shadowCnt = 0;
-    for (const r of list) {
-        if (!r) continue;
-        if (r.isShadow) {
-            if (shadowCnt >= MAX_SHADOW_AUDIT_RECORDS) continue;
-            shadowCnt++;
-            out.push(r);
-        } else {
-            if (primaryCnt >= MAX_PRIMARY_AUDIT_RECORDS) continue;
-            primaryCnt++;
-            out.push(r);
-        }
-        if (out.length >= MAX_AUDIT_RECORDS) break;
-    }
-
     return {
         added: true,
-        records: out
+        records: list.filter(Boolean).slice(0, MAX_AUDIT_RECORDS)
     };
 }
 
 /**
  * Tek bir öz-denetim kaydını, sinyal anından sonra oluşan gerçek OHLC mumlarıyla
  * kronolojik (mum mum) doğrular. Tarayıcı kapalı kalmış olsa bile aradaki tüm
- * Stop, TP1, TP2, Kıl Payı Stop (Stop Avı), Süre Aşımı ve Tahmin sonuçlarını eksiksiz hesaplar.
+ * Stop, TP1, TP2, Kıl Payı Stop (Stop Avı) ve Süre Aşımı sonuçlarını eksiksiz hesaplar.
  */
 export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFAULT_EXPIRY_BARS, feePct = 0.0015 } = {}) {
     if (!record || !Array.isArray(bars) || !bars.length) return record;
@@ -444,28 +322,6 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
         }
     }
 
-    // Tahmin Motoru canlı doğrulaması (horizon mumu dolduğunda)
-    let forecastEvaluated = Boolean(record.forecastEvaluated);
-    let forecastDirHit = record.forecastDirHit ?? null;
-    let forecastCorridorHit = record.forecastCorridorHit ?? null;
-    if (record.forecast && record.forecast.horizon > 0 && future.length >= record.forecast.horizon) {
-        const hBar = future[record.forecast.horizon - 1].bar;
-        const refPrice = Number(record.priceAtSignal) || entry;
-        forecastEvaluated = true;
-        if (record.forecast.dir === 'bull') {
-            forecastDirHit = hBar.close > refPrice;
-        } else if (record.forecast.dir === 'bear') {
-            forecastDirHit = hBar.close < refPrice;
-        } else {
-            forecastDirHit = null;
-        }
-        if (Number.isFinite(record.forecast.bearPrice) && Number.isFinite(record.forecast.bullPrice)) {
-            const lo = Math.min(record.forecast.bearPrice, record.forecast.bullPrice);
-            const hi = Math.max(record.forecast.bearPrice, record.forecast.bullPrice);
-            forecastCorridorHit = hBar.close >= lo && hBar.close <= hi;
-        }
-    }
-
     const lastBar = future[future.length - 1].bar;
     const curRawR = isBull ? (lastBar.close - entry) / riskDist : (entry - lastBar.close) / riskDist;
     const liveR = status === 'TP1_OPEN'
@@ -487,9 +343,6 @@ export function verifyAuditRecordWithBars(record, bars = [], { expiryBars = DEFA
         maeR: round2(Math.max(0, maeR)),
         mfeR: round2(Math.max(0, mfeR)),
         stoppedThenTp1,
-        forecastEvaluated,
-        forecastDirHit,
-        forecastCorridorHit,
         lastPrice: lastBar.close,
         lastVerifiedAt: Date.now()
     };
@@ -532,31 +385,13 @@ function aggGroup(list, keyFn) {
         .sort((a, b) => b.netR - a.netR || b.winRate - a.winRate);
 }
 
-function summarizeSubset(label, subset) {
-    const count = subset.length;
-    if (!count) return { label, count: 0, wins: 0, winRate: 0, netR: 0, avgR: 0 };
-    const wins = subset.filter(isWinRecord).length;
-    const netR = subset.reduce((s, r) => s + (Number(r.realizedR) || 0), 0);
-    return {
-        label,
-        count,
-        wins,
-        winRate: Math.round((wins / count) * 100),
-        netR: round2(netR),
-        avgR: round2(netR / count)
-    };
-}
-
 /**
- * Tüm Öz-Denetim defterinden kapsamlı sistem karnesi, A/B bileşen sınavı,
- * MAE/MFE stop-avı oranı, Tahmin Motoru canlı isabeti ve Drift uyarısı üretir.
+ * Tüm Öz-Denetim defterinden kapsamlı sistem karnesi, MAE/MFE stop-avı oranı ve Drift uyarısı üretir.
+ * Eski sürümlerden kalan gölge (isShadow) kayıtlar karneye katılmaz.
  */
 export function computeSelfAuditReport(records = []) {
     const rawAll = Array.isArray(records) ? records.filter(Boolean) : [];
     const all = rawAll.filter(r => !r.isShadow);
-    const shadowClosed = rawAll
-        .filter(r => Boolean(r.isShadow) && isClosedStatus(r.status))
-        .sort((a, b) => (Number(a.signalBarTime) || 0) - (Number(b.signalBarTime) || 0));
     const closed = all
         .filter(r => isClosedStatus(r.status))
         .sort((a, b) => (Number(a.signalBarTime) || 0) - (Number(b.signalBarTime) || 0));
@@ -622,46 +457,6 @@ export function computeSelfAuditReport(records = []) {
     const stopHuntRatePct = sl > 0 ? Math.round((stopHuntCnt / sl) * 100) : 0;
     const nearMissRatePct = sl > 0 ? Math.round((nearMissCnt / sl) * 100) : 0;
 
-    // A/B Bileşen Katkı Sınavı
-    const f = r => r.flags || {};
-    const componentAudit = [
-        summarizeSubset(`🎯 Çifte Onaylı (${AUDIT_PRIMARY_MIN_SCORE}+ & Tahmin A/B)`, closed.filter(r => f(r).doubleConfirmed)),
-        summarizeSubset(`Normal ${AUDIT_PRIMARY_MIN_SCORE}+ (Çifte Onaysız)`, closed.filter(r => !f(r).doubleConfirmed && !f(r).forecastConflict)),
-        summarizeSubset('⚠ Tahmin Çatışmalı', closed.filter(r => f(r).forecastConflict)),
-        summarizeSubset('Retest Onaylı', closed.filter(r => f(r).retestConfirmed)),
-        summarizeSubset('İlk Kırılım (Retestsiz)', closed.filter(r => !f(r).retestConfirmed)),
-        summarizeSubset('Güçlü Hacim Kapanışı', closed.filter(r => f(r).strongVolume)),
-        summarizeSubset('Trend Uyumlu', closed.filter(r => f(r).trendAligned)),
-        summarizeSubset('OBV Uyumlu', closed.filter(r => f(r).obvAligned)),
-        summarizeSubset('Skor 80+', closed.filter(r => r.score >= 80)),
-        summarizeSubset('Skor 75–79', closed.filter(r => r.score >= 75 && r.score < 80)),
-        summarizeSubset(`Skor ${AUDIT_PRIMARY_MIN_SCORE}–74`, closed.filter(r => r.score < 75)),
-        summarizeSubset(`👻 Gölge Grup (55–${AUDIT_PRIMARY_MIN_SCORE - 1})`, shadowClosed)
-    ];
-
-    // Tahmin Motoru Canlı Sınavı
-    const fcEval = all.filter(r => r.forecast && r.forecastEvaluated && r.forecastDirHit !== null);
-    const fcDirHits = fcEval.filter(r => r.forecastDirHit === true).length;
-    const fcCorrEval = all.filter(r => r.forecast && r.forecastEvaluated && r.forecastCorridorHit !== null);
-    const fcCorrHits = fcCorrEval.filter(r => r.forecastCorridorHit === true).length;
-    const fcByGrade = ['A', 'B', 'C', 'D'].map(g => {
-        const sub = fcEval.filter(r => r.forecast.grade === g);
-        const h = sub.filter(r => r.forecastDirHit === true).length;
-        return {
-            grade: g,
-            count: sub.length,
-            dirHitRate: sub.length > 0 ? Math.round((h / sub.length) * 100) : 0
-        };
-    });
-
-    const forecastAudit = {
-        evaluatedCount: fcEval.length,
-        dirHitRate: fcEval.length > 0 ? Math.round((fcDirHits / fcEval.length) * 100) : 0,
-        corridorEvaluatedCount: fcCorrEval.length,
-        corridorHitRate: fcCorrEval.length > 0 ? Math.round((fcCorrHits / fcCorrEval.length) * 100) : 0,
-        byGrade: fcByGrade
-    };
-
     // Performans Kayması (Drift) Erken Uyarısı
     let drift = { status: 'insufficient', label: 'Drift ölçümü için en az 12 kapanan sinyal gerekli', recentWinRate: null, recentAvgR: null };
     if (closedCount >= 12) {
@@ -698,7 +493,6 @@ export function computeSelfAuditReport(records = []) {
         total: all.length,
         openCount: open.length,
         closedCount,
-        shadowCount: shadowClosed.length,
         tp2,
         tp1Be,
         sl,
@@ -719,8 +513,6 @@ export function computeSelfAuditReport(records = []) {
         stopHuntRatePct,
         nearMissCnt,
         nearMissRatePct,
-        componentAudit,
-        forecastAudit,
         byRegime: aggGroup(closed, r => r.adxRegime),
         byMarket: aggGroup(closed, r => r.marketBucket),
         byTimeframe: aggGroup(closed, r => String(r.tf || '1d').toUpperCase()),
@@ -772,9 +564,9 @@ export function exportAuditCsv(records = []) {
         return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const header = [
-        'Tarih', 'Sembol', 'Piyasa', 'Vade', 'Yon', 'Formasyon', 'Skor', 'CifteOnay',
+        'Tarih', 'Sembol', 'Piyasa', 'Vade', 'Yon', 'Formasyon', 'Kalite',
         'Rejim', 'Giris', 'Stop', 'TP1', 'TP2', 'Durum', 'NetR', 'MAE_R', 'MFE_R',
-        'StopAvi', 'TP1_Mum', 'TahminDerece', 'TahminTuttu'
+        'StopAvi', 'TP1_Mum'
     ];
     const rows = (Array.isArray(records) ? records : []).map(r => [
         new Date(r.recordedAt || Date.now()).toISOString().slice(0, 16).replace('T', ' '),
@@ -783,8 +575,7 @@ export function exportAuditCsv(records = []) {
         String(r.tf || '').toUpperCase(),
         r.dir === 'bull' ? 'LONG' : 'SHORT',
         r.patName || '',
-        r.score,
-        r.flags && r.flags.doubleConfirmed ? 'Evet' : 'Hayir',
+        r.patQuality ?? '',
         r.adxRegime || '',
         r.entry,
         r.sl,
@@ -795,9 +586,7 @@ export function exportAuditCsv(records = []) {
         r.maeR,
         r.mfeR,
         r.stoppedThenTp1 ? 'Evet' : 'Hayir',
-        r.barsToTp1 ?? '',
-        r.forecast ? r.forecast.grade : '',
-        r.forecastEvaluated ? (r.forecastDirHit ? 'Evet' : 'Hayir') : ''
+        r.barsToTp1 ?? ''
     ].map(esc).join(','));
     return '\uFEFF' + [header.join(','), ...rows].join('\n');
 }

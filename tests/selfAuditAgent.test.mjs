@@ -19,7 +19,7 @@ function makeBaseSignal(overrides = {}) {
         source: 'radar',
         signalBarTime: 1000,
         price: 100,
-        pat: { name: 'Yükselen Üçgen', breakoutDir: 'bull', retestConfirmed: true, isStrongBreakoutClose: true },
+        pat: { name: 'Yükselen Üçgen', breakoutDir: 'bull', quality: 82, retestConfirmed: true, isStrongBreakoutClose: true },
         candle: { found: true, name: 'Boğa Yutan' },
         plan: {
             dir: 'bull',
@@ -33,23 +33,13 @@ function makeBaseSignal(overrides = {}) {
             priceStatus: { code: 'entry_retest', text: 'Giriş / Retest' }
         },
         adxLast: { adx: 28, regime: 'Güçlü Trend' },
-        totalScore: 84,
-        qualMods: { trendAligned: true, obvAligned: true, vcpConfirmed: true },
-        forecast: {
-            ready: true,
-            confidenceGrade: 'A',
-            bestHorizon: 5,
-            horizons: {
-                5: { horizon: 5, direction: 'bull', upPct: 72, downPct: 28, bearPrice: 98, bullPrice: 118, planOutcome: { tp1Pct: 69 } }
-            }
-        },
         ...overrides
     });
 }
 
-test('Self-Audit (1): buildAuditRecord filters strictly for fresh 70+ breakouts and deduplicates cleanly', () => {
-    const lowScore = makeBaseSignal({ totalScore: 68 });
-    assert.equal(lowScore, null, 'Must reject <70 signals');
+test('Self-Audit (1): buildAuditRecord yalnız taze onaylı kırılımları kaydeder ve tekrarları ayıklar', () => {
+    const prelim = makeBaseSignal({ pat: { name: 'Üçgen', breakoutDir: 'bull', isPreliminaryBreakout: true } });
+    assert.equal(prelim, null, 'Ön sinyal (canlı mum) kaydedilmez');
 
     const unbroken = makeBaseSignal({ pat: { name: 'Üçgen', breakoutDir: null } });
     assert.equal(unbroken, null, 'Must reject unbroken setups');
@@ -60,11 +50,13 @@ test('Self-Audit (1): buildAuditRecord filters strictly for fresh 70+ breakouts 
     assert.equal(late, null, 'Must reject stale late_entry signals');
 
     const rec = makeBaseSignal();
-    assert.ok(rec, 'Valid 70+ fresh breakout must produce audit record');
-    assert.equal(rec.flags.doubleConfirmed, true);
-    assert.equal(rec.scoreBand, '80+');
+    assert.ok(rec, 'Taze onaylı kırılım kaydedilmeli');
+    assert.equal(rec.patQuality, 82);
+    assert.equal(rec.flags.retestConfirmed, true);
+    assert.equal(rec.flags.strongVolume, true);
     assert.equal(rec.adxRegime, 'Güçlü Trend');
-    assert.equal(rec.forecast.grade, 'A');
+    assert.equal('score' in rec, false);
+    assert.equal('forecast' in rec, false);
 
     // Deduplication
     const r1 = appendAuditRecordIfNew([], rec);
@@ -77,8 +69,8 @@ test('Self-Audit (1): buildAuditRecord filters strictly for fresh 70+ breakouts 
     assert.equal(r2.records.length, 1);
 });
 
-test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt (SL->TP1), conservative tie-break, Zombie Expiry, and Forecast accuracy', () => {
-    // A) TP2 Win + Forecast directional & corridor hit
+test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt (SL->TP1), conservative tie-break and Zombie Expiry', () => {
+    // A) TP2 Win
     const recA = makeBaseSignal();
     const barsA = [
         { time: 1000, open: 99, high: 101, low: 98, close: 100 },
@@ -86,7 +78,7 @@ test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt 
         { time: 3000, open: 102, high: 108, low: 101, close: 107 },  // TP1 hit on bar 2
         { time: 4000, open: 107, high: 116, low: 106, close: 115 },  // TP2 hit on bar 3 -> realizedR = 0.20*1.5 + 0.80*3.0 = 2.70R
         { time: 5000, open: 115, high: 117, low: 113, close: 114 },
-        { time: 6000, open: 114, high: 116, low: 112, close: 115 }   // Bar 5 (forecast horizon) -> close 115 > 100 & in [98, 118]
+        { time: 6000, open: 114, high: 116, low: 112, close: 115 } 
     ];
     const vA = verifyAuditRecordWithBars(recA, barsA);
     assert.equal(vA.status, 'TP2');
@@ -94,9 +86,7 @@ test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt 
     assert.equal(vA.barsToClose, 3);
     assert.equal(vA.maeR, 0.4);
     assert.equal(vA.realizedR, 2.67); // 2.70R - 0.03R komisyon = 2.67
-    assert.equal(vA.forecastEvaluated, true);
-    assert.equal(vA.forecastDirHit, true);
-    assert.equal(vA.forecastCorridorHit, true);
+    assert.equal('forecastEvaluated' in vA, false);
 
     // B) TP1 hit then reversal to Entry -> TP1_BE partial win (+0.30R - 0.03R = 0.27R)
     const recB = makeBaseSignal();
@@ -140,8 +130,8 @@ test('Self-Audit (2): chronological verification detects TP2, TP1_BE, Stop-Hunt 
     assert.equal(vE.realizedR, 0.07); // 0.10R - 0.03R komisyon
 });
 
-test('Self-Audit (3): computeSelfAuditReport computes A/B lift, Stop-Hunt %, Forecast Exam, Drift alert, CSV/JSON & Calibration Advice', () => {
-    // 10 early wins (Double Confirmed, 80+) followed by 6 recent losses (Conflict, 70-74, Stop-Hunts) -> triggers Drift Warning!
+test('Self-Audit (3): computeSelfAuditReport computes Stop-Hunt %, Drift alert, CSV/JSON; legacy shadow records are ignored', () => {
+    // 10 early wins followed by 6 recent losses (Stop-Hunts) -> triggers Drift Warning!
     const records = [];
     for (let i = 0; i < 10; i++) {
         records.push({
@@ -153,21 +143,16 @@ test('Self-Audit (3): computeSelfAuditReport computes A/B lift, Stop-Hunt %, For
             tf: '1d',
             dir: 'bull',
             patName: 'Yükselen Üçgen',
-            score: 84,
-            scoreBand: '80+',
+            patQuality: 84,
             entry: 100, sl: 95, tp1: 107.5, tp2: 115, rr1: 1.5, rr2: 3.0,
             adxRegime: 'Güçlü Trend',
-            flags: { doubleConfirmed: true, forecastConflict: false, retestConfirmed: true, trendAligned: true, obvAligned: true, strongVolume: true },
-            forecast: { grade: 'A', dir: 'bull', horizon: 10 },
+            flags: { retestConfirmed: true, strongVolume: true, liquiditySweep: false },
             status: 'TP2',
             realizedR: 2.25,
             maeR: 0.3,
             mfeR: 3.1,
             barsToTp1: 4,
-            stoppedThenTp1: false,
-            forecastEvaluated: true,
-            forecastDirHit: true,
-            forecastCorridorHit: true
+            stoppedThenTp1: false
         });
     }
     for (let i = 0; i < 6; i++) {
@@ -180,21 +165,16 @@ test('Self-Audit (3): computeSelfAuditReport computes A/B lift, Stop-Hunt %, For
             tf: '15m',
             dir: 'bear',
             patName: 'Alçalan Üçgen',
-            score: 72,
-            scoreBand: '70–74',
+            patQuality: 66,
             entry: 100, sl: 105, tp1: 92.5, tp2: 85, rr1: 1.5, rr2: 3.0,
             adxRegime: 'Yatay / Zayıf',
-            flags: { doubleConfirmed: false, forecastConflict: true, retestConfirmed: false, trendAligned: false, obvAligned: false, strongVolume: false },
-            forecast: { grade: 'C', dir: 'bull', horizon: 10 },
+            flags: { retestConfirmed: false, strongVolume: false, liquiditySweep: false },
             status: 'SL',
             realizedR: -1.0,
             maeR: 1.0,
             mfeR: 1.2, // near miss >= 0.7*1.5
             barsToTp1: null,
-            stoppedThenTp1: i < 4, // 4 of 6 SLs = 67% stop-hunt!
-            forecastEvaluated: true,
-            forecastDirHit: false,
-            forecastCorridorHit: false
+            stoppedThenTp1: i < 4 // 4 of 6 SLs = 67% stop-hunt!
         });
     }
 
@@ -208,11 +188,13 @@ test('Self-Audit (3): computeSelfAuditReport computes A/B lift, Stop-Hunt %, For
     assert.equal(rep.avgBarsToTp1, 4);
     assert.equal(rep.drift.status, 'warning', '6 recent consecutive losses vs 63% baseline must trigger drift warning');
 
-    const dblComp = rep.componentAudit.find(c => c.label.includes('Çifte Onaylı'));
-    const confComp = rep.componentAudit.find(c => c.label.includes('Tahmin Çatışmalı'));
-    assert.equal(dblComp.winRate, 100);
-    assert.equal(confComp.winRate, 0);
-    assert.equal(rep.forecastAudit.byGrade.find(g => g.grade === 'A').dirHitRate, 100);
+    assert.equal('componentAudit' in rep, false);
+    assert.equal('forecastAudit' in rep, false);
+    assert.equal(rep.byPattern.length, 2);
+
+    // Eski gölge (isShadow) kayıtlar rapora girmez
+    const withShadow = computeSelfAuditReport([...records, { ...records[0], id: 'sh_1', isShadow: true }]);
+    assert.equal(withShadow.total, 16);
 
     // JSON export/import roundtrip & CSV UTF-8 BOM
     const jsonTxt = exportAuditJson(records);

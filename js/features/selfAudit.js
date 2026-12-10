@@ -49,20 +49,7 @@ export function autoRecordChartSignalToAudit(a, bars) {
         pat: a.pat,
         candle: a.candle,
         plan: a.plan,
-        adxLast: a.adx && a.adx.last,
-        totalScore: a.totalScore,
-        qualMods: a.qualMods,
-        forecast: a.forecast,
-        scoreBreakdown: {
-            form: a.patScore,
-            candle: (Number(a.cdlScore) || 0) + (Number(a.cdlMod) || 0),
-            rsi: a.rsiScore,
-            mtf: a.mtfMod,
-            bench: a.benchMod,
-            impact: a.impactMod,
-            qualTotal: a.qualMods ? a.qualMods.totalMod : 0
-        },
-        allowShadow: true
+        adxLast: a.adx && a.adx.last
     });
     if (!rec) return;
     const res = appendAuditRecordIfNew(state.auditRecords, rec);
@@ -85,10 +72,7 @@ export function autoRecordRadarSignalToAudit(item, bars) {
         candle: item.candle,
         plan: item.plan,
         adxLast: item.adxLast,
-        totalScore: item.totalScore,
-        radarItem: item,
-        scoreBreakdown: item.scoreBreakdown || null,
-        allowShadow: true
+        radarItem: item
     });
     if (!rec) return;
     const res = appendAuditRecordIfNew(state.auditRecords, rec);
@@ -106,8 +90,7 @@ export function verifyAuditRecordsForSymbol(symbol, tf, bars) {
     state.auditRecords = state.auditRecords.map(rec => {
         if (!rec || rec.symbol !== cleanSym || rec.tf !== cleanTf) return rec;
         const needsTradeCheck = rec.status === 'OPEN' || rec.status === 'TP1_OPEN';
-        const needsForecastCheck = Boolean(rec.forecast && !rec.forecastEvaluated);
-        if (!needsTradeCheck && !needsForecastCheck) return rec;
+        if (!needsTradeCheck) return rec;
         changed = true;
         return verifyAuditRecordWithBars(rec, bars);
     });
@@ -118,7 +101,7 @@ export function verifyAuditRecordsForSymbol(symbol, tf, bars) {
 export async function verifyAllOpenAuditRecords() {
     if (state.auditVerifying) return;
     const pending = state.auditRecords.filter(r =>
-        r && (r.status === 'OPEN' || r.status === 'TP1_OPEN' || (r.forecast && !r.forecastEvaluated))
+        r && (r.status === 'OPEN' || r.status === 'TP1_OPEN')
     );
     if (!pending.length) {
         showToast('Doğrulanacak açık veya bekleyen öz-denetim kaydı yok.');
@@ -219,7 +202,7 @@ export function renderAuditModal() {
             <div class="text-center py-10 space-y-2 text-slate-400">
                 <div class="text-sm font-bold text-slate-200">Henüz kayıtlı canlı sinyal yok</div>
                 <p class="max-w-lg mx-auto text-xs leading-relaxed">
-                    Sistem, ana grafikte veya <b class="text-sky-300">Sinyal Radarında</b> 70+ puanlı taze bir kırılım sinyali ürettiğinde buraya otomatik olarak kaydeder.
+                    Sistem, ana grafikte veya <b class="text-sky-300">Sinyal Radarında</b> geçerli işlem planı olan taze bir onaylı kırılım ürettiğinde buraya otomatik olarak kaydeder.
                     Sonrasında tarayıcı günlerce kapalı kalsa bile <b class="text-emerald-300">🔄 Mumlarla Doğrula</b> butonu aradaki gerçek mumları sırayla okuyup Stop / TP1 / TP2 / Stop Avı karnesini çıkarır.
                 </p>
             </div>`;
@@ -243,13 +226,7 @@ export function renderAuditModal() {
             const dt = new Date(rec.recordedAt || Date.now());
             const dateStr = `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
             const extraBadges = [];
-            if (rec.flags && rec.flags.doubleConfirmed) extraBadges.push('<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/40 font-mono text-[10px] font-bold">🎯 Çifte Onay</span>');
             if (rec.stoppedThenTp1) extraBadges.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-500/40 font-mono text-[10px] font-bold" title="Stop olduktan sonraki 10 mum içinde TP1\'e dönmüş">⚡ Kıl Payı Stop</span>');
-            if (rec.forecast && rec.forecastEvaluated && rec.forecastDirHit !== null) {
-                extraBadges.push(rec.forecastDirHit
-                    ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px]">Tahmin ${escHtml(rec.forecast.grade)} ✓</span>`
-                    : `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 font-mono text-[10px]">Tahmin ${escHtml(rec.forecast.grade)} ✕</span>`);
-            }
             return `
                 <div class="px-3.5 py-2.5 rounded-xl bg-appbg/85 border border-borderc flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
                     <div class="min-w-0 flex-1 space-y-1">
@@ -259,7 +236,7 @@ export function renderAuditModal() {
                             <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${rec.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-rose-500/15 text-rose-300 border-rose-500/35'}">${rec.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
                             <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${st.cls}">${st.txt}</span>
                             ${extraBadges.join('')}
-                            <span class="text-[10px] font-mono text-slate-500">${dateStr} • Skor ${rec.score} • ${rec.source === 'radar' ? 'Radar' : 'Grafik'}</span>
+                            <span class="text-[10px] font-mono text-slate-500">${dateStr}${Number.isFinite(Number(rec.patQuality)) ? ` • Kalite %${Math.round(Number(rec.patQuality))}` : ''} • ${rec.source === 'radar' ? 'Radar' : 'Grafik'}</span>
                         </div>
                         <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
                             <span class="font-semibold text-white">${escHtml(rec.patName)}</span>
@@ -286,7 +263,7 @@ export function renderAuditModal() {
         return;
     }
 
-    // Varsayılan sekme: 📊 Genel Karne & A/B Sınavı
+    // Varsayılan sekme: 📊 Genel Karne
     const wrCls = report.winRate >= 55 ? 'text-emerald-300' : report.winRate >= 45 ? 'text-sky-300' : 'text-rose-300';
     const pfTxt = report.profitFactor >= 9.99 ? '9.99+' : report.profitFactor.toFixed(2);
     const pfCls = report.profitFactor >= 1.5 ? 'text-emerald-300' : report.profitFactor >= 1.1 ? 'text-sky-300' : 'text-rose-300';
@@ -331,55 +308,6 @@ export function renderAuditModal() {
             <span>🎯 TP1'e %70+ Yaklaşıp SL: <b class="text-amber-300">%${report.nearMissRatePct}</b></span>
         </div>`;
 
-    const compRows = report.componentAudit.filter(c => c.count > 0);
-    const compTableHtml = compRows.length ? `
-        <div class="rounded-xl bg-appbg/85 border border-borderc overflow-hidden">
-            <div class="px-3 py-2 bg-card/80 border-b border-borderc flex items-center justify-between">
-                <span class="font-bold text-slate-200 text-[11px]">🧪 Teyit Bileşenleri A/B Sınavı (Kapanan Sinyaller)</span>
-                <span class="text-[10px] text-slate-400">Hangi filtre gerçekten kazandırıyor?</span>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-[11px]">
-                    <thead class="bg-card/40 text-slate-400 font-mono text-[10px]">
-                        <tr>
-                            <th class="py-1.5 px-2.5 text-left">Bileşen / Etiket</th>
-                            <th class="py-1.5 px-2 text-right">Sinyal</th>
-                            <th class="py-1.5 px-2 text-right">İsabet</th>
-                            <th class="py-1.5 px-2 text-right">Ort. R</th>
-                            <th class="py-1.5 px-2.5 text-right">Net R</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${compRows.map(c => `
-                            <tr class="border-t border-borderc/60 hover:bg-card/60">
-                                <td class="py-1.5 px-2.5 font-semibold text-slate-200">${escHtml(c.label)}</td>
-                                <td class="py-1.5 px-2 text-right font-mono text-slate-300">${c.count}</td>
-                                <td class="py-1.5 px-2 text-right font-mono font-bold ${c.winRate >= 55 ? 'text-emerald-300' : c.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${c.winRate}</td>
-                                <td class="py-1.5 px-2 text-right font-mono ${c.avgR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${c.avgR >= 0 ? '+' : ''}${c.avgR}R</td>
-                                <td class="py-1.5 px-2.5 text-right font-mono font-bold ${c.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${c.netR >= 0 ? '+' : ''}${c.netR}R</td>
-                            </tr>`).join('')}
-                    </tbody>
-                </table>
-            </div>
-        </div>` : '';
-
-    const fc = report.forecastAudit;
-    const forecastExamHtml = `
-        <div class="p-3 rounded-xl bg-appbg/85 border border-cyan-500/30 space-y-2">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="font-bold text-cyan-300 text-[11px]">🔮 Tahmin Motoru Canlı Sınavı</span>
-                <span class="font-mono text-[10px] text-slate-300">${fc.evaluatedCount} tamamlanmış vade • Yön İsabeti: <b class="${fc.dirHitRate >= 55 ? 'text-emerald-300' : 'text-amber-300'}">%${fc.dirHitRate}</b>${fc.corridorEvaluatedCount ? ` • Koridor: <b class="text-sky-300">%${fc.corridorHitRate}</b>` : ''}</span>
-            </div>
-            <div class="grid grid-cols-4 gap-2 font-mono text-center text-[10px]">
-                ${fc.byGrade.map(g => `
-                    <div class="p-1.5 rounded-lg bg-card/80 border border-borderc">
-                        <div class="text-slate-400">Derece <b class="text-white">${g.grade}</b></div>
-                        <div class="font-bold mt-0.5 ${g.count === 0 ? 'text-slate-500' : g.dirHitRate >= 55 ? 'text-emerald-300' : 'text-amber-300'}">${g.count > 0 ? `%${g.dirHitRate}` : '-'}</div>
-                        <div class="text-[9px] text-slate-500">${g.count} ölçüm</div>
-                    </div>`).join('')}
-            </div>
-        </div>`;
-
     const chipBox = (title, arr) => !arr.length ? '' : `
         <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc space-y-1.5">
             <div class="text-[10px] font-bold text-slate-400 uppercase">${title}</div>
@@ -397,8 +325,8 @@ export function renderAuditModal() {
             ${chipBox('Formasyon Performansı', report.byPattern)}
         </div>` : `
         <div class="p-3 rounded-xl bg-card/70 border border-borderc text-[11px] text-slate-300">
-            Şu an <b>${report.openCount}</b> adet açık sinyal izleniyor. Zaman ilerledikçe <b>🔄 Mumlarla Doğrula</b> butonuna basarak gerçek mum sonuçlarını işleyebilir ve tüm A/B tablolarını doldurabilirsiniz.
+            Şu an <b>${report.openCount}</b> adet açık sinyal izleniyor. Zaman ilerledikçe <b>🔄 Mumlarla Doğrula</b> butonuna basarak gerçek mum sonuçlarını işleyebilir ve karne tablolarını doldurabilirsiniz.
         </div>`;
 
-    body.innerHTML = `<div class="space-y-3">${kpiHtml}${qualityStrip}${compTableHtml}${forecastExamHtml}${groupsHtml}</div>`;
+    body.innerHTML = `<div class="space-y-3">${kpiHtml}${qualityStrip}${groupsHtml}</div>`;
 }

@@ -3,7 +3,7 @@
 // =====================================================================
 
 import { state } from '../appState.js?v=20261210a6';
-import { radarAlertKey } from '../radarUniverses.js?v=20261210a6';
+import { radarAlertKey, isRadarItemReady } from '../radarUniverses.js?v=20261210a6';
 import { $, showToast } from '../ui/dom.js?v=20261210a6';
 import { runFavoritesRadar } from '../app.js?v=20261210a6';
 
@@ -35,7 +35,9 @@ export function checkRadarAudioAlerts(results, barsBySymbol = null) {
     const soundChk = $('radarSoundAlarm');
     if (!soundChk || !soundChk.checked) return;
     const freshHigh = results.filter(x => {
-        if (x.error || x.isPreliminary || x.totalScore < 75 || !x.pat || !x.actionable) return false;
+        // Taze onaylı kırılım: kapanmış mumla kırılım + geçerli plan, kırılım en fazla 1 mum önce
+        if (!isRadarItemReady(x)) return false;
+        if (Number.isFinite(x.breakoutAge) && x.breakoutAge > 1) return false;
         // Anahtar kırılım mumunun zamanına bağlı (Rd2): yeni mumla kayan dizi indeksi tekrar alarm çaldırıyordu
         const key = radarAlertKey(x, state.timeframe, barsBySymbol && barsBySymbol.get ? barsBySymbol.get(x.symbol) : null);
         if (state.radarAlertedKeys.has(key)) return false;
@@ -44,8 +46,8 @@ export function checkRadarAudioAlerts(results, barsBySymbol = null) {
     });
     if (freshHigh.length) {
         playRadarChime();
-        const names = freshHigh.slice(0, 3).map(x => `${x.symbol} (${x.totalScore})`).join(', ');
-        showToast(`🔔 75+ Yüksek Güven Sinyali: ${names}`);
+        const names = freshHigh.slice(0, 3).map(x => `${x.symbol} (${x.dir === 'bear' ? 'SHORT' : 'LONG'})`).join(', ');
+        showToast(`🔔 Taze Onaylı Kırılım: ${names}`);
     }
 }
 
@@ -62,7 +64,7 @@ export function syncRadarAutoScan() {
     const modal = $('radarModal');
     if (chk && chk.checked && modal && !modal.classList.contains('hidden')) {
         state.radarAutoTimer = setInterval(() => {
-            if (!document.hidden && !state.radarScanning && state.radarViewMode !== 'batch_bt' && !$('radarModal').classList.contains('hidden')) {
+            if (!document.hidden && !state.radarScanning && !$('radarModal').classList.contains('hidden')) {
                 runFavoritesRadar();
             }
         }, 120000);

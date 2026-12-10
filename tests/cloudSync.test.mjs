@@ -229,7 +229,7 @@ test('Cloud Sync: sanitizeSnapshotJson compacts chart snapshot and round-trips t
     assert.equal(localBack.snapshot.meta.patQuality, 90);
 });
 
-test('Cloud Sync v2: eski aiProvider atılır, forecastCone, coachMetaJson, Self-Audit merge & Chart Drawings merge round-trip cleanly', () => {
+test('Cloud Sync v2: eski aiProvider ve forecastCone atılır, coachMetaJson, Self-Audit merge & Chart Drawings merge round-trip cleanly', () => {
     // 1. Extended settings + legacy fallback strip
     const clean = sanitizeSettingsPayload({
         favorites: ['NVDA'],
@@ -237,10 +237,11 @@ test('Cloud Sync v2: eski aiProvider atılır, forecastCone, coachMetaJson, Self
         opts: { forecastCone: false, trend: true }
     }, 'owner_uid_1');
     assert.equal('aiProvider' in clean, false, 'Yapay zeka sağlayıcı alanı artık senkronize edilmez');
-    assert.equal(clean.opts.forecastCone, false);
+    assert.equal('forecastCone' in clean.opts, false, 'Kaldırılan tahmin konisi seçeneği senkronize edilmez');
+    assert.equal(clean.opts.trend, true);
 
     const legacy = stripExtendedSettings(clean);
-    assert.equal('forecastCone' in legacy.opts, false, 'Legacy strip must drop forecastCone');
+    assert.equal('forecastCone' in legacy.opts, false);
 
     // 2. Journal coachMetaJson round-trip
     const jPayload = sanitizeJournalPayload({

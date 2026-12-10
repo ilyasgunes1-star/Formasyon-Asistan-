@@ -13,12 +13,10 @@ import {
     analyzeOBV,
     calcCorrelationAndBeta
 } from '../js/indicators.js';
-import { lineValAt, evaluateCandidate, detectAutoPattern, detectReversalPatterns, detectCandleConfirm, analyzeBreakoutQuality, calcSignalQualityModifiers } from '../js/patternEngine.js';
+import { lineValAt, evaluateCandidate, detectAutoPattern, detectReversalPatterns, detectCandleConfirm, analyzeBreakoutQuality } from '../js/patternEngine.js';
 import { analyzeRSI } from '../js/rsiEngine.js';
 import {
     buildTradePlan,
-    runMiniBacktest,
-    calcBacktestFeedback,
     calcPositionSizing,
     evaluateJournalEntry,
     calcJournalSummary
@@ -369,7 +367,7 @@ test('Critical Fix 2 (Pre-breakout squeeze): Label is BEKLENEN TETİK and levels
     assert.ok(plan.sl >= pat.curRes + 0.5 * atr[squeezeBars.length - 1] - 1e-6, 'Pre-breakout SHORT SL must sit above curRes + 0.5*ATR');
 });
 
-test('Indicators, RSI 1:1 WhitespaceData, Turkish Autocomplete, CSV Parser, and Mini Backtest', () => {
+test('Indicators, RSI 1:1 WhitespaceData, Turkish Autocomplete, CSV Parser', () => {
     const { bars } = buildRisingWedgeScenario({ postBreakoutCloses: [12.8, 12.5, 12.2, 11.9, 11.6, 11.4] });
     const ema50 = calcEMA(bars, 50);
     const rsi = analyzeRSI(bars, 14);
@@ -393,12 +391,6 @@ test('Indicators, RSI 1:1 WhitespaceData, Turkish Autocomplete, CSV Parser, and 
     const csvLines = ['time,open,high,low,close,volume', ...bars.map(b => `${b.time},${b.open},${b.high},${b.low},${b.close},${b.volume}`)].join('\n');
     const parsed = parseCsvText(csvLines);
     assert.equal(parsed.length, bars.length);
-
-    // Mini backtest runs cleanly without throwing
-    const atrArr = calcATR(bars, 14);
-    const bt = runMiniBacktest(bars, 4, atrArr, 'log');
-    assert.equal(typeof bt.winRate, 'number');
-    assert.equal(typeof bt.netR, 'number');
 });
 
 /**
@@ -822,7 +814,7 @@ test('All 16 Candlestick Confirmation Patterns detect cleanly and map to valid g
     }
 });
 
-test('Signal Quality Upgrades: ADX Regime, Liquidity Sweep, CLV/RVOL Breakout Quality, and Modifiers', () => {
+test('Signal Quality Upgrades: ADX Regime, Liquidity Sweep, CLV/RVOL Breakout Quality', () => {
     const baseTime = 1730000000;
 
     // 1) Strong Uptrend -> ADX >= 25, TREND, bull
@@ -890,16 +882,6 @@ test('Signal Quality Upgrades: ADX Regime, Liquidity Sweep, CLV/RVOL Breakout Qu
     const fwPat = evaluateCandidate(fw.bars, fw.u1, fw.u2, fw.l1, fw.l2, false, fwAtr, null, false, 'log');
     assert.ok(fwPat, 'Falling wedge with liquidity sweep should stay valid');
     assert.ok(fwPat.liquiditySweep && fwPat.liquiditySweep.dir === 'bull', 'Bullish liquidity sweep must be detected');
-
-    // 5) Quality modifiers calculation & glossary keys
-    const strongMods = calcSignalQualityModifiers({ pat: fwPat, dir: 'bull', adxLast: adxTrend.last });
-    assert.equal(strongMods.regimeMod, 6);
-    assert.equal(strongMods.regimeAligned, true);
-    assert.ok(strongMods.qualityMod >= 6, 'Liquidity sweep + strong close should add positive quality modifier');
-
-    const choppyMods = calcSignalQualityModifiers({ pat: fwPat, dir: 'bull', adxLast: adxChop.last });
-    assert.equal(choppyMods.regimeMod, -8);
-    assert.equal(choppyMods.isChoppyMarket, true);
 
     assert.ok(CONCEPTS.adx_regime && CONCEPTS.liquidity_sweep && CONCEPTS.clv_rvol, 'New quality concepts must exist in glossary');
 });
@@ -1153,7 +1135,7 @@ test('Expansion Round 2 Candlesticks: Fakey, Kicker, and Three Inside Up/Down', 
     }
 });
 
-test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position Sizing, and Signal Journal', () => {
+test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Position Sizing, and Signal Journal', () => {
     const baseTime = 1730000000;
 
     // 1) Volume Profile (POC / VAH / VAL) & Rolling VWAP
@@ -1207,52 +1189,6 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(obvRes.hasVolume, true);
     assert.ok(obvRes.bullDiv, 'Bullish OBV divergence must be detected on lower price low + higher OBV low');
 
-    // 3) Adaptive Backtest Feedback (pattern-specific >=8 + symbol fallback >=12, max ±4)
-    const strongBt = {
-        total: 42,
-        closed: 40,
-        winRate: 80,
-        netR: 18.5,
-        byPattern: {
-            falling_wedge: { name: 'Alçalan Takoz', total: 40, closed: 40, wins: 30, sl: 10, winRate: 75, netR: 14.2 }
-        }
-    };
-    const fbStrong = calcBacktestFeedback(strongBt, 'falling_wedge');
-    assert.equal(fbStrong.mod, 4);
-    assert.equal(fbStrong.status, 'strong');
-    assert.equal(fbStrong.scope, 'pattern');
-
-    const weakBt = {
-        total: 42,
-        closed: 40,
-        winRate: 20,
-        netR: -12.8,
-        byPattern: {
-            rising_wedge: { name: 'Yükselen Takoz', total: 5, closed: 5, wins: 1, sl: 4, winRate: 20, netR: -3.0 }
-        }
-    };
-    const fbWeak = calcBacktestFeedback(weakBt, 'rising_wedge');
-    assert.equal(fbWeak.mod, -4);
-    assert.equal(fbWeak.status, 'weak');
-    assert.equal(fbWeak.scope, 'symbol', 'Must fall back to symbol stats when pattern closed < 20 and symbol closed >= 30');
-
-    // Combined quality modifier includes OBV (+5); Adaptive Backtest only carries its badge (score contribution removed)
-    const dummyPat = { conceptKey: 'falling_wedge', breakoutIdx: null, chartShape: null };
-    const combinedMods = calcSignalQualityModifiers({
-        pat: dummyPat,
-        dir: 'bull',
-        adxLast: { adx: 28, dir: 'bull' },
-        pocVwapAlign: wallBlocked,
-        obvData: obvRes,
-        btFeedback: fbStrong
-    });
-    assert.equal(combinedMods.obvMod, 5);
-    assert.equal(combinedMods.btMod, 0);
-    assert.equal(combinedMods.btStatus, 'strong');
-    assert.ok(combinedMods.btLabel);
-    assert.equal(combinedMods.pocVwapMod, -2);
-    assert.equal(combinedMods.totalMod, 6 + 0 - 2 + 5);
-
     // 4) Position Sizing & Breakeven Plan
     const sz = calcPositionSizing({
         equity: 10000,
@@ -1292,14 +1228,13 @@ test('Pro Edge Pack: POC/VWAP Walls, OBV Divergence, Adaptive Backtest, Position
     assert.equal(summary.winRate, 50);
     assert.equal(summary.netR, 2.54);
 
-    // 6) All 5 new glossary concepts exist
+    // 6) Glossary concepts exist
     assert.ok(
         CONCEPTS.poc_vwap &&
         CONCEPTS.obv_divergence &&
-        CONCEPTS.adaptive_backtest &&
         CONCEPTS.position_sizing &&
         CONCEPTS.trade_journal,
-        'All 5 new concepts must exist in glossary'
+        'Pro Edge concepts must exist in glossary'
     );
 });
 
@@ -1435,7 +1370,7 @@ test('Potential Impact Engine: Correlation/Beta, Asset Classification, Rule-Base
     assert.equal(analyzePortfolioConcentration([], 'NVDA', 'global_stock', 'bull').sameDirPeers, 0);
 });
 
-test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling, and 1000-Bar Mini Backtest', () => {
+test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling', () => {
     assert.equal(MAX_HISTORY_BARS, 1000);
 
     // 1) CSV with 1150 bars must preserve the latest 1000 bars
@@ -1481,22 +1416,13 @@ test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling, and 1000-Bar Min
     const resampled4h = resampleBars(raw4h, 4).slice(-MAX_HISTORY_BARS);
     assert.equal(resampled4h.length, 1000);
 
-    // 3) Mini Backtest runs cleanly and fast on 1000 bars
-    const atrArr = calcATR(parsedCsv, 14);
-    const t0 = Date.now();
-    const bt = runMiniBacktest(parsedCsv, 4, atrArr, 'log');
-    const elapsedMs = Date.now() - t0;
-    assert.equal(typeof bt.winRate, 'number');
-    assert.equal(typeof bt.netR, 'number');
-    assert.ok(elapsedMs < 2000, `1000-bar runMiniBacktest should finish rapidly, took ${elapsedMs}ms`);
-
     // 4) All toolbar filter glossary concepts exist with complete Turkish guidance
     for (const k of ['pivot_sensitivity', 'rsi_period', 'opt_trend', 'opt_candle', 'opt_rsi_div', 'opt_trade_plan', 'mtf', 'mtf_wall', 'ema_50_200', 'poc_vwap', 'market_tailwind', 'potential_impact', 'strict_touches']) {
         assert.ok(CONCEPTS[k] && CONCEPTS[k].title && CONCEPTS[k].nedir && CONCEPTS[k].neSoyler, `Missing glossary concept: ${k}`);
     }
 });
 
-test('5+ Temas (strictTouches) Filter: Filters 4-Touch Patterns, Keeps 5+-Touch Patterns & Updates Mini Backtest', () => {
+test('5+ Temas (strictTouches) Filter: Filters 4-Touch Patterns, Keeps 5+-Touch Patterns', () => {
     const sc = buildRisingWedgeScenario();
     const atr = calcATR(sc.bars, 14);
 
@@ -1521,24 +1447,6 @@ test('5+ Temas (strictTouches) Filter: Filters 4-Touch Patterns, Keeps 5+-Touch 
     assert.ok(strictAccepted, '5-touch (3+2) rising wedge must pass when strictTouches=true');
     assert.ok(strictAccepted.upperTouch >= 3 && strictAccepted.upperTouch + strictAccepted.lowerTouch >= 5);
 
-    // 3) Mini backtest with strictTouches=true must run cleanly and never exceed normal trade count
-    const baseTime = 1700000000;
-    const waveBars = [];
-    for (let i = 0; i < 320; i++) {
-        const c = 100 + Math.sin(i / 14) * 10 + i * 0.04;
-        waveBars.push({
-            time: baseTime + i * 3600,
-            open: c - 0.3,
-            high: c + 1.1,
-            low: c - 1.1,
-            close: c,
-            volume: 100000
-        });
-    }
-    const waveAtr = calcATR(waveBars, 14);
-    const btNormal = runMiniBacktest(waveBars, 4, waveAtr, 'log', false);
-    const btStrict = runMiniBacktest(waveBars, 4, waveAtr, 'log', true);
-    assert.ok(btStrict.total <= btNormal.total, `Strict 5+ touch backtest (${btStrict.total}) must be <= normal (${btNormal.total})`);
 });
 
 

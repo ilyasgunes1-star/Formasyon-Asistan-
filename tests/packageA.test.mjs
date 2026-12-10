@@ -2,13 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    runMiniBacktest,
-    aggregateBatchBacktest,
-    calcBacktestFeedback,
-    evaluateJournalEntry,
-    MIN_FEEDBACK_PATTERN_CLOSED,
-    MIN_FEEDBACK_SYMBOL_CLOSED,
-    FEEDBACK_FULL_WEIGHT_CLOSED
+    evaluateJournalEntry
 } from '../js/tradePlanAndBacktest.js';
 import {
     verifyAuditRecordWithBars,
@@ -33,90 +27,6 @@ function makeSyntheticTrendBars(count = 160) {
     }
     return bars;
 }
-
-test('Paket A (1a): runMiniBacktest returns timeout, sampleWarning and serves repeated calls from LRU cache', () => {
-    const bars = makeSyntheticTrendBars(180);
-    const atr = calcATR(bars, 14);
-    const bt1 = runMiniBacktest(bars, 4, atr, 'log', false, 0.0015);
-    assert.equal(typeof bt1.timeout, 'number');
-    assert.equal(typeof bt1.sampleWarning, 'boolean');
-    assert.equal(bt1.sampleWarning, bt1.closed < 20);
-    // Aynı barlarla ikinci çağrı önbellekten aynı nesneyi döndürür
-    const bt2 = runMiniBacktest(bars, 4, atr, 'log', false, 0.0015);
-    assert.strictEqual(bt1, bt2);
-});
-
-test('Paket A (1b): aggregateBatchBacktest counts TIMEOUT trades in closed/wins/netR/PF and flags sampleWarning (<20)', () => {
-    const entries = [
-        {
-            symbol: 'SYM1',
-            error: null,
-            backtest: {
-                allTrades: [
-                    { time: 100, dir: 'bull', conceptKey: 'asc_triangle', name: 'Yükselen Üçgen', outcome: 'TP2', rVal: 2.0, runnerR: 2.4 },
-                    { time: 200, dir: 'bull', conceptKey: 'asc_triangle', name: 'Yükselen Üçgen', outcome: 'TIMEOUT', rVal: 0.4, runnerR: 0.4 },
-                    { time: 300, dir: 'bear', conceptKey: 'desc_triangle', name: 'Alçalan Üçgen', outcome: 'TIMEOUT', rVal: -0.3, runnerR: -0.3 },
-                    { time: 400, dir: 'bull', conceptKey: 'bull_flag', name: 'Boğa Bayrağı', outcome: 'SL', rVal: -1.0, runnerR: -1.0 },
-                    { time: 500, dir: 'bull', conceptKey: 'bull_flag', name: 'Boğa Bayrağı', outcome: 'OPEN', rVal: 0, runnerR: 0 }
-                ]
-            }
-        }
-    ];
-    const agg = aggregateBatchBacktest(entries);
-    assert.equal(agg.timeout, 2);
-    assert.equal(agg.open, 1);
-    assert.equal(agg.closed, 4); // TP2 + 2 TIMEOUT + SL
-    assert.equal(agg.wins, 2);   // TP2 + pozitif TIMEOUT (0.4R)
-    assert.equal(agg.winRate, 50);
-    assert.equal(agg.netR, 1.1); // 2.0 + 0.4 - 0.3 - 1.0
-    assert.equal(agg.sampleWarning, true);
-});
-
-test('Paket A (2): calcBacktestFeedback enforces 8/12 minimum closed samples and scales ±4 score with min(1, closed/20)', () => {
-    assert.equal(MIN_FEEDBACK_PATTERN_CLOSED, 8);
-    assert.equal(MIN_FEEDBACK_SYMBOL_CLOSED, 12);
-    assert.equal(FEEDBACK_FULL_WEIGHT_CLOSED, 20);
-
-    // 7 formasyon / 11 sembol -> eşik altı, mod=0 ve scope='low_sample'
-    const low = calcBacktestFeedback({
-        total: 11,
-        closed: 11,
-        winRate: 80,
-        netR: 15,
-        profitFactor: 3.0,
-        expectancyR: 0.5,
-        byPattern: { bull_flag: { closed: 7, winRate: 84, netR: 12, profitFactor: 3.5, expectancyR: 0.6 } }
-    }, 'bull_flag');
-    assert.equal(low.mod, 0);
-    assert.equal(low.scope, 'low_sample');
-    assert.equal(low.status, 'neutral');
-
-    // 10 formasyon -> eşik geçti, yarım ağırlık (4 * 10/20 = 2)
-    const halfPat = calcBacktestFeedback({
-        total: 10,
-        closed: 10,
-        winRate: 75,
-        netR: 10,
-        byPattern: { bull_flag: { closed: 10, winRate: 75, netR: 10, profitFactor: 2.2, expectancyR: 0.5 } }
-    }, 'bull_flag');
-    assert.equal(halfPat.scope, 'pattern');
-    assert.equal(halfPat.status, 'strong');
-    assert.equal(halfPat.mod, 2);
-
-    // 15 sembol zayıf -> (-4 * 15/20 = -3)
-    const symWeak = calcBacktestFeedback({
-        total: 15,
-        closed: 15,
-        winRate: 30,
-        netR: -8,
-        profitFactor: 0.6,
-        expectancyR: -0.27,
-        byPattern: {}
-    }, 'bull_flag');
-    assert.equal(symWeak.scope, 'symbol');
-    assert.equal(symWeak.status, 'weak');
-    assert.equal(symWeak.mod, -3);
-});
 
 test('Paket A (3a): evaluateJournalEntry applies gap SL, uncapped fee, conservative BE>TP2, weighted TP1 liveR, and preserves closed records', () => {
     const base = { id: 'j1', symbol: 'THYAO.IS', dir: 'bull', entry: 100, sl: 95, tp1: 110, tp2: 120, status: 'OPEN', hitTp1: false };
