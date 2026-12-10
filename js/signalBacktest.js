@@ -109,6 +109,15 @@ export function buildAblationVariants(tf = '1d') {
     return variants;
 }
 
+/** Tür kırılımı için mum etiketi: kırılım mumundaki teyit adı, ters yönlü mum veya teyit yok. */
+export const CANDLE_NONE_KEY = 'Mum teyidi yok';
+export const CANDLE_CONFLICT_KEY = 'Ters yönlü mum';
+export function candleBreakdownKey(candle, dir) {
+    if (!candle || !candle.found) return CANDLE_NONE_KEY;
+    if (dir && candle.dir && candle.dir !== dir) return CANDLE_CONFLICT_KEY;
+    return candle.name || CANDLE_NONE_KEY;
+}
+
 function componentsKey(components) {
     return SIGNAL_SCORE_COMPONENTS.map(c => (components && components[c.key] === false ? '0' : '1')).join('');
 }
@@ -116,7 +125,7 @@ function componentsKey(components) {
 /**
  * Tek sembolde sıfır-lookahead sinyal geçmiş testi.
  * @returns {{ symbol, barCount, evaluatedBars, contextBars, trades: Object<string, Array> }}
- *   trades[variantId] = [{ entryTime, exitTime, dir, r, rFixed, outcome, score, volRatio }]
+ *   trades[variantId] = [{ entryTime, exitTime, dir, r, rFixed, outcome, score, volRatio, pattern, candle }]
  */
 export function runSignalBacktest(bars, opts = {}) {
     const {
@@ -217,6 +226,8 @@ export function runSignalBacktest(bars, opts = {}) {
         if (dir === 'bull' ? (entry <= sl || entry >= tp1) : (entry >= sl || entry <= tp1)) continue;
 
         const volRatio = Number.isFinite(plan.volRatio) ? plan.volRatio : 0;
+        const patternKey = (ctx.pat && ctx.pat.name) || 'Bilinmeyen formasyon';
+        const candleKey = candleBreakdownKey(ctx.candle, dir);
         let breadthPass = null;
         let shieldPass = null;
         const scoreCache = new Map();
@@ -282,7 +293,9 @@ export function runSignalBacktest(bars, opts = {}) {
                 score: scored.totalScore,
                 fullScore: ri.fullScore,
                 smart: ri.smart,
-                volRatio: Number(volRatio.toFixed(2))
+                volRatio: Number(volRatio.toFixed(2)),
+                pattern: patternKey,
+                candle: candleKey
             });
         }
     }
@@ -489,4 +502,160 @@ export function clusterBootstrapAvgR(symbolTrades = [], variantIds = [], { refId
         });
     });
     return out;
+}
+
+// ---------------------------------------------------------------------
+// FORMASYON / MUM TÜRÜ KIRILIMI
+// ---------------------------------------------------------------------
+/**
+ * Tür seçimi Eğitim döneminde (Geliştirme + Kriz, 2010–2022) yapılır; İleri Test (2023–2026) yalnızca doğrular.
+ * Böylece İleri Test verisi kararı veren değil, kararı sınayan dönem olarak kalır.
+ */
+export const BREAKDOWN_SEGMENTS = Object.freeze([
+    { id: 'train', label: 'Eğitim (2010–2022)', minYear: 2010, maxYear: 2022 },
+    { id: 'oos', label: 'İleri Test (2023–2026)', minYear: 2023, maxYear: 2026 }
+]);
+export const BREAKDOWN_MIN_TRAIN_TRADES = 30;
+export const BREAKDOWN_MIN_OOS_TRADES = 10;
+
+function segmentIndexOf(tr) {
+    const yr = new Date(tr.entryTime * 1000).getUTCFullYear();
+    return BREAKDOWN_SEGMENTS.findIndex(sg => yr >= sg.minYear && yr <= sg.maxYear);
+}
+
+function breakdownVerdict(row, minTrain, minOos) {
+    const tr = row.segments.train;
+    const oos = row.segments.oos;
+    if (tr.trades < minTrain) return 'yetersiz örnek';
+    const ci = row.ci && row.ci.train;
+    const sig = ci && Number.isFinite(ci.deltaLo) && Number.isFinite(ci.deltaHi) ? (ci.deltaLo > 0 ? 1 : (ci.deltaHi < 0 ? -1 : 0)) : 0;
+    if (!sig) return 'fark yok';
+    const word = sig < 0 ? 'zayıf' : 'güçlü';
+    if (oos.trades < minOos || !Number.isFinite(row.oosDelta)) return `${word} (İleri örneği az)`;
+    const same = sig < 0 ? row.oosDelta < 0 : row.oosDelta > 0;
+    return same ? `${word} (İleri teyitli)` : `${word} (İleri teyit etmiyor)`;
+}
+
+/**
+ * Bir varyantın işlemlerini bir alana (pattern | candle) göre türlere ayırır.
+ * Her tür için dönem istatistikleri, Eğitim/İleri segment istatistikleri ve sembol kümeli bootstrap ile
+ * "aynı varyanttaki diğer türlere göre" R/işlem farkının %95 GA'sı üretilir.
+ * @param symbolTrades  [{ symbol, trades: { [variantId]: [{ entryTime, r, pattern, candle }] } }]
+ * @returns {{ variantId, field, rows: Array<{ key, stats, segments, ci, oosDelta, trainDelta, verdict }> }}
+ */
+export function breakdownTradesByKey(symbolTrades = [], variantId = 'full', field = 'pattern', {
+    iterations = 1000,
+    seed = 11,
+    minTrainTrades = BREAKDOWN_MIN_TRAIN_TRADES,
+    minOosTrades = BREAKDOWN_MIN_OOS_TRADES
+} = {}) {
+    const S = symbolTrades.length;
+    const G = BREAKDOWN_SEGMENTS.length;
+    const keyIndex = new Map();
+    const lists = [];
+    const perSym = [];
+    symbolTrades.forEach(st => {
+        const own = [];
+        for (const tr of (st && st.trades && st.trades[variantId]) || []) {
+            const key = tr[field] || 'Bilinmeyen';
+            if (!keyIndex.has(key)) {
+                keyIndex.set(key, keyIndex.size);
+                lists.push([]);
+            }
+            const ki = keyIndex.get(key);
+            lists[ki].push(tr);
+            own.push({ ki, gi: segmentIndexOf(tr), r: Number(tr.r) || 0 });
+        }
+        perSym.push(own);
+    });
+    const K = keyIndex.size;
+    const keys = Array.from(keyIndex.keys());
+
+    // sembol × tür × segment toplamları
+    const sums = new Float64Array(S * K * G);
+    const cnts = new Float64Array(S * K * G);
+    perSym.forEach((own, si) => {
+        for (const x of own) {
+            if (x.gi < 0) continue;
+            const k = (si * K + x.ki) * G + x.gi;
+            sums[k] += x.r;
+            cnts[k] += 1;
+        }
+    });
+
+    const deltaOf = (keySum, keyCnt, totSum, totCnt) => {
+        const restCnt = totCnt - keyCnt;
+        if (keyCnt <= 0 || restCnt <= 0) return NaN;
+        return keySum / keyCnt - (totSum - keySum) / restCnt;
+    };
+
+    const samples = Array.from({ length: K * G }, () => []);
+    const rng = createRng(seed);
+    const kSum = new Float64Array(K * G);
+    const kCnt = new Float64Array(K * G);
+    for (let b = 0; b < iterations && S > 0 && K > 0; b++) {
+        kSum.fill(0);
+        kCnt.fill(0);
+        for (let i = 0; i < S; i++) {
+            const si = Math.floor(rng() * S);
+            const off = si * K * G;
+            for (let j = 0; j < K * G; j++) {
+                kSum[j] += sums[off + j];
+                kCnt[j] += cnts[off + j];
+            }
+        }
+        for (let g = 0; g < G; g++) {
+            let tS = 0;
+            let tC = 0;
+            for (let ki = 0; ki < K; ki++) {
+                tS += kSum[ki * G + g];
+                tC += kCnt[ki * G + g];
+            }
+            for (let ki = 0; ki < K; ki++) {
+                const d = deltaOf(kSum[ki * G + g], kCnt[ki * G + g], tS, tC);
+                if (Number.isFinite(d)) samples[ki * G + g].push(d);
+            }
+        }
+    }
+
+    // nokta tahminleri
+    const tot = new Float64Array(G * 2);
+    const keyTot = new Float64Array(K * G * 2);
+    for (let si = 0; si < S; si++) {
+        for (let ki = 0; ki < K; ki++) {
+            for (let g = 0; g < G; g++) {
+                const k = (si * K + ki) * G + g;
+                keyTot[(ki * G + g) * 2] += sums[k];
+                keyTot[(ki * G + g) * 2 + 1] += cnts[k];
+                tot[g * 2] += sums[k];
+                tot[g * 2 + 1] += cnts[k];
+            }
+        }
+    }
+
+    const r3 = x => (Number.isFinite(x) ? Number(x.toFixed(3)) : null);
+    const rows = keys.map((key, ki) => {
+        const list = lists[ki];
+        const segments = {};
+        const ci = {};
+        const pointDelta = {};
+        BREAKDOWN_SEGMENTS.forEach((sg, g) => {
+            segments[sg.id] = calcTradeStats(list.filter(tr => segmentIndexOf(tr) === g));
+            const d = samples[ki * G + g].sort((a, b) => a - b);
+            ci[sg.id] = { deltaLo: r3(percentile(d, 0.025)), deltaHi: r3(percentile(d, 0.975)) };
+            pointDelta[sg.id] = r3(deltaOf(keyTot[(ki * G + g) * 2], keyTot[(ki * G + g) * 2 + 1], tot[g * 2], tot[g * 2 + 1]));
+        });
+        const row = {
+            key,
+            stats: calcPeriodStats(list),
+            segments,
+            ci,
+            trainDelta: pointDelta.train,
+            oosDelta: pointDelta.oos
+        };
+        row.verdict = breakdownVerdict(row, minTrainTrades, minOosTrades);
+        return row;
+    });
+    rows.sort((a, b) => (b.segments.train.trades - a.segments.train.trades) || (b.stats.all.trades - a.stats.all.trades) || a.key.localeCompare(b.key));
+    return { variantId, field, rows };
 }
