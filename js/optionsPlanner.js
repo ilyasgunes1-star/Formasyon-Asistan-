@@ -4,7 +4,7 @@
 // yönlü CALL / PUT / Debit Spread karar ve risk çerçevesi
 // =====================================================================
 
-import { EARNINGS_OPTIONS_BLOCK_DAYS, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261209a7';
+import { EARNINGS_OPTIONS_BLOCK_DAYS, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261210a1';
 
 function annualizationFactor(tf) {
     switch (String(tf || '1d').toLowerCase()) {
