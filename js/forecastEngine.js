@@ -519,7 +519,7 @@ function runWalkForwardCalibration({ bars, logRets, ema20, ema50, ema200, rsiArr
 /**
  * 1, 3, 4, 11, 16) Kalın Kuyruklu + Oynaklık Kümelenmeli + Duvar Esnekli 500 Senaryo Simülasyonu
  */
-function runScenarioSimulation({
+export function runScenarioSimulation({
     bars,
     logRets,
     lastClose,
@@ -595,8 +595,10 @@ function runScenarioSimulation({
     // Aktif işlem planı varsa kronolojik TP1 vs SL temas takibi (her vade için)
     const hasPlan = Boolean(plan && Number.isFinite(plan.sl) && Number.isFinite(plan.tp1) && plan.dir);
     const planStats = {};
+    // Kırılım öncesi "Beklenen Tetik" planı (F1): senaryo önce girişe (tetiğe) temas etmeli; temas yoksa işlem açılmadı
+    const needsTrigger = Boolean(hasPlan && plan.hasBreakout === false && Number.isFinite(plan.entry));
     for (const h of HORIZONS) {
-        planStats[h] = { tp1First: 0, slFirst: 0, tp2Hit: 0, neither: 0, barsToTp1: [] };
+        planStats[h] = { tp1First: 0, slFirst: 0, tp2Hit: 0, neither: 0, notFilled: 0, barsToTp1: [] };
     }
 
     function pickResidual() {
@@ -617,6 +619,8 @@ function runScenarioSimulation({
         let firstEvent = null; // 'tp1' | 'sl'
         let firstEventBar = null;
         let hitTp2Bar = null;
+        let filled = !needsTrigger;
+        let notFilledBar = null;
 
         for (let t = 1; t <= maxH; t++) {
             // Oynaklık kümelenmesi: güncel oynaklıktan uzun vadeli normale pürüzsüz dönüş + sıkışma açılımı
@@ -649,7 +653,16 @@ function runScenarioSimulation({
                 const barHi = Math.max(price, nextPrice) + wickPad * (0.4 + 0.6 * rng());
                 const barLo = Math.max(1e-6, Math.min(price, nextPrice) - wickPad * (0.4 + 0.6 * rng()));
 
-                if (!firstEvent) {
+                if (!filled && notFilledBar === null) {
+                    const touched = plan.dir === 'bull' ? (barHi >= plan.entry) : (barLo <= plan.entry);
+                    if (touched) {
+                        filled = true;
+                    } else if (plan.dir === 'bull' ? (barLo <= plan.sl) : (barHi >= plan.sl)) {
+                        // Tetik görülmeden stop bölgesine inildi → emir hiç dolmadı (iptal)
+                        notFilledBar = t;
+                    }
+                }
+                if (filled && !firstEvent) {
                     const hitSl = plan.dir === 'bull' ? (barLo <= plan.sl) : (barHi >= plan.sl);
                     const hitTp1 = plan.dir === 'bull' ? (barHi >= plan.tp1) : (barLo <= plan.tp1);
                     if (hitSl && !hitTp1) {
@@ -684,6 +697,7 @@ function runScenarioSimulation({
                 } else if (firstEvent === 'sl' && firstEventBar <= h) {
                     bucket.slFirst++;
                 } else {
+                    if (needsTrigger && !(firstEvent && firstEventBar <= h) && (notFilledBar !== null && notFilledBar <= h)) bucket.notFilled++;
                     bucket.neither++;
                 }
             }
@@ -725,7 +739,9 @@ function runScenarioSimulation({
             const tp2Pct = Math.round((b.tp2Hit / simCount) * 100);
             b.barsToTp1.sort((a, c) => a - c);
             const medianBarsToTp1 = b.barsToTp1.length ? Math.round(quantile(b.barsToTp1, 0.50)) : null;
-            planOutcomeByH[h] = { tp1Pct, slPct, neitherPct, tp2Pct, medianBarsToTp1 };
+            // Bekleyen tetikte: tetik görülmeden stop bölgesine inilen (emri hiç dolmayan) senaryo yüzdesi
+            const notFilledPct = needsTrigger ? Math.round((b.notFilled / simCount) * 100) : 0;
+            planOutcomeByH[h] = { tp1Pct, slPct, neitherPct, tp2Pct, medianBarsToTp1, notFilledPct, needsTrigger };
         }
     }
 

@@ -833,7 +833,8 @@ export function renderForecastCard() {
         $('forecastPlanProbRow').innerHTML = `
             <span class="text-emerald-400 font-bold">TP1 Önce: %${po.tp1Pct}</span>
             <span class="text-rose-400 font-bold">Stop Önce: %${po.slPct}</span>
-            <span class="text-slate-400">Arada: %${po.neitherPct}</span>
+            <span class="text-slate-400">Arada: %${po.neitherPct}</span>${po.needsTrigger ? `
+            <span class="text-slate-500" title="Bekleyen tetik: senaryo önce girişe temas etmeli; temas etmeden stop bölgesine inen senaryolarda emir hiç dolmaz">Tetik dolmadan iptal: %${po.notFilledPct}</span>` : ''}
         `;
     } else {
         planBox.classList.add('hidden');

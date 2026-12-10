@@ -243,6 +243,10 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
   çoğunlukla görünmez; asıl yanıltıcı olan karttaki TP1/SL yüzdeleri, tahmini süre (`medianBarsToTp1`) ve opsiyon planlayıcının
   bu süreyi kullanması (`optionsPlanner.js:105`).
 - Öneri: senaryo önce girişe temas etmeli (`entry` ile `lastClose` farklıysa); temas yoksa "tetiklenmedi" sayılmalı.
+- ✅ **DÜZELTİLDİ:** kırılımsız planda (`plan.hasBreakout === false`) her senaryo önce tetiğe temas etmeli; temas etmeden stop
+  bölgesine inen senaryo SL değil "dolmadan iptal" (`notFilledPct`) sayılıyor (aynı mumda tetik + SL → SL). Örnek veride
+  20 mum: eski SL %54 → yeni SL %1, dolmadan iptal %53. Kart ve rapor iptal oranını gösteriyor. Geri testi etkilemez
+  (`signalBacktest` tahmin motorunu kullanmıyor). Test: `tests/forecastPendingTrigger.test.mjs`.
 
 ### F2. Stop-risk tavanının ölçüldüğü vade plana göre değil, yön netliğine göre seçiliyor — ORTA (doğrulandı)
 - Tavan `forecast.horizons[forecast.bestHorizon]` kullanıyor. `bestHorizon` (`:950-956`) yön olasılığı + asimetri puanı en yüksek
@@ -468,7 +472,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Veri: ~~V1 (Türkçe CSV)~~ ✅.
 - Bilanço/opsiyon: ~~O1 (31–90 gün bilanço görünmüyor)~~ ✅, ~~O2 (açıklama sonrası "BUGÜN")~~ ✅.
 - Risk: ~~A1 (kasa modu pozisyon boyutu)~~ ✅.
-- Tahmin: F1 (bekleyen tetikte simülasyon girişten başlamalı).
+- Tahmin: ~~F1 (bekleyen tetikte simülasyon girişten başlamalı)~~ ✅.
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**
 - A2/A3 (kapanmış/kapanmamış mum ayrımı; V4 doğrulaması gerekir), Rd1–Rd4 (radar doğrulama ve alarm), P1 (R:R güncel fiyattan),
