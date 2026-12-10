@@ -1,0 +1,7373 @@
+{
+  "meta": {
+    "mode": "ablation",
+    "generatedAt": "2026-12-10T15:50:36.418Z",
+    "dir": "/tmp/claude-0/s/326746100886/scratchpad/arsiv",
+    "tf": "1d",
+    "symbolsProcessed": 150,
+    "symbolsTested": 150,
+    "errorsCount": 0,
+    "evaluatedBars": 559076,
+    "contextBars": 72533,
+    "window": 1260,
+    "warmup": 200,
+    "maxBreakoutAge": 5,
+    "longOnly": true,
+    "pivotN": 4,
+    "feePct": 0.0015,
+    "maxBars": 0,
+    "benchSymbol": "SPY",
+    "hasShieldData": true,
+    "shieldIsDaily": true,
+    "hasVix": true,
+    "breadthSectors": 12,
+    "bootstrapIterations": 1000,
+    "slots": 4,
+    "elapsedSec": 354.6
+  },
+  "variants": [
+    {
+      "id": "full",
+      "group": "full",
+      "label": "Tam sistem (canlı radar kuralı)",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.98,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1092,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.53,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "extra_flexibleShield",
+      "group": "extra",
+      "label": "+ Esnek Makro Kalkan",
+      "stats": {
+        "dev": {
+          "trades": 668,
+          "winRate": 49.9,
+          "profitFactor": 1.33,
+          "avgR": 0.17,
+          "netR": 113.31,
+          "maxDrawdownR": 30.84
+        },
+        "crisis": {
+          "trades": 128,
+          "winRate": 37.5,
+          "profitFactor": 0.52,
+          "avgR": -0.309,
+          "netR": -39.55,
+          "maxDrawdownR": 41.23
+        },
+        "oos": {
+          "trades": 214,
+          "winRate": 52.3,
+          "profitFactor": 1.21,
+          "avgR": 0.106,
+          "netR": 22.78,
+          "maxDrawdownR": 11.49
+        },
+        "all": {
+          "trades": 1010,
+          "winRate": 48.8,
+          "profitFactor": 1.18,
+          "avgR": 0.096,
+          "netR": 96.54,
+          "maxDrawdownR": 55.97
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.05,
+          "hi": 0.285,
+          "deltaLo": -0.055,
+          "deltaHi": 0.024
+        },
+        "crisis": {
+          "lo": -0.498,
+          "hi": -0.105,
+          "deltaLo": -0.163,
+          "deltaHi": -0.001
+        },
+        "oos": {
+          "lo": -0.075,
+          "hi": 0.296,
+          "deltaLo": -0.072,
+          "deltaHi": 0.043
+        }
+      }
+    },
+    {
+      "id": "extra_sectorBreadth",
+      "group": "extra",
+      "label": "+ Sektör Genişliği",
+      "stats": {
+        "dev": {
+          "trades": 679,
+          "winRate": 50.1,
+          "profitFactor": 1.34,
+          "avgR": 0.178,
+          "netR": 120.77,
+          "maxDrawdownR": 28.43
+        },
+        "crisis": {
+          "trades": 129,
+          "winRate": 37.2,
+          "profitFactor": 0.51,
+          "avgR": -0.318,
+          "netR": -41.05,
+          "maxDrawdownR": 45.45
+        },
+        "oos": {
+          "trades": 198,
+          "winRate": 52.5,
+          "profitFactor": 1.34,
+          "avgR": 0.168,
+          "netR": 33.25,
+          "maxDrawdownR": 9.26
+        },
+        "all": {
+          "trades": 1006,
+          "winRate": 48.9,
+          "profitFactor": 1.21,
+          "avgR": 0.112,
+          "netR": 112.97,
+          "maxDrawdownR": 56.24
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.06,
+          "hi": 0.295,
+          "deltaLo": -0.033,
+          "deltaHi": 0.024
+        },
+        "crisis": {
+          "lo": -0.502,
+          "hi": -0.11,
+          "deltaLo": -0.161,
+          "deltaHi": -0.015
+        },
+        "oos": {
+          "lo": -0.027,
+          "hi": 0.372,
+          "deltaLo": -0.016,
+          "deltaHi": 0.123
+        }
+      }
+    },
+    {
+      "id": "loo_candle",
+      "group": "loo",
+      "label": "− Mum Teyidi",
+      "stats": {
+        "dev": {
+          "trades": 561,
+          "winRate": 49.4,
+          "profitFactor": 1.34,
+          "avgR": 0.179,
+          "netR": 100.39,
+          "maxDrawdownR": 22.42
+        },
+        "crisis": {
+          "trades": 110,
+          "winRate": 40,
+          "profitFactor": 0.55,
+          "avgR": -0.275,
+          "netR": -30.22,
+          "maxDrawdownR": 34.3
+        },
+        "oos": {
+          "trades": 164,
+          "winRate": 50.6,
+          "profitFactor": 1.37,
+          "avgR": 0.19,
+          "netR": 31.09,
+          "maxDrawdownR": 9.97
+        },
+        "all": {
+          "trades": 835,
+          "winRate": 48.4,
+          "profitFactor": 1.23,
+          "avgR": 0.121,
+          "netR": 101.26,
+          "maxDrawdownR": 30.96
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.043,
+          "hi": 0.313,
+          "deltaLo": -0.067,
+          "deltaHi": 0.055
+        },
+        "crisis": {
+          "lo": -0.477,
+          "hi": -0.062,
+          "deltaLo": -0.158,
+          "deltaHi": 0.073
+        },
+        "oos": {
+          "lo": -0.023,
+          "hi": 0.422,
+          "deltaLo": -0.043,
+          "deltaHi": 0.199
+        }
+      }
+    },
+    {
+      "id": "loo_rsi",
+      "group": "loo",
+      "label": "− RSI",
+      "stats": {
+        "dev": {
+          "trades": 717,
+          "winRate": 50.3,
+          "profitFactor": 1.35,
+          "avgR": 0.181,
+          "netR": 130.1,
+          "maxDrawdownR": 33.78
+        },
+        "crisis": {
+          "trades": 140,
+          "winRate": 39.3,
+          "profitFactor": 0.61,
+          "avgR": -0.246,
+          "netR": -34.51,
+          "maxDrawdownR": 38.53
+        },
+        "oos": {
+          "trades": 225,
+          "winRate": 51.6,
+          "profitFactor": 1.2,
+          "avgR": 0.103,
+          "netR": 23.13,
+          "maxDrawdownR": 13.52
+        },
+        "all": {
+          "trades": 1082,
+          "winRate": 49.2,
+          "profitFactor": 1.21,
+          "avgR": 0.11,
+          "netR": 118.73,
+          "maxDrawdownR": 50.05
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.064,
+          "hi": 0.295,
+          "deltaLo": -0.006,
+          "deltaHi": 0.005
+        },
+        "crisis": {
+          "lo": -0.439,
+          "hi": -0.037,
+          "deltaLo": -0.025,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.07,
+          "hi": 0.287,
+          "deltaLo": -0.064,
+          "deltaHi": 0.029
+        }
+      }
+    },
+    {
+      "id": "loo_mtf",
+      "group": "loo",
+      "label": "− MTF (+12/−18)",
+      "stats": {
+        "dev": {
+          "trades": 709,
+          "winRate": 50.1,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 129.07,
+          "maxDrawdownR": 31.64
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.66,
+          "avgR": -0.213,
+          "netR": -29.99,
+          "maxDrawdownR": 34.49
+        },
+        "oos": {
+          "trades": 228,
+          "winRate": 51.3,
+          "profitFactor": 1.2,
+          "avgR": 0.104,
+          "netR": 23.66,
+          "maxDrawdownR": 12.35
+        },
+        "all": {
+          "trades": 1078,
+          "winRate": 49,
+          "profitFactor": 1.21,
+          "avgR": 0.114,
+          "netR": 122.74,
+          "maxDrawdownR": 44.57
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.059,
+          "hi": 0.299,
+          "deltaLo": -0.021,
+          "deltaHi": 0.018
+        },
+        "crisis": {
+          "lo": -0.419,
+          "hi": 0,
+          "deltaLo": -0.01,
+          "deltaHi": 0.096
+        },
+        "oos": {
+          "lo": -0.059,
+          "hi": 0.289,
+          "deltaLo": -0.041,
+          "deltaHi": 0.012
+        }
+      }
+    },
+    {
+      "id": "loo_bench",
+      "group": "loo",
+      "label": "− Endeks Rüzgarı (+5/−10)",
+      "stats": {
+        "dev": {
+          "trades": 719,
+          "winRate": 50.5,
+          "profitFactor": 1.37,
+          "avgR": 0.189,
+          "netR": 135.8,
+          "maxDrawdownR": 31.24
+        },
+        "crisis": {
+          "trades": 142,
+          "winRate": 40.1,
+          "profitFactor": 0.66,
+          "avgR": -0.212,
+          "netR": -30.05,
+          "maxDrawdownR": 34.08
+        },
+        "oos": {
+          "trades": 229,
+          "winRate": 51.1,
+          "profitFactor": 1.21,
+          "avgR": 0.111,
+          "netR": 25.43,
+          "maxDrawdownR": 13.38
+        },
+        "all": {
+          "trades": 1090,
+          "winRate": 49.3,
+          "profitFactor": 1.23,
+          "avgR": 0.12,
+          "netR": 131.18,
+          "maxDrawdownR": 46.64
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.07,
+          "hi": 0.302,
+          "deltaLo": -0.001,
+          "deltaHi": 0.018
+        },
+        "crisis": {
+          "lo": -0.416,
+          "hi": 0,
+          "deltaLo": -0.006,
+          "deltaHi": 0.097
+        },
+        "oos": {
+          "lo": -0.058,
+          "hi": 0.301,
+          "deltaLo": -0.015,
+          "deltaHi": 0.013
+        }
+      }
+    },
+    {
+      "id": "loo_adx",
+      "group": "loo",
+      "label": "− ADX Rejimi",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.98,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1092,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.53,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_liquiditySweep",
+      "group": "loo",
+      "label": "− Likidite Süpürme",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 230,
+          "winRate": 51.3,
+          "profitFactor": 1.22,
+          "avgR": 0.111,
+          "netR": 25.61,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1091,
+          "winRate": 49.2,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.16,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.057,
+          "hi": 0.299,
+          "deltaLo": -0.004,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_clvRvol",
+      "group": "loo",
+      "label": "− CLV/RVOL Kırılım Kalitesi",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 228,
+          "winRate": 51.3,
+          "profitFactor": 1.23,
+          "avgR": 0.116,
+          "netR": 26.5,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1089,
+          "winRate": 49.2,
+          "profitFactor": 1.21,
+          "avgR": 0.114,
+          "netR": 124.06,
+          "maxDrawdownR": 48.98
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.058,
+          "hi": 0.304,
+          "deltaLo": -0.004,
+          "deltaHi": 0.017
+        }
+      }
+    },
+    {
+      "id": "loo_pocVwap",
+      "group": "loo",
+      "label": "− POC/VWAP",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 142,
+          "winRate": 40.1,
+          "profitFactor": 0.66,
+          "avgR": -0.209,
+          "netR": -29.68,
+          "maxDrawdownR": 34.08
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.97,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1093,
+          "winRate": 49.3,
+          "profitFactor": 1.22,
+          "avgR": 0.116,
+          "netR": 127.29,
+          "maxDrawdownR": 46.27
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.414,
+          "hi": 0.004,
+          "deltaLo": 0,
+          "deltaHi": 0.098
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_obv",
+      "group": "loo",
+      "label": "− OBV",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.98,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1092,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.53,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_trendVcp",
+      "group": "loo",
+      "label": "− Trend Şablonu/VCP",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.98,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1092,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.53,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_ema",
+      "group": "loo",
+      "label": "− EMA50/200 Uyum & Uzama",
+      "stats": {
+        "dev": {
+          "trades": 722,
+          "winRate": 50.6,
+          "profitFactor": 1.36,
+          "avgR": 0.185,
+          "netR": 133.79,
+          "maxDrawdownR": 33.78
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 232,
+          "winRate": 51.3,
+          "profitFactor": 1.21,
+          "avgR": 0.108,
+          "netR": 24.95,
+          "maxDrawdownR": 14.38
+        },
+        "all": {
+          "trades": 1095,
+          "winRate": 49.3,
+          "profitFactor": 1.22,
+          "avgR": 0.114,
+          "netR": 125.31,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.069,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0.011
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.058,
+          "hi": 0.298,
+          "deltaLo": -0.016,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_structure",
+      "group": "loo",
+      "label": "− BOS/CHoCH",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.61,
+          "avgR": -0.24,
+          "netR": -33.81,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 230,
+          "winRate": 51.3,
+          "profitFactor": 1.22,
+          "avgR": 0.111,
+          "netR": 25.61,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1091,
+          "winRate": 49.2,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 122.79,
+          "maxDrawdownR": 50.41
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.433,
+          "hi": -0.03,
+          "deltaLo": -0.008,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.056,
+          "hi": 0.299,
+          "deltaLo": -0.004,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_rs",
+      "group": "loo",
+      "label": "− Göreceli Güç (RS)",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.61,
+          "avgR": -0.24,
+          "netR": -33.81,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 229,
+          "winRate": 51.5,
+          "profitFactor": 1.23,
+          "avgR": 0.116,
+          "netR": 26.65,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1090,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.114,
+          "netR": 123.83,
+          "maxDrawdownR": 49.36
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.433,
+          "hi": -0.03,
+          "deltaLo": -0.008,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.056,
+          "hi": 0.304,
+          "deltaLo": -0.003,
+          "deltaHi": 0.017
+        }
+      }
+    },
+    {
+      "id": "loo_trendBudget",
+      "group": "loo",
+      "label": "− Trend Bütçesi Sınırı (±10)",
+      "stats": {
+        "dev": {
+          "trades": 722,
+          "winRate": 50.6,
+          "profitFactor": 1.36,
+          "avgR": 0.185,
+          "netR": 133.79,
+          "maxDrawdownR": 33.78
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.1,
+          "profitFactor": 1.21,
+          "avgR": 0.107,
+          "netR": 24.8,
+          "maxDrawdownR": 14.38
+        },
+        "all": {
+          "trades": 1094,
+          "winRate": 49.3,
+          "profitFactor": 1.22,
+          "avgR": 0.114,
+          "netR": 125.16,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.069,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0.011
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.061,
+          "hi": 0.299,
+          "deltaLo": -0.016,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "loo_safetyCaps",
+      "group": "loo",
+      "label": "− Güvenlik Tavanları",
+      "stats": {
+        "dev": {
+          "trades": 1036,
+          "winRate": 49.9,
+          "profitFactor": 1.27,
+          "avgR": 0.144,
+          "netR": 149.3,
+          "maxDrawdownR": 46.4
+        },
+        "crisis": {
+          "trades": 231,
+          "winRate": 39,
+          "profitFactor": 0.68,
+          "avgR": -0.197,
+          "netR": -45.53,
+          "maxDrawdownR": 50.06
+        },
+        "oos": {
+          "trades": 327,
+          "winRate": 50.8,
+          "profitFactor": 1.25,
+          "avgR": 0.131,
+          "netR": 42.71,
+          "maxDrawdownR": 19.06
+        },
+        "all": {
+          "trades": 1594,
+          "winRate": 48.5,
+          "profitFactor": 1.17,
+          "avgR": 0.092,
+          "netR": 146.48,
+          "maxDrawdownR": 68.3
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.052,
+          "hi": 0.235,
+          "deltaLo": -0.103,
+          "deltaHi": 0.037
+        },
+        "crisis": {
+          "lo": -0.348,
+          "hi": -0.049,
+          "deltaLo": -0.092,
+          "deltaHi": 0.177
+        },
+        "oos": {
+          "lo": 0.001,
+          "hi": 0.274,
+          "deltaLo": -0.098,
+          "deltaHi": 0.132
+        }
+      }
+    },
+    {
+      "id": "loo_forecastCap",
+      "group": "loo",
+      "label": "− Monte Carlo Stop-Risk Tavanı",
+      "stats": {
+        "dev": {
+          "trades": 1018,
+          "winRate": 44.7,
+          "profitFactor": 1.33,
+          "avgR": 0.195,
+          "netR": 198.96,
+          "maxDrawdownR": 50.58
+        },
+        "crisis": {
+          "trades": 229,
+          "winRate": 35.8,
+          "profitFactor": 0.79,
+          "avgR": -0.139,
+          "netR": -31.88,
+          "maxDrawdownR": 40.24
+        },
+        "oos": {
+          "trades": 369,
+          "winRate": 45.3,
+          "profitFactor": 1.5,
+          "avgR": 0.289,
+          "netR": 106.51,
+          "maxDrawdownR": 24.61
+        },
+        "all": {
+          "trades": 1616,
+          "winRate": 43.6,
+          "profitFactor": 1.28,
+          "avgR": 0.169,
+          "netR": 273.59,
+          "maxDrawdownR": 71.31
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.082,
+          "hi": 0.304,
+          "deltaLo": -0.071,
+          "deltaHi": 0.093
+        },
+        "crisis": {
+          "lo": -0.334,
+          "hi": 0.068,
+          "deltaLo": -0.043,
+          "deltaHi": 0.255
+        },
+        "oos": {
+          "lo": 0.094,
+          "hi": 0.507,
+          "deltaLo": -0.007,
+          "deltaHi": 0.382
+        }
+      }
+    },
+    {
+      "id": "loo_threshold70",
+      "group": "loo",
+      "label": "− 70+ Eşiği",
+      "stats": {
+        "dev": {
+          "trades": 1583,
+          "winRate": 44.3,
+          "profitFactor": 2.25,
+          "avgR": 0.744,
+          "netR": 1177,
+          "maxDrawdownR": 66.76
+        },
+        "crisis": {
+          "trades": 441,
+          "winRate": 38.3,
+          "profitFactor": 1.09,
+          "avgR": 0.057,
+          "netR": 25.19,
+          "maxDrawdownR": 51.54
+        },
+        "oos": {
+          "trades": 601,
+          "winRate": 41.8,
+          "profitFactor": 1.33,
+          "avgR": 0.207,
+          "netR": 124.64,
+          "maxDrawdownR": 33.89
+        },
+        "all": {
+          "trades": 2625,
+          "winRate": 42.7,
+          "profitFactor": 1.83,
+          "avgR": 0.505,
+          "netR": 1326.83,
+          "maxDrawdownR": 66.76
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.152,
+          "hi": 2.208,
+          "deltaLo": -0.051,
+          "deltaHi": 2.094
+        },
+        "crisis": {
+          "lo": -0.118,
+          "hi": 0.236,
+          "deltaLo": 0.097,
+          "deltaHi": 0.487
+        },
+        "oos": {
+          "lo": 0.045,
+          "hi": 0.375,
+          "deltaLo": -0.104,
+          "deltaHi": 0.287
+        }
+      }
+    },
+    {
+      "id": "loo_volRatio",
+      "group": "loo",
+      "label": "− 1.2x Kırılım Hacmi",
+      "stats": {
+        "dev": {
+          "trades": 876,
+          "winRate": 49.9,
+          "profitFactor": 1.33,
+          "avgR": 0.174,
+          "netR": 152.78,
+          "maxDrawdownR": 39.55
+        },
+        "crisis": {
+          "trades": 172,
+          "winRate": 42.4,
+          "profitFactor": 0.66,
+          "avgR": -0.204,
+          "netR": -35.03,
+          "maxDrawdownR": 39.97
+        },
+        "oos": {
+          "trades": 274,
+          "winRate": 51.8,
+          "profitFactor": 1.22,
+          "avgR": 0.111,
+          "netR": 30.32,
+          "maxDrawdownR": 15.33
+        },
+        "all": {
+          "trades": 1322,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.112,
+          "netR": 148.07,
+          "maxDrawdownR": 56.56
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.067,
+          "hi": 0.287,
+          "deltaLo": -0.059,
+          "deltaHi": 0.05
+        },
+        "crisis": {
+          "lo": -0.371,
+          "hi": -0.019,
+          "deltaLo": -0.045,
+          "deltaHi": 0.123
+        },
+        "oos": {
+          "lo": -0.043,
+          "hi": 0.276,
+          "deltaLo": -0.072,
+          "deltaHi": 0.076
+        }
+      }
+    },
+    {
+      "id": "add_base",
+      "group": "add",
+      "label": "Yalın formasyon kırılımı",
+      "stats": {
+        "dev": {
+          "trades": 3373,
+          "winRate": 44.3,
+          "profitFactor": 1.78,
+          "avgR": 0.47,
+          "netR": 1585.06,
+          "maxDrawdownR": 127.25
+        },
+        "crisis": {
+          "trades": 1093,
+          "winRate": 40.1,
+          "profitFactor": 1.06,
+          "avgR": 0.04,
+          "netR": 44.17,
+          "maxDrawdownR": 109.96
+        },
+        "oos": {
+          "trades": 1418,
+          "winRate": 40.8,
+          "profitFactor": 1.29,
+          "avgR": 0.185,
+          "netR": 263.01,
+          "maxDrawdownR": 72.86
+        },
+        "all": {
+          "trades": 5884,
+          "winRate": 42.6,
+          "profitFactor": 1.52,
+          "avgR": 0.322,
+          "netR": 1892.24,
+          "maxDrawdownR": 133.67
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.178,
+          "hi": 1.151,
+          "deltaLo": -0.047,
+          "deltaHi": 0.973
+        },
+        "crisis": {
+          "lo": -0.052,
+          "hi": 0.144,
+          "deltaLo": 0.071,
+          "deltaHi": 0.476
+        },
+        "oos": {
+          "lo": 0.083,
+          "hi": 0.282,
+          "deltaLo": -0.126,
+          "deltaHi": 0.258
+        }
+      }
+    },
+    {
+      "id": "add_threshold70",
+      "group": "add",
+      "label": "+ 70+ Eşiği",
+      "stats": {
+        "dev": {
+          "trades": 0,
+          "winRate": 0,
+          "profitFactor": 0,
+          "avgR": 0,
+          "netR": 0,
+          "maxDrawdownR": 0
+        },
+        "crisis": {
+          "trades": 0,
+          "winRate": 0,
+          "profitFactor": 0,
+          "avgR": 0,
+          "netR": 0,
+          "maxDrawdownR": 0
+        },
+        "oos": {
+          "trades": 0,
+          "winRate": 0,
+          "profitFactor": 0,
+          "avgR": 0,
+          "netR": 0,
+          "maxDrawdownR": 0
+        },
+        "all": {
+          "trades": 0,
+          "winRate": 0,
+          "profitFactor": 0,
+          "avgR": 0,
+          "netR": 0,
+          "maxDrawdownR": 0
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": null,
+          "hi": null,
+          "deltaLo": null,
+          "deltaHi": null
+        },
+        "crisis": {
+          "lo": null,
+          "hi": null,
+          "deltaLo": null,
+          "deltaHi": null
+        },
+        "oos": {
+          "lo": null,
+          "hi": null,
+          "deltaLo": null,
+          "deltaHi": null
+        }
+      }
+    },
+    {
+      "id": "add_candle",
+      "group": "add",
+      "label": "+ Mum Teyidi",
+      "stats": {
+        "dev": {
+          "trades": 1822,
+          "winRate": 45,
+          "profitFactor": 1.44,
+          "avgR": 0.261,
+          "netR": 475.11,
+          "maxDrawdownR": 86.81
+        },
+        "crisis": {
+          "trades": 529,
+          "winRate": 41.2,
+          "profitFactor": 1.08,
+          "avgR": 0.048,
+          "netR": 25.39,
+          "maxDrawdownR": 60.15
+        },
+        "oos": {
+          "trades": 696,
+          "winRate": 42.4,
+          "profitFactor": 1.37,
+          "avgR": 0.231,
+          "netR": 160.97,
+          "maxDrawdownR": 32.6
+        },
+        "all": {
+          "trades": 3047,
+          "winRate": 43.7,
+          "profitFactor": 1.36,
+          "avgR": 0.217,
+          "netR": 661.48,
+          "maxDrawdownR": 86.81
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.171,
+          "hi": 0.364,
+          "deltaLo": -0.04,
+          "deltaHi": 0.206
+        },
+        "crisis": {
+          "lo": -0.097,
+          "hi": 0.196,
+          "deltaLo": 0.073,
+          "deltaHi": 0.497
+        },
+        "oos": {
+          "lo": 0.08,
+          "hi": 0.39,
+          "deltaLo": -0.073,
+          "deltaHi": 0.312
+        }
+      }
+    },
+    {
+      "id": "add_rsi",
+      "group": "add",
+      "label": "+ RSI",
+      "stats": {
+        "dev": {
+          "trades": 2565,
+          "winRate": 45,
+          "profitFactor": 1.42,
+          "avgR": 0.248,
+          "netR": 636.24,
+          "maxDrawdownR": 105.02
+        },
+        "crisis": {
+          "trades": 788,
+          "winRate": 41.2,
+          "profitFactor": 1.09,
+          "avgR": 0.053,
+          "netR": 41.45,
+          "maxDrawdownR": 69.1
+        },
+        "oos": {
+          "trades": 1024,
+          "winRate": 42.9,
+          "profitFactor": 1.32,
+          "avgR": 0.2,
+          "netR": 205.16,
+          "maxDrawdownR": 49.39
+        },
+        "all": {
+          "trades": 4377,
+          "winRate": 43.8,
+          "profitFactor": 1.34,
+          "avgR": 0.202,
+          "netR": 882.84,
+          "maxDrawdownR": 105.02
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.158,
+          "hi": 0.351,
+          "deltaLo": -0.06,
+          "deltaHi": 0.203
+        },
+        "crisis": {
+          "lo": -0.051,
+          "hi": 0.165,
+          "deltaLo": 0.087,
+          "deltaHi": 0.485
+        },
+        "oos": {
+          "lo": 0.096,
+          "hi": 0.314,
+          "deltaLo": -0.093,
+          "deltaHi": 0.248
+        }
+      }
+    },
+    {
+      "id": "add_mtf",
+      "group": "add",
+      "label": "+ MTF (+12/−18)",
+      "stats": {
+        "dev": {
+          "trades": 2955,
+          "winRate": 45.1,
+          "profitFactor": 1.39,
+          "avgR": 0.228,
+          "netR": 675.11,
+          "maxDrawdownR": 106.6
+        },
+        "crisis": {
+          "trades": 881,
+          "winRate": 39.2,
+          "profitFactor": 0.98,
+          "avgR": -0.01,
+          "netR": -9.11,
+          "maxDrawdownR": 81.23
+        },
+        "oos": {
+          "trades": 1134,
+          "winRate": 42.5,
+          "profitFactor": 1.31,
+          "avgR": 0.188,
+          "netR": 213.7,
+          "maxDrawdownR": 50.45
+        },
+        "all": {
+          "trades": 4970,
+          "winRate": 43.4,
+          "profitFactor": 1.29,
+          "avgR": 0.177,
+          "netR": 879.69,
+          "maxDrawdownR": 106.6
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.154,
+          "hi": 0.324,
+          "deltaLo": -0.067,
+          "deltaHi": 0.177
+        },
+        "crisis": {
+          "lo": -0.11,
+          "hi": 0.094,
+          "deltaLo": 0.022,
+          "deltaHi": 0.425
+        },
+        "oos": {
+          "lo": 0.081,
+          "hi": 0.301,
+          "deltaLo": -0.12,
+          "deltaHi": 0.256
+        }
+      }
+    },
+    {
+      "id": "add_bench",
+      "group": "add",
+      "label": "+ Endeks Rüzgarı (+5/−10)",
+      "stats": {
+        "dev": {
+          "trades": 3026,
+          "winRate": 45.2,
+          "profitFactor": 1.42,
+          "avgR": 0.245,
+          "netR": 740.62,
+          "maxDrawdownR": 97.96
+        },
+        "crisis": {
+          "trades": 891,
+          "winRate": 39.7,
+          "profitFactor": 1,
+          "avgR": 0,
+          "netR": -0.18,
+          "maxDrawdownR": 94.61
+        },
+        "oos": {
+          "trades": 1179,
+          "winRate": 41.8,
+          "profitFactor": 1.27,
+          "avgR": 0.168,
+          "netR": 197.99,
+          "maxDrawdownR": 62.9
+        },
+        "all": {
+          "trades": 5096,
+          "winRate": 43.5,
+          "profitFactor": 1.3,
+          "avgR": 0.184,
+          "netR": 938.44,
+          "maxDrawdownR": 114.95
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.173,
+          "hi": 0.337,
+          "deltaLo": -0.049,
+          "deltaHi": 0.194
+        },
+        "crisis": {
+          "lo": -0.109,
+          "hi": 0.107,
+          "deltaLo": 0.033,
+          "deltaHi": 0.424
+        },
+        "oos": {
+          "lo": 0.066,
+          "hi": 0.276,
+          "deltaLo": -0.139,
+          "deltaHi": 0.226
+        }
+      }
+    },
+    {
+      "id": "add_adx",
+      "group": "add",
+      "label": "+ ADX Rejimi",
+      "stats": {
+        "dev": {
+          "trades": 2983,
+          "winRate": 45.8,
+          "profitFactor": 1.41,
+          "avgR": 0.242,
+          "netR": 720.5,
+          "maxDrawdownR": 95.41
+        },
+        "crisis": {
+          "trades": 876,
+          "winRate": 38.6,
+          "profitFactor": 0.97,
+          "avgR": -0.021,
+          "netR": -18.72,
+          "maxDrawdownR": 106.77
+        },
+        "oos": {
+          "trades": 1167,
+          "winRate": 42.1,
+          "profitFactor": 1.29,
+          "avgR": 0.178,
+          "netR": 208.14,
+          "maxDrawdownR": 60.77
+        },
+        "all": {
+          "trades": 5026,
+          "winRate": 43.7,
+          "profitFactor": 1.3,
+          "avgR": 0.181,
+          "netR": 909.91,
+          "maxDrawdownR": 122.74
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.179,
+          "hi": 0.31,
+          "deltaLo": -0.045,
+          "deltaHi": 0.179
+        },
+        "crisis": {
+          "lo": -0.128,
+          "hi": 0.09,
+          "deltaLo": 0.017,
+          "deltaHi": 0.41
+        },
+        "oos": {
+          "lo": 0.075,
+          "hi": 0.285,
+          "deltaLo": -0.13,
+          "deltaHi": 0.245
+        }
+      }
+    },
+    {
+      "id": "add_liquiditySweep",
+      "group": "add",
+      "label": "+ Likidite Süpürme",
+      "stats": {
+        "dev": {
+          "trades": 2993,
+          "winRate": 45.8,
+          "profitFactor": 1.41,
+          "avgR": 0.241,
+          "netR": 721.86,
+          "maxDrawdownR": 96.44
+        },
+        "crisis": {
+          "trades": 880,
+          "winRate": 38.5,
+          "profitFactor": 0.96,
+          "avgR": -0.023,
+          "netR": -20.23,
+          "maxDrawdownR": 108.34
+        },
+        "oos": {
+          "trades": 1173,
+          "winRate": 42,
+          "profitFactor": 1.28,
+          "avgR": 0.177,
+          "netR": 207.47,
+          "maxDrawdownR": 62.8
+        },
+        "all": {
+          "trades": 5046,
+          "winRate": 43.6,
+          "profitFactor": 1.3,
+          "avgR": 0.18,
+          "netR": 909.1,
+          "maxDrawdownR": 126.34
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.179,
+          "hi": 0.31,
+          "deltaLo": -0.046,
+          "deltaHi": 0.178
+        },
+        "crisis": {
+          "lo": -0.13,
+          "hi": 0.086,
+          "deltaLo": 0.015,
+          "deltaHi": 0.409
+        },
+        "oos": {
+          "lo": 0.077,
+          "hi": 0.282,
+          "deltaLo": -0.131,
+          "deltaHi": 0.241
+        }
+      }
+    },
+    {
+      "id": "add_clvRvol",
+      "group": "add",
+      "label": "+ CLV/RVOL Kırılım Kalitesi",
+      "stats": {
+        "dev": {
+          "trades": 2884,
+          "winRate": 45.5,
+          "profitFactor": 1.39,
+          "avgR": 0.226,
+          "netR": 651.56,
+          "maxDrawdownR": 111.51
+        },
+        "crisis": {
+          "trades": 839,
+          "winRate": 39,
+          "profitFactor": 0.99,
+          "avgR": -0.009,
+          "netR": -7.36,
+          "maxDrawdownR": 102.74
+        },
+        "oos": {
+          "trades": 1101,
+          "winRate": 41.7,
+          "profitFactor": 1.25,
+          "avgR": 0.157,
+          "netR": 172.95,
+          "maxDrawdownR": 65.27
+        },
+        "all": {
+          "trades": 4824,
+          "winRate": 43.5,
+          "profitFactor": 1.28,
+          "avgR": 0.169,
+          "netR": 817.14,
+          "maxDrawdownR": 123.99
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.158,
+          "hi": 0.296,
+          "deltaLo": -0.058,
+          "deltaHi": 0.165
+        },
+        "crisis": {
+          "lo": -0.117,
+          "hi": 0.101,
+          "deltaLo": 0.029,
+          "deltaHi": 0.417
+        },
+        "oos": {
+          "lo": 0.054,
+          "hi": 0.27,
+          "deltaLo": -0.145,
+          "deltaHi": 0.215
+        }
+      }
+    },
+    {
+      "id": "add_pocVwap",
+      "group": "add",
+      "label": "+ POC/VWAP",
+      "stats": {
+        "dev": {
+          "trades": 2912,
+          "winRate": 45.5,
+          "profitFactor": 1.4,
+          "avgR": 0.235,
+          "netR": 683.27,
+          "maxDrawdownR": 107.79
+        },
+        "crisis": {
+          "trades": 836,
+          "winRate": 39.4,
+          "profitFactor": 0.98,
+          "avgR": -0.013,
+          "netR": -10.83,
+          "maxDrawdownR": 92.43
+        },
+        "oos": {
+          "trades": 1108,
+          "winRate": 42.3,
+          "profitFactor": 1.27,
+          "avgR": 0.169,
+          "netR": 187.34,
+          "maxDrawdownR": 64.76
+        },
+        "all": {
+          "trades": 4856,
+          "winRate": 43.7,
+          "profitFactor": 1.29,
+          "avgR": 0.177,
+          "netR": 859.77,
+          "maxDrawdownR": 119.71
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.17,
+          "hi": 0.304,
+          "deltaLo": -0.05,
+          "deltaHi": 0.172
+        },
+        "crisis": {
+          "lo": -0.113,
+          "hi": 0.096,
+          "deltaLo": 0.023,
+          "deltaHi": 0.423
+        },
+        "oos": {
+          "lo": 0.063,
+          "hi": 0.283,
+          "deltaLo": -0.135,
+          "deltaHi": 0.237
+        }
+      }
+    },
+    {
+      "id": "add_obv",
+      "group": "add",
+      "label": "+ OBV",
+      "stats": {
+        "dev": {
+          "trades": 2915,
+          "winRate": 45.5,
+          "profitFactor": 1.4,
+          "avgR": 0.234,
+          "netR": 683.42,
+          "maxDrawdownR": 106.77
+        },
+        "crisis": {
+          "trades": 836,
+          "winRate": 39.1,
+          "profitFactor": 0.97,
+          "avgR": -0.018,
+          "netR": -15.34,
+          "maxDrawdownR": 94.75
+        },
+        "oos": {
+          "trades": 1114,
+          "winRate": 42.3,
+          "profitFactor": 1.27,
+          "avgR": 0.17,
+          "netR": 189.25,
+          "maxDrawdownR": 61.74
+        },
+        "all": {
+          "trades": 4865,
+          "winRate": 43.7,
+          "profitFactor": 1.29,
+          "avgR": 0.176,
+          "netR": 857.33,
+          "maxDrawdownR": 119.02
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.169,
+          "hi": 0.304,
+          "deltaLo": -0.05,
+          "deltaHi": 0.173
+        },
+        "crisis": {
+          "lo": -0.119,
+          "hi": 0.09,
+          "deltaLo": 0.019,
+          "deltaHi": 0.419
+        },
+        "oos": {
+          "lo": 0.066,
+          "hi": 0.283,
+          "deltaLo": -0.134,
+          "deltaHi": 0.232
+        }
+      }
+    },
+    {
+      "id": "add_trendVcp",
+      "group": "add",
+      "label": "+ Trend Şablonu/VCP",
+      "stats": {
+        "dev": {
+          "trades": 2919,
+          "winRate": 45.5,
+          "profitFactor": 1.39,
+          "avgR": 0.228,
+          "netR": 665.8,
+          "maxDrawdownR": 112.98
+        },
+        "crisis": {
+          "trades": 827,
+          "winRate": 38.8,
+          "profitFactor": 0.98,
+          "avgR": -0.015,
+          "netR": -12.23,
+          "maxDrawdownR": 88.34
+        },
+        "oos": {
+          "trades": 1134,
+          "winRate": 42.2,
+          "profitFactor": 1.27,
+          "avgR": 0.166,
+          "netR": 187.77,
+          "maxDrawdownR": 60.97
+        },
+        "all": {
+          "trades": 4880,
+          "winRate": 43.6,
+          "profitFactor": 1.29,
+          "avgR": 0.172,
+          "netR": 841.35,
+          "maxDrawdownR": 117.64
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.165,
+          "hi": 0.298,
+          "deltaLo": -0.056,
+          "deltaHi": 0.166
+        },
+        "crisis": {
+          "lo": -0.117,
+          "hi": 0.099,
+          "deltaLo": 0.026,
+          "deltaHi": 0.417
+        },
+        "oos": {
+          "lo": 0.064,
+          "hi": 0.273,
+          "deltaLo": -0.135,
+          "deltaHi": 0.23
+        }
+      }
+    },
+    {
+      "id": "add_ema",
+      "group": "add",
+      "label": "+ EMA50/200 Uyum & Uzama",
+      "stats": {
+        "dev": {
+          "trades": 2904,
+          "winRate": 45.4,
+          "profitFactor": 1.37,
+          "avgR": 0.216,
+          "netR": 626.76,
+          "maxDrawdownR": 124.19
+        },
+        "crisis": {
+          "trades": 823,
+          "winRate": 38.6,
+          "profitFactor": 0.98,
+          "avgR": -0.014,
+          "netR": -11.43,
+          "maxDrawdownR": 86.3
+        },
+        "oos": {
+          "trades": 1121,
+          "winRate": 42.4,
+          "profitFactor": 1.29,
+          "avgR": 0.18,
+          "netR": 202.27,
+          "maxDrawdownR": 60.52
+        },
+        "all": {
+          "trades": 4848,
+          "winRate": 43.6,
+          "profitFactor": 1.28,
+          "avgR": 0.169,
+          "netR": 817.6,
+          "maxDrawdownR": 124.19
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.154,
+          "hi": 0.285,
+          "deltaLo": -0.067,
+          "deltaHi": 0.149
+        },
+        "crisis": {
+          "lo": -0.119,
+          "hi": 0.098,
+          "deltaLo": 0.024,
+          "deltaHi": 0.428
+        },
+        "oos": {
+          "lo": 0.077,
+          "hi": 0.293,
+          "deltaLo": -0.126,
+          "deltaHi": 0.252
+        }
+      }
+    },
+    {
+      "id": "add_structure",
+      "group": "add",
+      "label": "+ BOS/CHoCH",
+      "stats": {
+        "dev": {
+          "trades": 2949,
+          "winRate": 45.4,
+          "profitFactor": 1.38,
+          "avgR": 0.225,
+          "netR": 663.69,
+          "maxDrawdownR": 119.12
+        },
+        "crisis": {
+          "trades": 849,
+          "winRate": 39.2,
+          "profitFactor": 0.98,
+          "avgR": -0.01,
+          "netR": -8.87,
+          "maxDrawdownR": 84.83
+        },
+        "oos": {
+          "trades": 1144,
+          "winRate": 42.7,
+          "profitFactor": 1.32,
+          "avgR": 0.199,
+          "netR": 227.43,
+          "maxDrawdownR": 51.37
+        },
+        "all": {
+          "trades": 4942,
+          "winRate": 43.7,
+          "profitFactor": 1.3,
+          "avgR": 0.179,
+          "netR": 882.25,
+          "maxDrawdownR": 119.12
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.162,
+          "hi": 0.295,
+          "deltaLo": -0.06,
+          "deltaHi": 0.161
+        },
+        "crisis": {
+          "lo": -0.113,
+          "hi": 0.1,
+          "deltaLo": 0.028,
+          "deltaHi": 0.429
+        },
+        "oos": {
+          "lo": 0.094,
+          "hi": 0.309,
+          "deltaLo": -0.105,
+          "deltaHi": 0.275
+        }
+      }
+    },
+    {
+      "id": "add_rs",
+      "group": "add",
+      "label": "+ Göreceli Güç (RS)",
+      "stats": {
+        "dev": {
+          "trades": 2943,
+          "winRate": 45.6,
+          "profitFactor": 1.43,
+          "avgR": 0.249,
+          "netR": 733.13,
+          "maxDrawdownR": 104.35
+        },
+        "crisis": {
+          "trades": 848,
+          "winRate": 39,
+          "profitFactor": 0.96,
+          "avgR": -0.027,
+          "netR": -23.07,
+          "maxDrawdownR": 91.72
+        },
+        "oos": {
+          "trades": 1148,
+          "winRate": 42.7,
+          "profitFactor": 1.32,
+          "avgR": 0.195,
+          "netR": 224.32,
+          "maxDrawdownR": 54.65
+        },
+        "all": {
+          "trades": 4939,
+          "winRate": 43.8,
+          "profitFactor": 1.31,
+          "avgR": 0.189,
+          "netR": 934.39,
+          "maxDrawdownR": 111.94
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.182,
+          "hi": 0.336,
+          "deltaLo": -0.045,
+          "deltaHi": 0.199
+        },
+        "crisis": {
+          "lo": -0.128,
+          "hi": 0.079,
+          "deltaLo": 0.006,
+          "deltaHi": 0.4
+        },
+        "oos": {
+          "lo": 0.092,
+          "hi": 0.302,
+          "deltaLo": -0.108,
+          "deltaHi": 0.267
+        }
+      }
+    },
+    {
+      "id": "add_trendBudget",
+      "group": "add",
+      "label": "+ Trend Bütçesi Sınırı (±10)",
+      "stats": {
+        "dev": {
+          "trades": 2922,
+          "winRate": 45.4,
+          "profitFactor": 1.41,
+          "avgR": 0.24,
+          "netR": 700.5,
+          "maxDrawdownR": 100.11
+        },
+        "crisis": {
+          "trades": 846,
+          "winRate": 39,
+          "profitFactor": 0.97,
+          "avgR": -0.023,
+          "netR": -19.04,
+          "maxDrawdownR": 91.2
+        },
+        "oos": {
+          "trades": 1135,
+          "winRate": 42.2,
+          "profitFactor": 1.29,
+          "avgR": 0.178,
+          "netR": 202.05,
+          "maxDrawdownR": 55.36
+        },
+        "all": {
+          "trades": 4903,
+          "winRate": 43.6,
+          "profitFactor": 1.3,
+          "avgR": 0.18,
+          "netR": 883.51,
+          "maxDrawdownR": 113.42
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.171,
+          "hi": 0.331,
+          "deltaLo": -0.055,
+          "deltaHi": 0.191
+        },
+        "crisis": {
+          "lo": -0.123,
+          "hi": 0.085,
+          "deltaLo": 0.011,
+          "deltaHi": 0.41
+        },
+        "oos": {
+          "lo": 0.075,
+          "hi": 0.291,
+          "deltaLo": -0.124,
+          "deltaHi": 0.246
+        }
+      }
+    },
+    {
+      "id": "add_safetyCaps",
+      "group": "add",
+      "label": "+ Güvenlik Tavanları",
+      "stats": {
+        "dev": {
+          "trades": 1231,
+          "winRate": 44.2,
+          "profitFactor": 1.31,
+          "avgR": 0.185,
+          "netR": 227.67,
+          "maxDrawdownR": 68.76
+        },
+        "crisis": {
+          "trades": 276,
+          "winRate": 37.3,
+          "profitFactor": 0.78,
+          "avgR": -0.142,
+          "netR": -39.26,
+          "maxDrawdownR": 50.13
+        },
+        "oos": {
+          "trades": 435,
+          "winRate": 45.5,
+          "profitFactor": 1.43,
+          "avgR": 0.248,
+          "netR": 107.81,
+          "maxDrawdownR": 30.21
+        },
+        "all": {
+          "trades": 1942,
+          "winRate": 43.5,
+          "profitFactor": 1.25,
+          "avgR": 0.153,
+          "netR": 296.22,
+          "maxDrawdownR": 90.02
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.089,
+          "hi": 0.278,
+          "deltaLo": -0.089,
+          "deltaHi": 0.094
+        },
+        "crisis": {
+          "lo": -0.317,
+          "hi": 0.044,
+          "deltaLo": -0.067,
+          "deltaHi": 0.248
+        },
+        "oos": {
+          "lo": 0.086,
+          "hi": 0.436,
+          "deltaLo": -0.034,
+          "deltaHi": 0.327
+        }
+      }
+    },
+    {
+      "id": "add_forecastCap",
+      "group": "add",
+      "label": "+ Monte Carlo Stop-Risk Tavanı",
+      "stats": {
+        "dev": {
+          "trades": 876,
+          "winRate": 49.9,
+          "profitFactor": 1.33,
+          "avgR": 0.174,
+          "netR": 152.78,
+          "maxDrawdownR": 39.55
+        },
+        "crisis": {
+          "trades": 172,
+          "winRate": 42.4,
+          "profitFactor": 0.66,
+          "avgR": -0.204,
+          "netR": -35.03,
+          "maxDrawdownR": 39.97
+        },
+        "oos": {
+          "trades": 274,
+          "winRate": 51.8,
+          "profitFactor": 1.22,
+          "avgR": 0.111,
+          "netR": 30.32,
+          "maxDrawdownR": 15.33
+        },
+        "all": {
+          "trades": 1322,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.112,
+          "netR": 148.07,
+          "maxDrawdownR": 56.56
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.067,
+          "hi": 0.287,
+          "deltaLo": -0.059,
+          "deltaHi": 0.05
+        },
+        "crisis": {
+          "lo": -0.371,
+          "hi": -0.019,
+          "deltaLo": -0.045,
+          "deltaHi": 0.123
+        },
+        "oos": {
+          "lo": -0.043,
+          "hi": 0.276,
+          "deltaLo": -0.072,
+          "deltaHi": 0.076
+        }
+      }
+    },
+    {
+      "id": "add_volRatio",
+      "group": "add",
+      "label": "+ 1.2x Kırılım Hacmi",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.98,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1092,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.53,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "thr_55",
+      "group": "thr",
+      "label": "Eşik 55+",
+      "stats": {
+        "dev": {
+          "trades": 1541,
+          "winRate": 44.6,
+          "profitFactor": 1.36,
+          "avgR": 0.213,
+          "netR": 328.06,
+          "maxDrawdownR": 76.84
+        },
+        "crisis": {
+          "trades": 421,
+          "winRate": 36.6,
+          "profitFactor": 0.96,
+          "avgR": -0.029,
+          "netR": -12.28,
+          "maxDrawdownR": 54.38
+        },
+        "oos": {
+          "trades": 577,
+          "winRate": 41.6,
+          "profitFactor": 1.31,
+          "avgR": 0.191,
+          "netR": 110.19,
+          "maxDrawdownR": 32.58
+        },
+        "all": {
+          "trades": 2539,
+          "winRate": 42.6,
+          "profitFactor": 1.27,
+          "avgR": 0.168,
+          "netR": 425.97,
+          "maxDrawdownR": 76.84
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.126,
+          "hi": 0.304,
+          "deltaLo": -0.074,
+          "deltaHi": 0.143
+        },
+        "crisis": {
+          "lo": -0.196,
+          "hi": 0.126,
+          "deltaLo": 0.019,
+          "deltaHi": 0.395
+        },
+        "oos": {
+          "lo": 0.026,
+          "hi": 0.365,
+          "deltaLo": -0.109,
+          "deltaHi": 0.27
+        }
+      }
+    },
+    {
+      "id": "thr_60",
+      "group": "thr",
+      "label": "Eşik 60+",
+      "stats": {
+        "dev": {
+          "trades": 1526,
+          "winRate": 44.7,
+          "profitFactor": 1.35,
+          "avgR": 0.207,
+          "netR": 315.21,
+          "maxDrawdownR": 75
+        },
+        "crisis": {
+          "trades": 407,
+          "winRate": 36.9,
+          "profitFactor": 0.97,
+          "avgR": -0.017,
+          "netR": -6.83,
+          "maxDrawdownR": 51.74
+        },
+        "oos": {
+          "trades": 566,
+          "winRate": 41.7,
+          "profitFactor": 1.32,
+          "avgR": 0.196,
+          "netR": 110.83,
+          "maxDrawdownR": 32.58
+        },
+        "all": {
+          "trades": 2499,
+          "winRate": 42.7,
+          "profitFactor": 1.27,
+          "avgR": 0.168,
+          "netR": 419.21,
+          "maxDrawdownR": 75
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.118,
+          "hi": 0.297,
+          "deltaLo": -0.079,
+          "deltaHi": 0.136
+        },
+        "crisis": {
+          "lo": -0.192,
+          "hi": 0.143,
+          "deltaLo": 0.033,
+          "deltaHi": 0.406
+        },
+        "oos": {
+          "lo": 0.028,
+          "hi": 0.369,
+          "deltaLo": -0.102,
+          "deltaHi": 0.272
+        }
+      }
+    },
+    {
+      "id": "thr_65",
+      "group": "thr",
+      "label": "Eşik 65+",
+      "stats": {
+        "dev": {
+          "trades": 1333,
+          "winRate": 44.8,
+          "profitFactor": 1.33,
+          "avgR": 0.194,
+          "netR": 258.86,
+          "maxDrawdownR": 70.67
+        },
+        "crisis": {
+          "trades": 354,
+          "winRate": 37.6,
+          "profitFactor": 0.91,
+          "avgR": -0.056,
+          "netR": -19.86,
+          "maxDrawdownR": 48.14
+        },
+        "oos": {
+          "trades": 492,
+          "winRate": 42.7,
+          "profitFactor": 1.37,
+          "avgR": 0.225,
+          "netR": 110.73,
+          "maxDrawdownR": 25.53
+        },
+        "all": {
+          "trades": 2179,
+          "winRate": 43.1,
+          "profitFactor": 1.26,
+          "avgR": 0.16,
+          "netR": 349.72,
+          "maxDrawdownR": 76.1
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.1,
+          "hi": 0.289,
+          "deltaLo": -0.08,
+          "deltaHi": 0.104
+        },
+        "crisis": {
+          "lo": -0.212,
+          "hi": 0.1,
+          "deltaLo": 0.02,
+          "deltaHi": 0.337
+        },
+        "oos": {
+          "lo": 0.057,
+          "hi": 0.417,
+          "deltaLo": -0.073,
+          "deltaHi": 0.317
+        }
+      }
+    },
+    {
+      "id": "thr_70",
+      "group": "thr",
+      "label": "Eşik 70+",
+      "stats": {
+        "dev": {
+          "trades": 720,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.182,
+          "netR": 130.99,
+          "maxDrawdownR": 33.79
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.62,
+          "avgR": -0.237,
+          "netR": -33.44,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 231,
+          "winRate": 51.5,
+          "profitFactor": 1.22,
+          "avgR": 0.112,
+          "netR": 25.98,
+          "maxDrawdownR": 13.36
+        },
+        "all": {
+          "trades": 1092,
+          "winRate": 49.3,
+          "profitFactor": 1.21,
+          "avgR": 0.113,
+          "netR": 123.53,
+          "maxDrawdownR": 50.03
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.065,
+          "hi": 0.296,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "crisis": {
+          "lo": -0.431,
+          "hi": -0.03,
+          "deltaLo": 0,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.054,
+          "hi": 0.299,
+          "deltaLo": 0,
+          "deltaHi": 0
+        }
+      }
+    },
+    {
+      "id": "thr_75",
+      "group": "thr",
+      "label": "Eşik 75+",
+      "stats": {
+        "dev": {
+          "trades": 717,
+          "winRate": 50.3,
+          "profitFactor": 1.36,
+          "avgR": 0.184,
+          "netR": 132.17,
+          "maxDrawdownR": 31.24
+        },
+        "crisis": {
+          "trades": 141,
+          "winRate": 39.7,
+          "profitFactor": 0.61,
+          "avgR": -0.24,
+          "netR": -33.81,
+          "maxDrawdownR": 37.84
+        },
+        "oos": {
+          "trades": 226,
+          "winRate": 51.3,
+          "profitFactor": 1.19,
+          "avgR": 0.1,
+          "netR": 22.67,
+          "maxDrawdownR": 12.35
+        },
+        "all": {
+          "trades": 1084,
+          "winRate": 49.2,
+          "profitFactor": 1.21,
+          "avgR": 0.112,
+          "netR": 121.02,
+          "maxDrawdownR": 49.36
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.066,
+          "hi": 0.297,
+          "deltaLo": -0.004,
+          "deltaHi": 0.011
+        },
+        "crisis": {
+          "lo": -0.433,
+          "hi": -0.03,
+          "deltaLo": -0.008,
+          "deltaHi": 0
+        },
+        "oos": {
+          "lo": -0.072,
+          "hi": 0.288,
+          "deltaLo": -0.064,
+          "deltaHi": 0.021
+        }
+      }
+    },
+    {
+      "id": "thr_80",
+      "group": "thr",
+      "label": "Eşik 80+",
+      "stats": {
+        "dev": {
+          "trades": 706,
+          "winRate": 50,
+          "profitFactor": 1.35,
+          "avgR": 0.18,
+          "netR": 127.37,
+          "maxDrawdownR": 31.23
+        },
+        "crisis": {
+          "trades": 137,
+          "winRate": 38.7,
+          "profitFactor": 0.59,
+          "avgR": -0.256,
+          "netR": -35.05,
+          "maxDrawdownR": 37.67
+        },
+        "oos": {
+          "trades": 218,
+          "winRate": 51.4,
+          "profitFactor": 1.2,
+          "avgR": 0.105,
+          "netR": 22.98,
+          "maxDrawdownR": 10.75
+        },
+        "all": {
+          "trades": 1061,
+          "winRate": 48.8,
+          "profitFactor": 1.2,
+          "avgR": 0.109,
+          "netR": 115.29,
+          "maxDrawdownR": 50.58
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.059,
+          "hi": 0.299,
+          "deltaLo": -0.023,
+          "deltaHi": 0.015
+        },
+        "crisis": {
+          "lo": -0.461,
+          "hi": -0.043,
+          "deltaLo": -0.054,
+          "deltaHi": 0.013
+        },
+        "oos": {
+          "lo": -0.064,
+          "hi": 0.291,
+          "deltaLo": -0.069,
+          "deltaHi": 0.044
+        }
+      }
+    },
+    {
+      "id": "thr_55_noMc",
+      "group": "thr",
+      "label": "Eşik 55+ · MC tavanı yok",
+      "stats": {
+        "dev": {
+          "trades": 1541,
+          "winRate": 44.6,
+          "profitFactor": 1.36,
+          "avgR": 0.213,
+          "netR": 328.06,
+          "maxDrawdownR": 76.84
+        },
+        "crisis": {
+          "trades": 421,
+          "winRate": 36.6,
+          "profitFactor": 0.96,
+          "avgR": -0.029,
+          "netR": -12.28,
+          "maxDrawdownR": 54.38
+        },
+        "oos": {
+          "trades": 577,
+          "winRate": 41.6,
+          "profitFactor": 1.31,
+          "avgR": 0.191,
+          "netR": 110.19,
+          "maxDrawdownR": 32.58
+        },
+        "all": {
+          "trades": 2539,
+          "winRate": 42.6,
+          "profitFactor": 1.27,
+          "avgR": 0.168,
+          "netR": 425.97,
+          "maxDrawdownR": 76.84
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.126,
+          "hi": 0.304,
+          "deltaLo": -0.074,
+          "deltaHi": 0.143
+        },
+        "crisis": {
+          "lo": -0.196,
+          "hi": 0.126,
+          "deltaLo": 0.019,
+          "deltaHi": 0.395
+        },
+        "oos": {
+          "lo": 0.026,
+          "hi": 0.365,
+          "deltaLo": -0.109,
+          "deltaHi": 0.27
+        }
+      }
+    },
+    {
+      "id": "thr_60_noMc",
+      "group": "thr",
+      "label": "Eşik 60+ · MC tavanı yok",
+      "stats": {
+        "dev": {
+          "trades": 1526,
+          "winRate": 44.7,
+          "profitFactor": 1.35,
+          "avgR": 0.207,
+          "netR": 315.21,
+          "maxDrawdownR": 75
+        },
+        "crisis": {
+          "trades": 407,
+          "winRate": 36.9,
+          "profitFactor": 0.97,
+          "avgR": -0.017,
+          "netR": -6.83,
+          "maxDrawdownR": 51.74
+        },
+        "oos": {
+          "trades": 566,
+          "winRate": 41.7,
+          "profitFactor": 1.32,
+          "avgR": 0.196,
+          "netR": 110.83,
+          "maxDrawdownR": 32.58
+        },
+        "all": {
+          "trades": 2499,
+          "winRate": 42.7,
+          "profitFactor": 1.27,
+          "avgR": 0.168,
+          "netR": 419.21,
+          "maxDrawdownR": 75
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.118,
+          "hi": 0.297,
+          "deltaLo": -0.079,
+          "deltaHi": 0.136
+        },
+        "crisis": {
+          "lo": -0.192,
+          "hi": 0.143,
+          "deltaLo": 0.033,
+          "deltaHi": 0.406
+        },
+        "oos": {
+          "lo": 0.028,
+          "hi": 0.369,
+          "deltaLo": -0.102,
+          "deltaHi": 0.272
+        }
+      }
+    },
+    {
+      "id": "thr_65_noMc",
+      "group": "thr",
+      "label": "Eşik 65+ · MC tavanı yok",
+      "stats": {
+        "dev": {
+          "trades": 1333,
+          "winRate": 44.8,
+          "profitFactor": 1.33,
+          "avgR": 0.194,
+          "netR": 258.86,
+          "maxDrawdownR": 70.67
+        },
+        "crisis": {
+          "trades": 354,
+          "winRate": 37.6,
+          "profitFactor": 0.91,
+          "avgR": -0.056,
+          "netR": -19.86,
+          "maxDrawdownR": 48.14
+        },
+        "oos": {
+          "trades": 492,
+          "winRate": 42.7,
+          "profitFactor": 1.37,
+          "avgR": 0.225,
+          "netR": 110.73,
+          "maxDrawdownR": 25.53
+        },
+        "all": {
+          "trades": 2179,
+          "winRate": 43.1,
+          "profitFactor": 1.26,
+          "avgR": 0.16,
+          "netR": 349.72,
+          "maxDrawdownR": 76.1
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.1,
+          "hi": 0.289,
+          "deltaLo": -0.08,
+          "deltaHi": 0.104
+        },
+        "crisis": {
+          "lo": -0.212,
+          "hi": 0.1,
+          "deltaLo": 0.02,
+          "deltaHi": 0.337
+        },
+        "oos": {
+          "lo": 0.057,
+          "hi": 0.417,
+          "deltaLo": -0.073,
+          "deltaHi": 0.317
+        }
+      }
+    },
+    {
+      "id": "thr_70_noMc",
+      "group": "thr",
+      "label": "Eşik 70+ · MC tavanı yok",
+      "stats": {
+        "dev": {
+          "trades": 1018,
+          "winRate": 44.7,
+          "profitFactor": 1.33,
+          "avgR": 0.195,
+          "netR": 198.96,
+          "maxDrawdownR": 50.58
+        },
+        "crisis": {
+          "trades": 229,
+          "winRate": 35.8,
+          "profitFactor": 0.79,
+          "avgR": -0.139,
+          "netR": -31.88,
+          "maxDrawdownR": 40.24
+        },
+        "oos": {
+          "trades": 369,
+          "winRate": 45.3,
+          "profitFactor": 1.5,
+          "avgR": 0.289,
+          "netR": 106.51,
+          "maxDrawdownR": 24.61
+        },
+        "all": {
+          "trades": 1616,
+          "winRate": 43.6,
+          "profitFactor": 1.28,
+          "avgR": 0.169,
+          "netR": 273.59,
+          "maxDrawdownR": 71.31
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.082,
+          "hi": 0.304,
+          "deltaLo": -0.071,
+          "deltaHi": 0.093
+        },
+        "crisis": {
+          "lo": -0.334,
+          "hi": 0.068,
+          "deltaLo": -0.043,
+          "deltaHi": 0.255
+        },
+        "oos": {
+          "lo": 0.094,
+          "hi": 0.507,
+          "deltaLo": -0.007,
+          "deltaHi": 0.382
+        }
+      }
+    },
+    {
+      "id": "thr_75_noMc",
+      "group": "thr",
+      "label": "Eşik 75+ · MC tavanı yok",
+      "stats": {
+        "dev": {
+          "trades": 1005,
+          "winRate": 44.5,
+          "profitFactor": 1.31,
+          "avgR": 0.187,
+          "netR": 187.95,
+          "maxDrawdownR": 50.56
+        },
+        "crisis": {
+          "trades": 225,
+          "winRate": 36,
+          "profitFactor": 0.79,
+          "avgR": -0.14,
+          "netR": -31.44,
+          "maxDrawdownR": 39.42
+        },
+        "oos": {
+          "trades": 361,
+          "winRate": 45.2,
+          "profitFactor": 1.47,
+          "avgR": 0.274,
+          "netR": 98.88,
+          "maxDrawdownR": 21.98
+        },
+        "all": {
+          "trades": 1591,
+          "winRate": 43.4,
+          "profitFactor": 1.27,
+          "avgR": 0.161,
+          "netR": 255.39,
+          "maxDrawdownR": 70.84
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.074,
+          "hi": 0.296,
+          "deltaLo": -0.079,
+          "deltaHi": 0.086
+        },
+        "crisis": {
+          "lo": -0.339,
+          "hi": 0.071,
+          "deltaLo": -0.047,
+          "deltaHi": 0.253
+        },
+        "oos": {
+          "lo": 0.072,
+          "hi": 0.492,
+          "deltaLo": -0.024,
+          "deltaHi": 0.375
+        }
+      }
+    },
+    {
+      "id": "thr_80_noMc",
+      "group": "thr",
+      "label": "Eşik 80+ · MC tavanı yok",
+      "stats": {
+        "dev": {
+          "trades": 990,
+          "winRate": 44.2,
+          "profitFactor": 1.31,
+          "avgR": 0.185,
+          "netR": 182.83,
+          "maxDrawdownR": 49.32
+        },
+        "crisis": {
+          "trades": 218,
+          "winRate": 35.8,
+          "profitFactor": 0.79,
+          "avgR": -0.142,
+          "netR": -31.05,
+          "maxDrawdownR": 37.63
+        },
+        "oos": {
+          "trades": 352,
+          "winRate": 45.7,
+          "profitFactor": 1.52,
+          "avgR": 0.298,
+          "netR": 104.8,
+          "maxDrawdownR": 20.94
+        },
+        "all": {
+          "trades": 1560,
+          "winRate": 43.4,
+          "profitFactor": 1.27,
+          "avgR": 0.164,
+          "netR": 256.58,
+          "maxDrawdownR": 68.92
+        }
+      },
+      "ci": {
+        "dev": {
+          "lo": 0.069,
+          "hi": 0.296,
+          "deltaLo": -0.08,
+          "deltaHi": 0.082
+        },
+        "crisis": {
+          "lo": -0.348,
+          "hi": 0.069,
+          "deltaLo": -0.047,
+          "deltaHi": 0.247
+        },
+        "oos": {
+          "lo": 0.092,
+          "hi": 0.531,
+          "deltaLo": -0.002,
+          "deltaHi": 0.408
+        }
+      }
+    }
+  ],
+  "portfolio": [
+    {
+      "pool": "full",
+      "poolLabel": "Tam sistem adayları",
+      "rankBy": "smart",
+      "label": "Tam sistem adayları · Akıllı öncelik (canlı 1D)",
+      "stats": {
+        "dev": {
+          "trades": 249,
+          "winRate": 57,
+          "profitFactor": 1.92,
+          "avgR": 0.421,
+          "netR": 104.79,
+          "maxDrawdownR": 9.86
+        },
+        "crisis": {
+          "trades": 86,
+          "winRate": 41.9,
+          "profitFactor": 0.74,
+          "avgR": -0.156,
+          "netR": -13.43,
+          "maxDrawdownR": 24.04
+        },
+        "oos": {
+          "trades": 119,
+          "winRate": 47.1,
+          "profitFactor": 0.89,
+          "avgR": -0.059,
+          "netR": -7.01,
+          "maxDrawdownR": 17.71
+        },
+        "all": {
+          "trades": 454,
+          "winRate": 51.5,
+          "profitFactor": 1.36,
+          "avgR": 0.186,
+          "netR": 84.35,
+          "maxDrawdownR": 24.05
+        }
+      },
+      "pctVsRandom": {
+        "dev": 75,
+        "crisis": 65,
+        "oos": 9
+      }
+    },
+    {
+      "pool": "full",
+      "poolLabel": "Tam sistem adayları",
+      "rankBy": "score",
+      "label": "Tam sistem adayları · Skor",
+      "stats": {
+        "dev": {
+          "trades": 259,
+          "winRate": 54.1,
+          "profitFactor": 1.8,
+          "avgR": 0.394,
+          "netR": 102.09,
+          "maxDrawdownR": 12.99
+        },
+        "crisis": {
+          "trades": 85,
+          "winRate": 42.4,
+          "profitFactor": 0.75,
+          "avgR": -0.148,
+          "netR": -12.61,
+          "maxDrawdownR": 23.23
+        },
+        "oos": {
+          "trades": 118,
+          "winRate": 48.3,
+          "profitFactor": 0.93,
+          "avgR": -0.036,
+          "netR": -4.28,
+          "maxDrawdownR": 17.71
+        },
+        "all": {
+          "trades": 462,
+          "winRate": 50.4,
+          "profitFactor": 1.35,
+          "avgR": 0.184,
+          "netR": 85.19,
+          "maxDrawdownR": 22.19
+        }
+      },
+      "pctVsRandom": {
+        "dev": 54,
+        "crisis": 89,
+        "oos": 70
+      }
+    },
+    {
+      "pool": "full",
+      "poolLabel": "Tam sistem adayları",
+      "rankBy": "volRatio",
+      "label": "Tam sistem adayları · Kırılım hacmi (canlı 1W/4H)",
+      "stats": {
+        "dev": {
+          "trades": 255,
+          "winRate": 53.7,
+          "profitFactor": 1.66,
+          "avgR": 0.325,
+          "netR": 82.92,
+          "maxDrawdownR": 11.78
+        },
+        "crisis": {
+          "trades": 86,
+          "winRate": 41.9,
+          "profitFactor": 0.73,
+          "avgR": -0.159,
+          "netR": -13.66,
+          "maxDrawdownR": 24.27
+        },
+        "oos": {
+          "trades": 118,
+          "winRate": 48.3,
+          "profitFactor": 0.93,
+          "avgR": -0.036,
+          "netR": -4.28,
+          "maxDrawdownR": 17.71
+        },
+        "all": {
+          "trades": 459,
+          "winRate": 50.1,
+          "profitFactor": 1.27,
+          "avgR": 0.142,
+          "netR": 64.98,
+          "maxDrawdownR": 25.14
+        }
+      },
+      "pctVsRandom": {
+        "dev": 13,
+        "crisis": 53,
+        "oos": 70
+      }
+    },
+    {
+      "pool": "full",
+      "poolLabel": "Tam sistem adayları",
+      "rankBy": "random",
+      "label": "Tam sistem adayları · Rastgele (100 tohum ort.)",
+      "stats": {
+        "dev": {
+          "trades": 254,
+          "winRate": 54.65,
+          "profitFactor": 1.8,
+          "avgR": 0.386,
+          "netR": 98.12,
+          "maxDrawdownR": 12.31
+        },
+        "crisis": {
+          "trades": 86,
+          "winRate": 41.46,
+          "profitFactor": 0.72,
+          "avgR": -0.165,
+          "netR": -14.24,
+          "maxDrawdownR": 24.86
+        },
+        "oos": {
+          "trades": 118,
+          "winRate": 48.01,
+          "profitFactor": 0.92,
+          "avgR": -0.042,
+          "netR": -4.99,
+          "maxDrawdownR": 17.71
+        },
+        "all": {
+          "trades": 459,
+          "winRate": 50.45,
+          "profitFactor": 1.33,
+          "avgR": 0.172,
+          "netR": 78.89,
+          "maxDrawdownR": 25.01
+        }
+      },
+      "randomBand": {
+        "dev": {
+          "p5": 0.298,
+          "p95": 0.475
+        },
+        "crisis": {
+          "p5": -0.193,
+          "p95": -0.142
+        },
+        "oos": {
+          "p5": -0.059,
+          "p95": -0.036
+        }
+      }
+    },
+    {
+      "pool": "loo_threshold70",
+      "poolLabel": "70+ eşiksiz adaylar",
+      "rankBy": "smart",
+      "label": "70+ eşiksiz adaylar · Akıllı öncelik (canlı 1D)",
+      "stats": {
+        "dev": {
+          "trades": 345,
+          "winRate": 43.5,
+          "profitFactor": 1.49,
+          "avgR": 0.299,
+          "netR": 103.1,
+          "maxDrawdownR": 27.12
+        },
+        "crisis": {
+          "trades": 113,
+          "winRate": 39.8,
+          "profitFactor": 1.1,
+          "avgR": 0.066,
+          "netR": 7.51,
+          "maxDrawdownR": 14.69
+        },
+        "oos": {
+          "trades": 161,
+          "winRate": 39.8,
+          "profitFactor": 1.14,
+          "avgR": 0.088,
+          "netR": 14.15,
+          "maxDrawdownR": 26.62
+        },
+        "all": {
+          "trades": 619,
+          "winRate": 41.8,
+          "profitFactor": 1.32,
+          "avgR": 0.202,
+          "netR": 124.77,
+          "maxDrawdownR": 27.12
+        }
+      },
+      "pctVsRandom": {
+        "dev": 82,
+        "crisis": 5,
+        "oos": 51
+      }
+    },
+    {
+      "pool": "loo_threshold70",
+      "poolLabel": "70+ eşiksiz adaylar",
+      "rankBy": "score",
+      "label": "70+ eşiksiz adaylar · Skor",
+      "stats": {
+        "dev": {
+          "trades": 341,
+          "winRate": 45.2,
+          "profitFactor": 1.49,
+          "avgR": 0.294,
+          "netR": 100.41,
+          "maxDrawdownR": 27.87
+        },
+        "crisis": {
+          "trades": 104,
+          "winRate": 43.3,
+          "profitFactor": 1.36,
+          "avgR": 0.219,
+          "netR": 22.82,
+          "maxDrawdownR": 10.75
+        },
+        "oos": {
+          "trades": 162,
+          "winRate": 38.9,
+          "profitFactor": 0.93,
+          "avgR": -0.045,
+          "netR": -7.29,
+          "maxDrawdownR": 26.49
+        },
+        "all": {
+          "trades": 607,
+          "winRate": 43.2,
+          "profitFactor": 1.31,
+          "avgR": 0.191,
+          "netR": 115.94,
+          "maxDrawdownR": 27.87
+        }
+      },
+      "pctVsRandom": {
+        "dev": 82,
+        "crisis": 53,
+        "oos": 7
+      }
+    },
+    {
+      "pool": "loo_threshold70",
+      "poolLabel": "70+ eşiksiz adaylar",
+      "rankBy": "volRatio",
+      "label": "70+ eşiksiz adaylar · Kırılım hacmi (canlı 1W/4H)",
+      "stats": {
+        "dev": {
+          "trades": 340,
+          "winRate": 42.9,
+          "profitFactor": 1.45,
+          "avgR": 0.278,
+          "netR": 94.56,
+          "maxDrawdownR": 28.68
+        },
+        "crisis": {
+          "trades": 106,
+          "winRate": 42.5,
+          "profitFactor": 1.4,
+          "avgR": 0.244,
+          "netR": 25.87,
+          "maxDrawdownR": 14.09
+        },
+        "oos": {
+          "trades": 148,
+          "winRate": 43.9,
+          "profitFactor": 1.26,
+          "avgR": 0.148,
+          "netR": 21.92,
+          "maxDrawdownR": 20.49
+        },
+        "all": {
+          "trades": 594,
+          "winRate": 43.1,
+          "profitFactor": 1.4,
+          "avgR": 0.24,
+          "netR": 142.35,
+          "maxDrawdownR": 28.68
+        }
+      },
+      "pctVsRandom": {
+        "dev": 72,
+        "crisis": 67,
+        "oos": 80
+      }
+    },
+    {
+      "pool": "loo_threshold70",
+      "poolLabel": "70+ eşiksiz adaylar",
+      "rankBy": "random",
+      "label": "70+ eşiksiz adaylar · Rastgele (100 tohum ort.)",
+      "stats": {
+        "dev": {
+          "trades": 345,
+          "winRate": 42.82,
+          "profitFactor": 1.39,
+          "avgR": 0.243,
+          "netR": 83.55,
+          "maxDrawdownR": 28.31
+        },
+        "crisis": {
+          "trades": 107,
+          "winRate": 41.85,
+          "profitFactor": 1.35,
+          "avgR": 0.209,
+          "netR": 22.15,
+          "maxDrawdownR": 12.57
+        },
+        "oos": {
+          "trades": 158,
+          "winRate": 38.92,
+          "profitFactor": 1.13,
+          "avgR": 0.083,
+          "netR": 12.86,
+          "maxDrawdownR": 23.51
+        },
+        "all": {
+          "trades": 610,
+          "winRate": 41.62,
+          "profitFactor": 1.31,
+          "avgR": 0.195,
+          "netR": 118.55,
+          "maxDrawdownR": 29.57
+        }
+      },
+      "randomBand": {
+        "dev": {
+          "p5": 0.152,
+          "p95": 0.333
+        },
+        "crisis": {
+          "p5": 0.054,
+          "p95": 0.341
+        },
+        "oos": {
+          "p5": -0.055,
+          "p95": 0.192
+        }
+      }
+    },
+    {
+      "pool": "add_base",
+      "poolLabel": "Yalın formasyon adayları",
+      "rankBy": "smart",
+      "label": "Yalın formasyon adayları · Akıllı öncelik (canlı 1D)",
+      "stats": {
+        "dev": {
+          "trades": 378,
+          "winRate": 43.9,
+          "profitFactor": 1.37,
+          "avgR": 0.227,
+          "netR": 85.64,
+          "maxDrawdownR": 23.27
+        },
+        "crisis": {
+          "trades": 129,
+          "winRate": 35.7,
+          "profitFactor": 1.22,
+          "avgR": 0.155,
+          "netR": 19.99,
+          "maxDrawdownR": 25.43
+        },
+        "oos": {
+          "trades": 188,
+          "winRate": 35.1,
+          "profitFactor": 1,
+          "avgR": -0.002,
+          "netR": -0.44,
+          "maxDrawdownR": 22.7
+        },
+        "all": {
+          "trades": 695,
+          "winRate": 40,
+          "profitFactor": 1.23,
+          "avgR": 0.151,
+          "netR": 105.19,
+          "maxDrawdownR": 34
+        }
+      },
+      "pctVsRandom": {
+        "dev": 47,
+        "crisis": 66,
+        "oos": 5
+      }
+    },
+    {
+      "pool": "add_base",
+      "poolLabel": "Yalın formasyon adayları",
+      "rankBy": "score",
+      "label": "Yalın formasyon adayları · Skor",
+      "stats": {
+        "dev": {
+          "trades": 378,
+          "winRate": 44.2,
+          "profitFactor": 1.45,
+          "avgR": 0.267,
+          "netR": 100.95,
+          "maxDrawdownR": 24.01
+        },
+        "crisis": {
+          "trades": 123,
+          "winRate": 39.8,
+          "profitFactor": 1.09,
+          "avgR": 0.062,
+          "netR": 7.57,
+          "maxDrawdownR": 34.14
+        },
+        "oos": {
+          "trades": 165,
+          "winRate": 44.2,
+          "profitFactor": 1.44,
+          "avgR": 0.26,
+          "netR": 42.88,
+          "maxDrawdownR": 14.69
+        },
+        "all": {
+          "trades": 666,
+          "winRate": 43.4,
+          "profitFactor": 1.38,
+          "avgR": 0.227,
+          "netR": 151.39,
+          "maxDrawdownR": 34.14
+        }
+      },
+      "pctVsRandom": {
+        "dev": 70,
+        "crisis": 33,
+        "oos": 83
+      }
+    },
+    {
+      "pool": "add_base",
+      "poolLabel": "Yalın formasyon adayları",
+      "rankBy": "volRatio",
+      "label": "Yalın formasyon adayları · Kırılım hacmi (canlı 1W/4H)",
+      "stats": {
+        "dev": {
+          "trades": 390,
+          "winRate": 41.5,
+          "profitFactor": 1.3,
+          "avgR": 0.191,
+          "netR": 74.42,
+          "maxDrawdownR": 29.43
+        },
+        "crisis": {
+          "trades": 121,
+          "winRate": 39.7,
+          "profitFactor": 1.43,
+          "avgR": 0.28,
+          "netR": 33.92,
+          "maxDrawdownR": 23.68
+        },
+        "oos": {
+          "trades": 167,
+          "winRate": 40.1,
+          "profitFactor": 1.41,
+          "avgR": 0.261,
+          "netR": 43.65,
+          "maxDrawdownR": 20.1
+        },
+        "all": {
+          "trades": 678,
+          "winRate": 40.9,
+          "profitFactor": 1.35,
+          "avgR": 0.224,
+          "netR": 151.99,
+          "maxDrawdownR": 29.43
+        }
+      },
+      "pctVsRandom": {
+        "dev": 22,
+        "crisis": 95,
+        "oos": 83
+      }
+    },
+    {
+      "pool": "add_base",
+      "poolLabel": "Yalın formasyon adayları",
+      "rankBy": "random",
+      "label": "Yalın formasyon adayları · Rastgele (100 tohum ort.)",
+      "stats": {
+        "dev": {
+          "trades": 387,
+          "winRate": 42.72,
+          "profitFactor": 1.38,
+          "avgR": 0.235,
+          "netR": 90.46,
+          "maxDrawdownR": 22.93
+        },
+        "crisis": {
+          "trades": 129,
+          "winRate": 38.78,
+          "profitFactor": 1.17,
+          "avgR": 0.112,
+          "netR": 14.19,
+          "maxDrawdownR": 28.1
+        },
+        "oos": {
+          "trades": 175,
+          "winRate": 40.57,
+          "profitFactor": 1.26,
+          "avgR": 0.161,
+          "netR": 27.5,
+          "maxDrawdownR": 18.71
+        },
+        "all": {
+          "trades": 691,
+          "winRate": 41.41,
+          "profitFactor": 1.31,
+          "avgR": 0.192,
+          "netR": 132.15,
+          "maxDrawdownR": 33.31
+        }
+      },
+      "randomBand": {
+        "dev": {
+          "p5": 0.143,
+          "p95": 0.327
+        },
+        "crisis": {
+          "p5": -0.058,
+          "p95": 0.281
+        },
+        "oos": {
+          "p5": -0.008,
+          "p95": 0.36
+        }
+      }
+    }
+  ],
+  "breakdowns": [
+    {
+      "id": "pattern_full",
+      "variantId": "full",
+      "field": "pattern",
+      "title": "Formasyon türü — tam sistem (canlı radar)",
+      "rows": [
+        {
+          "key": "Yükselen Takoz",
+          "stats": {
+            "dev": {
+              "trades": 119,
+              "winRate": 52.1,
+              "profitFactor": 1.39,
+              "avgR": 0.192,
+              "netR": 22.82,
+              "maxDrawdownR": 16.48
+            },
+            "crisis": {
+              "trades": 21,
+              "winRate": 47.6,
+              "profitFactor": 0.8,
+              "avgR": -0.103,
+              "netR": -2.17,
+              "maxDrawdownR": 6.87
+            },
+            "oos": {
+              "trades": 57,
+              "winRate": 38.6,
+              "profitFactor": 0.5,
+              "avgR": -0.338,
+              "netR": -19.28,
+              "maxDrawdownR": 22.13
+            },
+            "all": {
+              "trades": 197,
+              "winRate": 47.7,
+              "profitFactor": 1.01,
+              "avgR": 0.007,
+              "netR": 1.37,
+              "maxDrawdownR": 29.58
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 140,
+              "winRate": 51.4,
+              "profitFactor": 1.3,
+              "avgR": 0.148,
+              "netR": 20.65,
+              "maxDrawdownR": 16.48
+            },
+            "oos": {
+              "trades": 57,
+              "winRate": 38.6,
+              "profitFactor": 0.5,
+              "avgR": -0.338,
+              "netR": -19.28,
+              "maxDrawdownR": 22.13
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.219,
+              "deltaHi": 0.33
+            },
+            "oos": {
+              "deltaLo": -1.001,
+              "deltaHi": -0.215
+            }
+          },
+          "trainDelta": 0.041,
+          "oosDelta": -0.598,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "İkili Dip (W)",
+          "stats": {
+            "dev": {
+              "trades": 114,
+              "winRate": 56.1,
+              "profitFactor": 1.83,
+              "avgR": 0.392,
+              "netR": 44.65,
+              "maxDrawdownR": 5.94
+            },
+            "crisis": {
+              "trades": 19,
+              "winRate": 42.1,
+              "profitFactor": 0.56,
+              "avgR": -0.274,
+              "netR": -5.2,
+              "maxDrawdownR": 7.46
+            },
+            "oos": {
+              "trades": 24,
+              "winRate": 58.3,
+              "profitFactor": 2.31,
+              "avgR": 0.52,
+              "netR": 12.48,
+              "maxDrawdownR": 3.39
+            },
+            "all": {
+              "trades": 157,
+              "winRate": 54.8,
+              "profitFactor": 1.69,
+              "avgR": 0.331,
+              "netR": 51.93,
+              "maxDrawdownR": 7.46
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 133,
+              "winRate": 54.1,
+              "profitFactor": 1.6,
+              "avgR": 0.297,
+              "netR": 39.45,
+              "maxDrawdownR": 7.46
+            },
+            "oos": {
+              "trades": 24,
+              "winRate": 58.3,
+              "profitFactor": 2.31,
+              "avgR": 0.52,
+              "netR": 12.48,
+              "maxDrawdownR": 3.39
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.106,
+              "deltaHi": 0.566
+            },
+            "oos": {
+              "deltaLo": -0.26,
+              "deltaHi": 1.307
+            }
+          },
+          "trainDelta": 0.217,
+          "oosDelta": 0.455,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yükselen Üçgen",
+          "stats": {
+            "dev": {
+              "trades": 102,
+              "winRate": 55.9,
+              "profitFactor": 1.73,
+              "avgR": 0.346,
+              "netR": 35.33,
+              "maxDrawdownR": 5.94
+            },
+            "crisis": {
+              "trades": 18,
+              "winRate": 33.3,
+              "profitFactor": 0.29,
+              "avgR": -0.489,
+              "netR": -8.8,
+              "maxDrawdownR": 8.8
+            },
+            "oos": {
+              "trades": 33,
+              "winRate": 66.7,
+              "profitFactor": 2.5,
+              "avgR": 0.522,
+              "netR": 17.22,
+              "maxDrawdownR": 2.79
+            },
+            "all": {
+              "trades": 153,
+              "winRate": 55.6,
+              "profitFactor": 1.61,
+              "avgR": 0.286,
+              "netR": 43.75,
+              "maxDrawdownR": 14.73
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 120,
+              "winRate": 52.5,
+              "profitFactor": 1.44,
+              "avgR": 0.221,
+              "netR": 26.54,
+              "maxDrawdownR": 14.73
+            },
+            "oos": {
+              "trades": 33,
+              "winRate": 66.7,
+              "profitFactor": 2.5,
+              "avgR": 0.522,
+              "netR": 17.22,
+              "maxDrawdownR": 2.79
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.169,
+              "deltaHi": 0.408
+            },
+            "oos": {
+              "deltaLo": -0.093,
+              "deltaHi": 1.09
+            }
+          },
+          "trainDelta": 0.125,
+          "oosDelta": 0.478,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yükselen Kanal",
+          "stats": {
+            "dev": {
+              "trades": 93,
+              "winRate": 43,
+              "profitFactor": 0.95,
+              "avgR": -0.031,
+              "netR": -2.87,
+              "maxDrawdownR": 12.9
+            },
+            "crisis": {
+              "trades": 11,
+              "winRate": 27.3,
+              "profitFactor": 0.09,
+              "avgR": -0.704,
+              "netR": -7.74,
+              "maxDrawdownR": 7.74
+            },
+            "oos": {
+              "trades": 28,
+              "winRate": 67.9,
+              "profitFactor": 2.62,
+              "avgR": 0.592,
+              "netR": 16.58,
+              "maxDrawdownR": 4.68
+            },
+            "all": {
+              "trades": 132,
+              "winRate": 47,
+              "profitFactor": 1.08,
+              "avgR": 0.045,
+              "netR": 5.97,
+              "maxDrawdownR": 17.63
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 104,
+              "winRate": 41.3,
+              "profitFactor": 0.83,
+              "avgR": -0.102,
+              "netR": -10.61,
+              "maxDrawdownR": 15.58
+            },
+            "oos": {
+              "trades": 28,
+              "winRate": 67.9,
+              "profitFactor": 2.62,
+              "avgR": 0.592,
+              "netR": 16.58,
+              "maxDrawdownR": 4.68
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.525,
+              "deltaHi": 0.07
+            },
+            "oos": {
+              "deltaLo": -0.113,
+              "deltaHi": 1.293
+            }
+          },
+          "trainDelta": -0.245,
+          "oosDelta": 0.546,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Genişleyen Takoz (Megafon)",
+          "stats": {
+            "dev": {
+              "trades": 47,
+              "winRate": 44.7,
+              "profitFactor": 1.09,
+              "avgR": 0.052,
+              "netR": 2.45,
+              "maxDrawdownR": 15.63
+            },
+            "crisis": {
+              "trades": 19,
+              "winRate": 26.3,
+              "profitFactor": 0.37,
+              "avgR": -0.506,
+              "netR": -9.62,
+              "maxDrawdownR": 9.91
+            },
+            "oos": {
+              "trades": 19,
+              "winRate": 52.6,
+              "profitFactor": 1.07,
+              "avgR": 0.034,
+              "netR": 0.65,
+              "maxDrawdownR": 6.01
+            },
+            "all": {
+              "trades": 85,
+              "winRate": 42.4,
+              "profitFactor": 0.88,
+              "avgR": -0.077,
+              "netR": -6.52,
+              "maxDrawdownR": 15.63
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 66,
+              "winRate": 39.4,
+              "profitFactor": 0.84,
+              "avgR": -0.109,
+              "netR": -7.17,
+              "maxDrawdownR": 15.63
+            },
+            "oos": {
+              "trades": 19,
+              "winRate": 52.6,
+              "profitFactor": 1.07,
+              "avgR": 0.034,
+              "netR": 0.65,
+              "maxDrawdownR": 6.01
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.703,
+              "deltaHi": 0.258
+            },
+            "oos": {
+              "deltaLo": -0.645,
+              "deltaHi": 0.497
+            }
+          },
+          "trainDelta": -0.24,
+          "oosDelta": -0.085,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Fincan & Kulp",
+          "stats": {
+            "dev": {
+              "trades": 54,
+              "winRate": 53.7,
+              "profitFactor": 1.04,
+              "avgR": 0.02,
+              "netR": 1.08,
+              "maxDrawdownR": 5.66
+            },
+            "crisis": {
+              "trades": 6,
+              "winRate": 16.7,
+              "profitFactor": 0.01,
+              "avgR": -0.744,
+              "netR": -4.46,
+              "maxDrawdownR": 4.46
+            },
+            "oos": {
+              "trades": 7,
+              "winRate": 57.1,
+              "profitFactor": 1.43,
+              "avgR": 0.13,
+              "netR": 0.91,
+              "maxDrawdownR": 2.06
+            },
+            "all": {
+              "trades": 67,
+              "winRate": 50.7,
+              "profitFactor": 0.92,
+              "avgR": -0.037,
+              "netR": -2.47,
+              "maxDrawdownR": 8.87
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 60,
+              "winRate": 50,
+              "profitFactor": 0.88,
+              "avgR": -0.056,
+              "netR": -3.38,
+              "maxDrawdownR": 8.84
+            },
+            "oos": {
+              "trades": 7,
+              "winRate": 57.1,
+              "profitFactor": 1.43,
+              "avgR": 0.13,
+              "netR": 0.91,
+              "maxDrawdownR": 2.06
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.473,
+              "deltaHi": 0.138
+            },
+            "oos": {
+              "deltaLo": -0.793,
+              "deltaHi": 0.633
+            }
+          },
+          "trainDelta": -0.182,
+          "oosDelta": 0.018,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Simetrik Üçgen",
+          "stats": {
+            "dev": {
+              "trades": 41,
+              "winRate": 58.5,
+              "profitFactor": 1.87,
+              "avgR": 0.38,
+              "netR": 15.59,
+              "maxDrawdownR": 4.26
+            },
+            "crisis": {
+              "trades": 13,
+              "winRate": 53.8,
+              "profitFactor": 0.79,
+              "avgR": -0.099,
+              "netR": -1.29,
+              "maxDrawdownR": 3.83
+            },
+            "oos": {
+              "trades": 13,
+              "winRate": 30.8,
+              "profitFactor": 0.33,
+              "avgR": -0.473,
+              "netR": -6.14,
+              "maxDrawdownR": 7.18
+            },
+            "all": {
+              "trades": 67,
+              "winRate": 52.2,
+              "profitFactor": 1.25,
+              "avgR": 0.122,
+              "netR": 8.16,
+              "maxDrawdownR": 9.97
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 54,
+              "winRate": 57.4,
+              "profitFactor": 1.6,
+              "avgR": 0.265,
+              "netR": 14.3,
+              "maxDrawdownR": 4.26
+            },
+            "oos": {
+              "trades": 13,
+              "winRate": 30.8,
+              "profitFactor": 0.33,
+              "avgR": -0.473,
+              "netR": -6.14,
+              "maxDrawdownR": 7.18
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.174,
+              "deltaHi": 0.534
+            },
+            "oos": {
+              "deltaLo": -1.097,
+              "deltaHi": -0.08
+            }
+          },
+          "trainDelta": 0.162,
+          "oosDelta": -0.62,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yatay Kanal",
+          "stats": {
+            "dev": {
+              "trades": 43,
+              "winRate": 39.5,
+              "profitFactor": 1.08,
+              "avgR": 0.05,
+              "netR": 2.14,
+              "maxDrawdownR": 11.06
+            },
+            "crisis": {
+              "trades": 8,
+              "winRate": 37.5,
+              "profitFactor": 0.58,
+              "avgR": -0.27,
+              "netR": -2.16,
+              "maxDrawdownR": 4.1
+            },
+            "oos": {
+              "trades": 5,
+              "winRate": 60,
+              "profitFactor": 1.9,
+              "avgR": 0.373,
+              "netR": 1.86,
+              "maxDrawdownR": 1.03
+            },
+            "all": {
+              "trades": 56,
+              "winRate": 41.1,
+              "profitFactor": 1.05,
+              "avgR": 0.033,
+              "netR": 1.83,
+              "maxDrawdownR": 11.06
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 51,
+              "winRate": 39.2,
+              "profitFactor": 1,
+              "avgR": -0.001,
+              "netR": -0.03,
+              "maxDrawdownR": 11.06
+            },
+            "oos": {
+              "trades": 5,
+              "winRate": 60,
+              "profitFactor": 1.9,
+              "avgR": 0.373,
+              "netR": 1.86,
+              "maxDrawdownR": 1.03
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.569,
+              "deltaHi": 0.324
+            },
+            "oos": {
+              "deltaLo": -1.085,
+              "deltaHi": 1.856
+            }
+          },
+          "trainDelta": -0.121,
+          "oosDelta": 0.266,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Alçalan Kanal",
+          "stats": {
+            "dev": {
+              "trades": 36,
+              "winRate": 38.9,
+              "profitFactor": 0.65,
+              "avgR": -0.215,
+              "netR": -7.75,
+              "maxDrawdownR": 9.04
+            },
+            "crisis": {
+              "trades": 6,
+              "winRate": 50,
+              "profitFactor": 1.36,
+              "avgR": 0.187,
+              "netR": 1.12,
+              "maxDrawdownR": 2.07
+            },
+            "oos": {
+              "trades": 17,
+              "winRate": 58.8,
+              "profitFactor": 1.9,
+              "avgR": 0.338,
+              "netR": 5.74,
+              "maxDrawdownR": 3.08
+            },
+            "all": {
+              "trades": 59,
+              "winRate": 45.8,
+              "profitFactor": 0.97,
+              "avgR": -0.015,
+              "netR": -0.88,
+              "maxDrawdownR": 10.06
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 42,
+              "winRate": 40.5,
+              "profitFactor": 0.74,
+              "avgR": -0.158,
+              "netR": -6.63,
+              "maxDrawdownR": 10.06
+            },
+            "oos": {
+              "trades": 17,
+              "winRate": 58.8,
+              "profitFactor": 1.9,
+              "avgR": 0.338,
+              "netR": 5.74,
+              "maxDrawdownR": 3.08
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.621,
+              "deltaHi": 0.143
+            },
+            "oos": {
+              "deltaLo": -0.474,
+              "deltaHi": 0.923
+            }
+          },
+          "trainDelta": -0.285,
+          "oosDelta": 0.243,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Alçalan Üçgen",
+          "stats": {
+            "dev": {
+              "trades": 27,
+              "winRate": 48.1,
+              "profitFactor": 1.71,
+              "avgR": 0.333,
+              "netR": 8.99,
+              "maxDrawdownR": 3.74
+            },
+            "crisis": {
+              "trades": 6,
+              "winRate": 50,
+              "profitFactor": 1.54,
+              "avgR": 0.279,
+              "netR": 1.68,
+              "maxDrawdownR": 3
+            },
+            "oos": {
+              "trades": 7,
+              "winRate": 28.6,
+              "profitFactor": 0.6,
+              "avgR": -0.297,
+              "netR": -2.08,
+              "maxDrawdownR": 4.17
+            },
+            "all": {
+              "trades": 40,
+              "winRate": 45,
+              "profitFactor": 1.41,
+              "avgR": 0.215,
+              "netR": 8.59,
+              "maxDrawdownR": 7.17
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 33,
+              "winRate": 48.5,
+              "profitFactor": 1.68,
+              "avgR": 0.323,
+              "netR": 10.66,
+              "maxDrawdownR": 3.74
+            },
+            "oos": {
+              "trades": 7,
+              "winRate": 28.6,
+              "profitFactor": 0.6,
+              "avgR": -0.297,
+              "netR": -2.08,
+              "maxDrawdownR": 4.17
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.376,
+              "deltaHi": 0.91
+            },
+            "oos": {
+              "deltaLo": -1.243,
+              "deltaHi": 0.807
+            }
+          },
+          "trainDelta": 0.218,
+          "oosDelta": -0.422,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Alçalan Takoz",
+          "stats": {
+            "dev": {
+              "trades": 22,
+              "winRate": 50,
+              "profitFactor": 1.5,
+              "avgR": 0.235,
+              "netR": 5.18,
+              "maxDrawdownR": 3.77
+            },
+            "crisis": {
+              "trades": 9,
+              "winRate": 55.6,
+              "profitFactor": 2.05,
+              "avgR": 0.392,
+              "netR": 3.53,
+              "maxDrawdownR": 2.03
+            },
+            "oos": {
+              "trades": 11,
+              "winRate": 54.5,
+              "profitFactor": 0.55,
+              "avgR": -0.237,
+              "netR": -2.61,
+              "maxDrawdownR": 3.06
+            },
+            "all": {
+              "trades": 42,
+              "winRate": 52.4,
+              "profitFactor": 1.31,
+              "avgR": 0.145,
+              "netR": 6.1,
+              "maxDrawdownR": 3.77
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 31,
+              "winRate": 51.6,
+              "profitFactor": 1.63,
+              "avgR": 0.281,
+              "netR": 8.71,
+              "maxDrawdownR": 3.77
+            },
+            "oos": {
+              "trades": 11,
+              "winRate": 54.5,
+              "profitFactor": 0.55,
+              "avgR": -0.237,
+              "netR": -2.61,
+              "maxDrawdownR": 3.06
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.355,
+              "deltaHi": 0.674
+            },
+            "oos": {
+              "deltaLo": -0.921,
+              "deltaHi": 0.178
+            }
+          },
+          "trainDelta": 0.174,
+          "oosDelta": -0.367,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Ters OBO (TOBO)",
+          "stats": {
+            "dev": {
+              "trades": 16,
+              "winRate": 43.8,
+              "profitFactor": 0.74,
+              "avgR": -0.165,
+              "netR": -2.63,
+              "maxDrawdownR": 5.62
+            },
+            "crisis": {
+              "trades": 4,
+              "winRate": 25,
+              "profitFactor": 0.57,
+              "avgR": -0.333,
+              "netR": -1.33,
+              "maxDrawdownR": 3.12
+            },
+            "oos": {
+              "trades": 6,
+              "winRate": 33.3,
+              "profitFactor": 1.35,
+              "avgR": 0.241,
+              "netR": 1.45,
+              "maxDrawdownR": 4.13
+            },
+            "all": {
+              "trades": 26,
+              "winRate": 38.5,
+              "profitFactor": 0.85,
+              "avgR": -0.097,
+              "netR": -2.52,
+              "maxDrawdownR": 10.07
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 20,
+              "winRate": 40,
+              "profitFactor": 0.7,
+              "avgR": -0.198,
+              "netR": -3.96,
+              "maxDrawdownR": 7.72
+            },
+            "oos": {
+              "trades": 6,
+              "winRate": 33.3,
+              "profitFactor": 1.35,
+              "avgR": 0.241,
+              "netR": 1.45,
+              "maxDrawdownR": 4.13
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.887,
+              "deltaHi": 0.235
+            },
+            "oos": {
+              "deltaLo": -1.216,
+              "deltaHi": 1.86
+            }
+          },
+          "trainDelta": -0.319,
+          "oosDelta": 0.132,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Üçlü Dip",
+          "stats": {
+            "dev": {
+              "trades": 5,
+              "winRate": 60,
+              "profitFactor": 2.09,
+              "avgR": 0.537,
+              "netR": 2.69,
+              "maxDrawdownR": 1.34
+            },
+            "crisis": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 3.004,
+              "netR": 3,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 4,
+              "winRate": 25,
+              "profitFactor": 0.83,
+              "avgR": -0.201,
+              "netR": -0.81,
+              "maxDrawdownR": 2.56
+            },
+            "all": {
+              "trades": 10,
+              "winRate": 50,
+              "profitFactor": 1.68,
+              "avgR": 0.489,
+              "netR": 4.89,
+              "maxDrawdownR": 2.56
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 6,
+              "winRate": 66.7,
+              "profitFactor": 3.3,
+              "avgR": 0.949,
+              "netR": 5.69,
+              "maxDrawdownR": 1.34
+            },
+            "oos": {
+              "trades": 4,
+              "winRate": 25,
+              "profitFactor": 0.83,
+              "avgR": -0.201,
+              "netR": -0.81,
+              "maxDrawdownR": 2.56
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.865,
+              "deltaHi": 2.704
+            },
+            "oos": {
+              "deltaLo": -2.596,
+              "deltaHi": 3.699
+            }
+          },
+          "trainDelta": 0.841,
+          "oosDelta": -0.319,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Boğa Flaması",
+          "stats": {
+            "dev": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 3.341,
+              "netR": 3.34,
+              "maxDrawdownR": 0
+            },
+            "crisis": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "all": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 3.341,
+              "netR": 3.34,
+              "maxDrawdownR": 0
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 3.341,
+              "netR": 3.34,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": 3.14,
+              "deltaHi": 3.33
+            },
+            "oos": {
+              "deltaLo": null,
+              "deltaHi": null
+            }
+          },
+          "trainDelta": 3.231,
+          "oosDelta": null,
+          "verdict": "yetersiz örnek"
+        }
+      ]
+    },
+    {
+      "id": "pattern_base",
+      "variantId": "add_base",
+      "field": "pattern",
+      "title": "Formasyon türü — yalın formasyon kırılımı",
+      "rows": [
+        {
+          "key": "Alçalan Takoz",
+          "stats": {
+            "dev": {
+              "trades": 397,
+              "winRate": 40.1,
+              "profitFactor": 1.3,
+              "avgR": 0.194,
+              "netR": 76.84,
+              "maxDrawdownR": 41.38
+            },
+            "crisis": {
+              "trades": 179,
+              "winRate": 44.1,
+              "profitFactor": 1.4,
+              "avgR": 0.232,
+              "netR": 41.55,
+              "maxDrawdownR": 21.46
+            },
+            "oos": {
+              "trades": 240,
+              "winRate": 34.6,
+              "profitFactor": 1.09,
+              "avgR": 0.065,
+              "netR": 15.54,
+              "maxDrawdownR": 36.84
+            },
+            "all": {
+              "trades": 816,
+              "winRate": 39.3,
+              "profitFactor": 1.25,
+              "avgR": 0.164,
+              "netR": 133.93,
+              "maxDrawdownR": 41.38
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 576,
+              "winRate": 41.3,
+              "profitFactor": 1.33,
+              "avgR": 0.206,
+              "netR": 118.39,
+              "maxDrawdownR": 41.38
+            },
+            "oos": {
+              "trades": 240,
+              "winRate": 34.6,
+              "profitFactor": 1.09,
+              "avgR": 0.065,
+              "netR": 15.54,
+              "maxDrawdownR": 36.84
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.709,
+              "deltaHi": 0.149
+            },
+            "oos": {
+              "deltaLo": -0.428,
+              "deltaHi": 0.138
+            }
+          },
+          "trainDelta": -0.183,
+          "oosDelta": -0.145,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "İkili Dip (W)",
+          "stats": {
+            "dev": {
+              "trades": 433,
+              "winRate": 49,
+              "profitFactor": 1.38,
+              "avgR": 0.211,
+              "netR": 91.52,
+              "maxDrawdownR": 24.91
+            },
+            "crisis": {
+              "trades": 125,
+              "winRate": 46.4,
+              "profitFactor": 1.2,
+              "avgR": 0.115,
+              "netR": 14.44,
+              "maxDrawdownR": 13.73
+            },
+            "oos": {
+              "trades": 163,
+              "winRate": 47.9,
+              "profitFactor": 1.52,
+              "avgR": 0.297,
+              "netR": 48.38,
+              "maxDrawdownR": 12.1
+            },
+            "all": {
+              "trades": 721,
+              "winRate": 48.3,
+              "profitFactor": 1.38,
+              "avgR": 0.214,
+              "netR": 154.34,
+              "maxDrawdownR": 24.91
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 558,
+              "winRate": 48.4,
+              "profitFactor": 1.34,
+              "avgR": 0.19,
+              "netR": 105.96,
+              "maxDrawdownR": 24.91
+            },
+            "oos": {
+              "trades": 163,
+              "winRate": 47.9,
+              "profitFactor": 1.52,
+              "avgR": 0.297,
+              "netR": 48.38,
+              "maxDrawdownR": 12.1
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.732,
+              "deltaHi": 0.143
+            },
+            "oos": {
+              "deltaLo": -0.223,
+              "deltaHi": 0.496
+            }
+          },
+          "trainDelta": -0.2,
+          "oosDelta": 0.126,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Alçalan Kanal",
+          "stats": {
+            "dev": {
+              "trades": 364,
+              "winRate": 44.8,
+              "profitFactor": 1.34,
+              "avgR": 0.203,
+              "netR": 73.86,
+              "maxDrawdownR": 38.96
+            },
+            "crisis": {
+              "trades": 155,
+              "winRate": 38.1,
+              "profitFactor": 1.05,
+              "avgR": 0.036,
+              "netR": 5.64,
+              "maxDrawdownR": 42.42
+            },
+            "oos": {
+              "trades": 165,
+              "winRate": 40,
+              "profitFactor": 1.22,
+              "avgR": 0.141,
+              "netR": 23.25,
+              "maxDrawdownR": 21.19
+            },
+            "all": {
+              "trades": 684,
+              "winRate": 42.1,
+              "profitFactor": 1.24,
+              "avgR": 0.15,
+              "netR": 102.75,
+              "maxDrawdownR": 42.42
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 519,
+              "winRate": 42.8,
+              "profitFactor": 1.25,
+              "avgR": 0.153,
+              "netR": 79.5,
+              "maxDrawdownR": 42.42
+            },
+            "oos": {
+              "trades": 165,
+              "winRate": 40,
+              "profitFactor": 1.22,
+              "avgR": 0.141,
+              "netR": 23.25,
+              "maxDrawdownR": 21.19
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.755,
+              "deltaHi": 0.095
+            },
+            "oos": {
+              "deltaLo": -0.337,
+              "deltaHi": 0.265
+            }
+          },
+          "trainDelta": -0.239,
+          "oosDelta": -0.05,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Simetrik Üçgen",
+          "stats": {
+            "dev": {
+              "trades": 331,
+              "winRate": 43.8,
+              "profitFactor": 1.36,
+              "avgR": 0.218,
+              "netR": 72.1,
+              "maxDrawdownR": 22.26
+            },
+            "crisis": {
+              "trades": 152,
+              "winRate": 42.8,
+              "profitFactor": 0.93,
+              "avgR": -0.039,
+              "netR": -5.86,
+              "maxDrawdownR": 19.45
+            },
+            "oos": {
+              "trades": 164,
+              "winRate": 37.8,
+              "profitFactor": 1.7,
+              "avgR": 0.461,
+              "netR": 75.66,
+              "maxDrawdownR": 15.43
+            },
+            "all": {
+              "trades": 647,
+              "winRate": 42,
+              "profitFactor": 1.36,
+              "avgR": 0.219,
+              "netR": 141.9,
+              "maxDrawdownR": 27.13
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 483,
+              "winRate": 43.5,
+              "profitFactor": 1.23,
+              "avgR": 0.137,
+              "netR": 66.24,
+              "maxDrawdownR": 22.26
+            },
+            "oos": {
+              "trades": 164,
+              "winRate": 37.8,
+              "profitFactor": 1.7,
+              "avgR": 0.461,
+              "netR": 75.66,
+              "maxDrawdownR": 15.43
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.773,
+              "deltaHi": 0.081
+            },
+            "oos": {
+              "deltaLo": -0.118,
+              "deltaHi": 0.805
+            }
+          },
+          "trainDelta": -0.255,
+          "oosDelta": 0.312,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yükselen Üçgen",
+          "stats": {
+            "dev": {
+              "trades": 389,
+              "winRate": 46,
+              "profitFactor": 1.51,
+              "avgR": 0.298,
+              "netR": 116.06,
+              "maxDrawdownR": 30.9
+            },
+            "crisis": {
+              "trades": 87,
+              "winRate": 40.2,
+              "profitFactor": 0.89,
+              "avgR": -0.071,
+              "netR": -6.21,
+              "maxDrawdownR": 13.58
+            },
+            "oos": {
+              "trades": 132,
+              "winRate": 43.9,
+              "profitFactor": 1.38,
+              "avgR": 0.231,
+              "netR": 30.48,
+              "maxDrawdownR": 13.66
+            },
+            "all": {
+              "trades": 608,
+              "winRate": 44.7,
+              "profitFactor": 1.39,
+              "avgR": 0.231,
+              "netR": 140.33,
+              "maxDrawdownR": 33.59
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 476,
+              "winRate": 45,
+              "profitFactor": 1.39,
+              "avgR": 0.231,
+              "netR": 109.85,
+              "maxDrawdownR": 33.32
+            },
+            "oos": {
+              "trades": 132,
+              "winRate": 43.9,
+              "profitFactor": 1.38,
+              "avgR": 0.231,
+              "netR": 30.48,
+              "maxDrawdownR": 13.66
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.67,
+              "deltaHi": 0.187
+            },
+            "oos": {
+              "deltaLo": -0.334,
+              "deltaHi": 0.438
+            }
+          },
+          "trainDelta": -0.15,
+          "oosDelta": 0.05,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Alçalan Üçgen",
+          "stats": {
+            "dev": {
+              "trades": 288,
+              "winRate": 43.8,
+              "profitFactor": 1.64,
+              "avgR": 0.389,
+              "netR": 111.98,
+              "maxDrawdownR": 20.95
+            },
+            "crisis": {
+              "trades": 80,
+              "winRate": 41.3,
+              "profitFactor": 1.04,
+              "avgR": 0.025,
+              "netR": 2.04,
+              "maxDrawdownR": 22.58
+            },
+            "oos": {
+              "trades": 121,
+              "winRate": 43.8,
+              "profitFactor": 1.62,
+              "avgR": 0.376,
+              "netR": 45.47,
+              "maxDrawdownR": 11.15
+            },
+            "all": {
+              "trades": 489,
+              "winRate": 43.4,
+              "profitFactor": 1.53,
+              "avgR": 0.326,
+              "netR": 159.48,
+              "maxDrawdownR": 30.35
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 368,
+              "winRate": 43.2,
+              "profitFactor": 1.5,
+              "avgR": 0.31,
+              "netR": 114.01,
+              "maxDrawdownR": 22.58
+            },
+            "oos": {
+              "trades": 121,
+              "winRate": 43.8,
+              "profitFactor": 1.62,
+              "avgR": 0.376,
+              "netR": 45.47,
+              "maxDrawdownR": 11.15
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.599,
+              "deltaHi": 0.327
+            },
+            "oos": {
+              "deltaLo": -0.184,
+              "deltaHi": 0.689
+            }
+          },
+          "trainDelta": -0.06,
+          "oosDelta": 0.208,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yükselen Takoz",
+          "stats": {
+            "dev": {
+              "trades": 280,
+              "winRate": 43.2,
+              "profitFactor": 6.3,
+              "avgR": 3.268,
+              "netR": 915,
+              "maxDrawdownR": 21.45
+            },
+            "crisis": {
+              "trades": 85,
+              "winRate": 35.3,
+              "profitFactor": 1.11,
+              "avgR": 0.076,
+              "netR": 6.44,
+              "maxDrawdownR": 13.05
+            },
+            "oos": {
+              "trades": 127,
+              "winRate": 41.7,
+              "profitFactor": 1.18,
+              "avgR": 0.11,
+              "netR": 13.95,
+              "maxDrawdownR": 18.23
+            },
+            "all": {
+              "trades": 492,
+              "winRate": 41.5,
+              "profitFactor": 4.06,
+              "avgR": 1.901,
+              "netR": 935.39,
+              "maxDrawdownR": 21.45
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 365,
+              "winRate": 41.4,
+              "profitFactor": 5.03,
+              "avgR": 2.524,
+              "netR": 921.44,
+              "maxDrawdownR": 21.45
+            },
+            "oos": {
+              "trades": 127,
+              "winRate": 41.7,
+              "profitFactor": 1.18,
+              "avgR": 0.11,
+              "netR": 13.95,
+              "maxDrawdownR": 18.23
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.114,
+              "deltaHi": 7.25
+            },
+            "oos": {
+              "deltaLo": -0.406,
+              "deltaHi": 0.265
+            }
+          },
+          "trainDelta": 2.352,
+          "oosDelta": -0.083,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Fincan & Kulp",
+          "stats": {
+            "dev": {
+              "trades": 208,
+              "winRate": 41.8,
+              "profitFactor": 1.19,
+              "avgR": 0.117,
+              "netR": 24.34,
+              "maxDrawdownR": 18.86
+            },
+            "crisis": {
+              "trades": 42,
+              "winRate": 28.6,
+              "profitFactor": 0.48,
+              "avgR": -0.396,
+              "netR": -16.65,
+              "maxDrawdownR": 17.27
+            },
+            "oos": {
+              "trades": 52,
+              "winRate": 34.6,
+              "profitFactor": 1.1,
+              "avgR": 0.065,
+              "netR": 3.4,
+              "maxDrawdownR": 9.06
+            },
+            "all": {
+              "trades": 302,
+              "winRate": 38.7,
+              "profitFactor": 1.06,
+              "avgR": 0.037,
+              "netR": 11.09,
+              "maxDrawdownR": 27.82
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 250,
+              "winRate": 39.6,
+              "profitFactor": 1.05,
+              "avgR": 0.031,
+              "netR": 7.69,
+              "maxDrawdownR": 25.34
+            },
+            "oos": {
+              "trades": 52,
+              "winRate": 34.6,
+              "profitFactor": 1.1,
+              "avgR": 0.065,
+              "netR": 3.4,
+              "maxDrawdownR": 9.06
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.876,
+              "deltaHi": 0.014
+            },
+            "oos": {
+              "deltaLo": -0.63,
+              "deltaHi": 0.448
+            }
+          },
+          "trainDelta": -0.354,
+          "oosDelta": -0.125,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yükselen Kanal",
+          "stats": {
+            "dev": {
+              "trades": 190,
+              "winRate": 40.5,
+              "profitFactor": 1.11,
+              "avgR": 0.072,
+              "netR": 13.74,
+              "maxDrawdownR": 14.11
+            },
+            "crisis": {
+              "trades": 55,
+              "winRate": 34.5,
+              "profitFactor": 1.39,
+              "avgR": 0.266,
+              "netR": 14.62,
+              "maxDrawdownR": 11.24
+            },
+            "oos": {
+              "trades": 61,
+              "winRate": 44.3,
+              "profitFactor": 1.21,
+              "avgR": 0.127,
+              "netR": 7.77,
+              "maxDrawdownR": 12.49
+            },
+            "all": {
+              "trades": 306,
+              "winRate": 40.2,
+              "profitFactor": 1.18,
+              "avgR": 0.118,
+              "netR": 36.13,
+              "maxDrawdownR": 25.35
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 245,
+              "winRate": 39.2,
+              "profitFactor": 1.18,
+              "avgR": 0.116,
+              "netR": 28.36,
+              "maxDrawdownR": 25.35
+            },
+            "oos": {
+              "trades": 61,
+              "winRate": 44.3,
+              "profitFactor": 1.21,
+              "avgR": 0.127,
+              "netR": 7.77,
+              "maxDrawdownR": 12.49
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.741,
+              "deltaHi": 0.143
+            },
+            "oos": {
+              "deltaLo": -0.554,
+              "deltaHi": 0.505
+            }
+          },
+          "trainDelta": -0.263,
+          "oosDelta": -0.061,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Yatay Kanal",
+          "stats": {
+            "dev": {
+              "trades": 207,
+              "winRate": 44,
+              "profitFactor": 1.1,
+              "avgR": 0.06,
+              "netR": 12.41,
+              "maxDrawdownR": 31.73
+            },
+            "crisis": {
+              "trades": 34,
+              "winRate": 50,
+              "profitFactor": 1.81,
+              "avgR": 0.43,
+              "netR": 14.61,
+              "maxDrawdownR": 5.19
+            },
+            "oos": {
+              "trades": 46,
+              "winRate": 28.3,
+              "profitFactor": 0.57,
+              "avgR": -0.362,
+              "netR": -16.63,
+              "maxDrawdownR": 18.53
+            },
+            "all": {
+              "trades": 287,
+              "winRate": 42.2,
+              "profitFactor": 1.06,
+              "avgR": 0.036,
+              "netR": 10.39,
+              "maxDrawdownR": 31.73
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 241,
+              "winRate": 44.8,
+              "profitFactor": 1.19,
+              "avgR": 0.112,
+              "netR": 27.02,
+              "maxDrawdownR": 31.73
+            },
+            "oos": {
+              "trades": 46,
+              "winRate": 28.3,
+              "profitFactor": 0.57,
+              "avgR": -0.362,
+              "netR": -16.63,
+              "maxDrawdownR": 18.53
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.775,
+              "deltaHi": 0.112
+            },
+            "oos": {
+              "deltaLo": -1.021,
+              "deltaHi": -0.044
+            }
+          },
+          "trainDelta": -0.267,
+          "oosDelta": -0.565,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Genişleyen Takoz (Megafon)",
+          "stats": {
+            "dev": {
+              "trades": 125,
+              "winRate": 45.6,
+              "profitFactor": 1.42,
+              "avgR": 0.235,
+              "netR": 29.41,
+              "maxDrawdownR": 12.75
+            },
+            "crisis": {
+              "trades": 53,
+              "winRate": 30.2,
+              "profitFactor": 0.49,
+              "avgR": -0.377,
+              "netR": -19.98,
+              "maxDrawdownR": 23.54
+            },
+            "oos": {
+              "trades": 76,
+              "winRate": 47.4,
+              "profitFactor": 1.46,
+              "avgR": 0.262,
+              "netR": 19.93,
+              "maxDrawdownR": 12.06
+            },
+            "all": {
+              "trades": 254,
+              "winRate": 42.9,
+              "profitFactor": 1.19,
+              "avgR": 0.116,
+              "netR": 29.36,
+              "maxDrawdownR": 29.09
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 178,
+              "winRate": 41,
+              "profitFactor": 1.09,
+              "avgR": 0.053,
+              "netR": 9.43,
+              "maxDrawdownR": 23.54
+            },
+            "oos": {
+              "trades": 76,
+              "winRate": 47.4,
+              "profitFactor": 1.46,
+              "avgR": 0.262,
+              "netR": 19.93,
+              "maxDrawdownR": 12.06
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.802,
+              "deltaHi": 0.033
+            },
+            "oos": {
+              "deltaLo": -0.374,
+              "deltaHi": 0.543
+            }
+          },
+          "trainDelta": -0.325,
+          "oosDelta": 0.081,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Ters OBO (TOBO)",
+          "stats": {
+            "dev": {
+              "trades": 100,
+              "winRate": 43,
+              "profitFactor": 1.56,
+              "avgR": 0.337,
+              "netR": 33.7,
+              "maxDrawdownR": 14.89
+            },
+            "crisis": {
+              "trades": 27,
+              "winRate": 29.6,
+              "profitFactor": 0.68,
+              "avgR": -0.227,
+              "netR": -6.13,
+              "maxDrawdownR": 11.71
+            },
+            "oos": {
+              "trades": 50,
+              "winRate": 40,
+              "profitFactor": 1.03,
+              "avgR": 0.016,
+              "netR": 0.81,
+              "maxDrawdownR": 9.83
+            },
+            "all": {
+              "trades": 177,
+              "winRate": 40.1,
+              "profitFactor": 1.26,
+              "avgR": 0.16,
+              "netR": 28.37,
+              "maxDrawdownR": 21.17
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 127,
+              "winRate": 40.2,
+              "profitFactor": 1.35,
+              "avgR": 0.217,
+              "netR": 27.57,
+              "maxDrawdownR": 15.65
+            },
+            "oos": {
+              "trades": 50,
+              "winRate": 40,
+              "profitFactor": 1.03,
+              "avgR": 0.016,
+              "netR": 0.81,
+              "maxDrawdownR": 9.83
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.705,
+              "deltaHi": 0.322
+            },
+            "oos": {
+              "deltaLo": -0.598,
+              "deltaHi": 0.247
+            }
+          },
+          "trainDelta": -0.152,
+          "oosDelta": -0.176,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Üçlü Dip",
+          "stats": {
+            "dev": {
+              "trades": 56,
+              "winRate": 51.8,
+              "profitFactor": 1.28,
+              "avgR": 0.148,
+              "netR": 8.31,
+              "maxDrawdownR": 6.85
+            },
+            "crisis": {
+              "trades": 15,
+              "winRate": 46.7,
+              "profitFactor": 1.51,
+              "avgR": 0.27,
+              "netR": 4.04,
+              "maxDrawdownR": 3.38
+            },
+            "oos": {
+              "trades": 18,
+              "winRate": 55.6,
+              "profitFactor": 0.78,
+              "avgR": -0.104,
+              "netR": -1.87,
+              "maxDrawdownR": 5.88
+            },
+            "all": {
+              "trades": 89,
+              "winRate": 51.7,
+              "profitFactor": 1.23,
+              "avgR": 0.118,
+              "netR": 10.49,
+              "maxDrawdownR": 6.85
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 71,
+              "winRate": 50.7,
+              "profitFactor": 1.33,
+              "avgR": 0.174,
+              "netR": 12.35,
+              "maxDrawdownR": 6.85
+            },
+            "oos": {
+              "trades": 18,
+              "winRate": 55.6,
+              "profitFactor": 0.78,
+              "avgR": -0.104,
+              "netR": -1.87,
+              "maxDrawdownR": 5.88
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.743,
+              "deltaHi": 0.356
+            },
+            "oos": {
+              "deltaLo": -0.817,
+              "deltaHi": 0.357
+            }
+          },
+          "trainDelta": -0.194,
+          "oosDelta": -0.293,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Boğa Flaması",
+          "stats": {
+            "dev": {
+              "trades": 4,
+              "winRate": 75,
+              "profitFactor": 5.44,
+              "avgR": 1.14,
+              "netR": 4.56,
+              "maxDrawdownR": 1.03
+            },
+            "crisis": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.29,
+              "netR": -1.29,
+              "maxDrawdownR": 1.29
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.44,
+              "netR": 0.44,
+              "maxDrawdownR": 0
+            },
+            "all": {
+              "trades": 6,
+              "winRate": 66.7,
+              "profitFactor": 2.6,
+              "avgR": 0.618,
+              "netR": 3.71,
+              "maxDrawdownR": 2.32
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 5,
+              "winRate": 60,
+              "profitFactor": 2.41,
+              "avgR": 0.654,
+              "netR": 3.27,
+              "maxDrawdownR": 2.32
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.44,
+              "netR": 0.44,
+              "maxDrawdownR": 0
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.386,
+              "deltaHi": 2.274
+            },
+            "oos": {
+              "deltaLo": 0.144,
+              "deltaHi": 0.352
+            }
+          },
+          "trainDelta": 0.29,
+          "oosDelta": 0.255,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Boğa Bayrağı",
+          "stats": {
+            "dev": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 1.233,
+              "netR": 1.23,
+              "maxDrawdownR": 0
+            },
+            "crisis": {
+              "trades": 3,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.03,
+              "netR": -3.09,
+              "maxDrawdownR": 3.09
+            },
+            "oos": {
+              "trades": 2,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.781,
+              "netR": -3.56,
+              "maxDrawdownR": 3.56
+            },
+            "all": {
+              "trades": 6,
+              "winRate": 16.7,
+              "profitFactor": 0.19,
+              "avgR": -0.903,
+              "netR": -5.42,
+              "maxDrawdownR": 6.65
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 4,
+              "winRate": 25,
+              "profitFactor": 0.4,
+              "avgR": -0.464,
+              "netR": -1.86,
+              "maxDrawdownR": 3.09
+            },
+            "oos": {
+              "trades": 2,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.781,
+              "netR": -3.56,
+              "maxDrawdownR": 3.56
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.741,
+              "deltaHi": 0.651
+            },
+            "oos": {
+              "deltaLo": -2.806,
+              "deltaHi": -1.14
+            }
+          },
+          "trainDelta": -0.83,
+          "oosDelta": -1.97,
+          "verdict": "yetersiz örnek"
+        }
+      ]
+    },
+    {
+      "id": "candle_full",
+      "variantId": "full",
+      "field": "candle",
+      "title": "Kırılım mumu türü — tam sistem (canlı radar)",
+      "rows": [
+        {
+          "key": "Boğa Marubozu",
+          "stats": {
+            "dev": {
+              "trades": 267,
+              "winRate": 50.6,
+              "profitFactor": 1.48,
+              "avgR": 0.244,
+              "netR": 65.25,
+              "maxDrawdownR": 18.19
+            },
+            "crisis": {
+              "trades": 60,
+              "winRate": 40,
+              "profitFactor": 0.65,
+              "avgR": -0.215,
+              "netR": -12.92,
+              "maxDrawdownR": 18.32
+            },
+            "oos": {
+              "trades": 101,
+              "winRate": 49.5,
+              "profitFactor": 1.17,
+              "avgR": 0.09,
+              "netR": 9.07,
+              "maxDrawdownR": 9.04
+            },
+            "all": {
+              "trades": 428,
+              "winRate": 48.8,
+              "profitFactor": 1.27,
+              "avgR": 0.143,
+              "netR": 61.4,
+              "maxDrawdownR": 18.32
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 327,
+              "winRate": 48.6,
+              "profitFactor": 1.3,
+              "avgR": 0.16,
+              "netR": 52.33,
+              "maxDrawdownR": 18.32
+            },
+            "oos": {
+              "trades": 101,
+              "winRate": 49.5,
+              "profitFactor": 1.17,
+              "avgR": 0.09,
+              "netR": 9.07,
+              "maxDrawdownR": 9.04
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.158,
+              "deltaHi": 0.313
+            },
+            "oos": {
+              "deltaLo": -0.451,
+              "deltaHi": 0.336
+            }
+          },
+          "trainDelta": 0.075,
+          "oosDelta": -0.04,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Kırılım Kapanışı (Boğa)",
+          "stats": {
+            "dev": {
+              "trades": 275,
+              "winRate": 49.1,
+              "profitFactor": 1.19,
+              "avgR": 0.102,
+              "netR": 28.05,
+              "maxDrawdownR": 21.19
+            },
+            "crisis": {
+              "trades": 48,
+              "winRate": 41.7,
+              "profitFactor": 0.63,
+              "avgR": -0.216,
+              "netR": -10.39,
+              "maxDrawdownR": 13.32
+            },
+            "oos": {
+              "trades": 77,
+              "winRate": 59.7,
+              "profitFactor": 1.48,
+              "avgR": 0.209,
+              "netR": 16.1,
+              "maxDrawdownR": 5.48
+            },
+            "all": {
+              "trades": 400,
+              "winRate": 50.2,
+              "profitFactor": 1.16,
+              "avgR": 0.084,
+              "netR": 33.77,
+              "maxDrawdownR": 22.81
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 323,
+              "winRate": 48,
+              "profitFactor": 1.1,
+              "avgR": 0.055,
+              "netR": 17.67,
+              "maxDrawdownR": 22.08
+            },
+            "oos": {
+              "trades": 77,
+              "winRate": 59.7,
+              "profitFactor": 1.48,
+              "avgR": 0.209,
+              "netR": 16.1,
+              "maxDrawdownR": 5.48
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.332,
+              "deltaHi": 0.127
+            },
+            "oos": {
+              "deltaLo": -0.26,
+              "deltaHi": 0.543
+            }
+          },
+          "trainDelta": -0.094,
+          "oosDelta": 0.145,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Boğa Yutan (Engulfing)",
+          "stats": {
+            "dev": {
+              "trades": 98,
+              "winRate": 46.9,
+              "profitFactor": 1.19,
+              "avgR": 0.099,
+              "netR": 9.75,
+              "maxDrawdownR": 14.69
+            },
+            "crisis": {
+              "trades": 19,
+              "winRate": 36.8,
+              "profitFactor": 0.59,
+              "avgR": -0.286,
+              "netR": -5.44,
+              "maxDrawdownR": 6.19
+            },
+            "oos": {
+              "trades": 21,
+              "winRate": 33.3,
+              "profitFactor": 0.74,
+              "avgR": -0.182,
+              "netR": -3.83,
+              "maxDrawdownR": 8.64
+            },
+            "all": {
+              "trades": 138,
+              "winRate": 43.5,
+              "profitFactor": 1.01,
+              "avgR": 0.003,
+              "netR": 0.48,
+              "maxDrawdownR": 14.69
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 117,
+              "winRate": 45.3,
+              "profitFactor": 1.07,
+              "avgR": 0.037,
+              "netR": 4.31,
+              "maxDrawdownR": 14.69
+            },
+            "oos": {
+              "trades": 21,
+              "winRate": 33.3,
+              "profitFactor": 0.74,
+              "avgR": -0.182,
+              "netR": -3.83,
+              "maxDrawdownR": 8.64
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.381,
+              "deltaHi": 0.244
+            },
+            "oos": {
+              "deltaLo": -0.973,
+              "deltaHi": 0.428
+            }
+          },
+          "trainDelta": -0.089,
+          "oosDelta": -0.324,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Üç Beyaz Asker",
+          "stats": {
+            "dev": {
+              "trades": 39,
+              "winRate": 51.3,
+              "profitFactor": 1.95,
+              "avgR": 0.481,
+              "netR": 18.75,
+              "maxDrawdownR": 7.43
+            },
+            "crisis": {
+              "trades": 8,
+              "winRate": 50,
+              "profitFactor": 1.14,
+              "avgR": 0.068,
+              "netR": 0.54,
+              "maxDrawdownR": 2.06
+            },
+            "oos": {
+              "trades": 12,
+              "winRate": 41.7,
+              "profitFactor": 1.3,
+              "avgR": 0.177,
+              "netR": 2.12,
+              "maxDrawdownR": 4.02
+            },
+            "all": {
+              "trades": 59,
+              "winRate": 49.2,
+              "profitFactor": 1.7,
+              "avgR": 0.363,
+              "netR": 21.42,
+              "maxDrawdownR": 9.23
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 47,
+              "winRate": 51.1,
+              "profitFactor": 1.82,
+              "avgR": 0.411,
+              "netR": 19.29,
+              "maxDrawdownR": 7.43
+            },
+            "oos": {
+              "trades": 12,
+              "winRate": 41.7,
+              "profitFactor": 1.3,
+              "avgR": 0.177,
+              "netR": 2.12,
+              "maxDrawdownR": 4.02
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.271,
+              "deltaHi": 1.002
+            },
+            "oos": {
+              "deltaLo": -0.855,
+              "deltaHi": 1.096
+            }
+          },
+          "trainDelta": 0.314,
+          "oosDelta": 0.068,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Üç İçten Yukarı",
+          "stats": {
+            "dev": {
+              "trades": 17,
+              "winRate": 70.6,
+              "profitFactor": 3.06,
+              "avgR": 0.626,
+              "netR": 10.64,
+              "maxDrawdownR": 2.05
+            },
+            "crisis": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 8,
+              "winRate": 37.5,
+              "profitFactor": 1,
+              "avgR": -0.002,
+              "netR": -0.02,
+              "maxDrawdownR": 4.13
+            },
+            "all": {
+              "trades": 25,
+              "winRate": 60,
+              "profitFactor": 2.03,
+              "avgR": 0.425,
+              "netR": 10.62,
+              "maxDrawdownR": 4.13
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 17,
+              "winRate": 70.6,
+              "profitFactor": 3.06,
+              "avgR": 0.626,
+              "netR": 10.64,
+              "maxDrawdownR": 2.05
+            },
+            "oos": {
+              "trades": 8,
+              "winRate": 37.5,
+              "profitFactor": 1,
+              "avgR": -0.002,
+              "netR": -0.02,
+              "maxDrawdownR": 4.13
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.118,
+              "deltaHi": 1.135
+            },
+            "oos": {
+              "deltaLo": -1.101,
+              "deltaHi": 0.736
+            }
+          },
+          "trainDelta": 0.523,
+          "oosDelta": -0.119,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Sabah Yıldızı (Morning Star)",
+          "stats": {
+            "dev": {
+              "trades": 8,
+              "winRate": 75,
+              "profitFactor": 1.37,
+              "avgR": 0.095,
+              "netR": 0.76,
+              "maxDrawdownR": 1.04
+            },
+            "crisis": {
+              "trades": 2,
+              "winRate": 50,
+              "profitFactor": 0.14,
+              "avgR": -0.448,
+              "netR": -0.9,
+              "maxDrawdownR": 1.05
+            },
+            "oos": {
+              "trades": 3,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.429,
+              "netR": 1.29,
+              "maxDrawdownR": 0
+            },
+            "all": {
+              "trades": 13,
+              "winRate": 76.9,
+              "profitFactor": 1.37,
+              "avgR": 0.089,
+              "netR": 1.15,
+              "maxDrawdownR": 1.93
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 10,
+              "winRate": 70,
+              "profitFactor": 0.96,
+              "avgR": -0.013,
+              "netR": -0.13,
+              "maxDrawdownR": 1.93
+            },
+            "oos": {
+              "trades": 3,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.429,
+              "netR": 1.29,
+              "maxDrawdownR": 0
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.607,
+              "deltaHi": 0.323
+            },
+            "oos": {
+              "deltaLo": 0.011,
+              "deltaHi": 0.568
+            }
+          },
+          "trainDelta": -0.128,
+          "oosDelta": 0.321,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Boğa Kicker",
+          "stats": {
+            "dev": {
+              "trades": 7,
+              "winRate": 57.1,
+              "profitFactor": 0.48,
+              "avgR": -0.232,
+              "netR": -1.62,
+              "maxDrawdownR": 3.1
+            },
+            "crisis": {
+              "trades": 3,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.09,
+              "netR": -3.27,
+              "maxDrawdownR": 3.27
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.6,
+              "netR": 0.6,
+              "maxDrawdownR": 0
+            },
+            "all": {
+              "trades": 11,
+              "winRate": 45.5,
+              "profitFactor": 0.33,
+              "avgR": -0.39,
+              "netR": -4.29,
+              "maxDrawdownR": 4.89
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 10,
+              "winRate": 40,
+              "profitFactor": 0.23,
+              "avgR": -0.489,
+              "netR": -4.89,
+              "maxDrawdownR": 4.89
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.6,
+              "netR": 0.6,
+              "maxDrawdownR": 0
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.031,
+              "deltaHi": -0.149
+            },
+            "oos": {
+              "deltaLo": 0.27,
+              "deltaHi": 0.628
+            }
+          },
+          "trainDelta": -0.609,
+          "oosDelta": 0.49,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Boğa Fakey (Inside Bar Tuzağı)",
+          "stats": {
+            "dev": {
+              "trades": 6,
+              "winRate": 50,
+              "profitFactor": 0.87,
+              "avgR": -0.066,
+              "netR": -0.4,
+              "maxDrawdownR": 2.07
+            },
+            "crisis": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 3,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 1.359,
+              "netR": 4.08,
+              "maxDrawdownR": 0
+            },
+            "all": {
+              "trades": 9,
+              "winRate": 66.7,
+              "profitFactor": 2.17,
+              "avgR": 0.409,
+              "netR": 3.68,
+              "maxDrawdownR": 2.07
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 6,
+              "winRate": 50,
+              "profitFactor": 0.87,
+              "avgR": -0.066,
+              "netR": -0.4,
+              "maxDrawdownR": 2.07
+            },
+            "oos": {
+              "trades": 3,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 1.359,
+              "netR": 4.08,
+              "maxDrawdownR": 0
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.158,
+              "deltaHi": 0.301
+            },
+            "oos": {
+              "deltaLo": -0.009,
+              "deltaHi": 2.944
+            }
+          },
+          "trainDelta": -0.181,
+          "oosDelta": 1.263,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Cımbız Dip (Tweezer)",
+          "stats": {
+            "dev": {
+              "trades": 3,
+              "winRate": 66.7,
+              "profitFactor": 0.91,
+              "avgR": -0.062,
+              "netR": -0.19,
+              "maxDrawdownR": 2.14
+            },
+            "crisis": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 2,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.023,
+              "netR": -2.05,
+              "maxDrawdownR": 2.05
+            },
+            "all": {
+              "trades": 5,
+              "winRate": 40,
+              "profitFactor": 0.47,
+              "avgR": -0.447,
+              "netR": -2.23,
+              "maxDrawdownR": 2.23
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 3,
+              "winRate": 66.7,
+              "profitFactor": 0.91,
+              "avgR": -0.062,
+              "netR": -0.19,
+              "maxDrawdownR": 2.14
+            },
+            "oos": {
+              "trades": 2,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.023,
+              "netR": -2.05,
+              "maxDrawdownR": 2.05
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -2.268,
+              "deltaHi": 1.484
+            },
+            "oos": {
+              "deltaLo": -1.337,
+              "deltaHi": -0.969
+            }
+          },
+          "trainDelta": -0.176,
+          "oosDelta": -1.146,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Çekiç / Pin Bar (Boğa)",
+          "stats": {
+            "dev": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "crisis": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.072,
+              "netR": -1.07,
+              "maxDrawdownR": 1.07
+            },
+            "oos": {
+              "trades": 2,
+              "winRate": 50,
+              "profitFactor": 2.03,
+              "avgR": 0.59,
+              "netR": 1.18,
+              "maxDrawdownR": 1.15
+            },
+            "all": {
+              "trades": 3,
+              "winRate": 33.3,
+              "profitFactor": 1.05,
+              "avgR": 0.036,
+              "netR": 0.11,
+              "maxDrawdownR": 2.22
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.072,
+              "netR": -1.07,
+              "maxDrawdownR": 1.07
+            },
+            "oos": {
+              "trades": 2,
+              "winRate": 50,
+              "profitFactor": 2.03,
+              "avgR": 0.59,
+              "netR": 1.18,
+              "maxDrawdownR": 1.15
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.28,
+              "deltaHi": -1.088
+            },
+            "oos": {
+              "deltaLo": -1.348,
+              "deltaHi": 2.328
+            }
+          },
+          "trainDelta": -1.187,
+          "oosDelta": 0.481,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Delen Mum (Piercing Line)",
+          "stats": {
+            "dev": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "crisis": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -2.561,
+              "netR": -2.56,
+              "maxDrawdownR": 2.56
+            },
+            "all": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -2.561,
+              "netR": -2.56,
+              "maxDrawdownR": 2.56
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -2.561,
+              "netR": -2.56,
+              "maxDrawdownR": 2.56
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": null,
+              "deltaHi": null
+            },
+            "oos": {
+              "deltaLo": -2.879,
+              "deltaHi": -2.526
+            }
+          },
+          "trainDelta": null,
+          "oosDelta": -2.685,
+          "verdict": "yetersiz örnek"
+        }
+      ]
+    },
+    {
+      "id": "candle_base",
+      "variantId": "add_base",
+      "field": "candle",
+      "title": "Kırılım mumu türü — yalın formasyon kırılımı",
+      "rows": [
+        {
+          "key": "Kırılım Kapanışı (Boğa)",
+          "stats": {
+            "dev": {
+              "trades": 1637,
+              "winRate": 43.1,
+              "profitFactor": 1.32,
+              "avgR": 0.198,
+              "netR": 324.3,
+              "maxDrawdownR": 85.98
+            },
+            "crisis": {
+              "trades": 546,
+              "winRate": 39.2,
+              "profitFactor": 1.02,
+              "avgR": 0.01,
+              "netR": 5.38,
+              "maxDrawdownR": 53.21
+            },
+            "oos": {
+              "trades": 727,
+              "winRate": 41,
+              "profitFactor": 1.25,
+              "avgR": 0.162,
+              "netR": 118.01,
+              "maxDrawdownR": 41.24
+            },
+            "all": {
+              "trades": 2910,
+              "winRate": 41.8,
+              "profitFactor": 1.25,
+              "avgR": 0.154,
+              "netR": 447.69,
+              "maxDrawdownR": 85.98
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 2183,
+              "winRate": 42.1,
+              "profitFactor": 1.24,
+              "avgR": 0.151,
+              "netR": 329.68,
+              "maxDrawdownR": 85.98
+            },
+            "oos": {
+              "trades": 727,
+              "winRate": 41,
+              "profitFactor": 1.25,
+              "avgR": 0.162,
+              "netR": 118.01,
+              "maxDrawdownR": 41.24
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.218,
+              "deltaHi": 0.034
+            },
+            "oos": {
+              "deltaLo": -0.273,
+              "deltaHi": 0.185
+            }
+          },
+          "trainDelta": -0.418,
+          "oosDelta": -0.048,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Boğa Marubozu",
+          "stats": {
+            "dev": {
+              "trades": 873,
+              "winRate": 45.9,
+              "profitFactor": 1.42,
+              "avgR": 0.243,
+              "netR": 211.84,
+              "maxDrawdownR": 44.55
+            },
+            "crisis": {
+              "trades": 283,
+              "winRate": 43.1,
+              "profitFactor": 1.23,
+              "avgR": 0.138,
+              "netR": 39.12,
+              "maxDrawdownR": 34.15
+            },
+            "oos": {
+              "trades": 368,
+              "winRate": 41.3,
+              "profitFactor": 1.48,
+              "avgR": 0.299,
+              "netR": 110,
+              "maxDrawdownR": 33.5
+            },
+            "all": {
+              "trades": 1524,
+              "winRate": 44.3,
+              "profitFactor": 1.4,
+              "avgR": 0.237,
+              "netR": 360.96,
+              "maxDrawdownR": 44.55
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 1156,
+              "winRate": 45.2,
+              "profitFactor": 1.37,
+              "avgR": 0.217,
+              "netR": 250.96,
+              "maxDrawdownR": 44.55
+            },
+            "oos": {
+              "trades": 368,
+              "winRate": 41.3,
+              "profitFactor": 1.48,
+              "avgR": 0.299,
+              "netR": 110,
+              "maxDrawdownR": 33.5
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.812,
+              "deltaHi": 0.154
+            },
+            "oos": {
+              "deltaLo": -0.145,
+              "deltaHi": 0.445
+            }
+          },
+          "trainDelta": -0.199,
+          "oosDelta": 0.153,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Boğa Yutan (Engulfing)",
+          "stats": {
+            "dev": {
+              "trades": 508,
+              "winRate": 45.5,
+              "profitFactor": 1.46,
+              "avgR": 0.259,
+              "netR": 131.79,
+              "maxDrawdownR": 25.23
+            },
+            "crisis": {
+              "trades": 160,
+              "winRate": 38.1,
+              "profitFactor": 0.84,
+              "avgR": -0.105,
+              "netR": -16.75,
+              "maxDrawdownR": 35.43
+            },
+            "oos": {
+              "trades": 184,
+              "winRate": 37.5,
+              "profitFactor": 0.9,
+              "avgR": -0.069,
+              "netR": -12.77,
+              "maxDrawdownR": 30.12
+            },
+            "all": {
+              "trades": 852,
+              "winRate": 42.4,
+              "profitFactor": 1.2,
+              "avgR": 0.12,
+              "netR": 102.27,
+              "maxDrawdownR": 35.46
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 668,
+              "winRate": 43.7,
+              "profitFactor": 1.29,
+              "avgR": 0.172,
+              "netR": 115.03,
+              "maxDrawdownR": 35.43
+            },
+            "oos": {
+              "trades": 184,
+              "winRate": 37.5,
+              "profitFactor": 0.9,
+              "avgR": -0.069,
+              "netR": -12.77,
+              "maxDrawdownR": 30.12
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.739,
+              "deltaHi": 0.084
+            },
+            "oos": {
+              "deltaLo": -0.518,
+              "deltaHi": -0.059
+            }
+          },
+          "trainDelta": -0.226,
+          "oosDelta": -0.293,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Üç Beyaz Asker",
+          "stats": {
+            "dev": {
+              "trades": 140,
+              "winRate": 42.9,
+              "profitFactor": 1.21,
+              "avgR": 0.128,
+              "netR": 17.93,
+              "maxDrawdownR": 13.74
+            },
+            "crisis": {
+              "trades": 34,
+              "winRate": 26.5,
+              "profitFactor": 0.79,
+              "avgR": -0.158,
+              "netR": -5.36,
+              "maxDrawdownR": 18.72
+            },
+            "oos": {
+              "trades": 40,
+              "winRate": 30,
+              "profitFactor": 0.98,
+              "avgR": -0.014,
+              "netR": -0.57,
+              "maxDrawdownR": 14.12
+            },
+            "all": {
+              "trades": 214,
+              "winRate": 37.9,
+              "profitFactor": 1.08,
+              "avgR": 0.056,
+              "netR": 12.01,
+              "maxDrawdownR": 32.15
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 174,
+              "winRate": 39.7,
+              "profitFactor": 1.11,
+              "avgR": 0.072,
+              "netR": 12.58,
+              "maxDrawdownR": 18.72
+            },
+            "oos": {
+              "trades": 40,
+              "winRate": 30,
+              "profitFactor": 0.98,
+              "avgR": -0.014,
+              "netR": -0.57,
+              "maxDrawdownR": 14.12
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.815,
+              "deltaHi": 0.118
+            },
+            "oos": {
+              "deltaLo": -0.81,
+              "deltaHi": 0.459
+            }
+          },
+          "trainDelta": -0.304,
+          "oosDelta": -0.206,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Üç İçten Yukarı",
+          "stats": {
+            "dev": {
+              "trades": 65,
+              "winRate": 43.1,
+              "profitFactor": 1.39,
+              "avgR": 0.234,
+              "netR": 15.23,
+              "maxDrawdownR": 7.66
+            },
+            "crisis": {
+              "trades": 19,
+              "winRate": 31.6,
+              "profitFactor": 0.8,
+              "avgR": -0.149,
+              "netR": -2.84,
+              "maxDrawdownR": 10.51
+            },
+            "oos": {
+              "trades": 30,
+              "winRate": 33.3,
+              "profitFactor": 1.05,
+              "avgR": 0.035,
+              "netR": 1.05,
+              "maxDrawdownR": 10.94
+            },
+            "all": {
+              "trades": 114,
+              "winRate": 38.6,
+              "profitFactor": 1.18,
+              "avgR": 0.118,
+              "netR": 13.45,
+              "maxDrawdownR": 12.25
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 84,
+              "winRate": 40.5,
+              "profitFactor": 1.23,
+              "avgR": 0.148,
+              "netR": 12.4,
+              "maxDrawdownR": 10.51
+            },
+            "oos": {
+              "trades": 30,
+              "winRate": 33.3,
+              "profitFactor": 1.05,
+              "avgR": 0.035,
+              "netR": 1.05,
+              "maxDrawdownR": 10.94
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.801,
+              "deltaHi": 0.333
+            },
+            "oos": {
+              "deltaLo": -0.806,
+              "deltaHi": 0.581
+            }
+          },
+          "trainDelta": -0.221,
+          "oosDelta": -0.154,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Boğa Fakey (Inside Bar Tuzağı)",
+          "stats": {
+            "dev": {
+              "trades": 27,
+              "winRate": 63,
+              "profitFactor": 3.42,
+              "avgR": 0.939,
+              "netR": 25.36,
+              "maxDrawdownR": 5.22
+            },
+            "crisis": {
+              "trades": 11,
+              "winRate": 63.6,
+              "profitFactor": 3.04,
+              "avgR": 0.794,
+              "netR": 8.73,
+              "maxDrawdownR": 3.26
+            },
+            "oos": {
+              "trades": 11,
+              "winRate": 54.5,
+              "profitFactor": 0.89,
+              "avgR": -0.069,
+              "netR": -0.75,
+              "maxDrawdownR": 5.18
+            },
+            "all": {
+              "trades": 49,
+              "winRate": 61.2,
+              "profitFactor": 2.55,
+              "avgR": 0.68,
+              "netR": 33.34,
+              "maxDrawdownR": 5.22
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 38,
+              "winRate": 63.2,
+              "profitFactor": 3.31,
+              "avgR": 0.897,
+              "netR": 34.09,
+              "maxDrawdownR": 5.22
+            },
+            "oos": {
+              "trades": 11,
+              "winRate": 54.5,
+              "profitFactor": 0.89,
+              "avgR": -0.069,
+              "netR": -0.75,
+              "maxDrawdownR": 5.18
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.19,
+              "deltaHi": 1.287
+            },
+            "oos": {
+              "deltaLo": -1.145,
+              "deltaHi": 0.605
+            }
+          },
+          "trainDelta": 0.537,
+          "oosDelta": -0.256,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Çekiç / Pin Bar (Boğa)",
+          "stats": {
+            "dev": {
+              "trades": 30,
+              "winRate": 26.7,
+              "profitFactor": 0.59,
+              "avgR": -0.338,
+              "netR": -10.14,
+              "maxDrawdownR": 13.65
+            },
+            "crisis": {
+              "trades": 5,
+              "winRate": 40,
+              "profitFactor": 0.16,
+              "avgR": -0.398,
+              "netR": -1.99,
+              "maxDrawdownR": 2.37
+            },
+            "oos": {
+              "trades": 13,
+              "winRate": 23.1,
+              "profitFactor": 0.68,
+              "avgR": -0.255,
+              "netR": -3.31,
+              "maxDrawdownR": 7.36
+            },
+            "all": {
+              "trades": 48,
+              "winRate": 27.1,
+              "profitFactor": 0.59,
+              "avgR": -0.322,
+              "netR": -15.44,
+              "maxDrawdownR": 19.48
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 35,
+              "winRate": 28.6,
+              "profitFactor": 0.55,
+              "avgR": -0.347,
+              "netR": -12.13,
+              "maxDrawdownR": 15.17
+            },
+            "oos": {
+              "trades": 13,
+              "winRate": 23.1,
+              "profitFactor": 0.68,
+              "avgR": -0.255,
+              "netR": -3.31,
+              "maxDrawdownR": 7.36
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.357,
+              "deltaHi": -0.062
+            },
+            "oos": {
+              "deltaLo": -1.255,
+              "deltaHi": 0.549
+            }
+          },
+          "trainDelta": -0.717,
+          "oosDelta": -0.445,
+          "verdict": "zayıf (İleri teyitli)"
+        },
+        {
+          "key": "Ters yönlü mum",
+          "stats": {
+            "dev": {
+              "trades": 22,
+              "winRate": 45.5,
+              "profitFactor": 66.65,
+              "avgR": 38.12,
+              "netR": 838.64,
+              "maxDrawdownR": 4.74
+            },
+            "crisis": {
+              "trades": 13,
+              "winRate": 69.2,
+              "profitFactor": 8.11,
+              "avgR": 1.791,
+              "netR": 23.28,
+              "maxDrawdownR": 1.19
+            },
+            "oos": {
+              "trades": 12,
+              "winRate": 58.3,
+              "profitFactor": 4.49,
+              "avgR": 1.514,
+              "netR": 18.17,
+              "maxDrawdownR": 2.08
+            },
+            "all": {
+              "trades": 47,
+              "winRate": 55.3,
+              "profitFactor": 42.42,
+              "avgR": 18.725,
+              "netR": 880.09,
+              "maxDrawdownR": 4.74
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 35,
+              "winRate": 54.3,
+              "profitFactor": 54.71,
+              "avgR": 24.626,
+              "netR": 861.92,
+              "maxDrawdownR": 4.74
+            },
+            "oos": {
+              "trades": 12,
+              "winRate": 58.3,
+              "profitFactor": 4.49,
+              "avgR": 1.514,
+              "netR": 18.17,
+              "maxDrawdownR": 2.08
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.025,
+              "deltaHi": 78.026
+            },
+            "oos": {
+              "deltaLo": -0.581,
+              "deltaHi": 3.509
+            }
+          },
+          "trainDelta": 24.453,
+          "oosDelta": 1.34,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Sabah Yıldızı (Morning Star)",
+          "stats": {
+            "dev": {
+              "trades": 25,
+              "winRate": 60,
+              "profitFactor": 3.28,
+              "avgR": 0.952,
+              "netR": 23.8,
+              "maxDrawdownR": 5.17
+            },
+            "crisis": {
+              "trades": 5,
+              "winRate": 40,
+              "profitFactor": 0.45,
+              "avgR": -0.338,
+              "netR": -1.69,
+              "maxDrawdownR": 2.94
+            },
+            "oos": {
+              "trades": 16,
+              "winRate": 56.3,
+              "profitFactor": 1.75,
+              "avgR": 0.408,
+              "netR": 6.54,
+              "maxDrawdownR": 5.52
+            },
+            "all": {
+              "trades": 46,
+              "winRate": 56.5,
+              "profitFactor": 2.29,
+              "avgR": 0.623,
+              "netR": 28.64,
+              "maxDrawdownR": 5.52
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 30,
+              "winRate": 56.7,
+              "profitFactor": 2.63,
+              "avgR": 0.737,
+              "netR": 22.11,
+              "maxDrawdownR": 5.17
+            },
+            "oos": {
+              "trades": 16,
+              "winRate": 56.3,
+              "profitFactor": 1.75,
+              "avgR": 0.408,
+              "netR": 6.54,
+              "maxDrawdownR": 5.52
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.381,
+              "deltaHi": 1.232
+            },
+            "oos": {
+              "deltaLo": -0.827,
+              "deltaHi": 1.511
+            }
+          },
+          "trainDelta": 0.375,
+          "oosDelta": 0.226,
+          "verdict": "fark yok"
+        },
+        {
+          "key": "Boğa Kicker",
+          "stats": {
+            "dev": {
+              "trades": 15,
+              "winRate": 46.7,
+              "profitFactor": 1.54,
+              "avgR": 0.34,
+              "netR": 5.11,
+              "maxDrawdownR": 6.27
+            },
+            "crisis": {
+              "trades": 8,
+              "winRate": 50,
+              "profitFactor": 1.09,
+              "avgR": 0.048,
+              "netR": 0.38,
+              "maxDrawdownR": 3.32
+            },
+            "oos": {
+              "trades": 5,
+              "winRate": 80,
+              "profitFactor": 12.19,
+              "avgR": 2.407,
+              "netR": 12.03,
+              "maxDrawdownR": 1.07
+            },
+            "all": {
+              "trades": 28,
+              "winRate": 53.6,
+              "profitFactor": 2.17,
+              "avgR": 0.626,
+              "netR": 17.52,
+              "maxDrawdownR": 8.86
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 23,
+              "winRate": 47.8,
+              "profitFactor": 1.4,
+              "avgR": 0.238,
+              "netR": 5.49,
+              "maxDrawdownR": 8.86
+            },
+            "oos": {
+              "trades": 5,
+              "winRate": 80,
+              "profitFactor": 12.19,
+              "avgR": 2.407,
+              "netR": 12.03,
+              "maxDrawdownR": 1.07
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -0.995,
+              "deltaHi": 0.742
+            },
+            "oos": {
+              "deltaLo": 0.22,
+              "deltaHi": 3.807
+            }
+          },
+          "trainDelta": -0.127,
+          "oosDelta": 2.229,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Cımbız Dip (Tweezer)",
+          "stats": {
+            "dev": {
+              "trades": 17,
+              "winRate": 29.4,
+              "profitFactor": 1.07,
+              "avgR": 0.056,
+              "netR": 0.95,
+              "maxDrawdownR": 8.93
+            },
+            "crisis": {
+              "trades": 5,
+              "winRate": 20,
+              "profitFactor": 0.52,
+              "avgR": -0.32,
+              "netR": -1.6,
+              "maxDrawdownR": 2.12
+            },
+            "oos": {
+              "trades": 5,
+              "winRate": 80,
+              "profitFactor": 10.53,
+              "avgR": 1.927,
+              "netR": 9.63,
+              "maxDrawdownR": 1.01
+            },
+            "all": {
+              "trades": 27,
+              "winRate": 37,
+              "profitFactor": 1.47,
+              "avgR": 0.333,
+              "netR": 8.99,
+              "maxDrawdownR": 8.93
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 22,
+              "winRate": 27.3,
+              "profitFactor": 0.96,
+              "avgR": -0.029,
+              "netR": -0.65,
+              "maxDrawdownR": 8.93
+            },
+            "oos": {
+              "trades": 5,
+              "winRate": 80,
+              "profitFactor": 10.53,
+              "avgR": 1.927,
+              "netR": 9.63,
+              "maxDrawdownR": 1.01
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.322,
+              "deltaHi": 0.815
+            },
+            "oos": {
+              "deltaLo": -0.428,
+              "deltaHi": 4.534
+            }
+          },
+          "trainDelta": -0.396,
+          "oosDelta": 1.747,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Yusufçuk Doji (Boğa)",
+          "stats": {
+            "dev": {
+              "trades": 9,
+              "winRate": 33.3,
+              "profitFactor": 0.66,
+              "avgR": -0.275,
+              "netR": -2.47,
+              "maxDrawdownR": 6.38
+            },
+            "crisis": {
+              "trades": 3,
+              "winRate": 33.3,
+              "profitFactor": 0.34,
+              "avgR": -0.481,
+              "netR": -1.44,
+              "maxDrawdownR": 1.44
+            },
+            "oos": {
+              "trades": 6,
+              "winRate": 66.7,
+              "profitFactor": 3.15,
+              "avgR": 1.006,
+              "netR": 6.04,
+              "maxDrawdownR": 1.74
+            },
+            "all": {
+              "trades": 18,
+              "winRate": 44.4,
+              "profitFactor": 1.17,
+              "avgR": 0.118,
+              "netR": 2.12,
+              "maxDrawdownR": 7.45
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 12,
+              "winRate": 33.3,
+              "profitFactor": 0.58,
+              "avgR": -0.326,
+              "netR": -3.92,
+              "maxDrawdownR": 6.38
+            },
+            "oos": {
+              "trades": 6,
+              "winRate": 66.7,
+              "profitFactor": 3.15,
+              "avgR": 1.006,
+              "netR": 6.04,
+              "maxDrawdownR": 1.74
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.521,
+              "deltaHi": 0.201
+            },
+            "oos": {
+              "deltaLo": -1.087,
+              "deltaHi": 2.829
+            }
+          },
+          "trainDelta": -0.693,
+          "oosDelta": 0.824,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Delen Mum (Piercing Line)",
+          "stats": {
+            "dev": {
+              "trades": 4,
+              "winRate": 50,
+              "profitFactor": 2.1,
+              "avgR": 0.574,
+              "netR": 2.29,
+              "maxDrawdownR": 1.05
+            },
+            "crisis": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "oos": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            },
+            "all": {
+              "trades": 4,
+              "winRate": 50,
+              "profitFactor": 2.1,
+              "avgR": 0.574,
+              "netR": 2.29,
+              "maxDrawdownR": 1.05
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 4,
+              "winRate": 50,
+              "profitFactor": 2.1,
+              "avgR": 0.574,
+              "netR": 2.29,
+              "maxDrawdownR": 1.05
+            },
+            "oos": {
+              "trades": 0,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": 0,
+              "netR": 0,
+              "maxDrawdownR": 0
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.585,
+              "deltaHi": 3.546
+            },
+            "oos": {
+              "deltaLo": null,
+              "deltaHi": null
+            }
+          },
+          "trainDelta": 0.209,
+          "oosDelta": null,
+          "verdict": "yetersiz örnek"
+        },
+        {
+          "key": "Boğa Harami (Inside Bar)",
+          "stats": {
+            "dev": {
+              "trades": 1,
+              "winRate": 100,
+              "profitFactor": 9.99,
+              "avgR": 0.426,
+              "netR": 0.43,
+              "maxDrawdownR": 0
+            },
+            "crisis": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.049,
+              "netR": -1.05,
+              "maxDrawdownR": 1.05
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.059,
+              "netR": -1.06,
+              "maxDrawdownR": 1.06
+            },
+            "all": {
+              "trades": 3,
+              "winRate": 33.3,
+              "profitFactor": 0.2,
+              "avgR": -0.561,
+              "netR": -1.68,
+              "maxDrawdownR": 2.11
+            }
+          },
+          "segments": {
+            "train": {
+              "trades": 2,
+              "winRate": 50,
+              "profitFactor": 0.41,
+              "avgR": -0.311,
+              "netR": -0.62,
+              "maxDrawdownR": 1.05
+            },
+            "oos": {
+              "trades": 1,
+              "winRate": 0,
+              "profitFactor": 0,
+              "avgR": -1.059,
+              "netR": -1.06,
+              "maxDrawdownR": 1.06
+            }
+          },
+          "ci": {
+            "train": {
+              "deltaLo": -1.67,
+              "deltaHi": 0.263
+            },
+            "oos": {
+              "deltaLo": -1.357,
+              "deltaHi": -1.147
+            }
+          },
+          "trainDelta": -0.677,
+          "oosDelta": -1.245,
+          "verdict": "yetersiz örnek"
+        }
+      ]
+    }
+  ]
+}
