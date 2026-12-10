@@ -1225,10 +1225,13 @@ export function calcSupertrend(bars, period = 10, mult = 3.0) {
             finalLower = basicLower;
             curDir = b.close >= hl2 ? 1 : -1;
         } else {
+            // C: yön dönüşü TradingView'deki gibi ÖNCEKİ mumun bandıyla kontrol edilir
+            const prevUpper = finalUpper;
+            const prevLower = finalLower;
             finalUpper = (basicUpper < finalUpper || prevClose > finalUpper) ? basicUpper : finalUpper;
             finalLower = (basicLower > finalLower || prevClose < finalLower) ? basicLower : finalLower;
-            if (curDir === 1 && b.close < finalLower) curDir = -1;
-            else if (curDir === -1 && b.close > finalUpper) curDir = 1;
+            if (curDir === 1 && b.close < prevLower) curDir = -1;
+            else if (curDir === -1 && b.close > prevUpper) curDir = 1;
         }
 
         const val = curDir === 1 ? finalLower : finalUpper;
