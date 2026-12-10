@@ -1,0 +1,100 @@
+// =====================================================================
+// ÇIKIŞ KURALI VE POZİSYON BÜYÜKLÜĞÜ GEÇMİŞ TESTİ (Proje C) — saf hesaplama modülü
+// Nötr (rastgele) girişlerde çıkış varyantları, düz tutmaya karşı değer kuralı, büyüklüklü portföy
+// simülasyonu, SPY + 200 GO karşılaştırması ve önceden sabit seçim/ön sınav ölçütleri.
+// Koşucu: scripts/exitSizingBenchmark.mjs. DOM'a dokunmaz.
+// =====================================================================
+
+import { simulateBreakoutTradeExits } from './tradePlanAndBacktest.js?v=20261210a5';
+
+const STOP_ATR = 2;
+const MAX_BARS = 45;
+const GAP_CAP_R = 2.5;
+const TRAIL_ATR = 3;
+
+/** Önceden sabit 6 çıkış varyantı. */
+export const EXIT_VARIANTS = Object.freeze([
+    Object.freeze({ id: 'e0_mevcut', kind: 'stop', label: 'Mevcut (stop 2×ATR, TP1 1,5R %20, kalan Supertrend, 45 bar)' }),
+    Object.freeze({ id: 'h10', kind: 'hold', holdDays: 10, label: 'Düz tut 10 gün' }),
+    Object.freeze({ id: 'h20', kind: 'hold', holdDays: 20, label: 'Düz tut 20 gün' }),
+    Object.freeze({ id: 'h45', kind: 'hold', holdDays: 45, label: 'Düz tut 45 gün' }),
+    Object.freeze({ id: 't_atr', kind: 'stop', label: 'İz süren stop (en yüksek kapanış − 3×ATR), 45 bar' }),
+    Object.freeze({ id: 't_st', kind: 'stop', label: 'Yalnız Supertrend(10,3) çıkışı, ilk stop 2×ATR, 45 bar' })
+]);
+
+function makeTrade(prep, exitId, entryIdx, exitIdx, entry, risk, r) {
+    const { bars } = prep;
+    return {
+        symbol: prep.symbol,
+        exitId,
+        entryIdx,
+        exitIdx,
+        entryTime: bars[entryIdx].time,
+        exitTime: bars[exitIdx].time,
+        entry,
+        risk,
+        r,
+        pctRet: (r * risk) / entry,
+        holdDays: exitIdx - entryIdx + 1
+    };
+}
+
+/** İlk stop 2×ATR + gap sınırı ortak; tick(f) kapanış sonrası çıkış kararı/iz güncellemesi yapar. */
+function simulateStopped(prep, entryIdx, entry, risk, feePct, exitId, onClose) {
+    const { bars } = prep;
+    const n = bars.length;
+    const maxFwd = entryIdx + MAX_BARS;
+    let stop = entry - risk;
+    const feeR = (entry * feePct) / risk;
+    for (let f = entryIdx; f <= Math.min(maxFwd, n - 1); f++) {
+        const b = bars[f];
+        if (f > entryIdx && b.open < stop) {
+            const r = Math.max(-GAP_CAP_R, (b.open - entry) / risk);
+            return makeTrade(prep, exitId, entryIdx, f, entry, risk, r - feeR);
+        }
+        if (b.low <= stop) return makeTrade(prep, exitId, entryIdx, f, entry, risk, (stop - entry) / risk - feeR);
+        if (f === maxFwd) return makeTrade(prep, exitId, entryIdx, f, entry, risk, (b.close - entry) / risk - feeR);
+        const res = onClose(f, stop);
+        if (res && res.exit) return makeTrade(prep, exitId, entryIdx, f, entry, risk, (b.close - entry) / risk - feeR);
+        if (res && Number.isFinite(res.stop)) stop = Math.max(stop, res.stop);
+    }
+    return null;
+}
+
+/**
+ * Sinyal i (t kapanışı) → giriş t+1 açılışı; R = 2 × ATR14[i]. Çıkış veri sonuna kadar tamamlanmazsa null.
+ * @returns {{symbol, exitId, entryIdx, exitIdx, entryTime, exitTime, entry, risk, r, pctRet, holdDays}|null}
+ */
+export function simulateExit(prep, i, exitId, { feePct = 0.0015 } = {}) {
+    const { bars, atr, st } = prep;
+    const entryIdx = i + 1;
+    if (entryIdx >= bars.length) return null;
+    const a14 = atr[i];
+    const entry = Number(bars[entryIdx].open);
+    if (!Number.isFinite(a14) || a14 <= 0 || !(entry > 0)) return null;
+    const risk = STOP_ATR * a14;
+    const variant = EXIT_VARIANTS.find(v => v.id === exitId);
+    if (!variant) throw new Error(`Bilinmeyen çıkış: ${exitId}`);
+
+    if (exitId === 'e0_mevcut') {
+        const sl = entry - risk;
+        if (!(sl > 0)) return null;
+        const sim = simulateBreakoutTradeExits({ bars, entryIdx, dir: 'bull', entry, sl, tp1: entry + 1.5 * risk, tp2: entry + 3 * risk, feePct, stData: st });
+        if (!sim || sim.outcome === 'OPEN') return null;
+        return makeTrade(prep, exitId, entryIdx, Math.max(sim.exitIdx, sim.runnerExitIdx), entry, risk, sim.runnerR);
+    }
+    if (variant.kind === 'hold') {
+        const exitIdx = entryIdx + variant.holdDays - 1;
+        if (exitIdx >= bars.length) return null;
+        return makeTrade(prep, exitId, entryIdx, exitIdx, entry, risk, (bars[exitIdx].close - entry) / risk - (entry * feePct) / risk);
+    }
+    if (exitId === 't_atr') {
+        let maxClose = -Infinity;
+        return simulateStopped(prep, entryIdx, entry, risk, feePct, exitId, f => {
+            maxClose = Math.max(maxClose, bars[f].close);
+            return Number.isFinite(atr[f]) ? { stop: maxClose - TRAIL_ATR * atr[f] } : null;
+        });
+    }
+    // t_st: mevcut motorun kalan-kısım kuralıyla aynı yön testi (dir === -1)
+    return simulateStopped(prep, entryIdx, entry, risk, feePct, exitId, f => ({ exit: st && st.dir[f] === -1 }));
+}
