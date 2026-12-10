@@ -32,7 +32,8 @@ import {
     isSectorBreadthPassAt,
     isFlexibleShieldPassAt,
     computePortfolioComparison,
-    runAblationBenchmark
+    runAblationBenchmark,
+    checkFinalLock
 } from '../scripts/archiveBenchmark.mjs';
 
 // Deterministik sentetik seri (formasyon ve kırılım üretecek kadar dalgalı)
@@ -280,6 +281,113 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
         // Kısa özet: varyant başına tek satır
         const typeRows = report.breakdowns.reduce((a, b) => a + Math.max(1, b.rows.length), 0);
         assert.ok(markdown.split('\n').length < report.variants.length + report.portfolio.length + typeRows + 70);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+// Geçici sahte haftalık arşiv (2010–2027): hisseler + SPY + VIX, üst klasörde günlük SPY
+function makeFakeArchive(symbols = ['AAPL', 'MSFT', 'JPM']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fta-split-'));
+    const sub = path.join(root, '1W');
+    fs.mkdirSync(sub);
+    const count = 920;
+    symbols.forEach((sym, i) => {
+        fs.writeFileSync(path.join(sub, `${sym}.json`), JSON.stringify(makeSeries({ seed: i + 3, count })));
+    });
+    fs.writeFileSync(path.join(sub, 'SPY.json'), JSON.stringify(makeSeries({ seed: 30, count, drift: 0.002 })));
+    const vix = makeSeries({ seed: 31, count, drift: 0 }).map(b => ({ ...b, open: 18, high: 21, low: 15, close: 15 + (b.close % 12) }));
+    fs.writeFileSync(path.join(sub, '_VIX.json'), JSON.stringify(vix));
+    fs.mkdirSync(path.join(root, '1D'));
+    fs.writeFileSync(path.join(root, '1D', 'SPY.json'), JSON.stringify(makeSeries({ seed: 32, count: 6000, stepSec: 86400, drift: 0.0004 })));
+    return { root, sub };
+}
+const SPLIT_RUN = { tf: '1w', workers: 1, window: 300, warmup: 150, bootstrap: 50, writeFiles: false, silent: true };
+
+test('archiveBenchmark: parseCliArgs ayar/son sınav bayraklarını ayrıştırır', () => {
+    const a = parseCliArgs(['--dir', '/x', '--ablation', '--split', 'tune', '--symbols-file', 's.txt', '--exclude-file', 'e.txt', '--min-bars', '500', '--candidate', 'c.json']);
+    assert.equal(a.split, 'tune');
+    assert.equal(a.symbolsFile, 's.txt');
+    assert.equal(a.excludeFile, 'e.txt');
+    assert.equal(a.minBars, 500);
+    assert.equal(a.candidate, 'c.json');
+    assert.equal(a.forceFinal, false);
+    assert.equal(a.allDirs, false, 'tune varsayılanı yalnız LONG');
+    const f = parseCliArgs(['--dir', '/x', '--split', 'final', '--force-final']);
+    assert.equal(f.split, 'final');
+    assert.equal(f.forceFinal, true);
+    assert.equal(f.allDirs, true, 'son sınav LONG+SHORT');
+    const d = parseCliArgs(['--dir', '/x']);
+    assert.equal(d.split, '');
+    assert.equal(d.minBars, 0);
+    assert.equal(d.symbolsFile, '');
+});
+
+test('archiveBenchmark: tune 2023 barlarını keser, sembol listesi ve hariç listesi uygulanır', async () => {
+    const { root, sub } = makeFakeArchive();
+    try {
+        fs.writeFileSync(path.join(root, 'set.txt'), 'AAPL\nmsft\n\n');
+        fs.writeFileSync(path.join(root, 'ex.txt'), 'MSFT\n');
+        const res = await runAblationBenchmark({ ...SPLIT_RUN, dir: sub, split: 'tune', symbolsFile: path.join(root, 'set.txt'), excludeFile: path.join(root, 'ex.txt') });
+        const { report, entries } = res;
+        assert.equal(report.meta.split, 'tune');
+        assert.deepEqual(report.meta.periods.map(p => p.id), ['t1', 't2', 't3']);
+        assert.deepEqual(entries.map(e => e.symbol), ['AAPL']);
+        const cut = Date.UTC(2023, 0, 1) / 1000;
+        let n = 0;
+        for (const e of entries) {
+            for (const [id, list] of Object.entries(e.trades)) {
+                for (const tr of list) {
+                    n++;
+                    assert.ok(tr.entryTime < cut && tr.exitTime < cut, `${id} ${tr.entryTime}/${tr.exitTime}`);
+                }
+            }
+            assert.ok(Array.isArray(e.trades.random_full), 'rastgele eşleşme işçide üretilmeli');
+        }
+        assert.ok(n > 0, 'işlem olmalı');
+        assert.equal(report.meta.longOnly, true);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('archiveBenchmark: son sınav kilidi, rastgele eşleşme, yön ve sermaye bölümleri', async () => {
+    const { root, sub } = makeFakeArchive();
+    const lockDir = path.join(root, 'bench');
+    try {
+        const res = await runAblationBenchmark({ ...SPLIT_RUN, dir: sub, split: 'final', lockDir });
+        const lockPath = path.join(lockDir, '.final-1w.lock');
+        assert.ok(fs.existsSync(lockPath), 'kilit yazılmalı');
+        const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        assert.equal(lock.tf, '1w');
+        assert.equal(lock.symbols, 3);
+
+        const { report, markdown } = res;
+        assert.equal(report.meta.split, 'final');
+        assert.equal(report.meta.longOnly, false, 'son sınav LONG+SHORT');
+        assert.deepEqual(report.meta.periods.map(p => p.id), ['t1', 't2', 't3', 'oos']);
+        assert.equal(report.baselines[0].id, 'full');
+        assert.equal(report.baselines[0].randomId, 'random_full');
+        assert.ok(report.baselines.some(b => b.id === 'add_base'));
+        assert.ok(report.directions.full.bull && report.directions.full.bear);
+        assert.ok(report.directions.full.bull.all.trades + report.directions.full.bear.all.trades === report.variants.find(v => v.id === 'full').stats.all.trades);
+        assert.ok(report.spy && 'sharpe' in report.spy);
+        assert.ok(report.equity.full && 'cagr' in report.equity.full);
+        assert.deepEqual(report.verdict.full.checks.map(c => c.id), ['ci', 'random', 'spy', 'consistency']);
+        assert.match(markdown, /## Başarı ölçütü/);
+        assert.match(markdown, /## Rastgele girişe göre/);
+        assert.match(markdown, /## Yön kırılımı/);
+        assert.match(markdown, /## Sermaye eğrisi/);
+        assert.ok(markdown.indexOf('## Başarı ölçütü') < markdown.indexOf('## A. Tam sistem'), 'başarı ölçütü en başta');
+        assert.match(markdown, /2023–2026 \(Son Sınav\)/);
+
+        await assert.rejects(
+            runAblationBenchmark({ ...SPLIT_RUN, dir: sub, split: 'final', lockDir }),
+            /son sınav zaten koşuldu/
+        );
+        assert.doesNotThrow(() => checkFinalLock('1d', { lockDir }), 'farklı TF engellenmez');
+        assert.throws(() => checkFinalLock('1w', { lockDir }), /son sınav zaten koşuldu/);
+        assert.doesNotThrow(() => checkFinalLock('1w', { lockDir, forceFinal: true }));
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

@@ -26,6 +26,7 @@ import { RADAR_READY_MIN_SCORE } from '../js/radarUniverses.js';
 import { isFlexibleMacroShieldPass, getPortfolioProfile, DEFAULT_PORTFOLIO_PROFILE } from '../js/strategyConfig.js';
 import {
     ABLATION_PERIODS,
+    PERIOD_SETS,
     DEFAULT_BACKTEST_WINDOW,
     PORTFOLIO_RANKINGS,
     buildAblationVariants,
@@ -38,6 +39,13 @@ import {
     BREAKDOWN_MIN_TRAIN_TRADES,
     BREAKDOWN_MIN_OOS_TRADES
 } from '../js/signalBacktest.js';
+import {
+    buildRandomMatchedTrades,
+    simulateEquityCurve,
+    buyHoldEquity,
+    calcEquityStats,
+    evaluateSuccessCriteria
+} from '../js/baselineBacktest.js';
 
 const SUPPORTED_TFS = ['1h', '4h', '1d', '1w'];
 const BENCHMARK_SYMBOLS = new Set(['SPY', 'QQQ']);
@@ -73,6 +81,12 @@ export function parseCliArgs(argv = []) {
         allDirs: false,
         slots: 0,
         bootstrap: 1000,
+        split: '',
+        symbolsFile: '',
+        excludeFile: '',
+        minBars: 0,
+        forceFinal: false,
+        candidate: '',
         help: false
     };
 
@@ -101,7 +115,15 @@ export function parseCliArgs(argv = []) {
         else if (a === '--all-dirs') out.allDirs = true;
         else if (a === '--slots') out.slots = Math.max(0, Math.floor(Number(next()) || 0));
         else if (a === '--bootstrap') out.bootstrap = Math.max(0, Math.floor(Number(next()) || 0));
+        else if (a === '--split') out.split = String(next() || '').toLowerCase().trim();
+        else if (a === '--symbols-file') out.symbolsFile = next();
+        else if (a === '--exclude-file') out.excludeFile = next();
+        else if (a === '--min-bars') out.minBars = Math.max(0, Math.floor(Number(next()) || 0));
+        else if (a === '--force-final') out.forceFinal = true;
+        else if (a === '--candidate') out.candidate = next();
     }
+    // Son sınav canlıdaki her iki yönü de ölçer
+    if (out.split === 'final') out.allDirs = true;
 
     return out;
 }
@@ -387,6 +409,13 @@ export function loadArchiveBars(filePath, maxBars = 0) {
     const ext = path.extname(filePath).toLowerCase();
     if (ext === '.json') return parseArchiveJson(content, maxBars);
     return parseArchiveCsv(content, maxBars);
+}
+
+/** maxTime (sn) verilirse yalnız time < maxTime barları tutar; maxBars kesimden sonra uygulanır. */
+function loadArchiveBarsUntil(filePath, maxBars = 0, maxTime = 0) {
+    if (!(maxTime > 0)) return loadArchiveBars(filePath, maxBars);
+    const bars = loadArchiveBars(filePath, 0).filter(b => b.time < maxTime);
+    return maxBars > 0 && bars.length > maxBars ? bars.slice(-maxBars) : bars;
 }
 
 // ---------------------------------------------------------------------
@@ -678,11 +707,11 @@ function processSingleStockFile(fileInfo, { pivotN = 4, maxBars = 0, feePct = 0.
 // Her mumda yalnızca o ana kadarki veriyle skor hesaplanır (js/signalBacktest.js).
 // Sektör genişliği kesitsel olduğundan önce tüm evrende zaman bazlı EMA50 üstü oranı çıkarılır.
 // ---------------------------------------------------------------------
-function processBreadthFile(fileInfo, { maxBars = 0 } = {}) {
+function processBreadthFile(fileInfo, { maxBars = 0, maxTime = 0 } = {}) {
     try {
         const etf = resolveStockSectorEtf(fileInfo.symbol);
         if (!etf) return { symbol: fileInfo.symbol, etf: null, times: [], above: [], error: null };
-        const bars = loadArchiveBars(fileInfo.filePath, maxBars);
+        const bars = loadArchiveBarsUntil(fileInfo.filePath, maxBars, maxTime);
         const ema50 = calcEMA(bars, 50);
         const times = [];
         const above = [];
@@ -770,7 +799,7 @@ function createAblationEnv(wd = {}) {
     let benchBars = null;
     if (wd.benchFilePath) {
         try {
-            benchBars = loadArchiveBars(wd.benchFilePath, wd.maxBars || 0);
+            benchBars = loadArchiveBarsUntil(wd.benchFilePath, wd.maxBars || 0, wd.maxTime || 0);
         } catch (e) {
             benchBars = null;
         }
@@ -780,6 +809,10 @@ function createAblationEnv(wd = {}) {
     const breadthIndex = wd.breadthIndex || null;
     return {
         maxBars: wd.maxBars || 0,
+        maxTime: wd.maxTime || 0,
+        minBars: wd.minBars || 0,
+        periods: Array.isArray(wd.periods) && wd.periods.length ? wd.periods : ABLATION_PERIODS,
+        baselineIds: Array.isArray(wd.baselineIds) ? wd.baselineIds : [],
         runOpts: {
             timeframe: tf,
             pivotN: wd.pivotN || 4,
@@ -796,10 +829,30 @@ function createAblationEnv(wd = {}) {
     };
 }
 
+function symbolSeed(symbol) {
+    let h = 2166136261;
+    for (const ch of String(symbol)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    return (h % 1000003) + 11;
+}
+
 function processAblationFile(fileInfo, env) {
     try {
-        const bars = loadArchiveBars(fileInfo.filePath, env.maxBars);
+        const bars = loadArchiveBarsUntil(fileInfo.filePath, env.maxBars, env.maxTime);
+        if (env.minBars > 0 && bars.length < env.minBars) {
+            return { symbol: fileInfo.symbol, barCount: bars.length, evaluatedBars: 0, contextBars: 0, trades: {}, error: `yetersiz bar (${bars.length} < ${env.minBars})` };
+        }
         const res = runSignalBacktest(bars, { ...env.runOpts, symbol: fileInfo.symbol });
+        // Rastgele giriş eşleşmesi: aynı sembol, dönem, yön, risk katı ve çıkış kuralı
+        for (const id of env.baselineIds) {
+            if (!res.trades[id]) continue;
+            res.trades[`random_${id}`] = buildRandomMatchedTrades(bars, res.trades[id], {
+                periods: env.periods,
+                feePct: env.runOpts.feePct,
+                warmup: env.runOpts.warmup,
+                seed: symbolSeed(fileInfo.symbol),
+                symbol: fileInfo.symbol
+            });
+        }
         return { ...res, error: null };
     } catch (err) {
         return { symbol: fileInfo.symbol, barCount: 0, evaluatedBars: 0, contextBars: 0, trades: {}, error: (err && err.message) || String(err) };
@@ -976,6 +1029,7 @@ export function formatAblationMarkdown(report) {
         `- Hücre: **işlem · isabet% · KF · R/işlem · net R · maks DD(R)**. R = TP1 %20 + Supertrend runner, komisyon dahil.`,
         `- GA: sembol kümeli bootstrap (${m.bootstrapIterations || 0} örnek), R/işlem için %95 güven aralığı. Δ = tam sisteme göre R/işlem farkı; **✱ = fark %95 GA'da sıfırdan ayrışıyor** (gürültü değil).`,
         `- Karar İleri Test'e göre verilmeli, üç dönemde tutarlı farklara güvenilmeli; evren bugünkü endeks bileşenleri (hayatta kalma yanlılığı) → rakamlar satırlar arası kıyas içindir.`,
+        ...(m.split ? formatSplitSections(report, per) : []),
         ``,
         `## A. Tam sistem & ek filtreler`,
         head,
@@ -1032,11 +1086,148 @@ export function formatAblationMarkdown(report) {
     return lines.join('\n') + '\n';
 }
 
+// ---------------------------------------------------------------------
+// AYAR / SON SINAV AYRIMI
+// ---------------------------------------------------------------------
+/** Ayar setinin kesim anı: 2023 ve sonrası barlar ayar koşusunda hiç okunmaz. */
+export const TUNE_MAX_TIME = Date.UTC(2023, 0, 1) / 1000;
+
+function finalLockPath(tf, lockDir = 'benchmarks') {
+    return path.join(lockDir, `.final-${tf}.lock`);
+}
+
+/** Son sınav her zaman dilimi için bir kez koşulur; kilit varsa (forceFinal yoksa) hata fırlatır. */
+export function checkFinalLock(tf, { lockDir = 'benchmarks', forceFinal = false } = {}) {
+    const p = finalLockPath(tf, lockDir);
+    if (!forceFinal && fs.existsSync(p)) {
+        let when = '';
+        try {
+            when = JSON.parse(fs.readFileSync(p, 'utf8')).generatedAt || '';
+        } catch (e) {
+            when = '';
+        }
+        throw new Error(`${String(tf).toUpperCase()} son sınav zaten koşuldu${when ? ` (${when})` : ''}: ${p}. Yeniden koşmak sonucu ayar verisine çevirir; gerçekten gerekiyorsa --force-final.`);
+    }
+    return p;
+}
+
+function writeFinalLock(tf, { lockDir = 'benchmarks', symbols = 0 } = {}) {
+    fs.mkdirSync(lockDir, { recursive: true });
+    fs.writeFileSync(finalLockPath(tf, lockDir), JSON.stringify({ generatedAt: new Date().toISOString(), tf, symbols }, null, 2), 'utf8');
+}
+
+function readSymbolList(filePath) {
+    return new Set(fs.readFileSync(filePath, 'utf8').split(/\r?\n/).map(x => x.trim().toUpperCase()).filter(Boolean));
+}
+
+const CHECK_LABELS = Object.freeze({ ci: 'GA > 0', random: 'Rastgeleden iyi', spy: "SPY'ye karşı", consistency: 'Tutarlılık' });
+
+function fmtPctCell(v, digits = 1) {
+    return Number.isFinite(v) ? `%${(v * 100).toFixed(digits)}` : '—';
+}
+
+/** Ayar/son sınav koşularında raporun başına eklenen dört bölüm. */
+function formatSplitSections(report, per) {
+    const m = report.meta;
+    const last = per[per.length - 1];
+    const labelOf = id => {
+        const r = (report.variants || []).find(v => v.id === id);
+        return r ? r.label : id;
+    };
+    const bl = report.baselines || [];
+    const lines = [
+        ``,
+        `## Başarı ölçütü`,
+        m.split === 'tune'
+            ? `Ayar koşusu: son sınav dönemi yok. Karar için yalnız **Tutarlılık** anlamlıdır; diğer koşullar son ayar dönemi (${last.label}) üzerinden bilgi amaçlıdır.`
+            : `Önceden sabitlenmiş dört koşul, ${last.label} üzerinden. Hepsi geçmeden sistem "tahmin gücü var" sayılmaz.`,
+        ``,
+        `| Varyant | ${Object.values(CHECK_LABELS).join(' | ')} | Sonuç |`,
+        `|---|---|---|---|---|---|`
+    ];
+    for (const b of bl) {
+        const v = report.verdict && report.verdict[b.id];
+        if (!v) continue;
+        const cells = Object.keys(CHECK_LABELS).map(id => {
+            const c = v.checks.find(x => x.id === id);
+            return c ? `${c.pass ? '✅' : '❌'} ${c.detail}` : '—';
+        });
+        lines.push(`| ${labelOf(b.id)} | ${cells.join(' | ')} | ${v.passed ? '**GEÇTİ**' : 'KALDI'} |`);
+    }
+
+    lines.push(
+        ``,
+        `## Rastgele girişe göre`,
+        `Her gerçek işleme aynı sembol, dönem ve yönde rastgele bir günde, aynı ATR katı stop, aynı hedefler ve aynı çıkış kuralıyla 20 eşleşme. Hücre: **gerçek R/işlem / rastgele R/işlem · fark %95 GA** (✱ = fark sıfırdan ayrışıyor).`,
+        ``,
+        `| Varyant | ${per.map(p => p.label).join(' | ')} |`,
+        `|---|${per.map(() => '---:').join('|')}|`
+    );
+    for (const b of bl) {
+        const row = (report.variants || []).find(v => v.id === b.id);
+        const cells = per.map(p => {
+            const real = row && row.stats[p.id];
+            const rnd = b.stats && b.stats[p.id];
+            if (!real || !real.trades || !rnd || !rnd.trades) return '—';
+            const d = b.ciVsRandom && b.ciVsRandom[p.id];
+            const sig = d && Number.isFinite(d.deltaLo) && (d.deltaLo > 0 || d.deltaHi < 0) ? ' ✱' : '';
+            return `${fmtSigned(real.avgR, 2)} / ${fmtSigned(rnd.avgR, 2)} · ${d ? fmtCi(d.deltaLo, d.deltaHi) : '—'}${sig}`;
+        });
+        lines.push(`| ${labelOf(b.id)} | ${cells.join(' | ')} |`);
+    }
+
+    lines.push(
+        ``,
+        `## Yön kırılımı (LONG/SHORT)`,
+        `| Varyant · Yön | ${per.map(p => p.label).join(' | ')} |`,
+        `|---|${per.map(() => '---:').join('|')}|`
+    );
+    for (const b of bl) {
+        const d = report.directions && report.directions[b.id];
+        if (!d) continue;
+        lines.push(`| ${labelOf(b.id)} · LONG | ${per.map(p => fmtAblCell(d.bull[p.id])).join(' | ')} |`);
+        lines.push(`| ${labelOf(b.id)} · SHORT | ${per.map(p => fmtAblCell(d.bear[p.id])).join(' | ')} |`);
+    }
+
+    const eq = report.equity || {};
+    lines.push(
+        ``,
+        `## Sermaye eğrisi vs SPY al-tut (${last.label})`,
+        `İşlem başı %1 risk, ${m.slots} slot, sıralama: ${m.equityRankBy}. Sharpe aylık getirilerden yıllıklandırılmıştır (risksiz faiz 0).`,
+        ``,
+        `| Eğri | Yıllık getiri | Maks düşüş | Sharpe | Ay |`,
+        `|---|---:|---:|---:|---:|`
+    );
+    const eqRow = (label, st) => {
+        const x = st || {};
+        return `| ${label} | ${fmtPctCell(x.cagr)} | ${Number.isFinite(x.maxDrawdownPct) ? `%${x.maxDrawdownPct.toFixed(1)}` : '—'} | ${Number.isFinite(x.sharpe) ? x.sharpe.toFixed(2) : '—'} | ${Number.isFinite(x.months) ? x.months : '—'} |`;
+    };
+    for (const b of bl) lines.push(eqRow(labelOf(b.id), eq[b.id]));
+    lines.push(eqRow('SPY al-tut', report.spy));
+    return lines;
+}
+
 export async function runAblationBenchmark(opts = {}) {
     const startMs = Date.now();
     const tf = normalizeTfTag(opts.tf) || '1d';
+    const split = String(opts.split || '').toLowerCase();
+    if (split && split !== 'tune' && split !== 'final') throw new Error(`Bilinmeyen --split: ${split} (beklenen: tune, final)`);
+    const lockDir = opts.lockDir || 'benchmarks';
+    if (split === 'final') checkFinalLock(tf, { lockDir, forceFinal: Boolean(opts.forceFinal) });
+    const maxTime = split === 'tune' ? TUNE_MAX_TIME : 0;
+    const periods = split
+        ? PERIOD_SETS[split]
+        : (Array.isArray(opts.periods) && opts.periods.length ? opts.periods : ABLATION_PERIODS);
     const discovered = discoverArchiveFiles(opts.dir, tf);
     let stockFiles = discovered.stockFiles;
+    if (opts.symbolsFile) {
+        const keep = readSymbolList(opts.symbolsFile);
+        stockFiles = stockFiles.filter(f => keep.has(String(f.symbol).toUpperCase()));
+    }
+    if (opts.excludeFile) {
+        const drop = readSymbolList(opts.excludeFile);
+        stockFiles = stockFiles.filter(f => !drop.has(String(f.symbol).toUpperCase()));
+    }
     if (opts.limit && opts.limit > 0) stockFiles = stockFiles.slice(0, opts.limit);
     const workers = opts.workers || 1;
     const maxBars = opts.maxBars || 0;
@@ -1060,16 +1251,16 @@ export async function runAblationBenchmark(opts = {}) {
     const shieldIsDaily = tf === '1d' || Boolean(dailyFiles !== discovered && dailyFiles.benchmarkFiles.SPY);
     const vixDailyFile = dailyFiles.vixFile || discovered.vixFile || null;
     try {
-        if (spyDailyFile) spyDailyTimeline = buildBenchmarkRegimeTimeline(loadArchiveBars(spyDailyFile.filePath, 0));
+        if (spyDailyFile) spyDailyTimeline = buildBenchmarkRegimeTimeline(loadArchiveBarsUntil(spyDailyFile.filePath, 0, maxTime));
     } catch (e) { spyDailyTimeline = []; }
     try {
-        if (vixDailyFile) vixDailyTimeline = buildVixTimelineWithEma20(loadArchiveBars(vixDailyFile.filePath, 0));
+        if (vixDailyFile) vixDailyTimeline = buildVixTimelineWithEma20(loadArchiveBarsUntil(vixDailyFile.filePath, 0, maxTime));
     } catch (e) { vixDailyTimeline = []; }
 
     const benchFile = discovered.benchmarkFiles.SPY || discovered.benchmarkFiles.QQQ || null;
 
     if (!silent) console.log(`  1/2 Sektör genişliği (EMA50) çıkarılıyor: ${stockFiles.length} hisse`);
-    const breadthRows = await runPoolWithWorkers(stockFiles, { workers, maxBars, silent, mode: 'breadth' });
+    const breadthRows = await runPoolWithWorkers(stockFiles, { workers, maxBars, silent, mode: 'breadth', extraWorkerData: { maxTime } });
     const breadthIndex = buildSectorBreadthIndex(breadthRows);
 
     const extraWorkerData = {
@@ -1077,7 +1268,11 @@ export async function runAblationBenchmark(opts = {}) {
         window: opts.window || DEFAULT_BACKTEST_WINDOW[tf],
         warmup: opts.warmup || 200,
         maxBreakoutAge: Number.isFinite(opts.maxBreakoutAge) ? opts.maxBreakoutAge : 5,
-        longOnly: !opts.allDirs,
+        longOnly: split === 'final' ? false : !opts.allDirs,
+        maxTime,
+        minBars: opts.minBars || 0,
+        periods: periods.map(p => ({ ...p })),
+        baselineIds: split ? ['full', 'add_base'] : [],
         benchFilePath: benchFile ? benchFile.filePath : null,
         spyDailyTimeline,
         vixDailyTimeline,
@@ -1095,7 +1290,6 @@ export async function runAblationBenchmark(opts = {}) {
     });
 
     const variants = buildAblationVariants(tf);
-    const periods = Array.isArray(opts.periods) && opts.periods.length ? opts.periods : ABLATION_PERIODS;
     const rows = aggregateAblationResults(entries, variants, periods);
     const okEntries = entries.filter(e => !e.error);
     const bootstrapIterations = Number.isFinite(opts.bootstrap) ? opts.bootstrap : 1000;
@@ -1108,12 +1302,72 @@ export async function runAblationBenchmark(opts = {}) {
         ? opts.slots
         : (getPortfolioProfile(DEFAULT_PORTFOLIO_PROFILE).maxSlotsByTf[tf] || 4);
     const portfolio = computePortfolioComparison(okEntries, { slots, periods });
+
+    // Ayar/son sınav: rastgele giriş tabanı, yön kırılımı, sermaye eğrisi vs SPY ve başarı ölçütü
+    let splitReport = {};
+    const equityRankBy = tf === '1d' ? 'smart' : 'volRatio';
+    if (split) {
+        if (!silent) console.log('  Rastgele giriş tabanı, yön ve sermaye eğrisi hesaplanıyor');
+        const baselineIds = extraWorkerData.baselineIds.filter(id => rows.some(r => r.id === id));
+        const tradesOf = id => okEntries.flatMap(e => (e.trades && e.trades[id]) || []);
+        const baselines = baselineIds.map(id => {
+            const randomId = `random_${id}`;
+            let ci = null;
+            let ciVsRandom = null;
+            if (bootstrapIterations > 0) {
+                const bs = clusterBootstrapAvgR(okEntries, [id, randomId], { refId: randomId, iterations: bootstrapIterations, periods });
+                ci = bs[randomId] || null;
+                ciVsRandom = bs[id] || null;
+            }
+            return { id, randomId, stats: calcPeriodStats(tradesOf(randomId), periods), ci, ciVsRandom };
+        });
+        const directions = Object.fromEntries(baselineIds.map(id => {
+            const all = tradesOf(id);
+            return [id, {
+                bull: calcPeriodStats(all.filter(t => t.dir === 'bull'), periods),
+                bear: calcPeriodStats(all.filter(t => t.dir === 'bear'), periods)
+            }];
+        }));
+        const last = periods[periods.length - 1];
+        const fromTime = Date.UTC(last.minYear, 0, 1) / 1000;
+        let toTime = Date.UTC(last.maxYear + 1, 0, 1) / 1000 - 1;
+        let spyBars = [];
+        try {
+            if (spyDailyFile) spyBars = loadArchiveBarsUntil(spyDailyFile.filePath, 0, maxTime);
+        } catch (e) {
+            spyBars = [];
+        }
+        if (spyBars.length) toTime = Math.min(toTime, spyBars[spyBars.length - 1].time);
+        const inLast = t => {
+            const y = new Date(t.entryTime * 1000).getUTCFullYear();
+            return y >= last.minYear && y <= last.maxYear;
+        };
+        const equity = Object.fromEntries(baselineIds.map(id => {
+            const taken = simulateSlotPortfolio(tradesOf(id).filter(inLast), { slots, rankBy: equityRankBy });
+            return [id, calcEquityStats(simulateEquityCurve(taken, { riskPct: 0.01 }), { fromTime, toTime })];
+        }));
+        const spy = calcEquityStats(buyHoldEquity(spyBars, { fromTime, toTime }), { fromTime, toTime });
+        const verdict = Object.fromEntries(baselineIds.map(id => {
+            const row = rows.find(r => r.id === id);
+            const b = baselines.find(x => x.id === id);
+            return [id, evaluateSuccessCriteria({
+                stats: row.stats,
+                ci: row.ci || {},
+                ciVsRandom: b.ciVsRandom || {},
+                equity: equity[id],
+                spy,
+                periods
+            })];
+        }));
+        splitReport = { baselines, directions, equity, spy, verdict };
+    }
     if (!silent) console.log('  Formasyon ve mum türü kırılımı hesaplanıyor');
     const breakdowns = computeTypeBreakdowns(okEntries, { iterations: bootstrapIterations });
     const elapsedSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
     const report = {
         meta: {
             mode: 'ablation',
+            split: split || null,
             periods: periods.map(p => ({ ...p })),
             generatedAt: new Date().toISOString(),
             dir: path.resolve(opts.dir),
@@ -1137,11 +1391,13 @@ export async function runAblationBenchmark(opts = {}) {
             breadthSectors: Object.keys(breadthIndex).length,
             bootstrapIterations,
             slots,
+            equityRankBy,
             elapsedSec
         },
         variants: rows,
         portfolio,
-        breakdowns
+        breakdowns,
+        ...splitReport
     };
     const markdown = formatAblationMarkdown(report);
 
@@ -1157,7 +1413,8 @@ export async function runAblationBenchmark(opts = {}) {
         fs.writeFileSync(outJsonPath, JSON.stringify(report, null, 2), 'utf8');
         fs.writeFileSync(outMdPath, markdown, 'utf8');
     }
-    return { report, markdown, outJsonPath, outMdPath };
+    if (split === 'final') writeFinalLock(tf, { lockDir, symbols: report.meta.symbolsTested });
+    return { report, markdown, outJsonPath, outMdPath, entries };
 }
 
 // ---------------------------------------------------------------------
@@ -1174,7 +1431,7 @@ if (!isMainThread && parentPort) {
         if (msg.type === 'task' && msg.fileInfo) {
             let res;
             if (mode === 'breadth') {
-                res = processBreadthFile(msg.fileInfo, { maxBars });
+                res = processBreadthFile(msg.fileInfo, { maxBars, maxTime: (workerData && workerData.maxTime) || 0 });
             } else if (mode === 'ablation') {
                 if (!ablationEnv) ablationEnv = createAblationEnv(workerData);
                 res = processAblationFile(msg.fileInfo, ablationEnv);
@@ -1211,7 +1468,7 @@ export async function runPoolWithWorkers(stockFiles, { workers, pivotN, maxBars,
         const results = [];
         const env = mode === 'ablation' ? createAblationEnv({ pivotN, maxBars, feePct, ...(extraWorkerData || {}) }) : null;
         for (let i = 0; i < total; i++) {
-            if (mode === 'breadth') results.push(processBreadthFile(stockFiles[i], { maxBars }));
+            if (mode === 'breadth') results.push(processBreadthFile(stockFiles[i], { maxBars, maxTime: (extraWorkerData && extraWorkerData.maxTime) || 0 }));
             else if (mode === 'ablation') results.push(processAblationFile(stockFiles[i], env));
             else results.push(processSingleStockFile(stockFiles[i], { pivotN, maxBars, feePct, benchSymbol }));
             renderProgress(i + 1, total, startMs, silent);
@@ -1450,6 +1707,16 @@ Ablasyon (Birleşik Güven Skoru bileşenlerinin katkısı):
   --all-dirs              LONG+SHORT (varsayılan: canlı gibi yalnız LONG)
   --slots <N>             Portföy kıyasında eşzamanlı slot (varsayılan: P1 profili, 4)
   --bootstrap <N>         Güven aralığı için bootstrap örneği (varsayılan: 1000, 0 = kapalı)
+
+Tahmin gücü ölçümü (ablasyonla birlikte):
+  --split <tune|final>    tune: yalnız 2010–2022 (2023+ barlar hiç okunmaz), dönemler Ayar 1/2/3;
+                          final: Ayar 1/2/3 + 2023–2026 Son Sınav, LONG+SHORT, başarı ölçütü.
+                          İkisinde de rastgele giriş tabanı, yön kırılımı ve SPY al-tut kıyası eklenir.
+  --symbols-file <txt>    Yalnız bu sembolleri test et (satır başı bir sembol)
+  --exclude-file <txt>    Bu sembolleri dışarıda bırak (ör. ayar setini son sınavdan ayırmak için)
+  --min-bars <N>          Bundan az barı olan sembolleri atla (varsayılan: 0)
+  --force-final           Son sınav kilidini (benchmarks/.final-<tf>.lock) yok say — yalnız bilerek
+  --candidate <json>      Ayar koşusunda seçilmiş aday varyant tanımı
 `);
 }
 
@@ -1473,8 +1740,14 @@ async function main() {
             console.log(`\n▶ Ablasyon başlatılıyor: TF=${tf.toUpperCase()} | Workers=${args.workers}`);
             const { report, outJsonPath, outMdPath } = await runAblationBenchmark({ ...args, tf, out: outPrefix });
             const full = report.variants.find(v => v.id === 'full');
-            const o = full ? full.stats.oos : null;
-            console.log(`✓ Tamamlandı (${report.meta.elapsedSec}s): ${report.meta.symbolsTested} hisse` + (o ? ` | Tam sistem İleri Test: ${o.trades} işlem, KF ${fmtPf(o.profitFactor)}, ${fmtSigned(o.avgR, 2)}R/işlem` : ''));
+            const lastPer = report.meta.periods[report.meta.periods.length - 1];
+            const o = full ? full.stats[lastPer.id] : null;
+            console.log(`✓ Tamamlandı (${report.meta.elapsedSec}s): ${report.meta.symbolsTested} hisse` + (o ? ` | Tam sistem ${lastPer.label}: ${o.trades} işlem, KF ${fmtPf(o.profitFactor)}, ${fmtSigned(o.avgR, 2)}R/işlem` : ''));
+            if (report.verdict) {
+                for (const [id, v] of Object.entries(report.verdict)) {
+                    console.log(`  Başarı ölçütü (${id}): ${v.passed ? 'GEÇTİ' : 'KALDI'} — ${v.checks.map(c => `${c.id} ${c.pass ? '✓' : '✗'}`).join(', ')}`);
+                }
+            }
             console.log(`  Raporlar yazıldı: ${outMdPath} & ${outJsonPath}`);
             continue;
         }

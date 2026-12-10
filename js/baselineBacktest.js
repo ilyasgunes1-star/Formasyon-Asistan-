@@ -246,7 +246,7 @@ export function evaluateSuccessCriteria({ stats = {}, ci = {}, ciVsRandom = {}, 
         const sharpeWin = e.sharpe > s.sharpe;
         const altWin = e.cagr >= 0.8 * s.cagr && e.maxDrawdownPct <= 0.7 * s.maxDrawdownPct;
         const pass = sharpeWin || altWin;
-        const detail = `Sharpe ${fmtNum(e.sharpe)} / SPY ${fmtNum(s.sharpe)}; yıllık %${fmtNum(e.cagr * 100, 1)} / %${fmtNum(s.cagr * 100, 1)}; maks düşüş %${fmtNum(e.maxDrawdownPct, 1)} / %${fmtNum(s.maxDrawdownPct, 1)}`
+        const detail = `Sharpe ${fmtNum(e.sharpe)} / SPY ${fmtNum(s.sharpe)}; yıllık %${fmtNum(e.cagr * 100, 1)} / %${fmtNum(s.cagr * 100, 1)}; maks düşüş %${Math.abs(e.maxDrawdownPct).toFixed(1).replace('.', ',')} / %${Math.abs(s.maxDrawdownPct).toFixed(1).replace('.', ',')}`
             + (sharpeWin ? ' — Sharpe üstün' : altWin ? ' — düşük düşüşle yeterli getiri' : ' — SPY geride kalmadı');
         checks.push({ id: 'spy', pass, detail });
     }
