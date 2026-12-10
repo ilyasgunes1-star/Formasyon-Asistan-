@@ -415,7 +415,7 @@ export function runAnalysis() {
 
     // Canlı (kapanmamış) son mum tespiti
     // Seans kapanışını (16:00 ET) bilen canlılık tespiti (A2)
-    const liveLastBar = state.activeSource !== 'CSV' && isBarLive(bars[n - 1].time, state.timeframe);
+    const liveLastBar = state.activeSource !== 'CSV' && isBarLive(bars[n - 1].time, state.timeframe, undefined, state.symbol);
 
     const strictTouches = Boolean($('chkStrictTouches') && $('chkStrictTouches').checked);
     let pat = null;
@@ -2238,6 +2238,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         useBench: Boolean($('chkBench') && $('chkBench').checked),
         hybridExit4h: state.hybridExit4h,
         nowSec: Math.floor(Date.now() / 1000),
+        symbol: sym,
         benchCtx,
         extraCtx
     });

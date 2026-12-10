@@ -105,13 +105,14 @@ export async function searchRemoteYahoo(workerUrl, query) {
             x.quoteType === 'ETF' ||
             x.quoteType === 'INDEX' ||
             x.quoteType === 'FUTURE' ||
-            x.quoteType === 'CURRENCY'
+            x.quoteType === 'CURRENCY' ||
+            x.quoteType === 'CRYPTOCURRENCY'
         ))
         .map(x => ({
             symbol: x.symbol,
             name: x.shortname || x.longname || x.symbol,
             exch: x.exchDisp || x.exchange || '',
-            cat: x.quoteType || '',
+            cat: x.quoteType === 'CRYPTOCURRENCY' ? 'Kripto' : (x.quoteType || ''),
             kw: `${x.symbol} ${x.shortname || ''} ${x.longname || ''}`
         }));
 }

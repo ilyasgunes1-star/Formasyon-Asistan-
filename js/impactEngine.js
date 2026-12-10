@@ -82,12 +82,13 @@ export function classifyAsset(symbol, source = 'auto') {
         };
     }
 
-    const looksCrypto = source === 'binance' || (
+    const yahooCrypto = /^[A-Z0-9]{2,15}-(USD|USDT|USDC|EUR|TRY|GBP|JPY|BTC|ETH)$/.test(s);
+    const looksCrypto = source === 'binance' || yahooCrypto || (
         !s.includes('.') && !s.includes('=') && !s.startsWith('^') &&
         /(USDT|USDC|BUSD|FDUSD|BTC|ETH|TRY)$/.test(s) && s.length >= 5
     );
     if (looksCrypto) {
-        const baseCoin = s.replace(/(USDT|USDC|BUSD|FDUSD|TRY)$/, '') || 'BTC';
+        const baseCoin = (yahooCrypto ? s.slice(0, s.lastIndexOf('-')) : s.replace(/(USDT|USDC|BUSD|FDUSD|TRY)$/, '')) || 'BTC';
         return {
             assetClass: 'crypto',
             subClass: baseCoin === 'BTC' ? 'leader' : 'alt',
