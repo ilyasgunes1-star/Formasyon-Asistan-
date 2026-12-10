@@ -1,9 +1,10 @@
 // =====================================================================
-// SIKI FORMASYON TARAYICI (21 OTOMATİK FORMASYON + MANUEL 4 NOKTA)
+// SIKI FORMASYON TARAYICI (26 OTOMATİK FORMASYON + MANUEL 4 NOKTA) — kitabi kurallar: js/patternRules.js
 // + 22 MUM TEYİT FORMASYONU + RETEST + KAPANMAMIŞ MUM KORUMASI
 // =====================================================================
 
 import { findPivots } from './indicators.js?v=20261210a7';
+import { PATTERN_RULES as R, MEET_PCT, barsFor, pctFor, risePctFor, heightMeasure } from './patternRules.js?v=20261210a7';
 
 export function lineValAt(p1, p2, idx, isLog) {
     const dx = p2.idx - p1.idx;
@@ -146,6 +147,18 @@ function countDistinctTouches(indices, minGap = 3) {
     return count;
 }
 
+// [BUL] en az dokunuş (3 + 2) şartı olan iki çizgili formasyonlar
+const TOUCH_RULE_KEYS = {
+    asc_triangle: R.triangle.minTouches,
+    desc_triangle: R.triangle.minTouches,
+    sym_triangle: R.triangle.minTouches,
+    horiz_channel: R.rectangle.minTouches,
+    rising_wedge: R.wedge.minTouches,
+    falling_wedge: R.wedge.minTouches,
+    asc_channel: R.channel.minTouches,
+    desc_channel: R.channel.minTouches
+};
+
 /**
  * 2 çizgili sıkışma / kanal / bayrak / flama adayını değerlendirir.
  */
@@ -160,7 +173,8 @@ export function evaluateCandidate(
     squeeze,
     liveLastBar,
     scaleMode = 'log',
-    strictTouches = false
+    strictTouches = false,
+    timeframe = '1d'
 ) {
     const n = bars.length;
     if (u2.idx <= u1.idx || l2.idx <= l1.idx) return null;
@@ -336,25 +350,28 @@ export function evaluateCandidate(
         }
     }
 
-    // Düzeltme 1: Ölçeğe Tutarlı Eğimler, Gerçek Daralma ve Formasyon Sınıflandırması (12 iki-çizgili yapı)
-    const uPct = isLog
-        ? Math.log(Math.max(preRes, 1e-9) / Math.max(initRes, 1e-9)) * 100
-        : ((preRes - initRes) / Math.max(initRes, 1e-9)) * 100;
-    const lPct = isLog
-        ? Math.log(Math.max(preSup, 1e-9) / Math.max(initSup, 1e-9)) * 100
-        : ((preSup - initSup) / Math.max(initSup, 1e-9)) * 100;
-    const flat = 1.6;
+    // Kitabi sınıflandırma (12 iki-çizgili yapı) — kurallar ve kaynaklar: js/patternRules.js
+    // Eğimler formasyon YÜKSEKLİĞİNE oranla ölçülür (uRel/lRel): çizginin formasyon boyunca kayması /
+    // başlangıç yüksekliği. Böylece "yatay" tanımı dar ve geniş formasyonlarda aynı anlamı taşır.
+    const visDrift = (a, b) => (isLog
+        ? Math.log(Math.max(b, 1e-9) / Math.max(a, 1e-9))
+        : (b - a));
+    const uRel = visDrift(initRes, preRes) / Math.max(initVisualH, 1e-9);
+    const lRel = visDrift(initSup, preSup) / Math.max(initVisualH, 1e-9);
+    const flat = R.flatRel;
     const widthRatio = preVisualH / Math.max(initVisualH, 1e-9);
     const converging = widthRatio < 0.88;
-    const parallel = widthRatio >= 0.84 && widthRatio <= 1.22 && Math.abs(uPct - lPct) <= Math.max(3.5, Math.abs(uPct) * 0.35);
+    const parallel = widthRatio >= 0.84 && widthRatio <= 1.22;
     const formDuration = checkEnd - minStart;
+    const flagMaxBars = barsFor(R.flag.maxDays, timeframe);
+    const wedgeMinBars = barsFor(R.wedge.minDays, timeframe);
     const pole = !isManual ? detectImpulsePole(bars, minStart, atrArr) : null;
 
-    // Bayrak / Flama Geri Çekilme & Yön Tutarlılığı Kuralı (Bulkowski / Minervini):
-    // Bayrak içi geri çekilme <= %50 olmalı VE direğe ters kırılan bayrak, bayrak olarak sayılmamalı
+    // Bayrak / Flama geri çekilme & yön tutarlılığı ([EM] yarı direk; [BUL] Flags):
+    // Bayrak içi geri çekilme direğin en fazla %50'si olmalı VE direğe ters kırılan bayrak, bayrak sayılmaz.
     let flagValidBull = false;
     let flagValidBear = false;
-    if (pole && pole.height > 0) {
+    if (pole && pole.height > 0 && formDuration <= flagMaxBars) {
         let segLo = Infinity;
         let segHi = -Infinity;
         for (let i = minStart; i <= checkEnd; i++) {
@@ -363,107 +380,156 @@ export function evaluateCandidate(
         }
         if (pole.dir === 'bull') {
             const retr = (pole.poleHigh - segLo) / pole.height;
-            flagValidBull = retr >= 0 && retr <= 0.50 && breakoutDir !== 'bear';
+            flagValidBull = retr >= 0 && retr <= R.flag.maxPoleRetrace && breakoutDir !== 'bear';
         } else if (pole.dir === 'bear') {
             const retr = (segHi - pole.poleLow) / pole.height;
-            flagValidBear = retr >= 0 && retr <= 0.50 && breakoutDir !== 'bull';
+            flagValidBear = retr >= 0 && retr <= R.flag.maxPoleRetrace && breakoutDir !== 'bull';
         }
     }
 
     let name = 'Simetrik Üçgen';
     let bias = 'NÖTR';
     let conceptKey = 'sym_triangle';
-    let effInitRes = initRes;
-    let effInitSup = initSup;
+    // [BUL] yükseklik: formasyondaki en yüksek tepe − en düşük dip (kırılım öncesi)
+    let patHi = -Infinity;
+    let patLo = Infinity;
+    for (let i = minStart; i <= checkEnd; i++) {
+        if (bars[i].high > patHi) patHi = bars[i].high;
+        if (bars[i].low < patLo) patLo = bars[i].low;
+    }
+    let measure = null;
+    let measureDir = null;
+    // Bayrak/flama [BUL]: direk salınımı × oran, bayrağın dibine (yukarı) / tepesine (aşağı) eklenir;
+    // TP2 için [EM] yarı direk: direk boyu kırılım noktasından.
+    const poleMeasure = (dir) => {
+        measure = heightMeasure('pole', pole.poleHigh, pole.poleLow, { anchorUp: patLo, anchorDown: patHi });
+        measureDir = dir;
+    };
+    const isUp = (v) => v > flat;
+    const isDown = (v) => v < -flat;
+    const isFlat = (v) => Math.abs(v) <= flat;
 
-    if (Math.abs(uPct) <= flat && lPct > flat) {
+    if (isFlat(uRel) && isUp(lRel)) {
         name = 'Yükselen Üçgen';
         bias = 'BOĞA';
         conceptKey = 'asc_triangle';
-    } else if (uPct < -flat && Math.abs(lPct) <= flat) {
+    } else if (isDown(uRel) && isFlat(lRel)) {
         name = 'Alçalan Üçgen';
         bias = 'AYI';
         conceptKey = 'desc_triangle';
-    } else if (uPct < -flat && lPct < -flat && parallel) {
-        if (flagValidBull && formDuration <= 32) {
+    } else if (isDown(uRel) && isDown(lRel) && parallel) {
+        if (flagValidBull) {
             name = 'Boğa Bayrağı';
             bias = 'BOĞA';
             conceptKey = 'bull_flag';
-            // Bayrak hedef yüksekliğini direk katkısıyla makul ölçekle (maks 2.2x kanal yüksekliği)
-            const targetH = Math.min(pole.height * 0.85, initH * 2.2);
-            if (targetH > initH) effInitRes = initSup + targetH;
+            poleMeasure('bull');
         } else {
             name = 'Alçalan Kanal';
             bias = 'NÖTR';
             conceptKey = 'desc_channel';
         }
-    } else if (uPct > flat && lPct > flat && parallel) {
-        if (flagValidBear && formDuration <= 32) {
+    } else if (isUp(uRel) && isUp(lRel) && parallel) {
+        if (flagValidBear) {
             name = 'Ayı Bayrağı';
             bias = 'AYI';
             conceptKey = 'bear_flag';
-            const targetH = Math.min(pole.height * 0.85, initH * 2.2);
-            if (targetH > initH) effInitRes = initSup + targetH;
+            poleMeasure('bear');
         } else {
             name = 'Yükselen Kanal';
             bias = 'NÖTR';
             conceptKey = 'asc_channel';
         }
-    } else if (uPct < -flat && lPct < -flat && converging && (lPct - uPct) > 0.8) {
-        // Alçalan Takoz: üst çizgi alt çizgiden gerçekten daha dik inmeli ve iki çizgi daralmalı
-        if (flagValidBull && formDuration <= 28) {
+    } else if (isDown(uRel) && isDown(lRel) && converging) {
+        // Alçalan Takoz: iki çizgi de iner, üst çizgi daha dik iner (daralma). [EM]: 3 haftadan kısası flamadır.
+        if (flagValidBull) {
             name = 'Boğa Bayrağı';
             bias = 'BOĞA';
             conceptKey = 'bull_flag';
-            const targetH = Math.min(pole.height * 0.85, initH * 2.2);
-            if (targetH > initH) effInitRes = initSup + targetH;
-        } else {
+            poleMeasure('bull');
+        } else if (formDuration >= wedgeMinBars || isManual) {
             name = 'Alçalan Takoz';
             bias = 'BOĞA';
             conceptKey = 'falling_wedge';
+            // [BUL]: yukarı kırılımda hedef formasyonun en yüksek tepesidir.
+            measure = heightMeasure('level', patHi, patLo, { level: patHi });
+        } else if (!isManual) {
+            return null;
         }
-    } else if (uPct > flat && lPct > flat && converging && (lPct - uPct) > 0.8) {
-        // Yükselen Takoz: alt çizgi üst çizgiden gerçekten daha dik çıkmalı ve iki çizgi daralmalı
-        if (flagValidBear && formDuration <= 28) {
+    } else if (isUp(uRel) && isUp(lRel) && converging) {
+        // Yükselen Takoz: iki çizgi de yükselir, alt çizgi daha dik çıkar (daralma).
+        if (flagValidBear) {
             name = 'Ayı Bayrağı';
             bias = 'AYI';
             conceptKey = 'bear_flag';
-            const targetH = Math.min(pole.height * 0.85, initH * 2.2);
-            if (targetH > initH) effInitRes = initSup + targetH;
-        } else {
+            poleMeasure('bear');
+        } else if (formDuration >= wedgeMinBars || isManual) {
             name = 'Yükselen Takoz';
             bias = 'AYI';
             conceptKey = 'rising_wedge';
+            // [BUL]: aşağı kırılımda hedef formasyonun en düşük dibidir.
+            measure = heightMeasure('level', patHi, patLo, { level: patLo });
+        } else if (!isManual) {
+            return null;
         }
-    } else if (Math.abs(uPct) <= flat * 1.4 && Math.abs(lPct) <= flat * 1.4) {
-        name = 'Yatay Kanal';
+    } else if (isFlat(uRel) && isFlat(lRel)) {
+        name = 'Yatay Kanal (Dikdörtgen)';
         bias = 'NÖTR';
         conceptKey = 'horiz_channel';
-    } else if (uPct < -flat && lPct > flat) {
-        if (flagValidBull && formDuration <= 28) {
+    } else if (isDown(uRel) && isUp(lRel)) {
+        if (flagValidBull) {
             name = 'Boğa Flaması';
             bias = 'BOĞA';
             conceptKey = 'bull_pennant';
-            const targetH = Math.min(pole.height * 0.85, initH * 2.2);
-            if (targetH > initH) effInitRes = initSup + targetH;
-        } else if (flagValidBear && formDuration <= 28) {
+            poleMeasure('bull');
+        } else if (flagValidBear) {
             name = 'Ayı Flaması';
             bias = 'AYI';
             conceptKey = 'bear_pennant';
-            const targetH = Math.min(pole.height * 0.85, initH * 2.2);
-            if (targetH > initH) effInitRes = initSup + targetH;
+            poleMeasure('bear');
         } else {
             name = 'Simetrik Üçgen';
             bias = 'NÖTR';
             conceptKey = 'sym_triangle';
         }
-    } else if (uPct > flat && lPct < -flat && widthRatio > 1.12 && widthRatio <= 3.4) {
-        name = 'Genişleyen Takoz (Megafon)';
-        bias = 'NÖTR';
+    } else if (isUp(uRel) && isDown(lRel) && widthRatio > 1.12 && widthRatio <= 3.4) {
+        // [EM] Genişleyen formasyon: en az 5 dönüş noktası (3 tepe + 2 dip ya da tersi).
+        if (!isManual && (upperTouch < 2 || lowerTouch < 2 || (upperTouch + lowerTouch) < R.broadening.minTouches)) {
+            return null;
+        }
+        // [EM]: genişleyen formasyon çoğunlukla yükseliş sonundaki tepelerde görülür ve ayı eğilimlidir.
+        let priorMinBw = Infinity;
+        for (let k = Math.max(0, minStart - 45); k <= minStart; k++) {
+            if (bars[k].low < priorMinBw) priorMinBw = bars[k].low;
+        }
+        const bwHeight = Math.max(initRes - initSup, 1e-9);
+        let priorMaxBw = -Infinity;
+        for (let k = Math.max(0, minStart - 45); k <= minStart; k++) {
+            if (bars[k].high > priorMaxBw) priorMaxBw = bars[k].high;
+        }
+        const priorUp = Number.isFinite(priorMinBw) && (initSup - priorMinBw) >= bwHeight * 0.55;
+        // [BUL] Broadening Bottom: formasyona düşüşle gelinir; kırılım her iki yöne olabilir.
+        const priorDown = !priorUp && Number.isFinite(priorMaxBw) && (priorMaxBw - initRes) >= bwHeight * 0.55;
+        name = priorUp ? 'Genişleyen Tepe (Megafon)' : priorDown ? 'Genişleyen Dip (Megafon)' : 'Genişleyen Formasyon (Megafon)';
+        bias = priorUp ? 'AYI' : 'NÖTR';
         conceptKey = 'broadening_wedge';
+        // [BUL]: yükseklik (en yüksek tepe − en düşük dip) × oran; yukarıda en yüksek tepeye,
+        // aşağıda en düşük dibe eklenir.
+        measure = heightMeasure('height', patHi, patLo, {
+            anchorUp: patHi,
+            anchorDown: patLo,
+            meet: priorDown ? MEET_PCT.broadening_bottom : undefined
+        });
     } else if (!isManual) {
         return null;
     }
+
+    // [BUL] dokunuş şartı: üçgen, dikdörtgen ve takozda bir çizgiye en az 3, diğerine en az 2 temas
+    const touchRule = TOUCH_RULE_KEYS[conceptKey];
+    if (!isManual && touchRule && (upperTouch < 2 || lowerTouch < 2 || (upperTouch + lowerTouch) < touchRule)) {
+        return null;
+    }
+    if (!measure) measure = heightMeasure('height', patHi, patLo);
+    if (!measure.meet && MEET_PCT[conceptKey]) measure.meet = MEET_PCT[conceptKey];
 
     // Üçgen Tepe (Apex) Sıkışma Zamanlaması (kalite puanında kullanılır). Not: "%92+ uca yapışmış" eleme kontrolü
     // kaldırıldı — daralma %88'i geçen adaylar yukarıda zaten eleniyor, kontrol hiç çalışmıyordu (ölü kod).
@@ -581,8 +647,9 @@ export function evaluateCandidate(
         quality += 4;
     }
     if (isTriangle) {
-        if (apexProgress >= 0.35 && apexProgress <= 0.78) quality += 5;
-        else if (apexProgress > 0.85) quality -= 10;
+        // [EM]: kırılım tabandan apex'e giden yolun 1/2–3/4'ü arasında en güvenilirdir; 3/4'ten sonra güç kaybeder.
+        if (apexProgress >= 0.5 && apexProgress <= R.triangle.lateApex) quality += 5;
+        else if (apexProgress > R.triangle.lateApex) quality -= 10;
     }
     if (conceptKey === 'broadening_wedge') {
         if ((upperTouch + lowerTouch) >= 5) quality += 6;
@@ -614,8 +681,11 @@ export function evaluateCandidate(
         l1,
         l2,
         startCommon,
-        initRes: effInitRes,
-        initSup: effInitSup,
+        initRes,
+        initSup,
+        measure,
+        measureDir,
+        isLateApex: isTriangle && apexProgress > R.triangle.lateApex,
         curRes,
         curSup,
         overlapPct: Math.round(overlapRatio * 100),
@@ -683,7 +753,9 @@ function buildReversalCandidate({
     scaleMode,
     symmetryBonus = 0,
     touchCount = 3,
-    invalidationLevel = null
+    invalidationLevel = null,
+    measure = null,
+    requirePriorTrend = null
 }) {
     const n = bars.length;
     const isLog = scaleMode === 'log';
@@ -701,7 +773,9 @@ function buildReversalCandidate({
 
     // Düzeltme 6: Dönüş formasyonlarında öncül trend şartı
     // (OBO/İkili-Üçlü Tepe öncesinde yükseliş; TOBO/İkili-Üçlü Dip öncesinde düşüş olmalı)
-    const needsPriorTrend = conceptKey !== 'cup_handle' && conceptKey !== 'inv_cup_handle';
+    const needsPriorTrend = requirePriorTrend !== null
+        ? Boolean(requirePriorTrend)
+        : (conceptKey !== 'cup_handle' && conceptKey !== 'inv_cup_handle');
     if (needsPriorTrend) {
         if (startIdx < 6) return null;
         const lookStart = Math.max(0, startIdx - 45);
@@ -877,6 +951,12 @@ function buildReversalCandidate({
         startCommon: startIdx,
         initRes,
         initSup,
+        measure: (() => {
+            const m = measure || heightMeasure('height', initRes, initSup);
+            if (!m.meet && MEET_PCT[conceptKey]) m.meet = MEET_PCT[conceptKey];
+            return m;
+        })(),
+        measureDir: dir,
         curRes,
         curSup,
         overlapPct: 100,
@@ -930,13 +1010,35 @@ export function patternSelectionRank(cand) {
     return rank;
 }
 
-export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false) {
+export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false, timeframe = '1d') {
     const n = bars.length;
     if (n < 35) return null;
     const rH = highs.slice(-8);
     const rL = lows.slice(-8);
     const lastAtr = (atrArr && Number.isFinite(atrArr[n - 1])) ? atrArr[n - 1] : (bars[n - 1].close * 0.02);
     let best = null;
+
+    // Kitabi eşikler (js/patternRules.js) — süreler zaman dilimine göre bara çevrilir
+    const tf = timeframe;
+    const hsMin = barsFor(R.headShoulders.minDays, tf);
+    const hsMax = barsFor(R.headShoulders.maxDays, tf);
+    const dtMin = barsFor(R.doubleTop.minDays, tf);
+    const dtMax = barsFor(R.doubleTop.maxDays, tf);
+    const dtDiff = R.doubleTop.maxPeakDiff;
+    const dtDepth = pctFor(R.doubleTop.minValleyPct, tf);
+    const ttMin = barsFor(R.tripleTop.minDays, tf);
+    const ttMax = barsFor(R.tripleTop.maxDays, tf);
+    const ttDiff = R.tripleTop.maxPeakDiff;
+    const ttDepth = pctFor(R.tripleTop.minValleyPct, tf);
+    const CH = R.cupHandle;
+    const cupMin = barsFor(CH.minCupDays, tf);
+    const cupMax = barsFor(CH.maxCupDays, tf);
+    const handleMin = barsFor(CH.minHandleDays, tf);
+    const cupMinDepth = pctFor(CH.minDepthPct, tf);
+    const cupNormDepth = pctFor(CH.normalMaxDepthPct, tf);
+    // Uzun fincanlar için daha geriye uzanan pivot listesi
+    const cH = highs.slice(-16);
+    const cL = lows.slice(-16);
 
     function consider(cand) {
         if (!cand) return;
@@ -976,7 +1078,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     if (rH.length >= 3) {
         for (let i = rH.length - 3; i >= Math.max(0, rH.length - 5); i--) {
             const ls = rH[i], h = rH[i + 1], rs = rH[i + 2];
-            if (rs.idx < n - 25 || (rs.idx - ls.idx) < 12 || (rs.idx - ls.idx) > 95) continue;
+            if (rs.idx < n - 25 || (rs.idx - ls.idx) < hsMin || (rs.idx - ls.idx) > hsMax) continue;
             // Omuz zaman simetrisi: sol ve sağ omuz genişlikleri aşırı orantısız olmamalı
             const leftSpan = h.idx - ls.idx;
             const rightSpan = rs.idx - h.idx;
@@ -1011,6 +1113,9 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const volBonus = (lsVol > 0 && (rsVol / Math.max(1, rs.idx - h.idx)) < (lsVol / Math.max(1, h.idx - ls.idx + 1)) * 0.92) ? 4 : 0;
 
             const symBonus = Math.round((1 - shoulderDiff / 0.065) * 14) + volBonus;
+            // [BUL] onay: yukarı eğimli boyun çizgisinin altında kapanış; boyun aşağı eğimliyse
+            // sağ koltuk altının (n2) altında kapanış.
+            const neckL1 = n2.price < n1.price ? { idx: n1.idx, time: n1.time, price: n2.price } : n1;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Omuz Baş Omuz (OBO)',
@@ -1019,10 +1124,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 dir: 'bear',
                 u1: ls,
                 u2: rs,
-                l1: n1,
+                l1: neckL1,
                 l2: n2,
                 initRes: h.price,
                 initSup: neckAvg,
+                // [EM]/[BUL] ölçüm: baştan, başın altındaki boyun çizgisi noktasına dikey mesafe
+                measure: heightMeasure('head', h.price, lineValAt(n1, n2, h.idx, scaleMode === 'log')),
                 searchStartIdx: rs.idx + 1,
                 invalidationLevel: h.price,
                 startIdx: ls.idx,
@@ -1046,7 +1153,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     if (rL.length >= 3) {
         for (let i = rL.length - 3; i >= Math.max(0, rL.length - 5); i--) {
             const ls = rL[i], h = rL[i + 1], rs = rL[i + 2];
-            if (rs.idx < n - 25 || (rs.idx - ls.idx) < 12 || (rs.idx - ls.idx) > 95) continue;
+            if (rs.idx < n - 25 || (rs.idx - ls.idx) < hsMin || (rs.idx - ls.idx) > hsMax) continue;
             const leftSpan = h.idx - ls.idx;
             const rightSpan = rs.idx - h.idx;
             if (leftSpan < 4 || rightSpan < 4) continue;
@@ -1077,18 +1184,21 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const volBonus = (lsVol > 0 && (rsVol / Math.max(1, rs.idx - h.idx)) < (lsVol / Math.max(1, h.idx - ls.idx + 1)) * 0.92) ? 4 : 0;
 
             const symBonus = Math.round((1 - shoulderDiff / 0.065) * 14) + volBonus;
+            // [BUL] onay: aşağı eğimli boyunun üstünde kapanış; boyun yukarı eğimliyse sağ koltuk altının üstünde.
+            const neckU1 = n2.price > n1.price ? { idx: n1.idx, time: n1.time, price: n2.price } : n1;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Ters OBO (TOBO)',
                 bias: 'BOĞA',
                 conceptKey: 'inv_head_shoulders',
                 dir: 'bull',
-                u1: n1,
+                u1: neckU1,
                 u2: n2,
                 l1: ls,
                 l2: rs,
                 initRes: neckAvg,
                 initSup: h.price,
+                measure: heightMeasure('head', lineValAt(n1, n2, h.idx, scaleMode === 'log'), h.price),
                 searchStartIdx: rs.idx + 1,
                 invalidationLevel: h.price,
                 startIdx: ls.idx,
@@ -1115,14 +1225,14 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             for (let i = rH.length - 2; i >= Math.max(0, rH.length - 4); i--) {
                 const p1 = rH[i];
                 const span = p2.idx - p1.idx;
-                if (span < 8 || span > 60) continue;
+                if (span < dtMin || span > dtMax) continue;
                 const peakDiff = Math.abs(p1.price - p2.price) / Math.max(p1.price, p2.price);
-                if (peakDiff > 0.028) continue;
+                if (peakDiff > dtDiff) continue;
 
                 const valley = minBarBetween(p1.idx, p2.idx);
                 const topAvg = (p1.price + p2.price) / 2;
                 const depth = topAvg - valley.price;
-                if (depth < Math.max(topAvg * 0.05, lastAtr * 1.8)) continue;
+                if (depth < Math.max(topAvg * dtDepth, lastAtr * 1.8)) continue;
 
                 let breached = false;
                 for (let k = p1.idx + 1; k < p2.idx; k++) {
@@ -1136,7 +1246,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 const volConfirmMod = (v1Peak > 0 && v2Peak > 0)
                     ? (v2Peak <= v1Peak * 0.88 ? 5 : v2Peak > v1Peak * 1.30 ? -4 : 0)
                     : 0;
-                const symBonus = Math.round((1 - peakDiff / 0.028) * 10) + volConfirmMod;
+                const symBonus = Math.round((1 - peakDiff / dtDiff) * 10) + volConfirmMod;
                 consider(buildReversalCandidate({
                     bars,
                     name: 'İkili Tepe (M)',
@@ -1149,6 +1259,8 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     l2: neckRight,
                     initRes: topAvg,
                     initSup: valley.price,
+                    // [BUL]: en yüksek tepeden vadiye yükseklik × oran, kırılım fiyatından
+                    measure: heightMeasure('height', Math.max(p1.price, p2.price), valley.price),
                     searchStartIdx: p2.idx + 1,
                     invalidationLevel: Math.max(p1.price, p2.price),
                     startIdx: p1.idx,
@@ -1176,14 +1288,15 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             for (let i = rL.length - 2; i >= Math.max(0, rL.length - 4); i--) {
                 const p1 = rL[i];
                 const span = p2.idx - p1.idx;
-                if (span < 8 || span > 60) continue;
+                if (span < dtMin || span > dtMax) continue;
                 const botDiff = Math.abs(p1.price - p2.price) / Math.max(p1.price, p2.price);
-                if (botDiff > 0.028) continue;
+                if (botDiff > dtDiff) continue;
 
                 const peak = maxBarBetween(p1.idx, p2.idx);
                 const botAvg = (p1.price + p2.price) / 2;
                 const height = peak.price - botAvg;
-                if (height < Math.max(botAvg * 0.05, lastAtr * 1.8)) continue;
+                // [BUL]: dipler arası yükseliş en az ~%10 (tepeden ölçülür)
+                if (height < Math.max(peak.price * dtDepth, lastAtr * 1.8)) continue;
 
                 let breached = false;
                 for (let k = p1.idx + 1; k < p2.idx; k++) {
@@ -1197,7 +1310,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 const volConfirmMod = (v1Bot > 0 && v2Bot > 0)
                     ? (v2Bot <= v1Bot * 0.88 ? 5 : v2Bot > v1Bot * 1.30 ? -4 : 0)
                     : 0;
-                const symBonus = Math.round((1 - botDiff / 0.028) * 10) + volConfirmMod;
+                const symBonus = Math.round((1 - botDiff / dtDiff) * 10) + volConfirmMod;
                 consider(buildReversalCandidate({
                     bars,
                     name: 'İkili Dip (W)',
@@ -1210,6 +1323,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     l2: p2,
                     initRes: peak.price,
                     initSup: botAvg,
+                    measure: heightMeasure('height', peak.price, Math.min(p1.price, p2.price)),
                     searchStartIdx: p2.idx + 1,
                     invalidationLevel: Math.min(p1.price, p2.price),
                     startIdx: p1.idx,
@@ -1230,45 +1344,55 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         }
     }
 
-    // 5. FİNCAN & KULP (Cup & Handle - BOĞA)
-    if (rH.length >= 2) {
-        const rightRim = rH[rH.length - 1];
-        // Sağ kenardan sonra 4–24 barlık kulp alanı olmalı
+    // 5. FİNCAN & KULP (Cup & Handle - BOĞA) — [ON]/[BUL], kurallar: R.cupHandle
+    const cupHardDepth = pctFor(CH.hardMaxDepthPct, tf);
+    const avgVolRange = (a, b) => {
+        let sum = 0;
+        let cnt = 0;
+        for (let k = Math.max(0, a); k <= Math.min(n - 1, b); k++) {
+            const v = bars[k].volume;
+            if (Number.isFinite(v) && v > 0) { sum += v; cnt++; }
+        }
+        return cnt > 0 ? sum / cnt : 0;
+    };
+    if (cH.length >= 2) {
+        const rightRim = cH[cH.length - 1];
         const afterRim = n - 1 - rightRim.idx;
-        if (afterRim >= 4 && afterRim <= 24) {
-            for (let i = rH.length - 2; i >= Math.max(0, rH.length - 5); i--) {
-                const leftRim = rH[i];
+        // [BUL] kulp en az 1 hafta, üst sınırı yok (fincandan uzun olamaz); kırılım sonrası en fazla 8 bar izlenir
+        if (afterRim >= handleMin) {
+            for (let i = cH.length - 2; i >= Math.max(0, cH.length - 10); i--) {
+                const leftRim = cH[i];
                 if (leftRim.idx < 6) continue;
                 const cupSpan = rightRim.idx - leftRim.idx;
-                if (cupSpan < 14 || cupSpan > 95) continue;
-                if (afterRim > Math.max(8, Math.floor(cupSpan * 0.65))) continue;
+                // [ON]: fincan 7–65 hafta
+                if (cupSpan < cupMin || cupSpan > cupMax) continue;
                 // İki kenar birbirine yakın hizada olmalı (en fazla %2.5 fark)
                 const rimDiff = Math.abs(leftRim.price - rightRim.price) / Math.max(leftRim.price, rightRim.price);
                 if (rimDiff > 0.025) continue;
 
                 const cupBottom = minBarBetween(leftRim.idx, rightRim.idx);
-                // Dip fincanın orta bölgesinde (yuvarlak taban) olmalı
+                // Dip fincanın orta bölgesinde (yuvarlak "U" taban) olmalı
                 const bottomRelPos = (cupBottom.idx - leftRim.idx) / cupSpan;
                 if (bottomRelPos < 0.22 || bottomRelPos > 0.78) continue;
 
                 const rimPrice = Math.max(leftRim.price, rightRim.price);
                 const cupDepth = rimPrice - cupBottom.price;
-                if (cupDepth < Math.max(rimPrice * 0.06, lastAtr * 2.2)) continue;
-                // Aşırı derin (%50+ çöküş) tabanlar klasik fincan sayılmaz
-                if (cupDepth / rimPrice > 0.50) continue;
+                const depthPct = cupDepth / rimPrice;
+                // [ON]: derinlik %12–33 (zayıf piyasada %50'ye kadar); %50+ çöküş fincan sayılmaz
+                if (depthPct < cupMinDepth || cupDepth < lastAtr * 2.2) continue;
+                if (depthPct > cupHardDepth) continue;
 
-                // Devam formasyonu öncül trend şartı: sol kenar öncesinde belirgin yükseliş olmalı
-                // ve hemen öncesinde sol kenardan çok daha yüksek bir düşüş tepesi bulunmamalı
-                const priorRiseStart = Math.max(0, leftRim.idx - 45);
+                // [BUL] "Price rises into the start of the cup" (Bulkowski bu kurala fazla önem vermez):
+                // sol kenara doğru belirgin bir yükseliş aranır.
                 let priorMin = Infinity;
-                for (let k = priorRiseStart; k <= leftRim.idx; k++) {
+                for (let k = Math.max(0, leftRim.idx - 45); k <= leftRim.idx; k++) {
                     if (bars[k].low < priorMin) priorMin = bars[k].low;
                 }
                 if (leftRim.price - priorMin < Math.max(cupDepth * 0.45, leftRim.price * 0.03)) continue;
 
-                const priorCapStart = Math.max(0, leftRim.idx - 25);
+                // Sol kenarın hemen öncesinde ondan belirgin yüksek bir tepe olmamalı (kenar gerçek tepe olmalı)
                 let priorMax = -Infinity;
-                for (let k = priorCapStart; k < leftRim.idx; k++) {
+                for (let k = Math.max(0, leftRim.idx - 25); k < leftRim.idx; k++) {
                     if (bars[k].high > priorMax) priorMax = bars[k].high;
                 }
                 if (priorMax > rimPrice * 1.04) continue;
@@ -1288,18 +1412,30 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 if (baseBars35 < Math.max(4, Math.floor(cupSpan * 0.22))) continue;
                 if (baseBars20 < Math.max(2, Math.floor(cupSpan * 0.10))) continue;
 
-                // Kulp (rightRim.idx + 1 .. n - 1): fincanın üst yarısında sığ geri çekilme (%12 - %48)
+                // Kulp: sağ kenardan kırılıma (ya da bugüne) kadar
                 let handleLow = Infinity;
                 let handleIdx = rightRim.idx + 1;
+                let handleEnd = n - 1;
                 for (let k = rightRim.idx + 1; k < n; k++) {
+                    if (bars[k].close > rimPrice * 1.002 && k > rightRim.idx + 2) { handleEnd = k; break; }
                     if (bars[k].low < handleLow) { handleLow = bars[k].low; handleIdx = k; }
-                    if (bars[k].close > rimPrice * 1.002 && k > rightRim.idx + 2) break;
                 }
+                const handleLen = handleEnd - rightRim.idx;
+                // [BUL]: kulp en az 1 hafta; üst sınırı yok (fincandan uzun olamaz); kırılım en fazla 8 bar önce
+                if (handleLen < handleMin || handleLen > cupSpan || (n - 1 - handleEnd) > 8) continue;
+                // [BUL]: kulp fincanın üst yarısında (geri çekilme ≤ derinliğin %50'si);
+                // belirgin bir kulp için en az derinliğin %12'si kadar geri çekilme aranır.
                 const handlePullback = (rimPrice - handleLow) / cupDepth;
-                if (handlePullback < 0.12 || handlePullback > 0.48) continue;
+                if (handlePullback < 0.12 || handlePullback > CH.maxHandleOfDepth) continue;
 
+                // [ON]: kulpta hacim kurur (+); [ON]: %33'ten derin fincan daha risklidir (−)
+                const cupVol = avgVolRange(leftRim.idx, rightRim.idx);
+                const handleVol = avgVolRange(rightRim.idx + 1, handleEnd - 1);
+                const volDryUp = cupVol > 0 && handleVol > 0 && handleVol < cupVol * 0.85;
                 const handlePt = { idx: handleIdx, time: bars[handleIdx].time, price: handleLow };
-                const symBonus = Math.round((1 - rimDiff / 0.025) * 12);
+                const symBonus = Math.round((1 - rimDiff / 0.025) * 12)
+                    + (volDryUp ? 4 : 0)
+                    - (depthPct > cupNormDepth ? 6 : 0);
                 consider(buildReversalCandidate({
                     bars,
                     name: 'Fincan & Kulp',
@@ -1312,6 +1448,8 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     l2: handlePt,
                     initRes: rimPrice,
                     initSup: cupBottom.price,
+                    // [BUL]: sağ kenardan en düşük dibe yükseklik × oran, kırılım fiyatından
+                    measure: heightMeasure('height', rightRim.price, cupBottom.price),
                     searchStartIdx: handleIdx + 1,
                     startIdx: leftRim.idx,
                     contour: [leftRim, cupBottom, rightRim, handlePt],
@@ -1332,17 +1470,16 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         }
     }
 
-    // 6. TERS FİNCAN & KULP (Inverted Cup & Handle - AYI)
-    if (rL.length >= 2) {
-        const rightRim = rL[rL.length - 1];
+    // 6. TERS FİNCAN & KULP (Inverted Cup & Handle - AYI) — fincan kurallarının aynası ([BUL])
+    if (cL.length >= 2) {
+        const rightRim = cL[cL.length - 1];
         const afterRim = n - 1 - rightRim.idx;
-        if (afterRim >= 4 && afterRim <= 24) {
-            for (let i = rL.length - 2; i >= Math.max(0, rL.length - 5); i--) {
-                const leftRim = rL[i];
+        if (afterRim >= handleMin) {
+            for (let i = cL.length - 2; i >= Math.max(0, cL.length - 10); i--) {
+                const leftRim = cL[i];
                 if (leftRim.idx < 6) continue;
                 const cupSpan = rightRim.idx - leftRim.idx;
-                if (cupSpan < 14 || cupSpan > 95) continue;
-                if (afterRim > Math.max(8, Math.floor(cupSpan * 0.65))) continue;
+                if (cupSpan < cupMin || cupSpan > cupMax) continue;
                 const rimDiff = Math.abs(leftRim.price - rightRim.price) / Math.max(leftRim.price, rightRim.price);
                 if (rimDiff > 0.025) continue;
 
@@ -1352,21 +1489,19 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
 
                 const rimPrice = Math.min(leftRim.price, rightRim.price);
                 const cupHeight = cupTop.price - rimPrice;
-                if (cupHeight < Math.max(rimPrice * 0.06, lastAtr * 2.2)) continue;
-                if (cupHeight / cupTop.price > 0.50) continue;
+                const heightPct = cupHeight / cupTop.price;
+                if (heightPct < cupMinDepth || cupHeight < lastAtr * 2.2) continue;
+                if (heightPct > cupHardDepth) continue;
 
-                // Öncül düşüş trendi şartı: sol kenar öncesinde belirgin düşüş olmalı
-                // ve hemen öncesinde sol kenardan çok daha derin bir dip bulunmamalı
-                const priorDropStart = Math.max(0, leftRim.idx - 45);
+                // Sol kenara doğru belirgin düşüş (fincandaki öncül yükselişin aynası)
                 let priorMax = -Infinity;
-                for (let k = priorDropStart; k <= leftRim.idx; k++) {
+                for (let k = Math.max(0, leftRim.idx - 45); k <= leftRim.idx; k++) {
                     if (bars[k].high > priorMax) priorMax = bars[k].high;
                 }
                 if (priorMax - leftRim.price < Math.max(cupHeight * 0.45, leftRim.price * 0.03)) continue;
 
-                const priorFloorStart = Math.max(0, leftRim.idx - 25);
                 let priorMin = Infinity;
-                for (let k = priorFloorStart; k < leftRim.idx; k++) {
+                for (let k = Math.max(0, leftRim.idx - 25); k < leftRim.idx; k++) {
                     if (bars[k].low < priorMin) priorMin = bars[k].low;
                 }
                 if (priorMin < rimPrice * 0.96) continue;
@@ -1387,15 +1522,19 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
 
                 let handleHigh = -Infinity;
                 let handleIdx = rightRim.idx + 1;
+                let handleEnd = n - 1;
                 for (let k = rightRim.idx + 1; k < n; k++) {
+                    if (bars[k].close < rimPrice * 0.998 && k > rightRim.idx + 2) { handleEnd = k; break; }
                     if (bars[k].high > handleHigh) { handleHigh = bars[k].high; handleIdx = k; }
-                    if (bars[k].close < rimPrice * 0.998 && k > rightRim.idx + 2) break;
                 }
+                const handleLen = handleEnd - rightRim.idx;
+                if (handleLen < handleMin || handleLen > cupSpan || (n - 1 - handleEnd) > 8) continue;
+                // [BUL]: kulp tepeyi aşmaz, çoğunlukla fincan yüksekliğinin %30–60'ını geri alır
                 const handleBounce = (handleHigh - rimPrice) / cupHeight;
-                if (handleBounce < 0.12 || handleBounce > 0.48) continue;
+                if (handleBounce < 0.12 || handleBounce > CH.invMaxHandleOfHeight) continue;
 
                 const handlePt = { idx: handleIdx, time: bars[handleIdx].time, price: handleHigh };
-                const symBonus = Math.round((1 - rimDiff / 0.025) * 12);
+                const symBonus = Math.round((1 - rimDiff / 0.025) * 12) - (heightPct > cupNormDepth ? 6 : 0);
                 consider(buildReversalCandidate({
                     bars,
                     name: 'Ters Fincan & Kulp',
@@ -1408,6 +1547,11 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     l2: { idx: rightRim.idx, time: rightRim.time, price: rimPrice },
                     initRes: cupTop.price,
                     initSup: rimPrice,
+                    // [BUL] ölçüm: kulp yüksekliği sağ kenar dibinden çıkarılır (TP1); TP2 fincan yüksekliği
+                    measure: heightMeasure('height', cupTop.price, rimPrice, {
+                        meet: { down: Math.min(1, (handleHigh - rimPrice) / cupHeight) },
+                        anchorDown: rightRim.price
+                    }),
                     searchStartIdx: handleIdx + 1,
                     startIdx: leftRim.idx,
                     contour: [leftRim, cupTop, rightRim, handlePt],
@@ -1432,7 +1576,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     if (rH.length >= 3) {
         for (let i = rH.length - 3; i >= Math.max(0, rH.length - 5); i--) {
             const p1 = rH[i], p2 = rH[i + 1], p3 = rH[i + 2];
-            if (p3.idx < n - 24 || (p3.idx - p1.idx) < 12 || (p3.idx - p1.idx) > 95) continue;
+            if (p3.idx < n - 24 || (p3.idx - p1.idx) < ttMin || (p3.idx - p1.idx) > ttMax) continue;
             // Tepeler arası zaman dengesi: iki aralık birbirine aşırı orantısız olmamalı
             const span1 = p2.idx - p1.idx;
             const span2 = p3.idx - p2.idx;
@@ -1441,7 +1585,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const maxTop = Math.max(p1.price, p2.price, p3.price);
             const minTop = Math.min(p1.price, p2.price, p3.price);
             const topDiff = (maxTop - minTop) / Math.max(maxTop, 1e-9);
-            if (topDiff > 0.030) continue;
+            if (topDiff > ttDiff) continue;
 
             const v1 = minBarBetween(p1.idx, p2.idx);
             const v2 = minBarBetween(p2.idx, p3.idx);
@@ -1450,7 +1594,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const topAvg = (p1.price + p2.price + p3.price) / 3;
             const neckAvg = (v1.price + v2.price) / 2;
             const depth = topAvg - neckAvg;
-            if (depth < Math.max(topAvg * 0.045, lastAtr * 1.8)) continue;
+            if (depth < Math.max(topAvg * ttDepth, lastAtr * 1.8)) continue;
             if (Math.abs(v1.price - v2.price) / depth > 0.35) continue;
 
             let breached = false;
@@ -1464,7 +1608,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const volConfirmMod = (v1T > 0 && v3T > 0)
                 ? (v3T <= v1T * 0.88 ? 4 : v3T > v1T * 1.30 ? -4 : 0)
                 : 0;
-            const symBonus = 4 + Math.round((1 - topDiff / 0.030) * 12) + volConfirmMod;
+            const symBonus = 4 + Math.round((1 - topDiff / ttDiff) * 12) + volConfirmMod;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Üçlü Tepe',
@@ -1473,10 +1617,12 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 dir: 'bear',
                 u1: p1,
                 u2: p3,
-                l1: v1,
-                l2: v2,
+                // [BUL] onay: formasyondaki en düşük vadinin altında kapanış (yatay çizgi)
+                l1: { idx: v1.idx, time: v1.time, price: Math.min(v1.price, v2.price) },
+                l2: { idx: v2.idx, time: v2.time, price: Math.min(v1.price, v2.price) },
                 initRes: topAvg,
                 initSup: neckAvg,
+                measure: heightMeasure('height', maxTop, Math.min(v1.price, v2.price)),
                 searchStartIdx: p3.idx + 1,
                 invalidationLevel: maxTop,
                 startIdx: p1.idx,
@@ -1500,7 +1646,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
     if (rL.length >= 3) {
         for (let i = rL.length - 3; i >= Math.max(0, rL.length - 5); i--) {
             const p1 = rL[i], p2 = rL[i + 1], p3 = rL[i + 2];
-            if (p3.idx < n - 24 || (p3.idx - p1.idx) < 12 || (p3.idx - p1.idx) > 95) continue;
+            if (p3.idx < n - 24 || (p3.idx - p1.idx) < ttMin || (p3.idx - p1.idx) > ttMax) continue;
             const span1 = p2.idx - p1.idx;
             const span2 = p3.idx - p2.idx;
             if (span1 < 5 || span2 < 5) continue;
@@ -1508,7 +1654,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const maxBot = Math.max(p1.price, p2.price, p3.price);
             const minBot = Math.min(p1.price, p2.price, p3.price);
             const botDiff = (maxBot - minBot) / Math.max(maxBot, 1e-9);
-            if (botDiff > 0.030) continue;
+            if (botDiff > ttDiff) continue;
 
             const pk1 = maxBarBetween(p1.idx, p2.idx);
             const pk2 = maxBarBetween(p2.idx, p3.idx);
@@ -1517,7 +1663,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const botAvg = (p1.price + p2.price + p3.price) / 3;
             const neckAvg = (pk1.price + pk2.price) / 2;
             const height = neckAvg - botAvg;
-            if (height < Math.max(botAvg * 0.045, lastAtr * 1.8)) continue;
+            if (height < Math.max(neckAvg * ttDepth, lastAtr * 1.8)) continue;
             if (Math.abs(pk1.price - pk2.price) / height > 0.35) continue;
 
             let breached = false;
@@ -1531,19 +1677,21 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
             const volConfirmMod = (v1B > 0 && v3B > 0)
                 ? (v3B <= v1B * 0.88 ? 4 : v3B > v1B * 1.30 ? -4 : 0)
                 : 0;
-            const symBonus = 4 + Math.round((1 - botDiff / 0.030) * 12) + volConfirmMod;
+            const symBonus = 4 + Math.round((1 - botDiff / ttDiff) * 12) + volConfirmMod;
             consider(buildReversalCandidate({
                 bars,
                 name: 'Üçlü Dip',
                 bias: 'BOĞA',
                 conceptKey: 'triple_bottom',
                 dir: 'bull',
-                u1: pk1,
-                u2: pk2,
+                // [BUL] onay: vadiler arasındaki en yüksek tepenin üstünde kapanış (yatay çizgi)
+                u1: { idx: pk1.idx, time: pk1.time, price: Math.max(pk1.price, pk2.price) },
+                u2: { idx: pk2.idx, time: pk2.time, price: Math.max(pk1.price, pk2.price) },
                 l1: p1,
                 l2: p3,
                 initRes: neckAvg,
                 initSup: botAvg,
+                measure: heightMeasure('height', Math.max(pk1.price, pk2.price), minBot),
                 searchStartIdx: p3.idx + 1,
                 invalidationLevel: minBot,
                 startIdx: p1.idx,
@@ -1563,10 +1711,297 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
         }
     }
 
+    // 9–10. ELMAS TEPE / ELMAS DİP (Diamond) — [EM] Elmas; [BUL] Diamond Tops/Bottoms
+    // Sol yarı genişler (yükselen tepeler + alçalan dipler), sağ yarı daralır (alçalan tepeler +
+    // yükselen dipler). Kırılım sağ alt (tepe) / sağ üst (dip) kenarın kapanışla aşılmasıdır.
+    // Tepe mi dip mi olduğuna öncül trend karar verir (buildReversalCandidate).
+    {
+        const DM = R.diamond;
+        const dmMin = barsFor(DM.minDays, tf);
+        const dmMax = barsFor(DM.maxDays, tf);
+        const dH = highs.slice(-10);
+        const dL = lows.slice(-10);
+        const isLogD = scaleMode === 'log';
+        for (const T of dH) {
+            for (const B of dL) {
+                const midA = Math.min(T.idx, B.idx);
+                const midB = Math.max(T.idx, B.idx);
+                const Hl = dH.filter(p => p.idx < midA).pop();
+                const Ll = dL.filter(p => p.idx < midA).pop();
+                const Hr = dH.find(p => p.idx > midB);
+                const Lr = dL.find(p => p.idx > midB);
+                if (!Hl || !Ll || !Hr || !Lr) continue;
+                if (Hl.price >= T.price || Hr.price >= T.price || Ll.price <= B.price || Lr.price <= B.price) continue;
+                const start = Math.min(Hl.idx, Ll.idx);
+                const end = Math.max(Hr.idx, Lr.idx);
+                const span = end - start;
+                if (span < dmMin || span > dmMax) continue;
+                if (end < n - 25) continue;
+                // En geniş nokta ortada: tepe ve dip birbirine yakın zamanda, iki yarı zaman olarak dengeli
+                if ((midB - midA) > span * 0.35) continue;
+                const leftSpan = midA - start;
+                const rightSpan = end - midB;
+                if (leftSpan < 2 || rightSpan < 2 || Math.max(leftSpan, rightSpan) / Math.min(leftSpan, rightSpan) > 3) continue;
+                const height = T.price - B.price;
+                if (height < lastAtr * 2.5) continue;
+                // Uçlar dar, orta geniş: iki yandaki genişlik en geniş yüksekliğin en fazla %75'i
+                if ((Hl.price - Ll.price) > height * DM.maxSideWidthOfHeight) continue;
+                if ((Hr.price - Lr.price) > height * DM.maxSideWidthOfHeight) continue;
+                // Formasyon içinde T en yüksek, B en düşük olmalı
+                let outside = false;
+                for (let k = start; k <= end; k++) {
+                    if (bars[k].high > T.price * 1.001 || bars[k].low < B.price * 0.999) { outside = true; break; }
+                }
+                if (outside) continue;
+                // Sağ kenarlar formasyon bitiminde henüz kesişmemiş olmalı
+                if (lineValAt(T, Hr, end, isLogD) <= lineValAt(B, Lr, end, isLogD)) continue;
+
+                const pts = [Hl, Ll, T, B, Hr, Lr].slice().sort((a, b) => a.idx - b.idx);
+                const contour = pts.filter((p, i) => i === 0 || p.idx > pts[i - 1].idx);
+                for (const dir of ['bear', 'bull']) {
+                    const isTop = dir === 'bear';
+                    consider(buildReversalCandidate({
+                        bars,
+                        name: isTop ? 'Elmas Tepe' : 'Elmas Dip',
+                        bias: isTop ? 'AYI' : 'BOĞA',
+                        conceptKey: isTop ? 'diamond_top' : 'diamond_bottom',
+                        dir,
+                        u1: T,
+                        u2: Hr,
+                        l1: B,
+                        l2: Lr,
+                        initRes: T.price,
+                        initSup: B.price,
+                        measure: heightMeasure('height', T.price, B.price),
+                        searchStartIdx: (isTop ? Lr.idx : Hr.idx) + 1,
+                        invalidationLevel: isTop ? T.price : B.price,
+                        startIdx: start,
+                        contour,
+                        markers: [
+                            { time: T.time, position: 'aboveBar', color: '#f43f5e', shape: 'circle', text: 'Tepe' },
+                            { time: B.time, position: 'belowBar', color: '#10b981', shape: 'circle', text: 'Dip' }
+                        ],
+                        atrArr,
+                        squeeze,
+                        liveLastBar,
+                        scaleMode,
+                        symmetryBonus: 4,
+                        touchCount: 3
+                    }));
+                }
+            }
+        }
+    }
+
+    // 11–12. ÇANAK DİP / YUVARLAK TEPE (Rounding Bottom/Top, Saucer) — [EM] Çanak; [BUL] Rounding Bottoms/Tops
+    // Kademeli, eğrisel dönüş: kapanışlara (LOG modda log fiyata) ikinci derece eğri (parabol) uydurulur;
+    // eğrinin yönü doğru, tepe/dip noktası ortada ve uyum (R²) yüksek olmalı. Onay: kenarın kapanışla aşılması.
+    {
+        const RD = R.rounding;
+        const rdMin = barsFor(RD.minDays, tf);
+        const rdMax = barsFor(RD.maxDays, tf);
+        const rdMinDepth = pctFor(RD.minDepthPct, tf);
+        const rdMaxDepth = pctFor(RD.maxDepthPct, tf);
+        const useLog = scaleMode === 'log';
+        const valOf = (v) => (useLog ? Math.log(Math.max(v, 1e-9)) : v);
+        const unVal = (v) => (useLog ? Math.exp(v) : v);
+        const tryRounding = (rim, isBottom) => {
+            // Çanak penceresi: kenardan, kenarın kapanışla aşıldığı bara (yoksa bugüne) kadar
+            let bowlEnd = n - 1;
+            for (let k = rim.idx + 3; k < n; k++) {
+                if (isBottom ? bars[k].close > rim.price * 1.002 : bars[k].close < rim.price * 0.998) { bowlEnd = k - 1; break; }
+            }
+            const span = bowlEnd - rim.idx;
+            if (span < rdMin || span > rdMax) return;
+            const ext = isBottom ? minBarBetween(rim.idx, bowlEnd + 1) : maxBarBetween(rim.idx, bowlEnd + 1);
+            if (!Number.isFinite(ext.price)) return;
+            const relPos = (ext.idx - rim.idx) / span;
+            if (relPos < 0.3 || relPos > 0.7) return;
+            const depth = isBottom ? rim.price - ext.price : ext.price - rim.price;
+            const depthPct = depth / Math.max(isBottom ? rim.price : ext.price, 1e-9);
+            if (depthPct < rdMinDepth || depthPct > rdMaxDepth || depth < lastAtr * 2.5) return;
+            // Kenar, çanağın en uç noktası olmalı (çanak içinde kenar aşılmamalı)
+            for (let k = rim.idx + 1; k <= bowlEnd; k++) {
+                if (isBottom ? bars[k].high > rim.price * 1.005 : bars[k].low < rim.price * 0.995) return;
+            }
+            const fit = fitParabola(bars, rim.idx, bowlEnd, valOf);
+            if (!fit) return;
+            if (isBottom ? fit.a <= 0 : fit.a >= 0) return;
+            if (fit.vertexT < 0.3 || fit.vertexT > 0.7 || fit.r2 < RD.minR2) return;
+            // [EM] kademeli dönüş — keskin V yerine geniş taban: kapanışların en az 1/3'ü tabanın
+            // derinliğin %25'lik uç bölgesinde olmalı (parabolde ~%50, V dönüşünde ~%25 olur).
+            const zone = isBottom ? ext.price + depth * 0.25 : ext.price - depth * 0.25;
+            let zoneBars = 0;
+            for (let k = rim.idx + 1; k < bowlEnd; k++) {
+                if (isBottom ? bars[k].close <= zone : bars[k].close >= zone) zoneBars++;
+            }
+            if (zoneBars < Math.max(6, Math.ceil(span / 3))) return;
+            // [EM]: hacim de çanak biçimlidir (uçlarda yüksek, ortada düşük)
+            const third = Math.floor(span / 3);
+            const vMid = avgVolRange(rim.idx + third, rim.idx + 2 * third);
+            const vEdges = (avgVolRange(rim.idx, rim.idx + third) + avgVolRange(rim.idx + 2 * third, bowlEnd)) / 2;
+            const volBonus = vMid > 0 && vEdges > 0 && vMid < vEdges * 0.85 ? 4 : 0;
+
+            const rimL = { idx: rim.idx, time: rim.time, price: rim.price };
+            const rimR = { idx: bowlEnd, time: bars[bowlEnd].time, price: rim.price };
+            const ext2 = { idx: ext.idx + 1, time: bars[Math.min(n - 1, ext.idx + 1)].time, price: ext.price };
+            const contour = [];
+            for (let j = 0; j <= 8; j++) {
+                const t = j / 8;
+                const idx = rim.idx + Math.round(t * span);
+                if (contour.length && idx <= contour[contour.length - 1].idx) continue;
+                contour.push({ idx, time: bars[idx].time, price: unVal(fit.a * t * t + fit.b * t + fit.c) });
+            }
+            consider(buildReversalCandidate({
+                bars,
+                name: isBottom ? 'Çanak Dip (Yuvarlak Dip)' : 'Yuvarlak Tepe (Ters Çanak)',
+                bias: isBottom ? 'BOĞA' : 'AYI',
+                conceptKey: isBottom ? 'rounding_bottom' : 'rounding_top',
+                dir: isBottom ? 'bull' : 'bear',
+                u1: isBottom ? rimL : ext,
+                u2: isBottom ? rimR : ext2,
+                l1: isBottom ? ext : rimL,
+                l2: isBottom ? ext2 : rimR,
+                initRes: isBottom ? rim.price : ext.price,
+                initSup: isBottom ? ext.price : rim.price,
+                // [BUL]: çanak dipte hedef sağ kenardan, yuvarlak tepede aşağı hedef sağ kenardan ölçülür
+                measure: isBottom
+                    ? heightMeasure('height', rim.price, ext.price, { anchorUp: rim.price })
+                    : heightMeasure('height', ext.price, rim.price, { anchorDown: rim.price }),
+                searchStartIdx: ext.idx + 1,
+                startIdx: rim.idx,
+                contour,
+                markers: [
+                    { time: rim.time, position: isBottom ? 'aboveBar' : 'belowBar', color: '#f59e0b', shape: 'circle', text: 'Kenar' },
+                    { time: ext.time, position: isBottom ? 'belowBar' : 'aboveBar', color: isBottom ? '#10b981' : '#f43f5e', shape: 'circle', text: isBottom ? 'Taban' : 'Tavan' }
+                ],
+                atrArr,
+                squeeze,
+                liveLastBar,
+                scaleMode,
+                symmetryBonus: Math.round((fit.r2 - RD.minR2) * 40) + volBonus,
+                touchCount: 3,
+                // [BUL]: çanaklar hem dönüş hem devam formasyonu olabilir; öncül trend şartı yok
+                requirePriorTrend: false
+            }));
+        };
+        for (const rim of cH.slice(-10)) tryRounding(rim, true);
+        for (const rim of cL.slice(-10)) tryRounding(rim, false);
+    }
+
+    // 13. YÜKSEK VE SIKI BAYRAK (High Tight Flag - BOĞA) — [ON]; [BUL] High and Tight Flags
+    // En fazla 8 haftada en az %90 yükselişin (direk) ardından 3–5 hafta süren, en fazla %25 derinlikte
+    // sıkı konsolidasyon. Kırılım: bayrak tepesinin kapanışla aşılması. Ölçüm: yarı direk kuralı.
+    {
+        const HT = R.highTightFlag;
+        const poleBars = barsFor(HT.maxPoleDays, tf);
+        const flagMin = barsFor(HT.minFlagDays, tf);
+        const flagMax = barsFor(HT.maxFlagDays, tf);
+        const poleRise = risePctFor(HT.minPoleRise, tf);
+        const flagDrop = pctFor(HT.maxFlagDropPct, tf);
+        for (const P of highs.slice(-6)) {
+            if (P.idx < n - 1 - (flagMax + 8)) continue;
+            let flagEnd = n - 1;
+            let broke = false;
+            for (let k = P.idx + 1; k < n; k++) {
+                if (bars[k].close > P.price * 1.002) { flagEnd = k; broke = true; break; }
+            }
+            const flagLen = flagEnd - P.idx;
+            if (flagLen < flagMin || flagLen > flagMax) continue;
+            const flagLow = minBarBetween(P.idx, broke ? flagEnd : n);
+            if (!Number.isFinite(flagLow.price)) continue;
+            const drop = (P.price - flagLow.price) / P.price;
+            if (drop > flagDrop || drop <= 0) continue;
+            const poleLow = minBarBetween(Math.max(0, P.idx - poleBars) - 1, P.idx);
+            if (!Number.isFinite(poleLow.price) || poleLow.price <= 0) continue;
+            if (P.price / poleLow.price - 1 < poleRise) continue;
+
+            const flagTop = { idx: P.idx, time: P.time, price: P.price };
+            const flagTopR = { idx: flagEnd, time: bars[flagEnd].time, price: P.price };
+            const flagLow2 = { idx: flagLow.idx + 1, time: bars[Math.min(n - 1, flagLow.idx + 1)].time, price: flagLow.price };
+            consider(buildReversalCandidate({
+                bars,
+                name: 'Yüksek ve Sıkı Bayrak',
+                bias: 'BOĞA',
+                conceptKey: 'high_tight_flag',
+                dir: 'bull',
+                u1: flagTop,
+                u2: flagTopR,
+                l1: flagLow,
+                l2: flagLow2,
+                initRes: P.price,
+                initSup: flagLow.price,
+                // [BUL]: direk yüksekliğinin yarısı bayrağın dibine eklenir (TP1); TP2 [EM] yarı direk
+                measure: heightMeasure('pole', P.price, poleLow.price, { anchorUp: flagLow.price }),
+                searchStartIdx: P.idx + 1,
+                startIdx: P.idx,
+                contour: [poleLow, flagTop, flagLow],
+                markers: [
+                    { time: poleLow.time, position: 'belowBar', color: '#10b981', shape: 'circle', text: 'Direk' },
+                    { time: P.time, position: 'aboveBar', color: '#f59e0b', shape: 'circle', text: 'Bayrak' }
+                ],
+                atrArr,
+                squeeze,
+                liveLastBar,
+                scaleMode,
+                symmetryBonus: 8,
+                touchCount: 3,
+                requirePriorTrend: false
+            }));
+        }
+    }
+
     return best;
 }
 
-export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false) {
+/**
+ * En küçük kareler ile [fromIdx, toIdx] aralığındaki kapanışlara y = a·t² + b·t + c parabolü uydurur
+ * (t ∈ [0, 1]). Dönüş: { a, b, c, r2, vertexT } — vertexT parabolün tepe/dip noktasının konumu.
+ */
+export function fitParabola(bars, fromIdx, toIdx, valOf = (v) => v) {
+    const m = toIdx - fromIdx;
+    if (m < 4) return null;
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0;
+    const ys = [];
+    for (let k = fromIdx; k <= toIdx; k++) {
+        const t = (k - fromIdx) / m;
+        const y = valOf(bars[k].close);
+        ys.push(y);
+        const t2 = t * t;
+        s0 += 1; s1 += t; s2 += t2; s3 += t2 * t; s4 += t2 * t2;
+        y0 += y; y1 += y * t; y2 += y * t2;
+    }
+    // Normal denklemler: [s4 s3 s2; s3 s2 s1; s2 s1 s0] · [a b c] = [y2 y1 y0]
+    const A = [[s4, s3, s2, y2], [s3, s2, s1, y1], [s2, s1, s0, y0]];
+    for (let col = 0; col < 3; col++) {
+        let piv = col;
+        for (let r = col + 1; r < 3; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        if (Math.abs(A[piv][col]) < 1e-12) return null;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        for (let r = 0; r < 3; r++) {
+            if (r === col) continue;
+            const f = A[r][col] / A[col][col];
+            for (let c2 = col; c2 < 4; c2++) A[r][c2] -= f * A[col][c2];
+        }
+    }
+    const a = A[0][3] / A[0][0];
+    const b = A[1][3] / A[1][1];
+    const c = A[2][3] / A[2][2];
+    const mean = y0 / s0;
+    let ssTot = 0;
+    let ssRes = 0;
+    for (let j = 0; j < ys.length; j++) {
+        const t = j / m;
+        const pred = a * t * t + b * t + c;
+        ssTot += (ys[j] - mean) ** 2;
+        ssRes += (ys[j] - pred) ** 2;
+    }
+    const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 0;
+    const vertexT = Math.abs(a) > 1e-12 ? -b / (2 * a) : NaN;
+    return { a, b, c, r2, vertexT };
+}
+
+export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode = 'log', strictTouches = false, timeframe = '1d') {
     const { highs, lows } = findPivots(bars, pivotN);
     const rH = highs.slice(-6);
     const rL = lows.slice(-6);
@@ -1588,7 +2023,8 @@ export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, sc
                             squeeze,
                             liveLastBar,
                             scaleMode,
-                            strictTouches
+                            strictTouches,
+                            timeframe
                         );
                         if (cand && (!best || patternSelectionRank(cand) > patternSelectionRank(best))) best = cand;
                     }
@@ -1597,7 +2033,7 @@ export function detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, sc
         }
     }
 
-    const revCand = detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode, strictTouches);
+    const revCand = detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveLastBar, scaleMode, strictTouches, timeframe);
     if (revCand && (!best || patternSelectionRank(revCand) > patternSelectionRank(best))) {
         best = revCand;
     }

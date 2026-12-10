@@ -196,11 +196,46 @@ export const CONCEPTS = {
         nasil: '• Boyun çizgisi üzerinde hacimli kapanışla aktif olur; pozitif RSI uyumsuzluğu ve yüksek RVOL ile başarısı artar.'
     },
     broadening_wedge: {
-        title: 'Genişleyen Takoz (Megafon / Broadening)',
+        title: 'Genişleyen Formasyon (Megafon / Broadening)',
         category: 'Formasyonlar',
-        nedir: 'Zirvelerin giderek yükseldiği, diplerin ise giderek alçaldığı (birbirinden uzaklaşan trend çizgileri) yüksek volatiliteli genişleme formasyonudur.',
-        neSoyler: 'Piyasada kararsızlık ve sert stop patlatmalarının arttığını, genellikle büyük bir kırılım veya trend dönüşü öncesinde oluştuğunu gösterir.',
-        nasil: '• Çizgi içi oynaklık yüksek olduğu için erken pozisyon açmayın; dış bandın hacimli ve yüksek CLV ile kırılmasını bekleyin.'
+        nedir: 'Zirvelerin giderek yükseldiği, diplerin ise giderek alçaldığı (birbirinden uzaklaşan trend çizgileri) yüksek oynaklıklı genişleme formasyonudur. Edwards & Magee en az 5 dönüş noktası (3 tepe + 2 dip ya da tersi) ister.',
+        neSoyler: 'Piyasada kararsızlığın ve kontrolsüz oynaklığın arttığını gösterir. Yükseliş sonrası tepede oluşursa (Genişleyen Tepe) ayı eğilimlidir; düşüş sonrası oluşan Genişleyen Dip ise her iki yöne kırılabilir (Bulkowski: %60 yukarı).',
+        nasil: '• Çizgi içi oynaklık yüksek olduğu için erken pozisyon açmayın; dış bandın hacimli ve yüksek CLV ile kırılmasını bekleyin.\n• Hedef (Bulkowski): yükseklik (en yüksek tepe − en düşük dip) × hedefe ulaşma oranı; yukarı kırılımda en yüksek tepeye eklenir, aşağıda en düşük dipten çıkarılır.'
+    },
+    diamond_top: {
+        title: 'Elmas Tepe (Diamond Top)',
+        category: 'Formasyonlar',
+        nedir: 'Sol yarısı genişleyen (yükselen tepeler, alçalan dipler), sağ yarısı daralan (alçalan tepeler, yükselen dipler) elmas biçimli dönüş formasyonudur (Edwards & Magee). Yükseliş trendinin sonunda oluşur.',
+        neSoyler: 'Önce artan kararsızlık, ardından sıkışan fiyat; alıcıların gücünü yitirdiğini ve tepe yapıldığını gösterir.',
+        nasil: '• Sağ alt kenarın kapanışla aşağı kırılmasıyla onaylanır.\n• Hedef: elmasın en geniş yerindeki yükseklik, kırılım noktasından aşağı.'
+    },
+    diamond_bottom: {
+        title: 'Elmas Dip (Diamond Bottom)',
+        category: 'Formasyonlar',
+        nedir: 'Düşüş trendinin sonunda oluşan, önce genişleyen sonra daralan elmas biçimli dönüş formasyonudur (Edwards & Magee, Bulkowski).',
+        neSoyler: 'Satış baskısının dağınık bir dalgalanmadan sonra sıkışarak tükendiğini gösterir.',
+        nasil: '• Sağ üst kenarın kapanışla yukarı kırılmasıyla onaylanır.\n• Hedef: elmasın en geniş yerindeki yükseklik, kırılım noktasından yukarı.'
+    },
+    rounding_bottom: {
+        title: 'Çanak Dip (Yuvarlak Dip / Saucer)',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın haftalar–aylar boyunca kademeli, eğrisel bir taban çizerek dönüş yaptığı formasyondur (Edwards & Magee). Hacim de genellikle çanak biçimlidir: uçlarda yüksek, tabanda düşük.',
+        neSoyler: 'Satıcıların yavaş yavaş çekildiğini ve alıcıların sessizce birikim yaptığını gösterir; keskin V dönüşünden farklı olarak sabırlı bir dönüştür.',
+        nasil: '• Motor, kapanışlara parabol uydurur; eğri uyumu (R²) yüksek ve taban ortada olmalı.\n• Onay: çanağın sol kenarının kapanışla aşılması. Hedef: çanak derinliği kenardan yukarı.'
+    },
+    rounding_top: {
+        title: 'Yuvarlak Tepe (Ters Çanak)',
+        category: 'Formasyonlar',
+        nedir: 'Fiyatın kademeli, kubbe biçimli bir tepe çizerek dönüş yaptığı formasyondur; çanak dibin aynasıdır (Edwards & Magee, Bulkowski).',
+        neSoyler: 'Alıcı ilgisinin yavaşça söndüğünü ve dağıtım yapıldığını gösterir.',
+        nasil: '• Onay: kubbenin sol kenarının kapanışla aşağı kırılması. Hedef: kubbe yüksekliği kenardan aşağı.'
+    },
+    high_tight_flag: {
+        title: 'Yüksek ve Sıkı Bayrak (High Tight Flag)',
+        category: 'Formasyonlar',
+        nedir: "En fazla 8 haftada en az %90 yükselişin (direk) ardından 3–5 hafta süren ve en fazla %25 geri çekilen sıkı bir konsolidasyondur (O'Neil, Bulkowski). Nadir görülen, en güçlü boğa devam formasyonlarından biridir.",
+        neSoyler: 'Sert yükselişe rağmen satıcıların fiyatı geri çekemediğini, güçlü talebin sürdüğünü gösterir.',
+        nasil: '• Bayrak tepesinin hacimli kapanışla aşılmasıyla tetiklenir.\n• Hedef: yarı direk kuralı — direk boyu kırılım noktasından.'
     },
     volume_confirm: {
         title: 'Mum & Hacim Teyidi',

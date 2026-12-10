@@ -88,7 +88,7 @@ export function evaluateSignalBars(bars, opts = {}) {
         liveLastBar = isBarLive(bars[n - 1].time, timeframe, nowSec, opts.symbol || '');
     }
 
-    const pat = detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode, strictTouches);
+    const pat = detectAutoPattern(bars, pivotN, atrArr, squeeze, liveLastBar, scaleMode, strictTouches, timeframe);
 
     const ema50 = calcEMA(bars, 50);
     const aboveEma50 = Number.isFinite(ema50[n - 1]) ? (bars[n - 1].close >= ema50[n - 1]) : null;

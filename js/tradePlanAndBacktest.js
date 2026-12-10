@@ -73,32 +73,53 @@ export function analyzeBenchmark(bars, spec, isSelf) {
  *     SL ise karşı kenar (curSup / curRes) +/- 0.5 * lastAtr üzerinden hesaplanır.
  */
 /**
- * Düzeltme 7: Logaritmik ve lineer ölçeğe uygun, gerçekçi TP1 (%61.8) ve TP2 (%100) hedef hesabı.
- * Logaritmik modda formasyonun oransal yüksekliği (en fazla 2.5x oran tavanıyla) kullanılır.
+ * Hedef hesabı (ölçeğe uyumlu: LOG modda oranlar, LIN modda fiyat farkları).
+ * Formasyonun kitabi ölçümü (pat.measure, bkz. js/patternRules.js) varsa:
+ *  - TP1 = Bulkowski hedefi: (bağlantı fiyatı ya da ENTRY) ± yükseklik × hedefe ulaşma oranı
+ *  - TP2 = klasik tam ölçüm: ENTRY ± yükseklik; takozda formasyonun başladığı seviye
+ * Ölçüm yoksa eski davranış: TP1 = yüksekliğin %61.8'i, TP2 = %100 (LOG'da en fazla 2.5x oran).
  */
-function calcTargets({ entry, dir, initRes, initSup, isLog }) {
-    const linH = Math.abs(initRes - initSup);
-    const rawLogRatio = Math.max(1.01, initRes / Math.max(initSup, 1e-9));
+function calcTargets({ entry, dir, initRes, initSup, isLog, measure = null }) {
+    const bull = dir === 'bull';
+    const hasMeasure = measure && Number.isFinite(measure.height) && measure.height > 0;
+    const linH = hasMeasure ? measure.height : Math.abs(initRes - initSup);
+    const rawLogRatio = hasMeasure && Number.isFinite(measure.ratio)
+        ? Math.max(1.01, measure.ratio)
+        : Math.max(1.01, initRes / Math.max(initSup, 1e-9));
     const logRatio = Math.min(rawLogRatio, 2.5);
+    const floor = entry * 0.05;
+    const project = (base, frac) => {
+        if (isLog) return bull ? base * Math.pow(logRatio, frac) : Math.max(floor, base / Math.pow(logRatio, frac));
+        return bull ? base + linH * frac : Math.max(floor, base - linH * frac);
+    };
+    const beyond = (p, ref, eps = 0.003) => (bull ? p > ref * (1 + eps) : p < ref * (1 - eps));
 
-    let tp1;
-    let tp2;
-    if (isLog) {
-        if (dir === 'bull') {
-            tp1 = entry * Math.pow(logRatio, 0.618);
-            tp2 = entry * logRatio;
-        } else {
-            tp1 = Math.max(entry * 0.05, entry / Math.pow(logRatio, 0.618));
-            tp2 = Math.max(entry * 0.05, entry / logRatio);
-        }
-    } else {
-        if (dir === 'bull') {
-            tp1 = entry + linH * 0.618;
-            tp2 = entry + linH;
-        } else {
-            tp1 = Math.max(entry * 0.05, entry - linH * 0.618);
-            tp2 = Math.max(entry * 0.05, entry - linH);
-        }
+    // TP2: klasik tam ölçüm (takozda başlangıç seviyesi, formasyon yönündeyse)
+    let tp2 = project(entry, 1);
+    if (hasMeasure && Number.isFinite(measure.level) && measure.level > 0 && beyond(measure.level, entry)) {
+        tp2 = measure.level;
+    }
+
+    // TP1: Bulkowski hedefi (yükseklik × hedefe ulaşma oranı)
+    const meet = hasMeasure && measure.meet ? (bull ? measure.meet.up : measure.meet.down) : null;
+    let tp1 = null;
+    if (Number.isFinite(meet) && meet > 0) {
+        const anchor = bull ? measure.anchorUp : measure.anchorDown;
+        const base = Number.isFinite(anchor) && anchor > 0 ? anchor : entry;
+        tp1 = project(base, meet);
+        // Bağlantı noktası (ör. bayrak dibi) yüzünden hedef girişin gerisinde kalırsa oranı girişe uygula
+        if (!beyond(tp1, entry)) tp1 = project(entry, meet);
+    }
+    if (!Number.isFinite(tp1)) {
+        tp1 = isLog
+            ? (bull ? entry * Math.pow(tp2 / entry, 0.618) : entry * Math.pow(tp2 / entry, 0.618))
+            : entry + (tp2 - entry) * 0.618;
+    }
+    // TP1 her zaman TP2'den önce gelir
+    if (bull ? tp1 > tp2 : tp1 < tp2) {
+        const t = tp1;
+        tp1 = tp2;
+        tp2 = t;
     }
     return { tp1, tp2 };
 }
@@ -426,7 +447,10 @@ export function buildTradePlan({
         dir,
         initRes: pat.initRes,
         initSup: pat.initSup,
-        isLog
+        isLog,
+        // Formasyona özel ölçüm (takozda başlangıca dönüş, bayrakta direk) yalnız formasyonun
+        // kendi yönündeki işlemde geçerlidir; ters yönde klasik yükseklik ölçümü kullanılır.
+        measure: pat.measure && (!pat.measureDir || pat.measureDir === dir) ? pat.measure : null
     });
     tp1 = rawTargets.tp1;
     tp2 = rawTargets.tp2;
