@@ -1853,6 +1853,56 @@ export function evaluateJournalEntry(item, latestPrice, highPrice = null, lowPri
 }
 
 /**
+ * Günlük kaydını takip anından itibaren mevcut mumlar üzerinde BAŞTAN değerlendirir (G1/G3).
+ * - Her çağrıda aynı sonuç üretilir: canlı (kapanmamış) mum tekrar gelse de TP1 mumu başabaşa çevrilmez,
+ *   TP1 mumu geri testle aynı sırayla (önce SL, sonra TP2/TP1) bütün olarak ele alınır.
+ * - Takibin başladığı mum: yalnız takip anındaki yüksek/düşüğün ÖTESİNE geçen hareket sayılır
+ *   (trackBarTime/High/Low). Bu bilgi yoksa (eski kayıt) o mumdan yalnız kapanış kullanılır.
+ * - Kapanmış kayıtlar değişmez; elimizdeki mumlar kaydın bilinen TP1 durumunu açıklamıyorsa (ör. başka
+ *   cihazda daha uzun veriyle TP1 görülmüş) TP1 geri alınmaz, son kapanışla güncellenir.
+ */
+export function replayJournalEntry(item, bars, tfSec = null) {
+    if (!item || !Array.isArray(bars) || !bars.length) return item;
+    if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
+    const tfS = Number(tfSec) > 0 ? Number(tfSec) : (JOURNAL_TF_SECONDS[item.tf || '1d'] || 86400);
+    const createdSec = Math.floor(Number(item.createdAt || 0) / 1000);
+    const sorted = bars.filter(b => b && Number.isFinite(Number(b.time)) && Number.isFinite(Number(b.close)))
+        .slice().sort((a, b) => Number(a.time) - Number(b.time));
+    const seq = sorted.filter(b => Number(b.time) + tfS > createdSec);
+    const lastBar = sorted[sorted.length - 1];
+    if (!seq.length) {
+        return lastBar ? evaluateJournalEntry(item, Number(lastBar.close)) : item;
+    }
+
+    const trackTime = Number(item.trackBarTime);
+    const trackHi = Number(item.trackBarHigh);
+    const trackLo = Number(item.trackBarLow);
+    let acc = { ...item, status: 'OPEN', hitTp1: false, realizedR: null };
+    for (const b of seq) {
+        const t = Number(b.time);
+        const close = Number(b.close);
+        if (t <= createdSec) {
+            // Takibin başladığı mum
+            const known = t === trackTime && Number.isFinite(trackHi) && Number.isFinite(trackLo);
+            const hi = known && Number(b.high) > trackHi ? Number(b.high) : null;
+            const lo = known && Number(b.low) < trackLo ? Number(b.low) : null;
+            acc = evaluateJournalEntry(acc, close, hi, lo, null);
+        } else {
+            acc = evaluateJournalEntry(acc, close, Number(b.high), Number(b.low), Number(b.open));
+        }
+        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED') break;
+    }
+
+    const knownTp1 = Boolean(item.hitTp1 || item.status === 'TP1');
+    if (knownTp1 && acc.status === 'OPEN') {
+        return evaluateJournalEntry(item, Number(lastBar.close));
+    }
+    return acc;
+}
+
+const JOURNAL_TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
+
+/**
  * Sinyal Günlüğü özet performans karnesi
  */
 /**

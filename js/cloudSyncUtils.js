@@ -425,6 +425,12 @@ export function sanitizeCoachMetaJson(raw) {
     if (typeof raw.forecastAligned === 'boolean') meta.forecastAligned = raw.forecastAligned;
     if (typeof raw.forecastConflict === 'boolean') meta.forecastConflict = raw.forecastConflict;
     if (typeof raw.marketBucket === 'string' && raw.marketBucket) meta.marketBucket = raw.marketBucket.slice(0, 48);
+    // Takibin başladığı mum ve o andaki yüksek/düşük (G3: başlangıç mumunda yalnız sonraki genişleme sayılır)
+    if (['trackBarTime', 'trackBarHigh', 'trackBarLow'].every(k => Number.isFinite(Number(raw[k])) && raw[k] !== null && raw[k] !== '')) {
+        meta.trackBarTime = Number(raw.trackBarTime);
+        meta.trackBarHigh = Number(raw.trackBarHigh);
+        meta.trackBarLow = Number(raw.trackBarLow);
+    }
     if (!Object.keys(meta).length) return null;
     const str = JSON.stringify(meta);
     return str.length <= 2048 ? str : null;

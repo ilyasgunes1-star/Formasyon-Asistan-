@@ -138,6 +138,10 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   aynı mumla 2. değerlendirme (sayfa yenileme) → `CLOSED`, realizedR 0,21. Geri test aynı durumda TP1'i korur.
 - Düzeltme: Değerlendirilen son mumun zamanını ve "TP1'in görüldüğü mum" bilgisini kayda yaz; aynı mumu yeniden
   değerlendirirken başabaş kontrolünü atla (veya yalnız kapanmış mumları kesin sonuca çevir).
+- ✅ **DÜZELTİLDİ (G3 ile birlikte):** `replayJournalEntry` (`js/tradePlanAndBacktest.js`) kaydı her güncellemede takip
+  anından itibaren tüm mumlar üzerinde baştan, geri testle aynı sırayla değerlendiriyor; aynı canlı mum kaç kez gelirse gelsin
+  sonuç aynı. Not: TP1 mumunun sonradan SL'ye de değdiği durumda geri test gibi muhafazakâr olarak SL yazılır.
+  Test: `tests/journalReplay.test.mjs`.
 
 ### G2. Tetiklenmemiş "Beklenen Tetik" planları dolmuş pozisyon gibi izleniyor — KESİN HATA (doğrulandı)
 - Yer: `trackActiveSignal` (`js/features/journal.js:236`); takip butonu yalnız `!a.plan` ise kapalı (`js/app.js:1674`).
@@ -152,6 +156,9 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   sayılabiliyor; (b) uygulama o gün yeniden açılmazsa takipten SONRA o mumda olan SL/TP hiç görülmüyor.
 - Düzeltme: Başlangıç mumunu takip anındaki fiyattan itibaren değerlendir (en azından sonraki senkronlarda yalnız kapanışı veya
   kayıt anındaki yüksek/düşükten sonraki genişlemeyi kullan).
+- ✅ **DÜZELTİLDİ:** takip anındaki mumun zamanı ve yüksek/düşüğü kayda (`trackBarTime/High/Low`, buluta `coachMetaJson`
+  içinde) yazılıyor; o mumda yalnız bu seviyelerin ötesine geçen hareket sayılıyor. Bu bilgisi olmayan eski kayıtlarda başlangıç
+  mumundan yalnız kapanış kullanılıyor.
 
 ### G4. Küçük
 - Takip, durumu bayat (`sl_zone`, `tp1_hit`, `late_entry`) planlara da izin veriyor; giriş geçmişteki kırılım kapanışı olarak kaydediliyor.
@@ -436,7 +443,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
 - Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, ~~S4 (açılışta bulut kazanır)~~ ✅.
-- Günlük: G1 (canlı mum yeniden değerlendirme), G2 (tetiklenmemiş plan), G3 (başlangıç mumu), G4 (zaman aşımı).
+- Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, G2 (tetiklenmemiş plan), ~~G3 (başlangıç mumu)~~ ✅, G4 (zaman aşımı).
 - Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
 - Risk: A1 (kasa modu pozisyon boyutu).

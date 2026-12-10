@@ -8,7 +8,7 @@ import { MAX_JOURNAL_ITEMS, trimJournalToMax } from '../cloudSyncUtils.js?v=2026
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a7';
 import { classifyAsset } from '../impactEngine.js?v=20261209a7';
 import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, replayJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $, showToast } from '../ui/dom.js?v=20261209a7';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a7';
 import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a7';
@@ -195,20 +195,8 @@ export function bindExpandedModalEvents(modal) {
 function evaluateJournalWithBars(item, bars) {
     if (!item || !Array.isArray(bars) || !bars.length) return item;
     if (item.status !== 'OPEN' && item.status !== 'TP1') return item;
-    const tfSec = TF_SECONDS[item.tf || '1d'] || 86400;
-    const createdSec = Math.floor(Number(item.createdAt || 0) / 1000);
-    const refSec = Math.floor(Number(item.updatedAt || item.createdAt || 0) / 1000);
-    const newerBars = createdSec > 0
-        ? bars.filter(b => b && Number(b.time) > createdSec && (Number(b.time) + tfSec) > refSec)
-        : (refSec > 0 ? bars.filter(b => b && (Number(b.time) + tfSec) > refSec) : []);
-    const seq = newerBars.length ? newerBars : [bars[bars.length - 1]];
-    let acc = item;
-    for (const b of seq) {
-        if (!b) continue;
-        acc = evaluateJournalEntry(acc, b.close, b.high, b.low, b.open);
-        if (acc.status === 'TP2' || acc.status === 'SL' || acc.status === 'CLOSED') break;
-    }
-    return acc;
+    // Takip anından itibaren tüm mumlar baştan değerlendirilir (aynı canlı mum tekrar gelse de sonuç değişmez)
+    return replayJournalEntry(item, bars, TF_SECONDS[item.tf || '1d'] || 86400);
 }
 
 export function syncJournalForActiveSymbol(sym, barsOrLastBar) {
@@ -268,6 +256,14 @@ export function trackActiveSignal() {
     const fcDir = fcH ? fcH.direction : null;
     const fcGrade = fc ? fc.confidenceGrade : null;
     const assetSpec = classifyAsset(state.symbol);
+    // Takibin başladığı mum ve o andaki yüksek/düşük: sonraki değerlendirmelerde bu mumda yalnız bunların
+    // ötesine geçen hareket sayılır (takipten önceki gün içi dip/tepe SL/TP sayılmaz)
+    const nowMs = Date.now();
+    const tfSecNow = TF_SECONDS[state.timeframe] || 86400;
+    const curBar = Array.isArray(state.bars) && state.bars.length ? state.bars[state.bars.length - 1] : null;
+    const trackBar = curBar && Number(curBar.time) <= nowMs / 1000 && nowMs / 1000 < Number(curBar.time) + tfSecNow
+        ? { trackBarTime: Number(curBar.time), trackBarHigh: Number(curBar.high), trackBarLow: Number(curBar.low) }
+        : {};
 
     const entryObj = {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -295,7 +291,8 @@ export function trackActiveSignal() {
         lastPrice: pl.lastClose,
         liveR: 0,
         realizedR: null,
-        createdAt: Date.now()
+        ...trackBar,
+        createdAt: nowMs
     };
     const evaluated = evaluateJournalEntry(entryObj, pl.lastClose);
     const snap = buildSignalSnapshot({
