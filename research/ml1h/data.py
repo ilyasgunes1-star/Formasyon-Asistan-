@@ -37,3 +37,14 @@ def derive_4h(df1h):
     out = out.sort_values('time').reset_index(drop=True)
     out = out[COLS]
     return _tag_day_slot(out)
+
+
+def load_daily(path):
+    """Günlük arşiv (`final/1D`) dosyası: bar zamanı 00:00 UTC, `day` = UTC tarihi."""
+    with open(path) as f:
+        raw = json.load(f)
+    df = pd.DataFrame(raw, columns=COLS)
+    df['time'] = df['time'].astype('int64')
+    df = df.sort_values('time', kind='mergesort').drop_duplicates('time').reset_index(drop=True)
+    df['day'] = pd.to_datetime(df['time'], unit='s', utc=True).dt.date
+    return df
