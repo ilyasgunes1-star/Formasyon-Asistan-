@@ -3,9 +3,9 @@
 // + MTF / LİDER ENDEKS ANALİZİ
 // =====================================================================
 
-import { calcEMA, calcWilderRSI, findPivots, calcSupertrend } from './indicators.js?v=20261210a6';
-import { lineValAt } from './patternEngine.js?v=20261210a6';
-import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261210a6';
+import { calcEMA, calcWilderRSI, findPivots, calcSupertrend } from './indicators.js?v=20261210a7';
+import { lineValAt } from './patternEngine.js?v=20261210a7';
+import { calcBreakoutVolRatio, HYBRID_EXIT_4H_SPEC, MIN_BREAKOUT_VOL_RATIO } from './strategyConfig.js?v=20261210a7';
 
 // TP1 kâr alma (%20) ve TP2 / Supertrend (10,3) taşıma (%80) pozisyon bölüşümü (1.200 piyasa gerçek kod doğrulamalı)
 export const TP1_TAKE_PROFIT_WEIGHT = 0.20;
