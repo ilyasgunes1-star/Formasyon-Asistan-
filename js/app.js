@@ -1651,11 +1651,12 @@ export function updateUI() {
         const notes = [];
         if (pl.lowRR) notes.push('⚠ Risk/Ödül oranı 1:1.5 altında; profesyonel kurala göre bu kurulumda risk yüksek.');
         if (pl.liveLowRR) notes.push(`⚠ Fiyat girişten uzaklaştı: güncel fiyattan kalan R:R TP1 1:${pl.liveRr1.toFixed(2)} / TP2 1:${pl.liveRr2.toFixed(2)}. Şimdi girmek planın R:R'sini vermez; retest bekleyin.`);
+        if (pl.slMeta && pl.slMeta.wideRisk) notes.push(`⚠ Yapısal stop girişten ${pl.slMeta.atrMultiple}×ATR uzakta (tavan 3,5×ATR); stop yapının içine çekilmedi — pozisyonu bu riske göre küçültün.`);
         if (pl.mtfCapped) notes.push('ℹ Hedef, önünde yer alan yakın MTF Direnç/Destek duvarına göre otomatik sınırlandı.');
         if (notes.length) {
             guardBox.textContent = notes.join(' ');
             guardBox.className = `mt-2 p-2 rounded-xl border text-[11px] leading-snug ${
-                (pl.lowRR || pl.liveLowRR) ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
+                (pl.lowRR || pl.liveLowRR || (pl.slMeta && pl.slMeta.wideRisk)) ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-sky-500/10 border-sky-500/35 text-sky-200'
             }`;
             guardBox.classList.remove('hidden');
         } else {
