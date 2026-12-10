@@ -58,89 +58,102 @@ export function risePctFor(pct, tf) {
 /** 1 hafta = 5 işlem günü. */
 const W = 5;
 
+// Bulkowski sayfa adresleri (thepatternsite.com) — kuralların doğrulandığı kaynaklar
+const BUL = (page) => `[BUL] thepatternsite.com/${page}`;
+
 export const PATTERN_RULES = {
     // Yatay çizgi: çizginin formasyon boyunca kayması, formasyon yüksekliğinin bu oranından
-    // küçükse çizgi "yatay" sayılır. [BUL] ve [EM] yükselen/alçalan üçgende "yatay (veya yataya
-    // yakın)" kenar ister; oran tanımı yüksekliğe göredir, böylece dar ve geniş formasyonlar
-    // aynı ölçüyle değerlendirilir.
+    // küçükse çizgi "yatay" sayılır. [BUL] yükselen/alçalan üçgende ve dikdörtgende "yatay
+    // (near horizontal)" kenar ister ama sayı vermez; oran yüksekliğe göre tanımlandı (yorum).
     flatRel: 0.20,
 
     flag: {
-        // [EM] böl. "Bayraklar ve Flamalar": kısa süreli, nadiren 3 haftayı aşar; [BUL] Flags: 3 haftadan kısa.
+        // [BUL]: "Flags are short, less than 3 weeks long. Patterns longer than that are rectangles
+        // or channels." Pennants: "3 weeks long or less." Direk "unusually steep".
         maxDays: 3 * W,
-        // Bayrak, direğin en fazla yarısını geri alır (yarı direkte dalgalanan bayrak).
+        // [EM]: bayrak direğin en fazla yarısını geri alır (yarı direk).
         maxPoleRetrace: 0.50,
-        src: '[EM] Bayrak/Flama; [BUL] Flags, Pennants'
+        src: `${BUL('flags.html')}, ${BUL('pennants.html')}; [EM] Bayrak/Flama`
     },
     wedge: {
-        // [EM] böl. "Takoz": takoz genellikle 3 haftadan uzun sürer; daha kısa olan flamadır.
+        // [BUL]: "3 weeks is the minimum duration, otherwise it's a pennant." Dokunuş: "at least five
+        // times ... 3 touches of one trendline and 2 of the opposite."
         minDays: 3 * W,
-        src: '[EM] Takoz; [BUL] Rising/Falling Wedges'
+        minTouches: 5,
+        src: `${BUL('risewedge.html')}, ${BUL('fallwedge.html')}`
     },
     triangle: {
-        // [EM]: kırılım, tabandan tepe noktasına (apex) giden yolun 1/2 ile 3/4'ü arasında gelmeli;
-        // 3/4'ten sonraki kırılımlar gücünü yitirir. [BUL]: kırılımlar ortalama yolun ~%70–75'inde.
+        // [BUL]: "Price must touch one trendline at least three times, the other at least twice."
+        // Kırılım yolun ortalama %64 (yükselen) – %74'ünde (simetrik); [EM]: 3/4'ten sonra güç kaybı.
+        minTouches: 5,
         lateApex: 0.75,
-        src: '[EM] Üçgenler; [BUL] Triangles'
+        src: `${BUL('at.html')}, ${BUL('dt.html')}, ${BUL('st.html')}; [EM] Üçgenler`
+    },
+    rectangle: {
+        // [BUL]: "touch one trendline at least three times and the other trendline twice (5-touch minimum)".
+        minTouches: 5,
+        src: `${BUL('rectbots.html')}, ${BUL('recttops.html')}`
     },
     broadening: {
-        // [EM] "Genişleyen Formasyon": en az 3 tepe + 2 dip (ya da tersi) = 5 dönüş noktası.
+        // [BUL]: "At least five touches total, three peaks or three valleys ... with two or more
+        // touches of the other trendline." Broadening top: "Upward leading to the pattern."
         minTouches: 5,
-        src: '[EM] Genişleyen Formasyon; [BUL] Broadening Tops/Bottoms'
+        src: `${BUL('bt.html')}; [EM] Genişleyen Formasyon`
     },
     doubleTop: {
-        // [BUL] Double Tops/Bottoms: tepeler (dipler) aynı fiyata yakın (~%3), aradaki düşüş
-        // (yükseliş) en az ~%10; [EM]: iki tepe arasında belirgin zaman (haftalar) olmalı.
+        // [BUL]: "valley drop between the tops should measure at least 10%, but allow exceptions";
+        // "variation between price peaks is small, usually less than 3%"; tepeler "several weeks
+        // apart", çoğu 2–7 hafta (dip medyanı 16 gün). Onay: vadinin kapanışla kırılması.
         maxPeakDiff: 0.03,
         minValleyPct: 0.10,
         minDays: 2 * W,
         maxDays: 26 * W,
-        src: '[BUL] Double Tops/Bottoms; [EM] İkili Tepe/Dip'
+        src: `${BUL('aadt.html')}, ${BUL('eedb.html')} (Adam/Eve türleri)`
     },
     tripleTop: {
+        // [BUL]: "Three peaks near the same price"; onay "closes below the lowest valley in the
+        // pattern" (üçlü dipte "above the highest peak between the valleys").
         maxPeakDiff: 0.03,
         minValleyPct: 0.10,
         minDays: 3 * W,
         maxDays: 26 * W,
-        src: '[BUL] Triple Tops/Bottoms; [EM] Üçlü Tepe/Dip'
+        src: `${BUL('tt.html')}, ${BUL('tb.html')}`
     },
     headShoulders: {
-        // [EM]/[BUL]: omuzlar yaklaşık aynı fiyatta ve zamanda simetrik, baş belirgin şekilde
-        // yüksekte; öncesinde trend olmalı. Ölçüm: baştan, başın altındaki boyun çizgisi noktasına.
+        // [BUL]: omuzlar "near the same price, nearly the same distance from the head"; onay:
+        // tepe OBO'da yukarı eğimli boyunun, aşağı eğimli boyunda ise sağ koltuk altının altında kapanış.
         minDays: 3 * W,
         maxDays: 26 * W,
-        src: '[EM] Omuz-Baş-Omuz; [BUL] Head-and-Shoulders'
+        src: `${BUL('hst.html')}, ${BUL('hsb.html')}`
     },
     cupHandle: {
-        // [ON]: fincan 7–65 hafta, derinlik %12–33 (zayıf piyasada %50'ye kadar), kulp en az
-        // 1 hafta, fincanın üst yarısında ve en fazla ~%15 geri çekilme; kulpta hacim kurur.
+        // [BUL]: "Cup duration: From 7 to 65 weeks"; "Handle: 1 week minimum with no maximum, forming
+        // in the upper half of the cup"; "U-shaped, not V-shaped". Öncül yükseliş için Bulkowski:
+        // "I don't pay much attention to this guideline". Derinlik [BUL]'da yok → [ON]: %12–33 (en çok %50).
         minCupDays: 7 * W,
         maxCupDays: 65 * W,
         minDepthPct: 0.12,
         normalMaxDepthPct: 0.33,
         hardMaxDepthPct: 0.50,
         minHandleDays: 1 * W,
-        maxHandleDays: 5 * W,
         maxHandleOfDepth: 0.50,
-        maxHandleDropPct: 0.15,
-        // [ON]: fincandan önce en az %30'luk bir yükseliş trendi olmalı.
-        minPriorRisePct: 0.30,
-        priorLookbackDays: 26 * W,
-        src: "[ON] Fincan & Kulp; [BUL] Cup with Handle"
+        // Ters fincan [BUL]: kulp "often retrace 30% to 60% up the height of the cup", tepeyi aşmaz.
+        invMaxHandleOfHeight: 0.60,
+        src: `${BUL('cup.html')}, ${BUL('icup.html')}; [ON] derinlik`
     },
     highTightFlag: {
-        // [ON]: fiyat 4–8 haftada %100–120 yükselir, ardından 3–5 hafta boyunca en fazla
-        // %10–25 düzelir. [BUL] High and Tight Flag: 2 aydan kısa sürede en az %90 yükseliş.
+        // [BUL]: "Price must rise at least 90% (shoot for a double) in 2 months or less"; bayrak
+        // biçimi serbest; onay "closes above the highest peak in the pattern". Bayrak süresi ve
+        // derinliği [BUL]'da yok → [ON]: 3–5 hafta, en fazla %25 düzeltme.
         minPoleRise: 0.90,
         maxPoleDays: 8 * W,
         minFlagDays: 3 * W,
         maxFlagDays: 5 * W,
         maxFlagDropPct: 0.25,
-        src: "[ON] High Tight Flag; [BUL] High and Tight Flags"
+        src: `${BUL('htf.html')}; [ON] bayrak süresi/derinliği`
     },
     diamond: {
         // [EM] "Elmas": genişleyen bir sol yarı + daralan (simetrik üçgen benzeri) sağ yarı.
-        // Ölçüm: en geniş yerdeki yükseklik kırılım noktasından.
         minDays: 4 * W,
         maxDays: 26 * W,
         maxSideWidthOfHeight: 0.75,
@@ -148,7 +161,7 @@ export const PATTERN_RULES = {
     },
     rounding: {
         // [EM] "Çanak / Yuvarlak Dönüş": haftalar–aylar süren, kademeli eğrisel dönüş;
-        // hacim de çanak biçimlidir. [BUL] Rounding Bottoms/Tops: onay, sol kenarın aşılmasıdır.
+        // hacim de çanak biçimlidir. [BUL] Rounding Bottoms/Tops: onay, kenarın aşılmasıdır.
         minDays: 7 * W,
         maxDays: 65 * W,
         minDepthPct: 0.10,
@@ -159,31 +172,68 @@ export const PATTERN_RULES = {
 };
 
 /**
- * Formasyona özel hedef (ölçüm) kuralları — [BUL]/[EM]:
- *  height   : formasyon yüksekliği kırılım noktasına eklenir (üçgen, dikdörtgen, kanal,
- *             ikili/üçlü tepe-dip, elmas, fincan, çanak, genişleyen formasyon).
- *  pole     : "yarı direkte dalgalanan bayrak" — direk boyu kırılım noktasına eklenir
- *             (bayrak, flama, yüksek ve sıkı bayrak).
- *  level    : takoz — fiyat takozun başladığı seviyeye geri döner.
- *  head     : OBO/TOBO — baştan, başın altındaki boyun çizgisi noktasına olan dikey mesafe.
+ * [BUL] "Percentage meeting price target" (boğa piyasası, yukarı / aşağı kırılım).
+ * Bulkowski'nin ölçüm kuralı: hedef = kırılım fiyatı ± formasyon yüksekliği × bu oran.
+ * İkili tepe/dip için 4 Adam/Eve türünün ortalaması alındı.
  */
-export const MEASURE_RULES = {
-    height: '[BUL]/[EM] Formasyon yüksekliği kırılım noktasından',
-    pole: '[EM] Yarı direk kuralı: direk boyu kırılım noktasından',
-    level: '[BUL]/[EM] Takoz başlangıç seviyesine dönüş',
-    head: '[EM]/[BUL] Baş ile boyun çizgisi arası dikey mesafe'
+export const MEET_PCT = {
+    asc_triangle: { up: 0.70, down: 0.44 },
+    desc_triangle: { up: 0.64, down: 0.50 },
+    sym_triangle: { up: 0.58, down: 0.36 },
+    horiz_channel: { up: 0.78, down: 0.54 }, // dikdörtgen tepe/dip (78–79 / 54–55)
+    rising_wedge: { up: 0.63, down: 0.32 },
+    falling_wedge: { up: 0.62, down: 0.29 },
+    broadening_wedge: { up: 0.66, down: 0.42 }, // genişleyen tepe
+    bull_flag: { up: 0.46, down: 0.46 },
+    bear_flag: { up: 0.46, down: 0.46 },
+    bull_pennant: { up: 0.35, down: 0.32 },
+    bear_pennant: { up: 0.35, down: 0.32 },
+    double_top: { down: 0.54 }, // AA 64, AE 54, EA 55, EE 43
+    double_bottom: { up: 0.70 }, // AA 73, AE 69, EA 72, EE 65
+    triple_top: { down: 0.49 },
+    triple_bottom: { up: 0.74 },
+    head_shoulders: { down: 0.51 },
+    inv_head_shoulders: { up: 0.71 },
+    cup_handle: { up: 0.61 },
+    high_tight_flag: { up: 0.50 } // [BUL] "take half of it" (yarım direk; hedefe ulaşma %82)
 };
 
 /**
- * Ölçüm nesnesi üretir. hi > lo fiyatlarıyla yükseklik hem doğrusal fark hem oran
- * olarak tutulur; işlem planı seçili ölçeğe (LOG/LIN) uygun olanı kullanır.
+ * Formasyona özel hedef (ölçüm) kuralları:
+ *  height : formasyon yüksekliği (en yüksek tepe − en düşük dip, OBO'da baş − boyun).
+ *  pole   : bayrak/flama — direğin başlangıcından sonuna fiyat salınımı.
+ *  level  : takoz — yukarı kırılan alçalan takozda formasyonun en yüksek tepesi, aşağı kırılan
+ *           yükselen takozda en düşük dibi ([BUL]).
+ *  head   : OBO/TOBO — baştan, "directly below/above" boyun çizgisi noktasına.
+ *
+ * İşlem planında:
+ *  TP1 = [BUL] hedefi: (anchor yoksa kırılım fiyatı) ± yükseklik × hedefe ulaşma oranı
+ *  TP2 = klasik tam ölçüm: kırılım ± yükseklik (takozda başlangıç seviyesi)
  */
-export function heightMeasure(rule, hi, lo) {
+export const MEASURE_RULES = {
+    height: '[BUL] Yükseklik × hedefe ulaşma oranı, kırılım fiyatından',
+    pole: '[BUL] Direk salınımı × hedefe ulaşma oranı, bayrağın dibinden/tepesinden',
+    level: '[BUL] Takozda formasyonun en yüksek tepesi / en düşük dibi',
+    head: '[BUL] Baş ile hemen altındaki boyun noktası arası × hedefe ulaşma oranı'
+};
+
+/**
+ * Ölçüm nesnesi üretir. hi > lo fiyatlarıyla yükseklik hem doğrusal fark hem oran olarak
+ * tutulur; işlem planı seçili ölçeğe (LOG/LIN) uygun olanı kullanır.
+ *  opts.meet     : { up, down } — [BUL] hedefe ulaşma oranları
+ *  opts.anchorUp / opts.anchorDown : hedefin ekleneceği fiyat (yoksa kırılım fiyatı)
+ */
+export function heightMeasure(rule, hi, lo, opts = {}) {
     const h = Math.max(0, hi - lo);
     const ratio = lo > 0 ? Math.max(1, hi / lo) : 1;
-    return { rule, height: h, ratio, src: MEASURE_RULES[rule] || '' };
-}
-
-export function levelMeasure(level) {
-    return { rule: 'level', level, src: MEASURE_RULES.level };
+    return {
+        rule,
+        height: h,
+        ratio,
+        meet: opts.meet || null,
+        anchorUp: Number.isFinite(opts.anchorUp) ? opts.anchorUp : null,
+        anchorDown: Number.isFinite(opts.anchorDown) ? opts.anchorDown : null,
+        level: Number.isFinite(opts.level) ? opts.level : null,
+        src: MEASURE_RULES[rule] || ''
+    };
 }

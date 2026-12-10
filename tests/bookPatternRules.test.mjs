@@ -136,7 +136,7 @@ test('[EM]/[BUL] bayrak 3 haftadan kısadır: günlükte bayrak, haftalıkta (�
         'haftalık grafikte 16 barlık yapı bayrak sayılmaz');
 });
 
-test('[BUL]/[EM] takoz hedefi takozun başladığı seviyedir; 3 haftadan kısa takoz kabul edilmez', () => {
+test('[BUL] takoz: 5 dokunuş; yukarı kırılan alçalan takozda hedef formasyonun en yüksek tepesi', () => {
     const u1 = { idx: 38, price: 104 };
     const u2 = { idx: 66, price: 86 };
     const l1 = { idx: 42, price: 90 };
@@ -147,19 +147,27 @@ test('[BUL]/[EM] takoz hedefi takozun başladığı seviyedir; 3 haftadan kısa 
     assert.equal(pat.conceptKey, 'falling_wedge');
     assert.equal(pat.breakoutDir, 'bull');
     assert.equal(pat.measure.rule, 'level');
-    assert.equal(pat.measure.level, 104);
+    assert.ok(Math.abs(pat.measure.level - 104) < 1e-6, 'en yüksek tepe u1 (104)');
+    assert.deepEqual(pat.measure.meet, { up: 0.62, down: 0.29 });
 
     const atr = calcATR(bars, 14);
     const plan = buildTradePlan({ bars, pat, dir: 'bull', atrArr: atr, lastAtr: atr[bars.length - 1], scaleMode: 'log', useMtfWalls: false });
-    assert.ok(Math.abs(plan.tp2 - 104) < 1e-9, `TP2 takoz başlangıcı (104) olmalı, ${plan.tp2}`);
-    assert.ok(plan.tp1 > plan.entry && plan.tp1 < plan.tp2);
+    // TP1 = Bulkowski: kırılım × oran^0.62 (LOG); TP2 = en yüksek tepe
+    const expTp1 = plan.entry * Math.pow(pat.measure.ratio, 0.62);
+    assert.ok(Math.abs(Math.max(plan.tp1, plan.tp2) - Math.max(expTp1, 104)) < 1e-6);
+    assert.ok(Math.abs(Math.min(plan.tp1, plan.tp2) - Math.min(expTp1, 104)) < 1e-6);
+    assert.ok(plan.tp1 > plan.entry && plan.tp1 <= plan.tp2);
+
+    // Tek bir üst/alt dokunuşla (2 + 2 = 4) takoz kabul edilmez
+    const four = buildTwoLineBars({ pre: flatPre(35), u1, u2, l1, l2, end: 73, breakout: 'bull' });
+    assert.equal(evalLines(four, u1, u2, l1, l2), null);
 
     // Aynı geometri 10 bara sıkıştırılırsa (2 hafta) takoz değildir
     const su1 = { idx: 38, price: 104 };
     const su2 = { idx: 46, price: 96 };
     const sl1 = { idx: 40, price: 94 };
     const sl2 = { idx: 47, price: 91 };
-    const sBars = buildTwoLineBars({ pre: flatPre(35), u1: su1, u2: su2, l1: sl1, l2: sl2, end: 48 });
+    const sBars = buildTwoLineBars({ pre: flatPre(35), u1: su1, u2: su2, l1: sl1, l2: sl2, end: 48, touchesU: [42] });
     const sPat = evalLines(sBars, su1, su2, sl1, sl2);
     assert.ok(!sPat || sPat.conceptKey !== 'falling_wedge', '2 haftalık yapı takoz sayılmaz');
 });
@@ -314,4 +322,74 @@ test("[ON]/[BUL] Yüksek ve Sıkı Bayrak: 8 haftada ≥%90 direk + 3–5 hafta,
     const w = findPivots(weak, 3);
     const wPat = detectReversalPatterns(weak, w.highs, w.lows, calcATR(weak, 14), null, false, 'log');
     assert.ok(!wPat || wPat.conceptKey !== 'high_tight_flag');
+});
+
+// ---------------------------------------------------------------------------
+// Bulkowski (thepatternsite.com) sayfalarından doğrulanan kurallar
+function hsTopBars(neck1, neck2) {
+    return buildPiecewiseBars(78, [
+        { idx: 0, price: 88 }, { idx: 20, price: 98 },
+        { idx: 30, price: 112 }, { idx: 38, price: neck1 },
+        { idx: 48, price: 124 }, { idx: 58, price: neck2 },
+        { idx: 66, price: 113 }, { idx: 74, price: neck2 + 0.5 },
+        { idx: 75, price: neck2 - 5 }, { idx: 77, price: neck2 - 7 }
+    ], 0.5);
+}
+
+test('[BUL] OBO: aşağı eğimli boyunda onay sağ koltuk altının altında; TP1 = baş-boyun × %51', () => {
+    const bars = hsTopBars(102, 98);
+    const { highs, lows } = findPivots(bars, 4);
+    const pat = detectReversalPatterns(bars, highs, lows, calcATR(bars, 14), null, false, 'log');
+    assert.ok(pat);
+    assert.equal(pat.conceptKey, 'head_shoulders');
+    // Kırılım çizgisi sağ koltuk altı seviyesinde yatay
+    assert.equal(pat.l1.price, pat.l2.price);
+    assert.deepEqual(pat.measure.meet, { down: 0.51 });
+
+    const atr = calcATR(bars, 14);
+    const plan = buildTradePlan({ bars, pat, dir: 'bear', atrArr: atr, lastAtr: atr[bars.length - 1], scaleMode: 'log', useMtfWalls: false });
+    const expTp1 = plan.entry / Math.pow(pat.measure.ratio, 0.51);
+    const expTp2 = plan.entry / Math.min(pat.measure.ratio, 2.5);
+    assert.ok(Math.abs(plan.tp1 - expTp1) < 1e-6, `TP1 ${plan.tp1} ≠ ${expTp1}`);
+    assert.ok(Math.abs(plan.tp2 - expTp2) < 1e-6);
+
+    // Yukarı eğimli boyunda çizgi eğimli kalır
+    const up = hsTopBars(98, 102);
+    const u = findPivots(up, 4);
+    const upPat = detectReversalPatterns(up, u.highs, u.lows, calcATR(up, 14), null, false, 'log');
+    assert.ok(upPat && upPat.conceptKey === 'head_shoulders');
+    assert.ok(upPat.l2.price > upPat.l1.price);
+});
+
+test('[BUL] üçlü tepe onayı formasyondaki en düşük vadinin altında; ikili tepe oranı %54', () => {
+    const bars = buildPiecewiseBars(78, [
+        { idx: 0, price: 86 }, { idx: 18, price: 96 },
+        { idx: 26, price: 112.0 }, { idx: 35, price: 98.0 },
+        { idx: 44, price: 112.4 }, { idx: 53, price: 99.5 },
+        { idx: 62, price: 111.7 }, { idx: 74, price: 100.5 },
+        { idx: 77, price: 94.2 }
+    ], 0.35);
+    const { highs, lows } = findPivots(bars, 3);
+    const pat = detectReversalPatterns(bars, highs, lows, calcATR(bars, 14), null, false, 'log');
+    assert.ok(pat && pat.conceptKey === 'triple_top', pat && pat.name);
+    assert.equal(pat.l1.price, pat.l2.price, 'yatay çizgi');
+    assert.ok(Math.abs(pat.l1.price - Math.min(...lows.filter(l => l.idx > 26 && l.idx < 62).map(l => l.price))) < 1e-9);
+    assert.deepEqual(pat.measure.meet, { down: 0.49 });
+});
+
+test('[BUL] yüksek ve sıkı bayrak: TP1 = bayrak dibi + direğin yarısı', () => {
+    const bars = buildPiecewiseBars(73, [
+        { idx: 0, price: 20 }, { idx: 20, price: 20 },
+        { idx: 50, price: 40 }, { idx: 60, price: 34 },
+        { idx: 66, price: 38 }, { idx: 70, price: 39 },
+        { idx: 71, price: 41.5 }, { idx: 72, price: 42 }
+    ], 0.3);
+    const { highs, lows } = findPivots(bars, 3);
+    const pat = detectReversalPatterns(bars, highs, lows, calcATR(bars, 14), null, false, 'lin');
+    assert.ok(pat && pat.conceptKey === 'high_tight_flag');
+    const atr = calcATR(bars, 14);
+    const plan = buildTradePlan({ bars, pat, dir: 'bull', atrArr: atr, lastAtr: atr[bars.length - 1], scaleMode: 'lin', useMtfWalls: false });
+    const exp = pat.measure.anchorUp + pat.measure.height * 0.5;
+    assert.ok(Math.abs(plan.tp1 - exp) < 1e-6, `TP1 ${plan.tp1} ≠ ${exp}`);
+    assert.ok(Math.abs(plan.tp2 - (plan.entry + pat.measure.height)) < 1e-6, 'TP2 tam direk');
 });

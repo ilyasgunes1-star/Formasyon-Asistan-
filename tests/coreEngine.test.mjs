@@ -36,7 +36,8 @@ import { CONCEPTS } from '../js/glossaryData.js';
  * Generates a clean Rising Wedge dataset (like IREN 1H) where both support and resistance slope upward
  * and converge, followed by a clean downward (SHORT) breakout at breakoutBarIdx, and optional post-breakout bars.
  */
-function buildRisingWedgeScenario({ postBreakoutCloses = [] } = {}) {
+// [BUL] takoz en az 5 dokunuş ister (3 + 2): üst çizgiye ortada 3. dokunuş eklenir (extraTouch).
+function buildRisingWedgeScenario({ postBreakoutCloses = [], extraTouch = true } = {}) {
     const bars = [];
     const baseTime = 1730000000;
     // 35 warmup bars leading into the rising wedge
@@ -70,7 +71,7 @@ function buildRisingWedgeScenario({ postBreakoutCloses = [] } = {}) {
         let close = mid + 0.04;
 
         // Touch upper at u1 and u2, touch lower at l1 and l2 cleanly without breaching bodies
-        if (i === u1.idx || i === u2.idx) {
+        if (i === u1.idx || i === u2.idx || (extraTouch && i === 52)) {
             high = r;
             close = r - (r - s) * 0.12;
             open = close - 0.12;
@@ -160,7 +161,8 @@ function buildFallingWedgeScenario() {
         let low = mid - (r - s) * 0.32;
         let open = mid + 0.2;
         let close = mid - 0.2;
-        if (i === u1.idx || i === u2.idx) {
+        // [BUL] takoz en az 5 dokunuş ister (3 + 2): üst çizgiye 52. barda 3. dokunuş
+        if (i === u1.idx || i === u2.idx || i === 52) {
             high = r;
             close = r - (r - s) * 0.15;
             open = close - 0.4;
@@ -1428,13 +1430,13 @@ test('Fixed 1000-Bar History Support: CSV, Yahoo 4H Resampling', () => {
 });
 
 test('5+ Temas (strictTouches) Filter: Filters 4-Touch Patterns, Keeps 5+-Touch Patterns', () => {
-    const sc = buildRisingWedgeScenario();
+    const sc = buildRisingWedgeScenario({ extraTouch: false });
     const atr = calcATR(sc.bars, 14);
 
-    // 1) Base rising wedge has exactly 2 upper + 2 lower distinct touches (4 total)
+    // 1) Base rising wedge has exactly 2 upper + 2 lower distinct touches (4 total).
+    // [BUL] takozda 5 dokunuş (3 + 2) zorunlu olduğundan 4 dokunuşlu takoz normal modda da reddedilir.
     const normalPat = evaluateCandidate(sc.bars, sc.u1, sc.u2, sc.l1, sc.l2, false, atr, null, false, 'log', false);
-    assert.ok(normalPat, '4-touch rising wedge must pass in normal mode');
-    assert.equal(normalPat.upperTouch + normalPat.lowerTouch, 4);
+    assert.equal(normalPat, null, '4-touch rising wedge is rejected by the book rule even in normal mode');
 
     const strictRejected = evaluateCandidate(sc.bars, sc.u1, sc.u2, sc.l1, sc.l2, false, atr, null, false, 'log', true);
     assert.equal(strictRejected, null, '4-touch rising wedge must be rejected when strictTouches=true');

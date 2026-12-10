@@ -21,7 +21,8 @@ function scenario() {
         let low = mid - (r - s) * 0.28;
         let open = mid;
         let close = mid;
-        if (i === u1.idx || i === u2.idx) { high = r; close = r - 0.3; open = close - 0.2; }
+        // [BUL] takoz 5 dokunuş ister (3 + 2): üst çizgiye 47. barda 3. dokunuş
+        if (i === u1.idx || i === u2.idx || i === 47) { high = r; close = r - 0.3; open = close - 0.2; }
         if (i === l1.idx || i === l2.idx) { low = s; close = s + 0.3; open = close + 0.2; }
         bars.push({ time: baseTime + i * 3600, open, high: Math.min(high, r), low: Math.max(low, s), close, volume: 100000 });
     }
