@@ -9,7 +9,7 @@ import { computeActiveOptionsPlan } from '../features/usRegime.js?v=20261209a7';
 import { formatReportCardSummary } from '../patternReportCard.js?v=20261209a7';
 import { getStockSectorBadgeInfo } from '../sectorRotation.js?v=20261209a7';
 import { buildSymbolReport, buildSymbolReportText } from '../symbolReport.js?v=20261209a7';
-import { calcPositionSizing } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $, copyText, showToast } from '../ui/dom.js?v=20261209a7';
 
 function safe(fn) {
@@ -35,7 +35,7 @@ export function buildActiveSymbolReportText() {
         tp1: pl.tp1,
         tp2: pl.tp2,
         dir: pl.dir,
-        mode: 'budget'
+        mode: sizingModeOf(state.riskSizingMode)
     })) : null;
 
     const report = buildSymbolReport({

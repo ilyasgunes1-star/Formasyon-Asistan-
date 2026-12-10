@@ -18,6 +18,8 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Örnek: Kasa 10.000$, risk %1, giriş 100$, stop 95$ → beklenen 20 adet / 100$ risk; ekranda 100 adet / 500$ risk.
 - Düzeltme: `mode: state.riskSizingMode !== 'equity' ? 'budget' : 'equity'` (`journal.js:263` ile aynı).
 - Not: Hata `app.js` modülerleştirmesinden (4b2a0e8) önce de vardı.
+- ✅ **DÜZELTİLDİ:** ortak `sizingModeOf` yardımcısı; pozisyon kartı, "Raporu Kopyala" (`symbolReportCard.js`, aynı hata
+  oradaydı) ve günlük kullanıcının modunu kullanıyor. Test: `tests/riskSizingMode.test.mjs`.
 
 ### A2. Kapanmış mum "canlı (kapanmamış)" sayılıyor — ÖNEMLİ
 - Yer: `js/app.js:413`, `js/signalPipeline.js:117-119`
@@ -465,7 +467,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 - Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, ~~G2 (tetiklenmemiş plan)~~ ✅, ~~G3 (başlangıç mumu)~~ ✅, ~~G4 (zaman aşımı)~~ ✅.
 - Veri: ~~V1 (Türkçe CSV)~~ ✅.
 - Bilanço/opsiyon: ~~O1 (31–90 gün bilanço görünmüyor)~~ ✅, ~~O2 (açıklama sonrası "BUGÜN")~~ ✅.
-- Risk: A1 (kasa modu pozisyon boyutu).
+- Risk: ~~A1 (kasa modu pozisyon boyutu)~~ ✅.
 - Tahmin: F1 (bekleyen tetikte simülasyon girişten başlamalı).
 
 **2. tur — canlı davranış (geri testi etkilemez, canlı skoru değiştirir)**

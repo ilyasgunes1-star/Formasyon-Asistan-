@@ -8,7 +8,7 @@ import { MAX_JOURNAL_ITEMS, archiveDroppedJournal, trimJournalToMax } from '../c
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a7';
 import { classifyAsset } from '../impactEngine.js?v=20261209a7';
 import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, journalStatusBadge, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, journalTrackBlockReason, replayJournalEntry } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, journalTrackBlockReason, replayJournalEntry, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $, showToast } from '../ui/dom.js?v=20261209a7';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261209a7';
 import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261209a7';
@@ -278,7 +278,7 @@ export function trackActiveSignal() {
         tp1: pl.tp1,
         tp2: pl.tp2,
         dir: pl.dir,
-        mode: state.riskSizingMode !== 'equity' ? 'budget' : 'equity'
+        mode: sizingModeOf(state.riskSizingMode)
     });
     const fc = a.forecast && a.forecast.ready ? a.forecast : null;
     const fcH = fc ? (fc.horizons[fc.bestHorizon] || fc.horizons[10]) : null;

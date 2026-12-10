@@ -1620,6 +1620,11 @@ export function calcBacktestFeedback(bt, conceptKey) {
  * - mode: 'budget' -> Girilen tutar doğrudan bu pozisyon için ayrılan bütçedir (Adet = Bütçe / Giriş, Stop Riski = Adet * |Giriş - SL|)
  * - mode: 'equity' -> Girilen tutar toplam kasadır (Risk = Kasa * R%, Adet = Risk / |Giriş - SL|)
  */
+/** Arayüzdeki boyutlama modu → calcPositionSizing modu ('equity' = Kasa, aksi hâlde 'budget' = Bütçe) (A1) */
+export function sizingModeOf(uiMode) {
+    return uiMode === 'equity' ? 'equity' : 'budget';
+}
+
 export function calcPositionSizing({ equity, riskPct, entry, sl, tp1, tp2, dir, mode = 'equity' }) {
     const eq = Number(equity);
     const rp = Number(riskPct);

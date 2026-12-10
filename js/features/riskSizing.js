@@ -4,7 +4,7 @@
 
 import { state } from '../appState.js?v=20261209a7';
 import { STORAGE_RISK_KEY } from '../dataService.js?v=20261209a7';
-import { calcPositionSizing } from '../tradePlanAndBacktest.js?v=20261209a7';
+import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261209a7';
 import { $ } from '../ui/dom.js?v=20261209a7';
 import { fmtMoney, fmtQty } from '../ui/format.js?v=20261209a7';
 import { applyingRemoteState, triggerSettingsCloudSync } from './cloudBridge.js?v=20261209a7';
@@ -83,7 +83,7 @@ export function updateRiskSizingUI() {
         tp1: pl.tp1,
         tp2: pl.tp2,
         dir: pl.dir,
-        mode: 'budget'
+        mode: sizingModeOf(state.riskSizingMode)
     });
     if (!sz) {
         qtyEl.textContent = '-';
