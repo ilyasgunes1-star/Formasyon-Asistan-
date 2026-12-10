@@ -198,3 +198,71 @@ export function calcEquityStats(points, { fromTime, toTime } = {}) {
         months: Number((years * 12).toFixed(1))
     };
 }
+
+// ---------------------------------------------------------------------
+// ÖNCEDEN SABİTLENMİŞ BAŞARI ÖLÇÜTÜ (son sınav dönemi = dönem listesinin sonuncusu)
+// ---------------------------------------------------------------------
+
+const fmtNum = (v, d = 2) => {
+    if (!Number.isFinite(v)) return '—';
+    const s = Math.abs(v).toFixed(d).replace('.', ',');
+    return v > 0 ? `+${s}` : v < 0 ? `−${s}` : s;
+};
+const fmtGa = (lo, hi) => `GA [${fmtNum(lo)}; ${fmtNum(hi)}]`;
+
+/**
+ * Dört koşul: (ci) son dönem R/işlem %95 GA alt sınırı > 0; (random) rastgele eşleşmeye göre
+ * fark GA alt sınırı > 0; (spy) Sharpe > SPY Sharpe ya da CAGR ≥ SPY'nin %80'i iken maks düşüş
+ * ≤ SPY'ninkinin %70'i; (consistency) t1/t2/t3'ün en az ikisinde R/işlem > 0.
+ * Eksik veri her koşulda "kaldı" sayılır.
+ */
+export function evaluateSuccessCriteria({ stats = {}, ci = {}, ciVsRandom = {}, equity = {}, spy = {}, periods = ABLATION_PERIODS } = {}) {
+    const last = periods[periods.length - 1];
+    const lastId = last ? last.id : 'oos';
+    const checks = [];
+
+    const c = (ci || {})[lastId] || {};
+    const nTrades = stats && stats[lastId] ? stats[lastId].trades : 0;
+    if (!nTrades || !Number.isFinite(c.lo)) {
+        checks.push({ id: 'ci', pass: false, detail: `${lastId} döneminde işlem ya da GA yok (${nTrades || 0} işlem)` });
+    } else {
+        const pass = c.lo > 0;
+        checks.push({ id: 'ci', pass, detail: `${fmtGa(c.lo, c.hi)} ${pass ? 'sıfırın üstünde' : 'sıfırı içeriyor'} (${nTrades} işlem)` });
+    }
+
+    const rv = (ciVsRandom || {})[lastId] || {};
+    if (!Number.isFinite(rv.deltaLo)) {
+        checks.push({ id: 'random', pass: false, detail: 'rastgele eşleşmeye göre GA yok' });
+    } else {
+        const pass = rv.deltaLo > 0;
+        checks.push({ id: 'random', pass, detail: `Rastgele girişe göre fark ${fmtGa(rv.deltaLo, rv.deltaHi)} ${pass ? 'sıfırın üstünde' : 'sıfırı içeriyor'}` });
+    }
+
+    const e = equity || {};
+    const s = spy || {};
+    if (![e.sharpe, e.cagr, e.maxDrawdownPct, s.sharpe, s.cagr, s.maxDrawdownPct].every(Number.isFinite)) {
+        checks.push({ id: 'spy', pass: false, detail: 'sermaye eğrisi ya da SPY istatistiği eksik' });
+    } else {
+        const sharpeWin = e.sharpe > s.sharpe;
+        const altWin = e.cagr >= 0.8 * s.cagr && e.maxDrawdownPct <= 0.7 * s.maxDrawdownPct;
+        const pass = sharpeWin || altWin;
+        const detail = `Sharpe ${fmtNum(e.sharpe)} / SPY ${fmtNum(s.sharpe)}; yıllık %${fmtNum(e.cagr * 100, 1)} / %${fmtNum(s.cagr * 100, 1)}; maks düşüş %${fmtNum(e.maxDrawdownPct, 1)} / %${fmtNum(s.maxDrawdownPct, 1)}`
+            + (sharpeWin ? ' — Sharpe üstün' : altWin ? ' — düşük düşüşle yeterli getiri' : ' — SPY geride kalmadı');
+        checks.push({ id: 'spy', pass, detail });
+    }
+
+    const tuneIds = ['t1', 't2', 't3'];
+    if (!tuneIds.every(id => periods.some(p => p.id === id))) {
+        checks.push({ id: 'consistency', pass: false, detail: 'ayar dönemleri yok' });
+    } else {
+        const vals = tuneIds.map(id => (stats && stats[id] && stats[id].trades ? stats[id].avgR : null));
+        const positives = vals.filter(v => Number.isFinite(v) && v > 0).length;
+        checks.push({
+            id: 'consistency',
+            pass: positives >= 2,
+            detail: `Ayar dönemleri R/işlem: ${vals.map(v => fmtNum(v)).join(' / ')} — ${positives}/3 pozitif`
+        });
+    }
+
+    return { passed: checks.every(x => x.pass), checks };
+}

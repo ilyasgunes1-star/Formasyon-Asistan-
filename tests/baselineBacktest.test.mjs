@@ -6,8 +6,10 @@ import {
     RANDOM_MATCHES_PER_TRADE,
     simulateEquityCurve,
     buyHoldEquity,
-    calcEquityStats
+    calcEquityStats,
+    evaluateSuccessCriteria
 } from '../js/baselineBacktest.js';
+import { PERIOD_SETS } from '../js/signalBacktest.js';
 import { runSignalBacktest, buildAblationVariants } from '../js/signalBacktest.js';
 
 // Deterministik sentetik seri (günlük adım varsayılan)
@@ -156,4 +158,71 @@ test('sermaye istatistikleri: CAGR, düşüş, Sharpe', () => {
 test('sermaye istatistikleri: tek nokta null döner', () => {
     const st = calcEquityStats([{ time: sec(2012, 0), equity: 1 }], { fromTime: sec(2012, 0), toTime: sec(2013, 0) });
     assert.deepEqual(st, { cagr: null, maxDrawdownPct: null, sharpe: null, months: null });
+});
+
+const goodInput = () => ({
+    periods: PERIOD_SETS.final,
+    stats: {
+        t1: { trades: 40, avgR: 0.1 },
+        t2: { trades: 35, avgR: -0.05 },
+        t3: { trades: 30, avgR: 0.2 },
+        oos: { trades: 50, avgR: 0.18 },
+        all: { trades: 155, avgR: 0.1 }
+    },
+    ci: { oos: { lo: 0.05, hi: 0.3, deltaLo: null, deltaHi: null } },
+    ciVsRandom: { oos: { lo: 0.05, hi: 0.3, deltaLo: 0.02, deltaHi: 0.25 } },
+    equity: { cagr: 0.12, maxDrawdownPct: 15, sharpe: 1.2, months: 47 },
+    spy: { cagr: 0.13, maxDrawdownPct: 25, sharpe: 0.9, months: 47 }
+});
+const check = (res, id) => res.checks.find(c => c.id === id);
+
+test('başarı ölçütü: dört koşul geçer', () => {
+    const res = evaluateSuccessCriteria(goodInput());
+    assert.equal(res.passed, true);
+    assert.deepEqual(res.checks.map(c => c.id), ['ci', 'random', 'spy', 'consistency']);
+    for (const c of res.checks) {
+        assert.equal(c.pass, true, c.id);
+        assert.ok(typeof c.detail === 'string' && c.detail.length > 0);
+    }
+});
+
+test('başarı ölçütü: GA sıfırı içerirse kalır', () => {
+    const inp = goodInput();
+    inp.ci.oos.lo = -0.05;
+    const res = evaluateSuccessCriteria(inp);
+    assert.equal(check(res, 'ci').pass, false);
+    assert.match(check(res, 'ci').detail, /sıfırı içeriyor/);
+    assert.match(check(res, 'ci').detail, /−0,05/);
+    assert.equal(res.passed, false);
+    const inp2 = goodInput();
+    inp2.ciVsRandom.oos.deltaLo = -0.01;
+    assert.equal(check(evaluateSuccessCriteria(inp2), 'random').pass, false);
+});
+
+test('başarı ölçütü: SPY alternatif kuralı ve tutarlılık', () => {
+    const inp = goodInput();
+    inp.equity = { cagr: 0.09, maxDrawdownPct: 10, sharpe: 0.5, months: 47 };
+    inp.spy = { cagr: 0.10, maxDrawdownPct: 20, sharpe: 0.9, months: 47 };
+    assert.equal(check(evaluateSuccessCriteria(inp), 'spy').pass, true);
+    inp.equity.maxDrawdownPct = 15;
+    assert.equal(check(evaluateSuccessCriteria(inp), 'spy').pass, false);
+    const inp2 = goodInput();
+    inp2.stats.t3.avgR = 0;
+    assert.equal(check(evaluateSuccessCriteria(inp2), 'consistency').pass, false);
+});
+
+test('başarı ölçütü: boş dönem kaldı sayılır, ayar dönemi yoksa tutarlılık kalır', () => {
+    const inp = goodInput();
+    inp.stats.oos = { trades: 0, avgR: 0 };
+    inp.ci.oos = { lo: null, hi: null, deltaLo: null, deltaHi: null };
+    inp.ciVsRandom = null;
+    inp.equity = { cagr: null, maxDrawdownPct: null, sharpe: null, months: null };
+    const res = evaluateSuccessCriteria(inp);
+    assert.equal(check(res, 'ci').pass, false);
+    assert.equal(check(res, 'random').pass, false);
+    assert.equal(check(res, 'spy').pass, false);
+    assert.equal(res.passed, false);
+    const legacy = evaluateSuccessCriteria({ ...goodInput(), periods: PERIOD_SETS.legacy });
+    assert.equal(check(legacy, 'consistency').pass, false);
+    assert.equal(check(legacy, 'consistency').detail, 'ayar dönemleri yok');
 });
