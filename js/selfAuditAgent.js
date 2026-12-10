@@ -9,9 +9,9 @@
 // 4) Tahmin Motorunun canlı yön & koridor isabetini ölçer
 // 5) Son dönem performans kayması (Drift) uyarısı üretir
 
-import { calcSupertrend } from './indicators.js?v=20261210a1';
-import { classifyAsset } from './impactEngine.js?v=20261210a1';
-import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261210a1';
+import { calcSupertrend } from './indicators.js?v=20261210a2';
+import { classifyAsset } from './impactEngine.js?v=20261210a2';
+import { isRadarItemActionable, isRadarItemDoubleConfirmed } from './radarUniverses.js?v=20261210a2';
 
 export const STORAGE_AUDIT_KEY = 'fta_self_audit_v1';
 export const MAX_AUDIT_RECORDS = 500;

@@ -4,13 +4,13 @@
 // düz metin olarak panoya kopyalar (istenen yapay zeka sohbetine yapıştırmak için).
 // =====================================================================
 
-import { state } from '../appState.js?v=20261210a1';
-import { computeActiveOptionsPlan } from '../features/usRegime.js?v=20261210a1';
-import { formatReportCardSummary } from '../patternReportCard.js?v=20261210a1';
-import { getStockSectorBadgeInfo } from '../sectorRotation.js?v=20261210a1';
-import { buildSymbolReport, buildSymbolReportText } from '../symbolReport.js?v=20261210a1';
-import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a1';
-import { $, copyText, showToast } from '../ui/dom.js?v=20261210a1';
+import { state } from '../appState.js?v=20261210a2';
+import { computeActiveOptionsPlan } from '../features/usRegime.js?v=20261210a2';
+import { formatReportCardSummary } from '../patternReportCard.js?v=20261210a2';
+import { getStockSectorBadgeInfo } from '../sectorRotation.js?v=20261210a2';
+import { buildSymbolReport, buildSymbolReportText } from '../symbolReport.js?v=20261210a2';
+import { calcPositionSizing, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a2';
+import { $, copyText, showToast } from '../ui/dom.js?v=20261210a2';
 
 function safe(fn) {
     try {
