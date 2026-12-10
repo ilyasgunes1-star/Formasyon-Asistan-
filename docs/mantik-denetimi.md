@@ -248,6 +248,52 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
 - `memoryRegime` kalibrasyona geçiriliyor ama kullanılmıyor (yorumla uyumlu, ölü parametre).
 - `dailyDrift` adı yanıltıcı; her zaman diliminde mum başına uygulanıyor (ATR/fiyat ölçeğiyle tutarlı, hata değil).
 
+## C8. Portföy geri testi ve rejim zaman çizelgeleri (`js/portfolioBacktest.js`)
+
+Giriş anındaki rejim/VIX araması ana durumda doğru: işlem `bars[entryIdx].time` (t+1 açılışı) ile kaydediliyor, endeks mumu
+`closeTime = time + 0,95 × mum süresi` ile "kapandı" sayılıyor ve yalnız `closeTime <= giriş` olan mum kullanılıyor. ABD/BIST
+günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gününün kapanışını ya da daha öncesini veriyor (lookahead yok).
+
+### PB1. Kripto 1H işlemlerinde günlük BTC rejiminde ~1 saatlik lookahead — KÜÇÜK (aritmetik doğrulandı)
+- Binance günlük mumu 00:00 UTC damgalı; `closeTime` = 22:48 UTC, gerçek kapanış 24:00 UTC. 23:00 UTC'de açılan 1H işlem,
+  henüz kapanmamış günün kapanışıyla (BTC > EMA50) süzülüyor. 4H'de (20:00 açılışı < 22:48) sorun yok.
+- Öneri: `closeTime = time + medDiff` (tam süre) yeterli; 0,95 payına gerek yok, çünkü giriş zaten bir sonraki mumun açılışı.
+
+### PB2. Rejim/VIX verisi yoksa veya henüz hazır değilse işlem sessizce geçiyor — ORTA
+- `lookupRegimeAtTime` EMA50 oluşmamış (ilk 50 endeks mumu) ya da endeks verisi başlamadan önceki girişlerde `null` döndürüyor;
+  kalkan bu durumda işlemi **kabul ediyor** ve "rejimle elendi" sayacına da yazmıyor. `strict` modda EMA200 yokken
+  (`above200 === null`) "boğa" kabul ediliyor.
+- Endeks çekimi başarısız olursa (`benchmarkTimelines[sym]` boş) kalkan o evrende tamamen kapanıyor, ama Markdown raporu
+  (`formatPortfolioReportMarkdown`, `:1004`) yine "Esnek Kalkan (SPY>EMA50 …)" yazıyor (varsayılan 'SPY'). "Kalkanlı vs kalkansız"
+  kıyası aynı sonucu verip kalkanın işe yaramadığı izlenimi yaratabiliyor.
+- Öneri: kapsanmayan işlem sayısını ayrı göster (ör. `uncoveredByRegime`), endeks yoksa uyarı ver.
+
+### PB3. Esnek kalkan / VIX filtresi ABD dışı evrenlere de ABD VIX'i uyguluyor — TASARIM
+- `regimeGate: 'flexible'` ve `vixMax`, evren BIST, kripto ya da Avrupa olsa da `^VIX`'e bakıyor; esnek kalkandaki "SPY" aslında
+  evrenin endeksi (XU100, BTC, STOXX50). Etiket ve mantık ABD'ye göre; diğer evrenlerde VIX ya muaf tutulmalı ya da raporda açıkça
+  belirtilmeli.
+
+### PB4. Çıkış ve giriş aynı mumdaysa kapasite/aynı sembol kalkanı iyimser — KÜÇÜK
+- `exitTime` çıkışın gerçekleştiği mumun **açılış** damgası. `settleClosedUpTo(tr.entryTime)` `exitTime <= entryTime` ile o mumun
+  açılışında giren yeni işlem için yer açıyor; oysa yeni işlem açılışta giriyor, eski pozisyon mum içinde çıkıyor (kısa süre üst üste).
+  Aynı sembolde de "çıkış mumunda yeniden giriş" kabul ediliyor. Etkisi küçük ama sistematik olarak iyimser.
+
+### PB5. Bileşik getiri, pozisyonun açılışındaki değil kapanışındaki bakiyeyle ölçekleniyor — KÜÇÜK
+- `equity *= 1 + risk × R` kapanış anında uygulanıyor. Eşzamanlı 5 pozisyonda risk, girişteki bakiyenin %1'i olmalı; arada kapanan
+  kazançlı işlemler sonraki kapanışların etkisini büyütüyor (kayıpta tersi). Sıralama etkisi küçük; toplam R değişmiyor.
+- `computeSegmentStats` ise eşzamanlılığı yok sayıp giriş sırasına göre ardışık bileşikliyor; İlk/Son %50 ve yıllık tablolardaki
+  `returnPct`/`maxDrawdownPct`, ana portföy eğrisiyle aynı yöntemle hesaplanmıyor (ana eğri çıkış sırası, segmentler giriş sırası).
+
+### PB6. "İleri Test (OOS)" adı yanıltıcı — ŞEFFAFLIK
+- Son %50 yalnızca zaman bölmesi; hiçbir parametre ilk yarıda öğrenilmiyor. Kullanıcı filtreleri (kalite, hacim, rejim, VIX) tüm
+  dönemin sonucuna bakarak seçtiği için ikinci yarı da "görülmüş" veri. "✅ İleri Test Onaylı" ifadesi gerçek dışı örneklem
+  güvencesi gibi okunuyor; "Son yarı tutarlılığı" daha doğru olur.
+- Açık (`OPEN`) işlemler havuza hiç girmiyor; son ~45 mumdaki kaybeden/kazanan açık pozisyonlar hem sonuçta hem kapasitede yok.
+
+### PB7. Not
+- Al-Tut kıyası ilk girişten son çıkışa kadar, doğru. Yıllık ve 12 aylık kayan pencere giriş tarihine göre, tutarlı.
+- `hybrid_c5` çıkışı "4H" adını taşıyor ama her zaman diliminde uygulanıyor (bilgi).
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -269,6 +315,6 @@ kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yö
 4. ~~Canlı radar döngüsü~~ — tarandı (bkz. C5).
 5. ~~RSI motoru ve piyasa yapısı~~ — tarandı (bkz. C6).
 6. ~~Tahmin motoru~~ — tarandı (bkz. C7).
-7. Portföy geri testi ve rejim zaman çizelgeleri (`portfolioBacktest.js`) — giriş anında rejim/VIX lookahead'i.
+7. ~~Portföy geri testi ve rejim zaman çizelgeleri~~ — tarandı (bkz. C8).
 8. Bulut senkronizasyonu birleştirme mantığı (`cloudSyncUtils.js`) — veri kaybı riski.
 9. Opsiyon planlayıcı, sektör rotasyonu, etki motoru (bilanço gün hesabı).
