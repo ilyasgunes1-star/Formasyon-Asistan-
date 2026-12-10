@@ -576,7 +576,23 @@ export function mergeJournalLists(localList, cloudList, maxItems = MAX_JOURNAL_I
     return {
         merged,
         localOnlyToUpload: localOnlyToUpload.filter(x => keptIds.has(x.id)),
-        localAheadToUpdate: localAheadToUpdate.filter(x => keptIds.has(x.next.id))
+        localAheadToUpdate: localAheadToUpdate.filter(x => keptIds.has(x.next.id)),
+        // Sınırın (maxItems) dışında kalan eski bulut kayıtları: hiçbir cihazda görünmezler,
+        // bulutta birikmeleri okuma maliyetini büyütür; çağıran taraf bunları buluttan siler.
+        cloudOverflowToDelete: [...cloudIds].filter(id => !keptIds.has(id))
+    };
+}
+
+/**
+ * Yerel günlüğü (en yeni başta) maxItems'a kırpar ve düşen kayıtların kimliklerini döndürür;
+ * düşen kayıtlar buluttan da silinmelidir (aksi hâlde bulut sınırsız büyür).
+ */
+export function trimJournalToMax(list, maxItems = MAX_JOURNAL_ITEMS) {
+    const arr = Array.isArray(list) ? list : [];
+    if (arr.length <= maxItems) return { kept: arr, droppedIds: [] };
+    return {
+        kept: arr.slice(0, maxItems),
+        droppedIds: arr.slice(maxItems).map(x => x && x.id).filter(Boolean).map(String)
     };
 }
 

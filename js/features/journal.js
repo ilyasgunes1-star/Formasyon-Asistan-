@@ -4,6 +4,7 @@
 
 import { state } from '../appState.js?v=20261209a7';
 import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261209a7';
+import { MAX_JOURNAL_ITEMS, trimJournalToMax } from '../cloudSyncUtils.js?v=20261209a7';
 import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261209a7';
 import { classifyAsset } from '../impactEngine.js?v=20261209a7';
 import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261209a7';
@@ -306,9 +307,12 @@ export function trackActiveSignal() {
         state.journalSnapshots[evaluated.id] = snap;
     }
     state.journal.unshift(evaluated);
-    if (state.journal.length > 80) state.journal = state.journal.slice(0, 80);
+    const { kept, droppedIds } = trimJournalToMax(state.journal, MAX_JOURNAL_ITEMS);
+    state.journal = kept;
     saveJournal();
     syncJournalCreate(snap ? { ...evaluated, snapshot: snap } : evaluated);
+    // Yerelde sınırdan düşen kayıtlar buluttan da silinir (aksi hâlde bulut sınırsız büyür)
+    for (const oldId of droppedIds) syncJournalDelete(oldId);
     renderJournalModal();
     updateCloudUi();
     showToast(`📌 ${state.symbol} (${pl.dir === 'bull' ? 'LONG' : 'SHORT'}) takibe alındı ve grafik altına eklendi.`);

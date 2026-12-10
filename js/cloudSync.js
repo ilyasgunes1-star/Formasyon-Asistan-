@@ -17,7 +17,6 @@ import {
     collection,
     query,
     where,
-    limit,
     getDoc,
     getDocs,
     setDoc,
@@ -339,10 +338,12 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     // 2. Sinyal Günlüğü eşitleme:
     // İlk kez bağlanan cihazda yerel kayıtlar buluta taşınır; önceden bağlanmış cihazda
     // bulut tek gerçek kaynaktır (başka cihazda silinen kayıtlar asla diriltilmez).
+    // Sorguda limit YOK: Firestore sıralamasız sorguyu belge kimliğine göre artan döndürür ve
+    // kimlikler zaman damgasıyla başladığından limit en ESKİ kayıtları getirirdi. Bulut,
+    // MAX_JOURNAL_ITEMS sınırında budandığı için tüm koleksiyonu okumak küçük kalır.
     const journalQuery = query(
         collection(db, 'users', uid, 'journal'),
-        where('ownerId', '==', uid),
-        limit(100)
+        where('ownerId', '==', uid)
     );
 
     // Açılış sırasında (workspaceReady olmadan önce) kuyruğa alınmış silme/eklemeleri önce uygula
@@ -389,12 +390,24 @@ async function bootstrapAndAttachListeners(user, { isManualPull = false } = {}) 
     }
 
     const localJournal = callbacks && callbacks.getLocalJournal ? callbacks.getLocalJournal() : [];
-    const { merged, localOnlyToUpload, localAheadToUpdate } = mergeJournalLists(
+    const { merged, localOnlyToUpload, localAheadToUpdate, cloudOverflowToDelete } = mergeJournalLists(
         localJournal,
         cloudJournalItems,
         MAX_JOURNAL_ITEMS,
         { authoritativeCloud, lastCloudSyncAt: syncMeta.lastSyncedAt }
     );
+
+    // Sınırın dışında kalan eski bulut kayıtlarını buda (hiçbir cihazda görünmüyorlar)
+    if (Array.isArray(cloudOverflowToDelete) && cloudOverflowToDelete.length) {
+        for (const oldId of cloudOverflowToDelete) {
+            try {
+                await deleteDoc(doc(db, 'users', uid, 'journal', oldId));
+                cloudJournalCache.delete(oldId);
+            } catch (err) {
+                console.warn('[CloudSync] journal prune skipped:', oldId, err);
+            }
+        }
+    }
 
     if (localOnlyToUpload.length) {
         for (const item of localOnlyToUpload) {
@@ -1102,8 +1115,7 @@ export async function forcePushLocalToCloud() {
 
         const journalQuery = query(
             collection(db, 'users', uid, 'journal'),
-            where('ownerId', '==', uid),
-            limit(100)
+            where('ownerId', '==', uid)
         );
         const jSnap = await getDocs(journalQuery);
         const existingCloudIds = new Set();

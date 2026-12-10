@@ -301,6 +301,9 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 ## C9. Bulut senkronizasyonu (`js/cloudSync.js`, `js/cloudSyncUtils.js`)
 
 ### S1. Bulutta 100'den fazla günlük kaydı birikince YENİ sinyaller görünmez oluyor — KESİN HATA (emülatörde doğrulandı)
+- ✅ **DÜZELTİLDİ:** sorgulardan `limit(100)` kaldırıldı; açılışta 80 sınırını aşan eski bulut kayıtları siliniyor
+  (`cloudOverflowToDelete`), yerel kırpmada düşen kayıtlar buluttan da siliniyor (`trimJournalToMax`). Test: `tests/cloudJournalOverflow.test.mjs`.
+  `orderBy` kullanılmadı (bileşik indeks gerektirirdi).
 - Günlük sorgusu `where('ownerId','==',uid), limit(100)` (`cloudSync.js:342-346`, `:1103-1107`) sıralama belirtmiyor; Firestore
   bu durumda **belge kimliğine göre artan** sıralar. Kimlikler `${Date.now()}_xxxx` (`journal.js:272`) → sorgu **en eski 100**
   kaydı döndürüyor.
@@ -418,7 +421,7 @@ kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yö
 Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
-- Bulut: S1 (günlük sorgusu en eski 100), S2 (yazılamayan kayıt kayboluyor), S3 (öz-denetim/çizim yarışı), S4 (açılışta bulut kazanır).
+- Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, S2 (yazılamayan kayıt kayboluyor), S3 (öz-denetim/çizim yarışı), S4 (açılışta bulut kazanır).
 - Günlük: G1 (canlı mum yeniden değerlendirme), G2 (tetiklenmemiş plan), G3 (başlangıç mumu), G4 (zaman aşımı).
 - Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
