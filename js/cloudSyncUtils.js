@@ -699,33 +699,35 @@ function trimAuditByPrimaryQuota(records, maxItems = MAX_CLOUD_AUDIT_ITEMS) {
         .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
 }
 
+function pickBetterAudit(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    const mergeCommittee = (winner, other) => {
+        if (!winner.committee && other.committee) return { ...winner, committee: other.committee };
+        if (winner.committee && other.committee) {
+            const ta = Number(winner.committee.evaluatedAt) || 0;
+            const tb = Number(other.committee.evaluatedAt) || 0;
+            if (tb > ta) return { ...winner, committee: other.committee };
+        }
+        return winner;
+    };
+    const ra = AUDIT_STATUS_RANK[a.status] ?? 0;
+    const rb = AUDIT_STATUS_RANK[b.status] ?? 0;
+    if (rb !== ra) return rb > ra ? mergeCommittee(b, a) : mergeCommittee(a, b);
+    const fa = a.forecastEvaluated ? 1 : 0;
+    const fb = b.forecastEvaluated ? 1 : 0;
+    if (fb !== fa) return fb > fa ? mergeCommittee(b, a) : mergeCommittee(a, b);
+    const ba = Number(a.barsElapsed) || 0;
+    const bb = Number(b.barsElapsed) || 0;
+    if (bb !== ba) return bb > ba ? mergeCommittee(b, a) : mergeCommittee(a, b);
+    return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0)
+        ? mergeCommittee(b, a)
+        : mergeCommittee(a, b);
+}
+
 export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems = MAX_CLOUD_AUDIT_ITEMS) {
     const byId = new Map();
-    const pickBetter = (a, b) => {
-        if (!a) return b;
-        if (!b) return a;
-        const mergeCommittee = (winner, other) => {
-            if (!winner.committee && other.committee) return { ...winner, committee: other.committee };
-            if (winner.committee && other.committee) {
-                const ta = Number(winner.committee.evaluatedAt) || 0;
-                const tb = Number(other.committee.evaluatedAt) || 0;
-                if (tb > ta) return { ...winner, committee: other.committee };
-            }
-            return winner;
-        };
-        const ra = AUDIT_STATUS_RANK[a.status] ?? 0;
-        const rb = AUDIT_STATUS_RANK[b.status] ?? 0;
-        if (rb !== ra) return rb > ra ? mergeCommittee(b, a) : mergeCommittee(a, b);
-        const fa = a.forecastEvaluated ? 1 : 0;
-        const fb = b.forecastEvaluated ? 1 : 0;
-        if (fb !== fa) return fb > fa ? mergeCommittee(b, a) : mergeCommittee(a, b);
-        const ba = Number(a.barsElapsed) || 0;
-        const bb = Number(b.barsElapsed) || 0;
-        if (bb !== ba) return bb > ba ? mergeCommittee(b, a) : mergeCommittee(a, b);
-        return (Number(b.lastVerifiedAt) || 0) >= (Number(a.lastVerifiedAt) || 0)
-            ? mergeCommittee(b, a)
-            : mergeCommittee(a, b);
-    };
+    const pickBetter = pickBetterAudit;
 
     for (const r of (Array.isArray(cloudRecords) ? cloudRecords : [])) {
         if (!r || !r.id || !r.symbol) continue;
@@ -740,6 +742,33 @@ export function mergeAuditLists(localRecords = [], cloudRecords = [], maxItems =
     const sortedAll = Array.from(byId.values())
         .sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
     return trimAuditByPrimaryQuota(sortedAll, maxItems);
+}
+
+/**
+ * Öz-denetim defteri için üç yönlü birleştirme. `base` = bu cihazın son eşitlediği bulut durumu.
+ * - Yerelde eklenen (tabanda yok) kayıtlar eklenir; yerelde silinen (tabanda var, yerelde yok) silinir.
+ * - Uzakta eklenenler korunur; uzakta silinenler (tabanda var, uzakta yok) yeniden eklenmez.
+ * - İki tarafta da olan kayıtta ilerlemiş durum kazanır.
+ * Taban yoksa (ilk eşitleme) silme varsayılmaz: düz birleşim yapılır.
+ */
+export function threeWayMergeAudit(base, local, remote, maxItems = MAX_CLOUD_AUDIT_ITEMS) {
+    const valid = arr => (Array.isArray(arr) ? arr : []).filter(r => r && r.id && r.symbol);
+    if (!Array.isArray(base)) return mergeAuditLists(local, remote, maxItems);
+    const baseIds = new Set(valid(base).map(r => String(r.id)));
+    const localById = new Map(valid(local).map(r => [String(r.id), r]));
+    const out = new Map();
+    for (const r of valid(remote)) {
+        const k = String(r.id);
+        if (baseIds.has(k) && !localById.has(k)) continue; // bu cihazda silindi
+        out.set(k, localById.has(k) ? pickBetterAudit(r, localById.get(k)) : r);
+    }
+    for (const [k, r] of localById) {
+        if (out.has(k)) continue;
+        if (baseIds.has(k)) continue; // uzakta silindi
+        out.set(k, r); // bu cihazda eklendi
+    }
+    const sorted = [...out.values()].sort((a, b) => (Number(b.recordedAt) || 0) - (Number(a.recordedAt) || 0));
+    return trimAuditByPrimaryQuota(sorted, maxItems);
 }
 
 export function sanitizeAuditCloudPayload(records = [], uid, patternReportStore = null) {
@@ -831,6 +860,55 @@ export function mergeDrawingsMaps(localMap = {}, cloudMap = {}) {
         for (const d of lArr) { if (d && typeof d === 'object') byKey.set(keyOf(d), d); }
         const combined = Array.from(byKey.values()).slice(-60);
         if (combined.length) out[sym] = combined;
+    }
+    return out;
+}
+
+/**
+ * Grafik çizimleri için üç yönlü birleştirme (sembol bazında, çizim kimliği / imzası üzerinden).
+ * Kurallar `threeWayMergeAudit` ile aynı; aynı çizim iki tarafta da varsa ve bu cihazda tabana göre
+ * değiştiyse yerel sürüm, değilse uzak sürüm kullanılır. Taban yoksa düz birleşim yapılır.
+ */
+export function threeWayMergeDrawings(base, local, remote) {
+    if (!base || typeof base !== 'object') return mergeDrawingsMaps(local, remote);
+    const keyOf = d => (d && d.id ? String(d.id) : JSON.stringify(d));
+    const asMap = (obj) => {
+        const m = new Map();
+        const src = obj && typeof obj === 'object' ? obj : {};
+        for (const [rawSym, arr] of Object.entries(src)) {
+            const sym = sanitizeSymbol(rawSym);
+            if (!sym || !Array.isArray(arr)) continue;
+            const inner = m.get(sym) || new Map();
+            for (const d of arr) if (d && typeof d === 'object') inner.set(keyOf(d), d);
+            m.set(sym, inner);
+        }
+        return m;
+    };
+    const bMap = asMap(base);
+    const lMap = asMap(local);
+    const rMap = asMap(remote);
+    const out = {};
+    const syms = new Set([...bMap.keys(), ...lMap.keys(), ...rMap.keys()]);
+    for (const sym of syms) {
+        const b = bMap.get(sym) || new Map();
+        const l = lMap.get(sym) || new Map();
+        const r = rMap.get(sym) || new Map();
+        const result = [];
+        for (const [k, d] of r) {
+            if (b.has(k) && !l.has(k)) continue; // bu cihazda silindi
+            if (l.has(k)) {
+                const changedLocally = !b.has(k) || JSON.stringify(b.get(k)) !== JSON.stringify(l.get(k));
+                result.push(changedLocally ? l.get(k) : d);
+            } else {
+                result.push(d);
+            }
+        }
+        for (const [k, d] of l) {
+            if (r.has(k) || b.has(k)) continue; // zaten eklendi ya da uzakta silindi
+            result.push(d);
+        }
+        const trimmed = result.slice(-60);
+        if (trimmed.length) out[sym] = trimmed;
     }
     return out;
 }

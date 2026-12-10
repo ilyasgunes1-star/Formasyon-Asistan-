@@ -80,6 +80,13 @@ export function onSnapshot(ref, cb){
   setTimeout(() => cb(ref.isCol ? colSnap(ref.path) : docSnap(ref.path)), 0);
   return () => { const i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
 }
+export async function runTransaction(db, fn){
+  const writes = [];
+  const tx = { get: async ref => docSnap(ref.path), set(ref, data){ writes.push([ref, data]); return tx; } };
+  const out = await fn(tx);
+  for (const [ref, data] of writes) await setDoc(ref, data);
+  return out;
+}
 export function serverTimestamp(){ return TS; }`;
 
     return { APP, AUTH, FS };

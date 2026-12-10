@@ -328,6 +328,11 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 - Öneri: yazılamayan kimlikleri kalıcı bir "bekleyen yükleme" listesinde tut; birleştirme ve dinleyici bunları silmesin.
 
 ### S3. Öz-denetim defteri ve çizimler tüm-belge "son yazan kazanır" — ÖNEMLİ
+- ✅ **DÜZELTİLDİ:** yazım artık `runTransaction` içinde güncel bulut belgesini okuyup **üç yönlü birleştirme** yapıyor
+  (`threeWayMergeAudit`, `threeWayMergeDrawings`; taban = bu cihazın son eşitlediği bulut durumu). Eşzamanlı eklemeler korunuyor,
+  yerelde ya da uzakta silinenler dirilmiyor; canlı dinleyici de yerel bekleyen değişiklikleri koruyarak uyguluyor.
+  Testler: `tests/cloudAppdataThreeWay.test.mjs`, iki cihaz simülasyonu `tests/cloudSyncTwoDevices.test.mjs` (eski kodda başarısız).
+  Not: işlem çevrimdışıyken başarısız olur; değişiklik yerelde kalır ve bir sonraki değişiklikte yeniden denenir.
 - `appdata/self_audit` ve `appdata/drawings` her yazımda `setDoc` ile **tamamen** değiştiriliyor; dinleyici gelen belgeyi yerel
   duruma birleştirmeden **koyuyor** (`applyCloudAuditToApp`).
 - İki cihaz aynı anda açıksa (ör. telefon + bilgisayarda radar), A'nın kayıtları yazılır, B'nin bekleyen (800 ms) yazımı A'nınkiler
@@ -424,7 +429,7 @@ kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yö
 Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
-- Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, S3 (öz-denetim/çizim yarışı), S4 (açılışta bulut kazanır).
+- Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, S4 (açılışta bulut kazanır).
 - Günlük: G1 (canlı mum yeniden değerlendirme), G2 (tetiklenmemiş plan), G3 (başlangıç mumu), G4 (zaman aşımı).
 - Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
