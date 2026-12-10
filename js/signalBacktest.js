@@ -63,7 +63,29 @@ const ALL_FILTERS_OFF = Object.freeze(Object.fromEntries(SIGNAL_FILTERS.map(f =>
  *  - add: yalın formasyondan başlayıp bileşenler sırayla eklenen kümülatif seri; son adım tam sisteme eşittir
  *  - thr: eşik hassasiyeti — canlı filtrelerle THRESHOLD_SWEEP seviyeleri (minScore), Monte Carlo tavanlı ve tavansız
  */
-export function buildAblationVariants(tf = '1d') {
+const CANDIDATE_DIRS = ['both', 'long', 'short'];
+
+/**
+ * Ayar koşusunda seçilen aday sistem: { label?, components?, filters?, minScore?, dirs? }.
+ * components: kapatılan bileşenler (yazılmayan açık); filters: yazılmayan filtre kapalı;
+ * dirs: 'both' (varsayılan) | 'long' | 'short'.
+ */
+function buildCandidateVariant(candidate) {
+    const dirs = candidate.dirs || 'both';
+    if (!CANDIDATE_DIRS.includes(dirs)) throw new Error(`Aday dirs geçersiz: ${dirs} (beklenen: ${CANDIDATE_DIRS.join(', ')})`);
+    const v = {
+        id: 'candidate',
+        group: 'candidate',
+        label: candidate.label || 'Aday sistem',
+        components: { ...(candidate.components || {}) },
+        filters: { ...ALL_FILTERS_OFF, ...(candidate.filters || {}) },
+        dirs
+    };
+    if (Number.isFinite(candidate.minScore)) v.minScore = candidate.minScore;
+    return v;
+}
+
+export function buildAblationVariants(tf = '1d', { candidate = null } = {}) {
     const live = getLiveSignalFilters(tf);
     const variants = [];
     variants.push({ id: 'full', group: 'full', label: 'Tam sistem (canlı radar kuralı)', components: {}, filters: { ...live } });
@@ -106,6 +128,7 @@ export function buildAblationVariants(tf = '1d') {
     for (const thr of THRESHOLD_SWEEP) {
         variants.push({ id: `thr_${thr}_noMc`, group: 'thr', label: `Eşik ${thr}+ · MC tavanı yok`, minScore: thr, components: { forecastCap: false }, filters: { ...live } });
     }
+    if (candidate) variants.push(buildCandidateVariant(candidate));
     return variants;
 }
 
@@ -253,6 +276,8 @@ export function runSignalBacktest(bars, opts = {}) {
 
         for (const s of free) {
             if (s.used.has(boKey)) continue;
+            if (s.v.dirs === 'long' && dir !== 'bull') continue;
+            if (s.v.dirs === 'short' && dir !== 'bear') continue;
             const f = s.v.filters || {};
             if (f.volRatio && volRatio < MIN_BREAKOUT_VOL_RATIO) continue;
             if (f.sectorBreadth && typeof breadthAt === 'function') {

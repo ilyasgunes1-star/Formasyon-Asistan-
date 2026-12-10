@@ -286,6 +286,40 @@ test('archiveBenchmark --ablation: sahte arşivde uçtan uca rapor üretir', asy
     }
 });
 
+test('signalBacktest: aday varyant eklenir ve bileşen kapatmaları uygulanır', () => {
+    const base = buildAblationVariants('1d');
+    const live = getLiveSignalFilters('1d');
+    const cand = { label: 'Aday: MC tavanı yok', components: { forecastCap: false }, filters: { ...live } };
+    const withCand = buildAblationVariants('1d', { candidate: cand });
+    assert.equal(withCand.length, base.length + 1);
+    assert.deepEqual(withCand.filter(v => v.id !== 'candidate'), base, 'mevcut varyantlar ve sıraları değişmez');
+    const c = withCand.find(v => v.id === 'candidate');
+    assert.equal(c.group, 'candidate');
+    assert.equal(c.label, 'Aday: MC tavanı yok');
+    assert.equal(c.components.forecastCap, false);
+    assert.deepEqual(c.filters, { ...live });
+    assert.equal(c.dirs, 'both');
+    // Eksik filtre anahtarları kapalı sayılır; yön kısıtı korunur
+    const bare = buildAblationVariants('1d', { candidate: { components: {}, filters: { volRatio: true }, dirs: 'long', minScore: 60 } })
+        .find(v => v.id === 'candidate');
+    assert.deepEqual(bare.filters, { threshold70: false, volRatio: true, flexibleShield: false, sectorBreadth: false });
+    assert.equal(bare.dirs, 'long');
+    assert.equal(bare.minScore, 60);
+    assert.equal(bare.label, 'Aday sistem');
+    assert.throws(() => buildAblationVariants('1d', { candidate: { dirs: 'yukarı' } }), /dirs/);
+});
+
+test('signalBacktest: yalnız LONG aday SHORT işlem açmaz', () => {
+    const bars = makeSeries({ seed: 6, count: 640 });
+    const spy = makeSeries({ seed: 40, count: 640, drift: 0.002 });
+    const variants = buildAblationVariants('1w', { candidate: { components: {}, filters: {}, dirs: 'long' } })
+        .filter(v => ['add_base', 'candidate'].includes(v.id));
+    const run = runSignalBacktest(bars, { ...BT_OPTS, symbol: 'AAPL', benchBars: spy, variants, longOnly: false });
+    assert.ok(run.trades.add_base.some(t => t.dir === 'bear'), 'yalın formasyonda SHORT olmalı');
+    assert.ok(run.trades.candidate.length > 0);
+    assert.ok(run.trades.candidate.every(t => t.dir === 'bull'));
+});
+
 // Geçici sahte haftalık arşiv (2010–2027): hisseler + SPY + VIX, üst klasörde günlük SPY
 function makeFakeArchive(symbols = ['AAPL', 'MSFT', 'JPM']) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fta-split-'));
@@ -346,6 +380,26 @@ test('archiveBenchmark: tune 2023 barlarını keser, sembol listesi ve hariç li
         }
         assert.ok(n > 0, 'işlem olmalı');
         assert.equal(report.meta.longOnly, true);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('archiveBenchmark: --candidate aday varyantı rapora, rastgele tabana ve portföye ekler', async () => {
+    const { root, sub } = makeFakeArchive(['AAPL', 'MSFT']);
+    try {
+        const candPath = path.join(root, 'aday.json');
+        fs.writeFileSync(candPath, JSON.stringify({ label: 'Aday: yalın LONG', components: {}, filters: {}, dirs: 'long' }));
+        const { report, markdown, entries } = await runAblationBenchmark({ ...SPLIT_RUN, dir: sub, split: 'tune', candidate: candPath });
+        const c = report.variants.find(v => v.id === 'candidate');
+        assert.ok(c && c.stats.all.trades > 0, 'aday işlem üretmeli');
+        assert.equal(report.meta.candidate.label, 'Aday: yalın LONG');
+        assert.ok(report.baselines.some(b => b.id === 'candidate' && b.randomId === 'random_candidate'));
+        assert.ok(report.verdict.candidate);
+        assert.ok(report.portfolio.some(r => r.pool === 'candidate'));
+        assert.equal(report.directions.candidate.bear.all.trades, 0);
+        assert.ok(entries.every(e => Array.isArray(e.trades.random_candidate)));
+        assert.match(markdown, /Aday: yalın LONG/);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

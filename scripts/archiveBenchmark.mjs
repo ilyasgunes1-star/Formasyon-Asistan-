@@ -824,7 +824,7 @@ function createAblationEnv(wd = {}) {
             benchBars,
             shieldAt: spyTl.length ? (dir, time) => isFlexibleShieldPassAt(spyTl, vixTl, dir, time) : null,
             breadthAt: breadthIndex ? (sym, time) => isSectorBreadthPassAt(breadthIndex, sym, time) : null,
-            variants: buildAblationVariants(tf)
+            variants: buildAblationVariants(tf, { candidate: wd.candidate || null })
         }
     };
 }
@@ -895,7 +895,8 @@ export function computePortfolioComparison(entries = [], { slots = 4, seeds = 10
     const poolDefs = pools || [
         { id: 'full', label: 'Tam sistem adayları' },
         { id: 'loo_threshold70', label: '70+ eşiksiz adaylar' },
-        { id: 'add_base', label: 'Yalın formasyon adayları' }
+        { id: 'add_base', label: 'Yalın formasyon adayları' },
+        { id: 'candidate', label: 'Aday sistem adayları' }
     ];
     const out = [];
     for (const pool of poolDefs) {
@@ -1034,7 +1035,7 @@ export function formatAblationMarkdown(report) {
         `## A. Tam sistem & ek filtreler`,
         head,
         sep,
-        ...rows.filter(r => r.group === 'full' || r.group === 'extra').map(line),
+        ...rows.filter(r => r.group === 'full' || r.group === 'extra' || r.group === 'candidate').map(line),
         ``,
         `## B. Tek tek çıkarma (leave-one-out)`,
         head,
@@ -1215,6 +1216,13 @@ export async function runAblationBenchmark(opts = {}) {
     const lockDir = opts.lockDir || 'benchmarks';
     if (split === 'final') checkFinalLock(tf, { lockDir, forceFinal: Boolean(opts.forceFinal) });
     const maxTime = split === 'tune' ? TUNE_MAX_TIME : 0;
+    let candidate = null;
+    if (opts.candidate) {
+        candidate = typeof opts.candidate === 'string'
+            ? JSON.parse(fs.readFileSync(opts.candidate, 'utf8'))
+            : opts.candidate;
+        buildAblationVariants(tf, { candidate }); // geçersiz tanım erken hata versin
+    }
     const periods = split
         ? PERIOD_SETS[split]
         : (Array.isArray(opts.periods) && opts.periods.length ? opts.periods : ABLATION_PERIODS);
@@ -1272,13 +1280,14 @@ export async function runAblationBenchmark(opts = {}) {
         maxTime,
         minBars: opts.minBars || 0,
         periods: periods.map(p => ({ ...p })),
-        baselineIds: split ? ['full', 'add_base'] : [],
+        baselineIds: split ? ['full', 'add_base', ...(candidate ? ['candidate'] : [])] : [],
+        candidate,
         benchFilePath: benchFile ? benchFile.filePath : null,
         spyDailyTimeline,
         vixDailyTimeline,
         breadthIndex
     };
-    if (!silent) console.log(`  2/2 Sinyal hattı her mumda çalıştırılıyor (${buildAblationVariants(tf).length} varyant)`);
+    if (!silent) console.log(`  2/2 Sinyal hattı her mumda çalıştırılıyor (${buildAblationVariants(tf, { candidate }).length} varyant)`);
     const entries = await runPoolWithWorkers(stockFiles, {
         workers,
         pivotN: opts.pivotN || 4,
@@ -1289,7 +1298,7 @@ export async function runAblationBenchmark(opts = {}) {
         extraWorkerData
     });
 
-    const variants = buildAblationVariants(tf);
+    const variants = buildAblationVariants(tf, { candidate });
     const rows = aggregateAblationResults(entries, variants, periods);
     const okEntries = entries.filter(e => !e.error);
     const bootstrapIterations = Number.isFinite(opts.bootstrap) ? opts.bootstrap : 1000;
@@ -1368,6 +1377,7 @@ export async function runAblationBenchmark(opts = {}) {
         meta: {
             mode: 'ablation',
             split: split || null,
+            candidate: candidate || null,
             periods: periods.map(p => ({ ...p })),
             generatedAt: new Date().toISOString(),
             dir: path.resolve(opts.dir),
