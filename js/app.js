@@ -401,11 +401,13 @@ export function runAnalysis() {
                 atrArr,
                 squeeze,
                 liveLastBar,
-                state.scaleMode
+                state.scaleMode,
+                false,
+                state.timeframe
             );
         }
     } else {
-        pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches);
+        pat = detectAutoPattern(bars, state.pivotN, atrArr, squeeze, liveLastBar, state.scaleMode, strictTouches, state.timeframe);
     }
 
     const candle = detectCandleConfirm(bars, pat, liveLastBar);

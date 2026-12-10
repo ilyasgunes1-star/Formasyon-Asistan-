@@ -627,11 +627,12 @@ test('New Reversal Patterns: OBO, TOBO, Double Top (M), Double Bottom (W), and C
     assert.ok(CONCEPTS[dbPat.conceptKey]);
 
     // 5) Fincan & Kulp (Cup & Handle) — pre-breakout SL must stay below handle low (not extrapolated above rim!)
+    // Kitabi ölçüler ([ON]): fincan ≥ 7 hafta (35 bar), öncesinde ≥ %30 yükseliş, kulp ≥ 1 hafta.
     const chBars = buildPiecewiseBars(76, [
         { idx: 0, price: 85 },
-        { idx: 24, price: 100 },
-        { idx: 32, price: 112 }, // Left Rim
-        { idx: 48, price: 90 },  // Cup Bottom
+        { idx: 20, price: 100 },
+        { idx: 28, price: 112 }, // Left Rim
+        { idx: 46, price: 90 },  // Cup Bottom
         { idx: 64, price: 111.5 }, // Right Rim
         { idx: 70, price: 105 }, // Handle Low (shallow ~30% pullback)
         { idx: 75, price: 110.2 } // Approaching rim trigger (pre-breakout)
@@ -907,7 +908,8 @@ test('Expansion Round 2 Chart Patterns: Broadening Wedge, Triple Top, Triple Bot
         let close = mid + 0.3;
         let high = mid + (r - s) * 0.25;
         let low = mid - (r - s) * 0.25;
-        if (i === bu1.idx || i === bu2.idx) { high = r; close = r - 0.7; open = close - 0.4; }
+        // [EM]: genişleyen formasyon en az 5 dönüş noktası ister (3 tepe + 2 dip) — 45. bar 3. üst temas
+        if (i === bu1.idx || i === 45 || i === bu2.idx) { high = r; close = r - 0.7; open = close - 0.4; }
         if (i === bl1.idx || i === bl2.idx) { low = s; close = s + 0.7; open = close + 0.4; }
         bwBars.push({ time: baseTime + i * 3600, open, high: Math.min(high, r), low: Math.max(low, s), close, volume: 105000 });
     }
@@ -925,7 +927,9 @@ test('Expansion Round 2 Chart Patterns: Broadening Wedge, Triple Top, Triple Bot
         'log'
     );
     assert.ok(bwPat, 'Broadening Wedge (Megafon) should be detected');
-    assert.equal(bwPat.name, 'Genişleyen Takoz (Megafon)');
+    // Öncesinde yükseliş trendi olmadığı için "tepe" değil, nötr genişleyen formasyon
+    assert.equal(bwPat.name, 'Genişleyen Formasyon (Megafon)');
+    assert.ok(bwPat.upperTouch + bwPat.lowerTouch >= 5);
     assert.equal(bwPat.conceptKey, 'broadening_wedge');
     assert.ok(CONCEPTS[bwPat.conceptKey], 'Glossary must include broadening_wedge');
 
@@ -1004,9 +1008,10 @@ test('Expansion Round 2 Chart Patterns: Broadening Wedge, Triple Top, Triple Bot
     assert.ok(tbPlan && tbPlan.dir === 'bull' && tbPlan.sl < tbPlan.entry && tbPlan.tp2 > tbPlan.entry);
 
     // 4) Ters Fincan & Kulp (Inverted Cup & Handle) — pre-breakout SL must anchor above handle high (u2.price)
+    // Fincan kuralının aynası: ters fincan öncesinde belirgin (%30 yükselişin aynası) düşüş trendi
     const ichBars = buildPiecewiseBars(76, [
-        { idx: 0, price: 112 },
-        { idx: 18, price: 102 },
+        { idx: 0, price: 130 },
+        { idx: 18, price: 104 },
         { idx: 26, price: 96.0 },  // Left rim (low)
         { idx: 34, price: 111.0 },
         { idx: 44, price: 118.0 }, // Inverted cup dome top

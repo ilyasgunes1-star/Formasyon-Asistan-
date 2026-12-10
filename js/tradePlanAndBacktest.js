@@ -76,9 +76,25 @@ export function analyzeBenchmark(bars, spec, isSelf) {
  * Düzeltme 7: Logaritmik ve lineer ölçeğe uygun, gerçekçi TP1 (%61.8) ve TP2 (%100) hedef hesabı.
  * Logaritmik modda formasyonun oransal yüksekliği (en fazla 2.5x oran tavanıyla) kullanılır.
  */
-function calcTargets({ entry, dir, initRes, initSup, isLog }) {
-    const linH = Math.abs(initRes - initSup);
-    const rawLogRatio = Math.max(1.01, initRes / Math.max(initSup, 1e-9));
+function calcTargets({ entry, dir, initRes, initSup, isLog, measure = null }) {
+    // Kitabi ölçüm kuralı: takozda hedef, takozun başladığı seviyedir ([BUL]/[EM]).
+    if (measure && Number.isFinite(measure.level) && measure.level > 0) {
+        const lvl = measure.level;
+        const onSide = dir === 'bull' ? lvl > entry * 1.003 : lvl < entry * 0.997;
+        if (onSide) {
+            const tp2L = lvl;
+            const tp1L = isLog
+                ? entry * Math.pow(tp2L / entry, 0.618)
+                : entry + (tp2L - entry) * 0.618;
+            return { tp1: tp1L, tp2: tp2L };
+        }
+    }
+    // Yükseklik / direk / baş ölçümü varsa onu, yoksa formasyon kenarlarını kullan.
+    const hasMeasure = measure && Number.isFinite(measure.height) && measure.height > 0;
+    const linH = hasMeasure ? measure.height : Math.abs(initRes - initSup);
+    const rawLogRatio = hasMeasure && Number.isFinite(measure.ratio)
+        ? Math.max(1.01, measure.ratio)
+        : Math.max(1.01, initRes / Math.max(initSup, 1e-9));
     const logRatio = Math.min(rawLogRatio, 2.5);
 
     let tp1;
@@ -426,7 +442,10 @@ export function buildTradePlan({
         dir,
         initRes: pat.initRes,
         initSup: pat.initSup,
-        isLog
+        isLog,
+        // Formasyona özel ölçüm (takozda başlangıca dönüş, bayrakta direk) yalnız formasyonun
+        // kendi yönündeki işlemde geçerlidir; ters yönde klasik yükseklik ölçümü kullanılır.
+        measure: pat.measure && (!pat.measureDir || pat.measureDir === dir) ? pat.measure : null
     });
     tp1 = rawTargets.tp1;
     tp2 = rawTargets.tp2;
