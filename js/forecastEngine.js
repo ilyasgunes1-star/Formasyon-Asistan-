@@ -524,6 +524,17 @@ function runWalkForwardCalibration({ bars, logRets, ema20, ema50, ema200, rsiArr
 /**
  * 1, 3, 4, 11, 16) Kalın Kuyruklu + Oynaklık Kümelenmeli + Duvar Esnekli 500 Senaryo Simülasyonu
  */
+/**
+ * F3: Simüle edilen bir mumda hem SL'ye hem TP1'e değildiyse hangisinin önce görüldüğü.
+ * Standart OHLC yol varsayımı: yükselen mum açılış → dip → tepe → kapanış, düşen mum açılış → tepe → dip → kapanış.
+ * Boğa planında dip = SL, tepe = TP1; ayı planında tersi.
+ */
+export function sameBarFirstEvent(dir, open, close) {
+    const lowFirst = close >= open;
+    if (dir === 'bull') return lowFirst ? 'sl' : 'tp1';
+    return lowFirst ? 'tp1' : 'sl';
+}
+
 export function runScenarioSimulation({
     bars,
     logRets,
@@ -677,8 +688,8 @@ export function runScenarioSimulation({
                         firstEvent = 'tp1';
                         firstEventBar = t;
                     } else if (hitSl && hitTp1) {
-                        // Aynı barda ikisine de temas -> muhafazakâr olarak SL
-                        firstEvent = 'sl';
+                        // F3: aynı barda ikisine de temas → sıra mumun yönünden (hep SL saymak SL% yanlılığı yaratıyordu)
+                        firstEvent = sameBarFirstEvent(plan.dir, price, nextPrice);
                         firstEventBar = t;
                     }
                 }

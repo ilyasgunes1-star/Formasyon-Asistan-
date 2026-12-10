@@ -299,7 +299,12 @@ kalıyor; ileri-yürüme kalibrasyonunda her kontrol noktası yalnız kendi anı
 - `:631-634` muhafazakâr seçim; fitil payı (`wickPad`) yola bağlı değil, her iki yönde bağımsız rastgele. Geniş oynaklıkta
   "ikisine birden değdi → SL" oranı yükselip slPct'yi şişiriyor. Çıkış simülasyonu da aynı kuralı kullandığı için tutarlı, ama
   15 puanlık eşiğin bu yanlılıkla birlikte kalibre edildiği unutulmamalı.
-- ℹ Not olarak kaldı (kalibrasyon); kod değişmedi.
+- ✅ **DÜZELTİLDİ:** aynı simüle mumda ikisine birden değilirse sıra artık mumun yönünden belirleniyor (`sameBarFirstEvent`:
+  yükselen mum açılış → dip → tepe, düşen mum açılış → tepe → dip). Seviyeler mum aralığına yakınken eski kural SL%'yi %70–100'e
+  çıkarıyordu; simetrik planda artık ~50/50. Fitiller hâlâ bağımsız rastgele (yolun sırası düzeldi, fitil boyu değişmedi).
+  Geri test çıkış simülasyonu gerçek mumlarla çalıştığından muhafazakâr "aynı mum → SL" kuralını koruyor.
+  15 puanlık Yüksek Stop Riski eşiği (`applyForecastSafetyCap`) değişmedi; artık daha seyrek tetiklenir — arşiv kıyasında
+  kontrol edilmeli. Test: `forecastSameBarF3`.
 
 ### F4. Mevsimsellik pratikte hiç çalışmıyor — KÜÇÜK (aritmetik)
 - `calcCalendarSeasonality` en az **8 önceki yıl** istiyor. Veri `MAX_HISTORY_BARS = 1000` ile kesildiği için günlükte
@@ -538,7 +543,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
   öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
 
 **4. tur — portföy geri testi ve şeffaflık**
-- ~~PB2, PB4–PB6, F4, F5, O4, O5, P2, P4, V5, Y2~~ ✅; F3 not olarak kaldı (kalibrasyon); ~~P3~~ ✅ ayrı PR'da.
+- ~~PB2, PB4–PB6, F4, F5, O4, O5, P2, P4, V5, Y2~~ ✅; ~~F3~~ ✅ ve ~~P3~~ ✅ ayrı PR'larda.
 
 **Ölü kod temizliği (ayrı PR)** ✅
 - ~~`dataService.js`: Binance uçları / `resolveSource`'un `binance` dalı~~ ✅ `fetchBinanceBars`, `fetchBinanceFundingCached`,
