@@ -492,6 +492,17 @@ export function analyzePocVwapAlignment({ dir, entry, tp1, lastClose, poc, vwap 
 /**
  * OBV (On-Balance Volume) Akışı & Gizli Birikim / Dağıtım Uyumsuzluğu
  */
+/** Y1: OBV uyumsuzluğu için güncel hacim ortalaması penceresi (mum) */
+export const OBV_DIV_VOL_WINDOW = 60;
+/** Y1: OBV uyumsuzluğu eşik katsayısı (ortalama hacim × √mum farkı × katsayı) */
+export const OBV_DIV_SIGMA_MULT = 0.75;
+
+/** Y1: İki dip/tepe arasında "anlamlı" sayılan en küçük OBV farkı */
+export function obvDivergenceMinDelta(avgBarVol, gapBars) {
+    const g = Math.max(1, Number(gapBars) || 1);
+    return Math.max(0, Number(avgBarVol) || 0) * Math.sqrt(g) * OBV_DIV_SIGMA_MULT;
+}
+
 export function analyzeOBV(bars, lookback = 90) {
     const n = bars ? bars.length : 0;
     if (n < 25) {
@@ -539,8 +550,17 @@ export function analyzeOBV(bars, lookback = 90) {
     const minIdx = Math.max(0, n - lookback);
     const rL = lows.filter(p => p.idx >= minIdx);
     const rH = highs.filter(p => p.idx >= minIdx);
-    const avgBarVol = totalVol / Math.max(1, n - 1);
-    const minObvDelta = avgBarVol * 0.5;
+    // Y1: Eşik güncel hacim rejimine (son 60 mum ortalaması) ve dipler/tepeler arası mum sayısına bağlı.
+    // Rastgele yürüyüşte OBV'nin g mumdaki tipik oynaması ≈ ortalama hacim × √g; anlamlı fark bunun 0,75 katı.
+    let recentVol = 0;
+    let recentCnt = 0;
+    for (let i = Math.max(1, n - OBV_DIV_VOL_WINDOW); i < n; i++) {
+        const v = Number.isFinite(bars[i].volume) && bars[i].volume > 0 ? bars[i].volume : 0;
+        recentVol += v;
+        recentCnt++;
+    }
+    const avgBarVol = recentVol > 0 ? recentVol / Math.max(1, recentCnt) : totalVol / Math.max(1, n - 1);
+    const minObvDeltaFor = gap => obvDivergenceMinDelta(avgBarVol, gap);
     const lastClose = bars[n - 1].close;
 
     let bullDiv = null;
@@ -551,7 +571,7 @@ export function analyzeOBV(bars, lookback = 90) {
                 const p1 = rL[i];
                 if (p2.idx - p1.idx < 5) continue;
                 const priceLowerOrEq = p2.price <= p1.price * 1.006;
-                const obvHigher = (obv[p2.idx] - obv[p1.idx]) >= minObvDelta;
+                const obvHigher = (obv[p2.idx] - obv[p1.idx]) >= minObvDeltaFor(p2.idx - p1.idx);
                 if (priceLowerOrEq && obvHigher) {
                     bullDiv = {
                         dir: 'bull',
@@ -574,7 +594,7 @@ export function analyzeOBV(bars, lookback = 90) {
                 const p1 = rH[i];
                 if (p2.idx - p1.idx < 5) continue;
                 const priceHigherOrEq = p2.price >= p1.price * 0.994;
-                const obvLower = (obv[p1.idx] - obv[p2.idx]) >= minObvDelta;
+                const obvLower = (obv[p1.idx] - obv[p2.idx]) >= minObvDeltaFor(p2.idx - p1.idx);
                 if (priceHigherOrEq && obvLower) {
                     bearDiv = {
                         dir: 'bear',

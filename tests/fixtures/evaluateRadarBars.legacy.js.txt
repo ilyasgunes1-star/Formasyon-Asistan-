@@ -258,8 +258,8 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
                 capCodes: scoreInfo.capCodes || [],
                 dir,
                 forecastDir,
-                forecastTp1Pct,
-                forecastSlPct,
+                forecastTp1Pct: mcCapPlanOutcome(fc).tp1Pct,
+                forecastSlPct: mcCapPlanOutcome(fc).slPct,
                 timeframe: state.timeframe
             });
             totalScore = fcCap.totalScore;

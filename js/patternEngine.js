@@ -997,10 +997,19 @@ function buildReversalCandidate({
     liveLastBar,
     scaleMode,
     symmetryBonus = 0,
-    touchCount = 3
+    touchCount = 3,
+    invalidationLevel = null
 }) {
     const n = bars.length;
     const isLog = scaleMode === 'log';
+
+    // B1: Son tepe/dip (sağ omuz) sonrasından bugüne baş (en uç tepe/dip) ötesinde kapanış formasyonu bozar
+    if (Number.isFinite(invalidationLevel)) {
+        for (let k = Math.max(0, searchStartIdx); k < n; k++) {
+            if (dir === 'bull' ? bars[k].close < invalidationLevel * 0.995 : bars[k].close > invalidationLevel * 1.005) return null;
+        }
+    }
+
     const curRes = lineValAt(u1, u2, n - 1, isLog);
     const curSup = lineValAt(l1, l2, n - 1, isLog);
     const patHeight = Math.max(initRes - initSup, 1e-9);
@@ -1330,6 +1339,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: h.price,
                 initSup: neckAvg,
                 searchStartIdx: rs.idx + 1,
+                invalidationLevel: h.price,
                 startIdx: ls.idx,
                 contour: [ls, n1, h, n2, rs],
                 markers: [
@@ -1395,6 +1405,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: neckAvg,
                 initSup: h.price,
                 searchStartIdx: rs.idx + 1,
+                invalidationLevel: h.price,
                 startIdx: ls.idx,
                 contour: [ls, n1, h, n2, rs],
                 markers: [
@@ -1454,6 +1465,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     initRes: topAvg,
                     initSup: valley.price,
                     searchStartIdx: p2.idx + 1,
+                    invalidationLevel: Math.max(p1.price, p2.price),
                     startIdx: p1.idx,
                     contour: [p1, valley, p2],
                     markers: [
@@ -1514,6 +1526,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     initRes: peak.price,
                     initSup: botAvg,
                     searchStartIdx: p2.idx + 1,
+                    invalidationLevel: Math.min(p1.price, p2.price),
                     startIdx: p1.idx,
                     contour: [p1, peak, p2],
                     markers: [
@@ -1780,6 +1793,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: topAvg,
                 initSup: neckAvg,
                 searchStartIdx: p3.idx + 1,
+                invalidationLevel: maxTop,
                 startIdx: p1.idx,
                 contour: [p1, v1, p2, v2, p3],
                 markers: [
@@ -1846,6 +1860,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: neckAvg,
                 initSup: botAvg,
                 searchStartIdx: p3.idx + 1,
+                invalidationLevel: minBot,
                 startIdx: p1.idx,
                 contour: [p1, pk1, p2, pk2, p3],
                 markers: [
@@ -2104,24 +2119,6 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         baseScore = 25;
         desc = 'Üç ardışık güçlü kırmızı mumla yoğun ve sürekli satış baskısı teyit edildi.';
     }
-    // 11. Boğa Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
-    else if (hasPowerBody && isGreen && body / range >= 0.72) {
-        found = true;
-        name = 'Boğa Marubozu';
-        conceptKey = 'candle_marubozu';
-        dir = 'bull';
-        baseScore = 24;
-        desc = 'Fitilsiz güçlü yeşil gövdeyle alıcı hakimiyeti teyit edildi.';
-    }
-    // 12. Ayı Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
-    else if (hasPowerBody && isRed && body / range >= 0.72) {
-        found = true;
-        name = 'Ayı Marubozu';
-        conceptKey = 'candle_marubozu';
-        dir = 'bear';
-        baseScore = 24;
-        desc = 'Fitilsiz güçlü kırmızı gövdeyle satıcı hakimiyeti teyit edildi.';
-    }
     // 13. Boğa Yutan (Bullish Engulfing — ABD küçük gece boşluğu toleransı %0.8)
     else if (hasPowerBody && isGreen && pRed && b.close > p.open && b.open <= p.close * 1.008 && body > pBody) {
         found = true;
@@ -2165,6 +2162,24 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         dir = 'bear';
         baseScore = 22;
         desc = 'Yüksek açılış sonrası önceki yeşil gövdenin yarısının altına inilerek sert satıcı müdahalesi teyit edildi.';
+    }
+    // 11. Boğa Marubozu (anlamlı oynaklık büyüklüğü şartıyla) — B2: iki mumlu Yutan/Delen/Kara Bulut'tan sonra kontrol edilir
+    else if (hasPowerBody && isGreen && body / range >= 0.72) {
+        found = true;
+        name = 'Boğa Marubozu';
+        conceptKey = 'candle_marubozu';
+        dir = 'bull';
+        baseScore = 24;
+        desc = 'Fitilsiz güçlü yeşil gövdeyle alıcı hakimiyeti teyit edildi.';
+    }
+    // 12. Ayı Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
+    else if (hasPowerBody && isRed && body / range >= 0.72) {
+        found = true;
+        name = 'Ayı Marubozu';
+        conceptKey = 'candle_marubozu';
+        dir = 'bear';
+        baseScore = 24;
+        desc = 'Fitilsiz güçlü kırmızı gövdeyle satıcı hakimiyeti teyit edildi.';
     }
     // 17. Cımbız Dip (Tweezer Bottom - Boğa)
     else if (
@@ -2570,6 +2585,23 @@ export function applySignalSafetyCaps({
  */
 export const MC_STOP_RISK_CAP_EXEMPT_TFS = Object.freeze(['1w']);
 
+/**
+ * F2: Stop-risk tavanı plan için sabit vadede ölçülür (yön netliğine göre seçilen "en verimli vade"ye bağlı değil).
+ * 20 mum, simülasyonun en uzun vadesi; işlem simülasyonu (45 mum) süresine en yakın olanıdır.
+ */
+export const MC_STOP_RISK_HORIZON = 20;
+
+/** Stop-risk tavanının kullandığı TP1/SL olasılıkları (sabit vade; yoksa en verimli vade, o da yoksa 10 mum). */
+export function mcCapPlanOutcome(forecast) {
+    if (!forecast || !forecast.ready || !forecast.horizons) return { tp1Pct: null, slPct: null };
+    const fh = forecast.horizons[MC_STOP_RISK_HORIZON] || forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
+    const po = fh && fh.planOutcome;
+    return {
+        tp1Pct: po && Number.isFinite(po.tp1Pct) ? po.tp1Pct : null,
+        slPct: po && Number.isFinite(po.slPct) ? po.slPct : null
+    };
+}
+
 export function applyForecastSafetyCap({
     totalScore,
     rawScore = totalScore,
@@ -2589,12 +2621,9 @@ export function applyForecastSafetyCap({
     if (forecast && forecast.ready && forecast.horizons) {
         const fh = forecast.horizons[forecast.bestHorizon] || forecast.horizons[10];
         if (!fDir && fh) fDir = fh.direction;
-        if (tp1Pct === null && fh && fh.planOutcome && Number.isFinite(fh.planOutcome.tp1Pct)) {
-            tp1Pct = fh.planOutcome.tp1Pct;
-        }
-        if (slPct === null && fh && fh.planOutcome && Number.isFinite(fh.planOutcome.slPct)) {
-            slPct = fh.planOutcome.slPct;
-        }
+        const capOutcome = mcCapPlanOutcome(forecast);
+        if (tp1Pct === null) tp1Pct = capOutcome.tp1Pct;
+        if (slPct === null) slPct = capOutcome.slPct;
     }
     const forecastConflict = Boolean(fDir && fDir !== 'neutral' && dir && fDir !== dir);
     const mcStopRiskHigh = Boolean(Number.isFinite(tp1Pct) && Number.isFinite(slPct) && (slPct - tp1Pct) >= 15);
