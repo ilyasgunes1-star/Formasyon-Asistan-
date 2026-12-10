@@ -180,6 +180,24 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 ### Rd4. Öz-denetim kaydı doğrulama öncesi sonuçtan alınıyor — KÜÇÜK
 - `autoRecordRadarSignalToAudit` ilk tarama sonucunu kaydediyor; 2. aşamada bilanço/MTF ile düşen skor denetim kaydına yansımıyor.
 
+## C6. RSI motoru ve piyasa yapısı bulguları (kesin hata yok)
+
+### Y1. OBV uyumsuzluk eşiği çok düşük — KALİBRASYON
+- Yer: `analyzeOBV` (`js/indicators.js`), `minObvDelta = ortalama mum hacmi × 0,5`.
+- OBV iki dip arasında (en az 5 mum) genelde birkaç mum hacmi kadar oynadığı için yarım mumluk fark neredeyse her eşit/alçak dipte
+  "anlamlı birikim" üretir; skora ±5 puan ekliyor. Ortalama da tüm geçmişten (≈1000 mum) hesaplanıyor, güncel hacim rejimini yansıtmıyor.
+- Öneri: Eşiği dipler arası mum sayısına ve son 50–100 mumluk ortalamaya bağla; değişiklik skoru etkiler → ablasyonla ölç.
+
+### Y2. "En yakın FVG" aslında en son FVG — KÜÇÜK
+- `analyzeMarketStructure` son 25 mumda ileri tararken her bulunan boşlukla üzerine yazıyor; fiyata en yakın değil en son boşluk
+  dönüyor. Tahmin motoru bunu Monte Carlo'da mıknatıs seviye olarak kullanıyor (`forecastEngine.js:584`).
+
+### Y3. Not
+- RSI uyumsuzlukları, başarısız salınım ve 50 kırılımı tanımları tutarlı; pivotlar sağ tarafta 3 mum teyitli (geleceği görmüyor).
+- BOS/CHoCH yalnız `i - pWin` öncesinde teyitli pivotlarla aranıyor; kırılan seviyeye derin geri dönüş olayı iptal ediyor.
+- Çapalı VWAP: gün içi seans başı (UTC tarihi; ABD/BIST seansları tek UTC gününde kaldığı için doğru), günlükte YTD/majör pivot.
+- Hacim profili (POC, %70 değer alanı) doğru.
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -197,7 +215,7 @@ yinelenen zaman damgası temizliği, Binance mum dönüşümü ve Worker yedeği
 2. ~~Veri katmanı~~ — tarandı (bkz. C3).
 3. ~~Günlük takibi~~ — tarandı (bkz. C4).
 4. ~~Canlı radar döngüsü~~ — tarandı (bkz. C5).
-5. RSI motoru (uyumsuzluk / momentum kayması) ve piyasa yapısı (BOS/CHoCH), OBV, hacim profili / çapalı VWAP.
+5. ~~RSI motoru ve piyasa yapısı~~ — tarandı (bkz. C6).
 6. Tahmin motoru (Monte Carlo, ileri-yürüme kalibrasyonu) — MC stop-risk tavanını besliyor; lookahead riski.
 7. Portföy geri testi ve rejim zaman çizelgeleri (`portfolioBacktest.js`) — giriş anında rejim/VIX lookahead'i.
 8. Bulut senkronizasyonu birleştirme mantığı (`cloudSyncUtils.js`) — veri kaybı riski.
