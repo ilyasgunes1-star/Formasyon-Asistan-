@@ -8,7 +8,6 @@ import {
     STORAGE_SCALE_KEY,
     STORAGE_FAV_KEY,
     DEFAULT_FAVORITES,
-    REFRESH_MS_CRYPTO,
     REFRESH_MS_YAHOO,
     isBarLive,
     WORKER_CODE,
@@ -21,7 +20,6 @@ import {
     fetchMtfCached,
     fetchBenchmarkCached,
     fetchCryptoFearGreedCached,
-    fetchBinanceFundingCached,
     fetchCryptoNewsCached,
     fetchWorkerNewsCached,
     fetchMacroSnapshotCached,
@@ -1847,7 +1845,7 @@ function scheduleAutoRefresh() {
         updateLiveBadge();
         return;
     }
-    const intervalMs = state.activeSource === 'Binance' ? REFRESH_MS_CRYPTO : REFRESH_MS_YAHOO;
+    const intervalMs = REFRESH_MS_YAHOO;
     state.nextRefreshAt = Date.now() + intervalMs;
     updateLiveBadge();
 
@@ -1910,7 +1908,7 @@ export async function loadSymbol(sym, tf) {
     $('chartLoaderOverlay').classList.remove('hidden');
 
     const src = resolveSource(clean, state.sourceMode);
-    const label = src === 'binance' ? 'Binance' : 'Worker / Yahoo';
+    const label = 'Worker / Yahoo';
     const radarCacheKey = `${src}:${clean}:${t}`;
     const radarCached = state.radarBarsCache ? state.radarBarsCache.get(radarCacheKey) : null;
     let bars;
@@ -2014,9 +2012,6 @@ export async function loadSymbol(sym, tf) {
         extraTasks.push(
             fetchCryptoFearGreedCached().then(fng => {
                 if (seq === state.loadSeq) state.impactFeed.fearGreed = fng;
-            }).catch(() => {}),
-            fetchBinanceFundingCached(clean).then(fr => {
-                if (seq === state.loadSeq) state.impactFeed.fundingRate = fr;
             }).catch(() => {}),
             fetchCryptoNewsCached(assetSpec.baseCoin || 'BTC', state.workerUrl).then(nd => {
                 if (seq === state.loadSeq) state.impactFeed.newsData = nd;
@@ -2244,7 +2239,7 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
     });
     const result = {
         symbol: sym,
-        symbolInfo: resolveSymbolInfo(sym, sourceLabel === 'Binance' ? 'binance' : 'yahoo', LOCAL_SYMBOLS),
+        symbolInfo: resolveSymbolInfo(sym, 'yahoo', LOCAL_SYMBOLS),
         source: sourceLabel,
         ...core
     };
@@ -3548,7 +3543,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                 const src = u.sourceHint === 'auto'
                     ? resolveSource(sym, state.sourceMode)
                     : u.sourceHint;
-                const label = src === 'binance' ? 'Binance' : 'Worker / Yahoo';
+                const label = 'Worker / Yahoo';
                 const cacheKey = `${src}:${sym}:${state.timeframe}`;
                 const cached = state.radarBarsCache.get(cacheKey);
                 let bars;
@@ -3642,7 +3637,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                     try {
                         const [mtfBarsRes, newsRes] = await Promise.allSettled([
                             useMtf ? fetchMtfCached(src, sym, upTf, state.workerUrl) : Promise.resolve(null),
-                            (src !== 'binance' && state.workerUrl) ? fetchWorkerNewsCached(sym, state.workerUrl) : Promise.resolve(null)
+                            state.workerUrl ? fetchWorkerNewsCached(sym, state.workerUrl) : Promise.resolve(null)
                         ]);
                         if (seq !== state.radarSeq) return;
                         if (mtfBarsRes.status === 'fulfilled' && Array.isArray(mtfBarsRes.value) && mtfBarsRes.value.length >= 25) {

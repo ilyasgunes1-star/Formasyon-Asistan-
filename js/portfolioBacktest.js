@@ -55,22 +55,10 @@ export function getUniverseRegimeBenchmark(universeId, sym = '', fallbackSpec = 
     if (u === 'sp500_top' || u === 'sp500' || u === 'us_mid_small' || u === 'us_sectors') {
         return { symbol: 'SPY', src: 'yahoo', market: 'S&P 500 (SPY)', exempt: false };
     }
-    if (u === 'bist30' || u === 'bist100' || u === 'bist200') {
-        return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST 100 (XU100)', exempt: false };
-    }
-    if (u === 'crypto50' || u === 'crypto150') {
-        return { symbol: 'BTCUSDT', src: 'binance', market: 'Bitcoin (BTCUSDT)', exempt: false };
-    }
-    if (u === 'europe50') {
-        return { symbol: '^STOXX50E', src: 'yahoo', market: 'Euro Stoxx 50', exempt: false };
-    }
     if (fallbackSpec) {
         if (fallbackSpec.exempt || !fallbackSpec.symbol) return { symbol: null, src: null, market: fallbackSpec.market || 'Muaf', exempt: true };
         return { symbol: fallbackSpec.symbol, src: fallbackSpec.src || 'yahoo', market: fallbackSpec.market || fallbackSpec.symbol, exempt: false };
     }
-    const s = String(sym || '').toUpperCase().trim();
-    if (s.endsWith('USDT')) return { symbol: 'BTCUSDT', src: 'binance', market: 'Bitcoin (BTCUSDT)', exempt: false };
-    if (s.endsWith('.IS')) return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST 100 (XU100)', exempt: false };
     return { symbol: 'SPY', src: 'yahoo', market: 'S&P 500 (SPY)', exempt: false };
 }
 

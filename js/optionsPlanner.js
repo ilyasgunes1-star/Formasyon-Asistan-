@@ -11,8 +11,6 @@ function annualizationFactor(tf) {
         case '1w':  return Math.sqrt(52);
         case '1d':  return Math.sqrt(252);
         case '4h':  return Math.sqrt(252 * 2); // ABD normal seansı gün başına 2 temiz 4H bloğu (Faz 5A)
-        case '1h':  return Math.sqrt(252 * 6.5);
-        case '15m': return Math.sqrt(252 * 26);
         default:    return Math.sqrt(252);
     }
 }
@@ -132,10 +130,6 @@ export function buildOptionsContractPlan(input = {}) {
         dteLabel = '21–30 DTE';
         dteMax = 30;
         timeStopLabel = '3 işlem günü';
-    } else if (tf === '1h' || tf === '15m') {
-        dteLabel = '14–21 DTE';
-        dteMax = 21;
-        timeStopLabel = '2 işlem günü';
     } else {
         // 1D (ABD Swing ana periyodu)
         if (etaBars !== null && etaBars > 11) {

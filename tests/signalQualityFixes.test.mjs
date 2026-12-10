@@ -403,7 +403,8 @@ test('Quality Fix 9: Asset-class-aware Benchmark Spec prevents SPY penalty on Go
     assert.equal(getBenchmarkSpec('^GSPC').isSelf, true);
     assert.equal(getBenchmarkSpec('THYAO.IS').symbol, 'XU100.IS');
     assert.equal(getBenchmarkSpec('XU100.IS').isSelf, true);
-    assert.equal(getBenchmarkSpec('ETHUSDT').symbol, 'BTCUSDT');
-    assert.equal(getBenchmarkSpec('BTCUSDT').isSelf, true);
+    // Binance kaynağı kaldırıldı: hiçbir benchmark Binance'ten çekilmez
+    assert.notEqual(getBenchmarkSpec('ETHUSDT').src, 'binance');
+    assert.notEqual(getBenchmarkSpec('BTCUSDT').symbol, 'BTCUSDT');
 });
 
