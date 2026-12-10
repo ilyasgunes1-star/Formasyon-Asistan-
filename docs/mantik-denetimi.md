@@ -70,7 +70,7 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Düzeltme: İki mumlu kalıpları (Yutan, Delen, Kara Bulut) Marubozu'dan önce kontrol et.
 - ✅ **DÜZELTİLDİ:** Marubozu kontrolü Kara Bulut'tan sonraya taşındı. Test: `candleOrderB2`.
 
-## C. Gevşek tanımlar / küçük notlar — ✅ düzeltildi (son madde hariç)
+## C. Gevşek tanımlar / küçük notlar — ✅ düzeltildi
 
 - ~~Sabah/Akşam Yıldızı: yıldız gövdesinin ilk mumun gövdesinden ayrılması aranmıyor.~~ ✅ Yıldız gövdesi ilk mumun kapanışının
   altında (Akşam: üstünde) kalmalı (%0,2 tolerans).
@@ -84,7 +84,10 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   (`evaluateCandleAlignment(candle, dir, dirFromCandle)` → `selfDirected`).
 - ~~Mum teyidi hacim ortalaması sıfır hacimli mumları sayıyor.~~ ✅ Geçersiz/sıfır hacim ortalamaya katılmaz.
 - ~~Supertrend yön dönüşü mevcut mumun bandıyla kontrol ediliyor.~~ ✅ Önceki mumun bandıyla (TradingView gibi).
-- Geri testte veri sonunda açık kalan runner son kapanıştan kapanmış sayılıyor (son tarihleri hafifçe etkiler) — not olarak kaldı.
+- ~~Geri testte veri sonunda açık kalan runner son kapanıştan kapanmış sayılıyor.~~ ✅ `simulateBreakoutTradeExits`: TP1 görülmüş ama
+  veri 45 bar dolmadan bitmiş işlem ve 60 bar dolmadan veri sonunda hâlâ açık koşucu artık `OPEN` (istatistiğe girmez, sembol
+  sonuna kadar meşgul). Süre penceresi dolan işlemler değişmedi. Test: `openRunnerAtDataEnd`; sahte arşiv testi OOS sonrasına
+  pay bırakacak şekilde uzatıldı.
 - Test: `tests/cNotes.test.mjs` (6 test, hepsi eski kodda başarısız). Skor hattını değiştirir: arşiv öncesi/sonrası kıyası
   (`node scripts/archiveBenchmark.mjs --dir <arşiv> --tf 1d --ablation`, haftalık için `--tf 1w`) kullanıcıda.
 
