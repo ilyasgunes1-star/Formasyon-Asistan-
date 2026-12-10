@@ -216,6 +216,12 @@ const fmtGa = (lo, hi) => `GA [${fmtNum(lo)}; ${fmtNum(hi)}]`;
  * ≤ SPY'ninkinin %70'i; (consistency) t1/t2/t3'ün en az ikisinde R/işlem > 0.
  * Eksik veri her koşulda "kaldı" sayılır.
  */
+function ciSideText(lo, hi) {
+    if (lo > 0) return 'sıfırın üstünde';
+    if (hi < 0) return 'tamamen sıfırın altında';
+    return 'sıfırı içeriyor';
+}
+
 export function evaluateSuccessCriteria({ stats = {}, ci = {}, ciVsRandom = {}, equity = {}, spy = {}, periods = ABLATION_PERIODS } = {}) {
     const last = periods[periods.length - 1];
     const lastId = last ? last.id : 'oos';
@@ -227,7 +233,7 @@ export function evaluateSuccessCriteria({ stats = {}, ci = {}, ciVsRandom = {}, 
         checks.push({ id: 'ci', pass: false, detail: `${lastId} döneminde işlem ya da GA yok (${nTrades || 0} işlem)` });
     } else {
         const pass = c.lo > 0;
-        checks.push({ id: 'ci', pass, detail: `${fmtGa(c.lo, c.hi)} ${pass ? 'sıfırın üstünde' : 'sıfırı içeriyor'} (${nTrades} işlem)` });
+        checks.push({ id: 'ci', pass, detail: `${fmtGa(c.lo, c.hi)} ${ciSideText(c.lo, c.hi)} (${nTrades} işlem)` });
     }
 
     const rv = (ciVsRandom || {})[lastId] || {};
@@ -235,7 +241,7 @@ export function evaluateSuccessCriteria({ stats = {}, ci = {}, ciVsRandom = {}, 
         checks.push({ id: 'random', pass: false, detail: 'rastgele eşleşmeye göre GA yok' });
     } else {
         const pass = rv.deltaLo > 0;
-        checks.push({ id: 'random', pass, detail: `Rastgele girişe göre fark ${fmtGa(rv.deltaLo, rv.deltaHi)} ${pass ? 'sıfırın üstünde' : 'sıfırı içeriyor'}` });
+        checks.push({ id: 'random', pass, detail: `Rastgele girişe göre fark ${fmtGa(rv.deltaLo, rv.deltaHi)} ${ciSideText(rv.deltaLo, rv.deltaHi)}` });
     }
 
     const e = equity || {};

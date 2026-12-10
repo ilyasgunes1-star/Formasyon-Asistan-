@@ -199,6 +199,18 @@ test('başarı ölçütü: GA sıfırı içerirse kalır', () => {
     assert.equal(check(evaluateSuccessCriteria(inp2), 'random').pass, false);
 });
 
+test('başarı ölçütü: GA tamamen sıfırın altındaysa "sıfırın altında" yazar', () => {
+    const inp = goodInput();
+    inp.ci.oos.lo = -0.14;
+    inp.ci.oos.hi = -0.05;
+    inp.ciVsRandom.oos.deltaLo = -0.24;
+    inp.ciVsRandom.oos.deltaHi = -0.04;
+    const res = evaluateSuccessCriteria(inp);
+    assert.match(check(res, 'ci').detail, /tamamen sıfırın altında/);
+    assert.doesNotMatch(check(res, 'ci').detail, /içeriyor/);
+    assert.match(check(res, 'random').detail, /tamamen sıfırın altında/);
+});
+
 test('başarı ölçütü: SPY alternatif kuralı ve tutarlılık', () => {
     const inp = goodInput();
     inp.equity = { cagr: 0.09, maxDrawdownPct: 10, sharpe: 0.5, months: 47 };
