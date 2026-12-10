@@ -163,8 +163,9 @@ test('portfolioBacktest: Market Regime Gate enforces zero-lookahead causality an
     assert.ok(liveReg && liveReg.symbol === 'QQQ' && ['bull', 'caution', 'bear'].includes(liveReg.regime));
 
     assert.equal(getUniverseRegimeBenchmark('nasdaq200').symbol, 'QQQ');
-    assert.equal(getUniverseRegimeBenchmark('bist100').symbol, 'XU100.IS');
-    assert.equal(getUniverseRegimeBenchmark('crypto150').symbol, 'BTCUSDT');
+    // ABD dışı evrenler kaldırıldı: bilinmeyen evren varsayılan SPY'ye düşer
+    assert.equal(getUniverseRegimeBenchmark('crypto150').symbol, 'SPY');
+    assert.equal(getUniverseRegimeBenchmark('sp500').symbol, 'SPY');
 
     const md = formatPortfolioReportMarkdown(gatedSim, { universeLabel: 'Nasdaq 200', timeframe: '1d', baselineSim: baseSim });
     assert.ok(md.includes('Kalkanı A/B Farkı') && md.includes('QQQ'));

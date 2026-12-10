@@ -300,10 +300,6 @@ export function getRadarUniverseSymbols(universeId, favorites = []) {
  * dengeli hızda taramak için eşzamanlılık, bekleme ve otomatik tekrar ayarlarını döndürür.
  */
 export function getRadarScanThrottle(universe, symbolCount = 0) {
-    const isBinance = universe && universe.sourceHint === 'binance';
-    if (isBinance) {
-        return { concurrency: 6, delayMs: 0, maxRetries: 1, retryDelayMs: 450 };
-    }
     if (symbolCount > 250) {
         return { concurrency: 3, delayMs: 110, maxRetries: 1, retryDelayMs: 700 };
     }

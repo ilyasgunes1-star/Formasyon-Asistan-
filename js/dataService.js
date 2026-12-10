@@ -12,7 +12,6 @@ export const STORAGE_RISK_KEY = 'fta_risk_cfg_v1';
 export const STORAGE_JOURNAL_KEY = 'fta_journal_v1';
 export const DEFAULT_FAVORITES = ['NVDA', 'AAPL', 'MSFT', 'META', 'TSLA', 'AMD', 'PLTR', 'QQQ', 'SPY', 'SMH'];
 export const MTF_CACHE_TTL = 15 * 60 * 1000;
-export const REFRESH_MS_CRYPTO = 10000;
 export const REFRESH_MS_YAHOO = 30000;
 export const TF_SECONDS = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
 
@@ -356,7 +355,6 @@ export default {
 const mtfCache = new Map();
 const benchCache = new Map();
 const macroCache = new Map();
-const fundingCache = new Map();
 const newsCache = new Map();
 const symbolMetaCache = new Map();
 let fngCache = { ts: 0, data: null };
@@ -477,7 +475,7 @@ export function resolveSymbolInfo(sym, source = 'auto', localSymbols = [], asset
         };
     }
 
-    const cryptoLike = source === 'binance' || isCrypto(clean);
+    const cryptoLike = isCrypto(clean);
     if (cryptoLike) {
         const qMatch = clean.match(/(USDT|USDC|FDUSD|BUSD|TRY|BTC|ETH)$/);
         const quote = qMatch ? qMatch[1] : 'USDT';
@@ -553,10 +551,9 @@ export function isCrypto(sym) {
     return /(USDT|USDC|BUSD|FDUSD|BTC|ETH|TRY)$/.test(s) && s.length >= 5;
 }
 
-export function resolveSource(sym, sourceMode = 'auto') {
-    if (sourceMode === 'binance') return 'binance';
-    if (sourceMode === 'yahoo') return 'yahoo';
-    return isCrypto(sym) ? 'binance' : 'yahoo';
+/** Uygulama yalnız Worker / Yahoo kaynağını kullanır (Binance kaynağı kaldırıldı). */
+export function resolveSource() {
+    return 'yahoo';
 }
 
 export function getUpperTf(tf) {
@@ -581,7 +578,7 @@ const COMMODITY_ETFS = new Set([
 export function getBenchmarkSpec(sym) {
     const s = (sym || '').toUpperCase().trim();
     if (GOLD_BENCH_SELF.has(s)) {
-        return { symbol: s, src: isCrypto(s) ? 'binance' : 'yahoo', market: 'Değerli Metal Lideri', isSelf: true, exempt: false };
+        return { symbol: s, src: 'yahoo', market: 'Değerli Metal Lideri', isSelf: true, exempt: false };
     }
     if (PRECIOUS_METALS_VS_GOLD.has(s)) {
         return { symbol: 'GC=F', src: 'yahoo', market: 'Değerli Metal Lideri', isSelf: false, exempt: false };
@@ -594,9 +591,6 @@ export function getBenchmarkSpec(sym) {
     }
     if ((s.endsWith('=F') && !US_EQUITY_FUTURES.has(s)) || COMMODITY_ETFS.has(s)) {
         return { symbol: null, src: null, market: 'Bağımsız Emtia', isSelf: false, exempt: true };
-    }
-    if (isCrypto(s)) {
-        return { symbol: 'BTCUSDT', src: 'binance', market: 'Kripto Lideri', isSelf: s === 'BTCUSDT', exempt: false };
     }
     if (s.endsWith('.IS')) {
         return { symbol: 'XU100.IS', src: 'yahoo', market: 'BIST Lideri', isSelf: s === 'XU100.IS', exempt: false };
@@ -858,47 +852,9 @@ export async function fetchYahooBars(sym, tf, workerUrl, customRange) {
     return bars.slice(-MAX_HISTORY_BARS);
 }
 
-export async function fetchBinanceBars(sym, tf, workerUrl = '') {
-    const interval = { '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1d', '1w': '1w' }[tf] || '1d';
-    const hosts = [
-        'https://data-api.binance.vision',
-        'https://api.binance.com',
-        'https://api1.binance.com',
-        'https://api3.binance.com'
-    ];
-    let lastErr = '';
-    for (const host of hosts) {
-        try {
-            const url = `${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=${MAX_HISTORY_BARS}`;
-            const r = await fetchWithTimeout(url, 8000);
-            if (!r.ok) { lastErr = `HTTP ${r.status}`; continue; }
-            const raw = await r.json();
-            if (!Array.isArray(raw) || raw.length < 20) { lastErr = 'Yetersiz mum verisi.'; continue; }
-            const bars = raw.map(k => ({
-                time: Math.floor(Number(k[0]) / 1000),
-                open: Number(k[1]),
-                high: Number(k[2]),
-                low: Number(k[3]),
-                close: Number(k[4]),
-                volume: Number(k[5]) || 0
-            })).filter(b => Number.isFinite(b.time) && Number.isFinite(b.close) && b.close > 0);
-            if (bars.length >= 20) return bars;
-        } catch (e) {
-            lastErr = (e && e.message) || 'Ağ hatası';
-        }
-    }
-    // Worker yedeği (BTCUSDT -> BTC-USD)
-    if (workerUrl && sym.endsWith('USDT')) {
-        const ySym = sym.replace(/USDT$/, '-USD');
-        try {
-            return await fetchYahooBars(ySym, tf, workerUrl);
-        } catch (e) {}
-    }
-    throw new Error(`Binance verisi alınamadı (${lastErr}).`);
-}
-
+/** Tüm veri Worker / Yahoo üzerinden gelir; `src` önbellek anahtarları için korunur (eski 'binance' kaynağı kaldırıldı). */
 export async function fetchBars(src, sym, tf, workerUrl = '') {
-    return src === 'binance' ? fetchBinanceBars(sym, tf, workerUrl) : fetchYahooBars(sym, tf, workerUrl);
+    return fetchYahooBars(sym, tf, workerUrl);
 }
 
 export async function fetchMtfCached(src, sym, upperTf, workerUrl = '') {
@@ -1021,35 +977,6 @@ export async function fetchCryptoFearGreedCached() {
         return data;
     } catch (e) {
         return fngCache.data;
-    }
-}
-
-export async function fetchBinanceFundingCached(sym) {
-    const clean = String(sym || '').toUpperCase().trim();
-    if (!/(USDT|USDC)$/.test(clean)) return null;
-    const c = fundingCache.get(clean);
-    if (c && Date.now() - c.ts < 5 * 60 * 1000) return c.data;
-    try {
-        const r = await fetchWithTimeout(
-            `https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${encodeURIComponent(clean)}`,
-            5000
-        );
-        if (!r.ok) {
-            fundingCache.set(clean, { ts: Date.now(), data: null });
-            return null;
-        }
-        const j = await r.json();
-        const rawRate = Number(j && j.lastFundingRate);
-        if (!Number.isFinite(rawRate)) return null;
-        const data = {
-            symbol: clean,
-            ratePct: rawRate * 100,
-            nextFundingTime: Number(j.nextFundingTime) || 0
-        };
-        fundingCache.set(clean, { ts: Date.now(), data });
-        return data;
-    } catch (e) {
-        return null;
     }
 }
 

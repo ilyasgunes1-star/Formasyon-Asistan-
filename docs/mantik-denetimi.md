@@ -540,9 +540,13 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 **4. tur — portföy geri testi ve şeffaflık**
 - ~~PB2, PB4–PB6, F4, F5, O4, O5, P2, P4, V5, Y2~~ ✅; F3 not olarak kaldı (kalibrasyon); ~~P3~~ ✅ ayrı PR'da.
 
-**Ölü kod temizliği (ayrı PR, isteğe bağlı)**
-- `dataService.js`: Binance uçları / `resolveSource`'un `binance` dalı, `isUsEquityYahooSymbol` dışı 4H birleştirme yolu.
-- `radarUniverses.js` `getRadarScanThrottle` Binance dalı; `portfolioBacktest.js` `getUniverseRegimeBenchmark` BIST/kripto/Avrupa dalları.
-- `optionsPlanner.js` 1H/15m yıllıklandırma; `classifyAsset` kripto/BIST sınıfları.
+**Ölü kod temizliği (ayrı PR)** ✅
+- ~~`dataService.js`: Binance uçları / `resolveSource`'un `binance` dalı~~ ✅ `fetchBinanceBars`, `fetchBinanceFundingCached`,
+  `REFRESH_MS_CRYPTO` ve `getBenchmarkSpec` kripto dalı kaldırıldı; `resolveSource` her zaman `yahoo` (arayüzde tek kaynak zaten buydu).
+- ~~`radarUniverses.js` `getRadarScanThrottle` Binance dalı; `getUniverseRegimeBenchmark` BIST/kripto/Avrupa dalları~~ ✅ (bu evrenler yok).
+- ~~`optionsPlanner.js` 1H/15m yıllıklandırma ve DTE dalı~~ ✅.
+- **Bilerek bırakıldı:** elle yazılan ABD dışı semboller Yahoo'dan hâlâ yüklenebildiği için `isUsEquityYahooSymbol` dışı 4H
+  birleştirme yolu, `getBenchmarkSpec` BIST/Avrupa dalları ve `classifyAsset` BIST/kripto sınıfları (saf etki motoru ve testleri)
+  korunuyor; otomatik tamamlamadaki boş `binanceCatalog` parametresi de zararsız olduğu için kaldı.
 - Dikkat: `cloudSyncUtils.js` `VALID_TFS` ve `firestore.rules` içindeki `15m`/`1h` değerleri **kaldırılmamalı** (ya da göç planıyla
   kaldırılmalı); buluttaki eski 1H günlük kayıtları aksi hâlde doğrulamadan geçemez ve güncellenemez.
