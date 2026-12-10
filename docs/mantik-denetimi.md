@@ -294,6 +294,54 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
 - Al-Tut kıyası ilk girişten son çıkışa kadar, doğru. Yıllık ve 12 aylık kayan pencere giriş tarihine göre, tutarlı.
 - `hybrid_c5` çıkışı "4H" adını taşıyor ama her zaman diliminde uygulanıyor (bilgi).
 
+## C9. Bulut senkronizasyonu (`js/cloudSync.js`, `js/cloudSyncUtils.js`)
+
+### S1. Bulutta 100'den fazla günlük kaydı birikince YENİ sinyaller görünmez oluyor — KESİN HATA (emülatörde doğrulandı)
+- Günlük sorgusu `where('ownerId','==',uid), limit(100)` (`cloudSync.js:342-346`, `:1103-1107`) sıralama belirtmiyor; Firestore
+  bu durumda **belge kimliğine göre artan** sıralar. Kimlikler `${Date.now()}_xxxx` (`journal.js:272`) → sorgu **en eski 100**
+  kaydı döndürüyor.
+- Bulut hiç budanmıyor: yerel liste 80'e kırpılırken (`journal.js:309`) 81. kayıt buluttan silinmiyor. Silinmeyen kayıt sayısı
+  100'ü geçince (aktif kullanımda birkaç ay):
+  - canlı dinleyici (`:519-538`) en eski 100'ü alıp yerel listeyi onunla **değiştiriyor** → yeni takip edilen sinyal, kendi
+    yazımının anlık görüntüsü gelir gelmez listeden kayboluyor;
+  - açılış birleştirmesinde bulutta "görünmeyen" yeni yerel kayıtlar, son eşitlemeden önce oluşturulduysa silinmiş sayılıp atılıyor;
+  - "Buluta Zorla Yaz" yalnız dönen 100 kaydı görüyor.
+- Emülatör denemesi: 120 kayıt yazıldı, sorgu n = 0..99'u döndürdü; en yeni 20 kayıt (100..119) hiç gelmedi.
+- Öneri: `orderBy('createdAtMs','desc'), limit(100)` (bileşik indeks gerekebilir) ve yerel kırpmada buluttan da silme.
+
+### S2. Buluta yazılamayan günlük kaydı sessizce kayboluyor — KESİN HATA
+- `syncJournalCreate` hata alırsa kayıt yalnız yerelde kalıyor (yeniden deneme kuyruğu yok). Sonra:
+  - bir sonraki günlük anlık görüntüsü yerel listeyi bulut listesiyle **değiştiriyor** → kayıt o oturumda bile siliniyor;
+  - `markDeviceSynced` her anlık görüntüde ve her başarılı yazımda `lastSyncedAt = şimdi` yapıyor; bir sonraki açılışta kaydın
+    `createdAt < lastSyncedAt` olduğu için "başka cihazda silinmiş" sayılıp atılıyor (`mergeJournalLists`, `cloudSyncUtils.js:542-549`).
+- Tetikleyen durumlar: kural reddi (ör. yeni alan için kural güncellenmemiş), kota dolması, geçici ağ hatası.
+- Öneri: yazılamayan kimlikleri kalıcı bir "bekleyen yükleme" listesinde tut; birleştirme ve dinleyici bunları silmesin.
+
+### S3. Öz-denetim defteri ve çizimler tüm-belge "son yazan kazanır" — ÖNEMLİ
+- `appdata/self_audit` ve `appdata/drawings` her yazımda `setDoc` ile **tamamen** değiştiriliyor; dinleyici gelen belgeyi yerel
+  duruma birleştirmeden **koyuyor** (`applyCloudAuditToApp`).
+- İki cihaz aynı anda açıksa (ör. telefon + bilgisayarda radar), A'nın kayıtları yazılır, B'nin bekleyen (800 ms) yazımı A'nınkiler
+  olmadan gönderilir ve A'nın kayıtlarını siler; A'nın dinleyicisi de B'nin listesini alır. Öz-denetim kayıtları radar taramasında
+  **otomatik** oluştuğu için bu yarış sık yaşanabilir.
+- Öneri: yazmadan önce bulutla `mergeAuditLists` / `mergeDrawingsMaps` ile birleştir (ya da işlem/transaction kullan).
+
+### S4. Bağlı cihazda açılışta bulut her zaman kazanıyor → kapanış/çevrimdışı değişiklikleri kayboluyor — ORTA
+- Firestore kalıcı önbellek olmadan başlatılıyor (`getFirestore`, `:607`); bekleyen yazımlar yalnız bellekte. Ayarlar 300 ms,
+  öz-denetim 800 ms, çizimler 600 ms gecikmeli; `pagehide` üzerindeki temizleme asenkron ve sekme kapanınca tamamlanmayabilir.
+- Bir sonraki açılışta öz-denetim ve çizimler için `authoritativeCloud` → yerel değişiklik hiç birleştirilmeden bulut sürümü
+  yazılıyor (`:448-450`, `:478-480`). Günlükteki "son eşitlemeden sonra oluşturulan" istisnası burada yok.
+- Ayarlar: `mergeSettingsWithCloud` bulut belgesi varsa **her alanda** bulutu seçiyor; çevrimdışı ya da oturum açmadan önce
+  eklenen favoriler, risk ayarları vb. girişte siliniyor.
+
+### S5. Durum birleştirmesi ve kilit tutarsızlığı — KÜÇÜK
+- Yerel durum buluttan "ileri" olsa da bulut terminal (`TP2/SL/CLOSED`) ise `buildJournalUpdatePatch` yama üretmiyor ve kural da
+  reddediyor; ama birleştirilmiş yerel liste yerel durumu gösteriyor → cihazlar arası kalıcı farklılık (ör. biri CLOSED, öteki SL).
+  G1 hatası (canlı mumun yeniden değerlendirilmesi) bu farkı tetikleyebiliyor.
+- Öz-denetim parmak izi (`auditFingerprint`) `committee` ve `lastVerifiedAt` alanlarını içermiyor; yalnız bunlar değişirse
+  bulut yazımı tetiklenmiyor.
+- Çizimler kimliksizse JSON imzasıyla anahtarlanıyor; taşınan bir çizim yeni anahtar alıp birleştirmede eskisiyle birlikte
+  (çift) kalıyor.
+
 ## D. İncelendi, sorun bulunmadı
 
 İndikatörler (EMA, ATR, Wilder RSI, ADX/DI, SMA, korelasyon/beta, RS), geri test sıfır-lookahead yapısı ve çıkış kuralları,
@@ -316,5 +364,5 @@ kalın kuyruklu artık örnekleme, oynaklık kümelenmesi, üst zaman dilimi yö
 5. ~~RSI motoru ve piyasa yapısı~~ — tarandı (bkz. C6).
 6. ~~Tahmin motoru~~ — tarandı (bkz. C7).
 7. ~~Portföy geri testi ve rejim zaman çizelgeleri~~ — tarandı (bkz. C8).
-8. Bulut senkronizasyonu birleştirme mantığı (`cloudSyncUtils.js`) — veri kaybı riski.
+8. ~~Bulut senkronizasyonu birleştirme mantığı~~ — tarandı (bkz. C9).
 9. Opsiyon planlayıcı, sektör rotasyonu, etki motoru (bilanço gün hesabı).
