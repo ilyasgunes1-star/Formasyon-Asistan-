@@ -997,10 +997,19 @@ function buildReversalCandidate({
     liveLastBar,
     scaleMode,
     symmetryBonus = 0,
-    touchCount = 3
+    touchCount = 3,
+    invalidationLevel = null
 }) {
     const n = bars.length;
     const isLog = scaleMode === 'log';
+
+    // B1: Son tepe/dip (sağ omuz) sonrasından bugüne baş (en uç tepe/dip) ötesinde kapanış formasyonu bozar
+    if (Number.isFinite(invalidationLevel)) {
+        for (let k = Math.max(0, searchStartIdx); k < n; k++) {
+            if (dir === 'bull' ? bars[k].close < invalidationLevel * 0.995 : bars[k].close > invalidationLevel * 1.005) return null;
+        }
+    }
+
     const curRes = lineValAt(u1, u2, n - 1, isLog);
     const curSup = lineValAt(l1, l2, n - 1, isLog);
     const patHeight = Math.max(initRes - initSup, 1e-9);
@@ -1330,6 +1339,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: h.price,
                 initSup: neckAvg,
                 searchStartIdx: rs.idx + 1,
+                invalidationLevel: h.price,
                 startIdx: ls.idx,
                 contour: [ls, n1, h, n2, rs],
                 markers: [
@@ -1395,6 +1405,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: neckAvg,
                 initSup: h.price,
                 searchStartIdx: rs.idx + 1,
+                invalidationLevel: h.price,
                 startIdx: ls.idx,
                 contour: [ls, n1, h, n2, rs],
                 markers: [
@@ -1454,6 +1465,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     initRes: topAvg,
                     initSup: valley.price,
                     searchStartIdx: p2.idx + 1,
+                    invalidationLevel: Math.max(p1.price, p2.price),
                     startIdx: p1.idx,
                     contour: [p1, valley, p2],
                     markers: [
@@ -1514,6 +1526,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                     initRes: peak.price,
                     initSup: botAvg,
                     searchStartIdx: p2.idx + 1,
+                    invalidationLevel: Math.min(p1.price, p2.price),
                     startIdx: p1.idx,
                     contour: [p1, peak, p2],
                     markers: [
@@ -1780,6 +1793,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: topAvg,
                 initSup: neckAvg,
                 searchStartIdx: p3.idx + 1,
+                invalidationLevel: maxTop,
                 startIdx: p1.idx,
                 contour: [p1, v1, p2, v2, p3],
                 markers: [
@@ -1846,6 +1860,7 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 initRes: neckAvg,
                 initSup: botAvg,
                 searchStartIdx: p3.idx + 1,
+                invalidationLevel: minBot,
                 startIdx: p1.idx,
                 contour: [p1, pk1, p2, pk2, p3],
                 markers: [
