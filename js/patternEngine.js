@@ -154,7 +154,9 @@ const TOUCH_RULE_KEYS = {
     sym_triangle: R.triangle.minTouches,
     horiz_channel: R.rectangle.minTouches,
     rising_wedge: R.wedge.minTouches,
-    falling_wedge: R.wedge.minTouches
+    falling_wedge: R.wedge.minTouches,
+    asc_channel: R.channel.minTouches,
+    desc_channel: R.channel.minTouches
 };
 
 /**
@@ -500,13 +502,23 @@ export function evaluateCandidate(
             if (bars[k].low < priorMinBw) priorMinBw = bars[k].low;
         }
         const bwHeight = Math.max(initRes - initSup, 1e-9);
+        let priorMaxBw = -Infinity;
+        for (let k = Math.max(0, minStart - 45); k <= minStart; k++) {
+            if (bars[k].high > priorMaxBw) priorMaxBw = bars[k].high;
+        }
         const priorUp = Number.isFinite(priorMinBw) && (initSup - priorMinBw) >= bwHeight * 0.55;
-        name = priorUp ? 'Genişleyen Tepe (Megafon)' : 'Genişleyen Formasyon (Megafon)';
+        // [BUL] Broadening Bottom: formasyona düşüşle gelinir; kırılım her iki yöne olabilir.
+        const priorDown = !priorUp && Number.isFinite(priorMaxBw) && (priorMaxBw - initRes) >= bwHeight * 0.55;
+        name = priorUp ? 'Genişleyen Tepe (Megafon)' : priorDown ? 'Genişleyen Dip (Megafon)' : 'Genişleyen Formasyon (Megafon)';
         bias = priorUp ? 'AYI' : 'NÖTR';
         conceptKey = 'broadening_wedge';
         // [BUL]: yükseklik (en yüksek tepe − en düşük dip) × oran; yukarıda en yüksek tepeye,
         // aşağıda en düşük dibe eklenir.
-        measure = heightMeasure('height', patHi, patLo, { anchorUp: patHi, anchorDown: patLo });
+        measure = heightMeasure('height', patHi, patLo, {
+            anchorUp: patHi,
+            anchorDown: patLo,
+            meet: priorDown ? MEET_PCT.broadening_bottom : undefined
+        });
     } else if (!isManual) {
         return null;
     }
@@ -1852,7 +1864,10 @@ export function detectReversalPatterns(bars, highs, lows, atrArr, squeeze, liveL
                 l2: isBottom ? ext2 : rimR,
                 initRes: isBottom ? rim.price : ext.price,
                 initSup: isBottom ? ext.price : rim.price,
-                measure: isBottom ? heightMeasure('height', rim.price, ext.price) : heightMeasure('height', ext.price, rim.price),
+                // [BUL]: çanak dipte hedef sağ kenardan, yuvarlak tepede aşağı hedef sağ kenardan ölçülür
+                measure: isBottom
+                    ? heightMeasure('height', rim.price, ext.price, { anchorUp: rim.price })
+                    : heightMeasure('height', ext.price, rim.price, { anchorDown: rim.price }),
                 searchStartIdx: ext.idx + 1,
                 startIdx: rim.idx,
                 contour,

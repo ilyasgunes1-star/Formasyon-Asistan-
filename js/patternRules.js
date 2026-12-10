@@ -97,8 +97,15 @@ export const PATTERN_RULES = {
     broadening: {
         // [BUL]: "At least five touches total, three peaks or three valleys ... with two or more
         // touches of the other trendline." Broadening top: "Upward leading to the pattern."
+        // Broadening bottom: "Downward leading to the pattern"; kırılım her iki yöne (%60 yukarı).
         minTouches: 5,
-        src: `${BUL('bt.html')}; [EM] Genişleyen Formasyon`
+        src: `${BUL('bt.html')}, ${BUL('broadb.html')}; [EM] Genişleyen Formasyon`
+    },
+    channel: {
+        // [BUL]: "Price should touch each trendline at least twice as distinct peaks or valleys";
+        // iki çizgi paralel ve aynı yöne eğimli (yatay olan dikdörtgendir).
+        minTouches: 4,
+        src: BUL('channels.html')
     },
     doubleTop: {
         // [BUL]: "valley drop between the tops should measure at least 10%, but allow exceptions";
@@ -154,20 +161,24 @@ export const PATTERN_RULES = {
     },
     diamond: {
         // [EM] "Elmas": genişleyen bir sol yarı + daralan (simetrik üçgen benzeri) sağ yarı.
+        // [BUL]: "Prices form higher peaks and lower valleys ... then price action narrows";
+        // her çizgiye 1–2 temas yeterli. Ölçüm: (en yüksek tepe − en düşük dip) × oran, kırılım fiyatından.
         minDays: 4 * W,
         maxDays: 26 * W,
         maxSideWidthOfHeight: 0.75,
-        src: '[EM] Elmas; [BUL] Diamond Tops/Bottoms'
+        src: `[EM] Elmas; ${BUL('diamondt.html')}, ${BUL('diamondb.html')}`
     },
     rounding: {
         // [EM] "Çanak / Yuvarlak Dönüş": haftalar–aylar süren, kademeli eğrisel dönüş;
-        // hacim de çanak biçimlidir. [BUL] Rounding Bottoms/Tops: onay, kenarın aşılmasıdır.
+        // hacim de çanak biçimlidir. [BUL] Rounding Bottoms: onay "a close above the left peak";
+        // ölçüm sol kenar − en düşük dip, sağ kenara eklenir. Rounding Tops: aşağı kırılım "a close
+        // below the lower of the two rims"; ölçüm en yüksek tepe − sağ kenar, sağ kenardan çıkarılır.
         minDays: 7 * W,
         maxDays: 65 * W,
         minDepthPct: 0.10,
         maxDepthPct: 0.50,
         minR2: 0.75,
-        src: '[EM] Çanak/Yuvarlak Dönüş; [BUL] Rounding Bottoms/Tops'
+        src: `[EM] Çanak/Yuvarlak Dönüş; ${BUL('roundb.html')}, ${BUL('roundingtop.html')}`
     }
 };
 
@@ -184,6 +195,7 @@ export const MEET_PCT = {
     rising_wedge: { up: 0.63, down: 0.32 },
     falling_wedge: { up: 0.62, down: 0.29 },
     broadening_wedge: { up: 0.66, down: 0.42 }, // genişleyen tepe
+    broadening_bottom: { up: 0.65, down: 0.41 }, // genişleyen dip (aynı conceptKey, öncül düşüşle)
     bull_flag: { up: 0.46, down: 0.46 },
     bear_flag: { up: 0.46, down: 0.46 },
     bull_pennant: { up: 0.35, down: 0.32 },
@@ -195,6 +207,10 @@ export const MEET_PCT = {
     head_shoulders: { down: 0.51 },
     inv_head_shoulders: { up: 0.71 },
     cup_handle: { up: 0.61 },
+    diamond_top: { up: 0.65, down: 0.63 },
+    diamond_bottom: { up: 0.73, down: 0.55 },
+    rounding_bottom: { up: 0.65 },
+    rounding_top: { up: 0.58, down: 0.14 },
     high_tight_flag: { up: 0.50 } // [BUL] "take half of it" (yarım direk; hedefe ulaşma %82)
 };
 

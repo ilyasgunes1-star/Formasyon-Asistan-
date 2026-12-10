@@ -257,6 +257,9 @@ test('[EM] Elmas Tepe: genişleyen sol yarı + daralan sağ yarı, sağ alt kena
     assert.equal(pat.measure.rule, 'height');
     assert.ok(Math.abs(pat.measure.height - (pat.initRes - pat.initSup)) < 1e-9);
     assert.ok(CONCEPTS.diamond_top && CONCEPTS.diamond_bottom);
+    // [BUL] diamondt: hedefe ulaşma yukarı %65 / aşağı %63, ölçüm kırılım fiyatından
+    assert.deepEqual(pat.measure.meet, { up: 0.65, down: 0.63 });
+    assert.equal(pat.measure.anchorDown, null);
 });
 
 function roundingBottomBars({ vShape = false } = {}) {
@@ -277,6 +280,9 @@ test('[EM]/[BUL] Çanak Dip: kademeli eğrisel taban ve sol kenarın kırılım�
     assert.equal(pat.conceptKey, 'rounding_bottom');
     assert.equal(pat.breakoutDir, 'bull');
     assert.ok(CONCEPTS.rounding_bottom && CONCEPTS.rounding_top);
+    // [BUL] roundb: yükseklik sol kenar − en düşük dip, × %65, sağ kenara eklenir
+    assert.deepEqual(pat.measure.meet, { up: 0.65 });
+    assert.equal(pat.measure.anchorUp, pat.initRes);
 
     const vBars = roundingBottomBars({ vShape: true });
     const v = findPivots(vBars, 4);
@@ -392,4 +398,29 @@ test('[BUL] yüksek ve sıkı bayrak: TP1 = bayrak dibi + direğin yarısı', ()
     const exp = pat.measure.anchorUp + pat.measure.height * 0.5;
     assert.ok(Math.abs(plan.tp1 - exp) < 1e-6, `TP1 ${plan.tp1} ≠ ${exp}`);
     assert.ok(Math.abs(plan.tp2 - (plan.entry + pat.measure.height)) < 1e-6, 'TP2 tam direk');
+});
+
+test('[BUL] Genişleyen Dip: öncül düşüşle gelen megafon, oranlar yukarı %65 / aşağı %41', () => {
+    const t0 = 1_700_000_000;
+    const bars = [];
+    for (let i = 0; i < 25; i++) {
+        const c = 125 - i;
+        bars.push({ time: t0 + i * 86400, open: c + 0.3, high: c + 0.6, low: c - 0.6, close: c, volume: 100000 });
+    }
+    const u1 = { idx: 29, price: 105 }, u2 = { idx: 61, price: 113 };
+    const l1 = { idx: 31, price: 96 }, l2 = { idx: 63, price: 89 };
+    for (let i = 25; i <= 68; i++) {
+        const r = lineValAt(u1, u2, i, true), s = lineValAt(l1, l2, i, true);
+        const mid = (r + s) / 2;
+        let open = mid - 0.3, close = mid + 0.3, high = mid + (r - s) * 0.25, low = mid - (r - s) * 0.25;
+        if (i === u1.idx || i === 45 || i === u2.idx) { high = r; close = r - 0.7; open = close - 0.4; }
+        if (i === l1.idx || i === l2.idx) { low = s; close = s + 0.7; open = close + 0.4; }
+        bars.push({ time: t0 + i * 86400, open, high: Math.min(high, r), low: Math.max(low, s), close, volume: 105000 });
+    }
+    const T = (p) => ({ ...p, time: bars[p.idx].time });
+    const pat = evaluateCandidate(bars, T(u1), T(u2), T(l1), T(l2), false, calcATR(bars, 14), null, false, 'log');
+    assert.ok(pat);
+    assert.equal(pat.name, 'Genişleyen Dip (Megafon)');
+    assert.equal(pat.bias, 'NÖTR');
+    assert.deepEqual(pat.measure.meet, { up: 0.65, down: 0.41 });
 });

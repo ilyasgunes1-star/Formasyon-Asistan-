@@ -199,8 +199,8 @@ export const CONCEPTS = {
         title: 'Genişleyen Formasyon (Megafon / Broadening)',
         category: 'Formasyonlar',
         nedir: 'Zirvelerin giderek yükseldiği, diplerin ise giderek alçaldığı (birbirinden uzaklaşan trend çizgileri) yüksek oynaklıklı genişleme formasyonudur. Edwards & Magee en az 5 dönüş noktası (3 tepe + 2 dip ya da tersi) ister.',
-        neSoyler: 'Piyasada kararsızlığın ve kontrolsüz oynaklığın arttığını gösterir. Yükseliş sonrası tepede oluşursa (Genişleyen Tepe) ayı eğilimlidir.',
-        nasil: '• Çizgi içi oynaklık yüksek olduğu için erken pozisyon açmayın; dış bandın hacimli ve yüksek CLV ile kırılmasını bekleyin.\n• Hedef: formasyonun en geniş yeri (sonu) kırılım noktasından.'
+        neSoyler: 'Piyasada kararsızlığın ve kontrolsüz oynaklığın arttığını gösterir. Yükseliş sonrası tepede oluşursa (Genişleyen Tepe) ayı eğilimlidir; düşüş sonrası oluşan Genişleyen Dip ise her iki yöne kırılabilir (Bulkowski: %60 yukarı).',
+        nasil: '• Çizgi içi oynaklık yüksek olduğu için erken pozisyon açmayın; dış bandın hacimli ve yüksek CLV ile kırılmasını bekleyin.\n• Hedef (Bulkowski): yükseklik (en yüksek tepe − en düşük dip) × hedefe ulaşma oranı; yukarı kırılımda en yüksek tepeye eklenir, aşağıda en düşük dipten çıkarılır.'
     },
     diamond_top: {
         title: 'Elmas Tepe (Diamond Top)',
