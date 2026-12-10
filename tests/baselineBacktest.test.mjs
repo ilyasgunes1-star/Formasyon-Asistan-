@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildRandomMatchedTrades, RANDOM_MATCHES_PER_TRADE } from '../js/baselineBacktest.js';
+import {
+    buildRandomMatchedTrades,
+    RANDOM_MATCHES_PER_TRADE,
+    simulateEquityCurve,
+    buyHoldEquity,
+    calcEquityStats
+} from '../js/baselineBacktest.js';
 import { runSignalBacktest, buildAblationVariants } from '../js/signalBacktest.js';
 
 // Deterministik sentetik seri (günlük adım varsayılan)
@@ -108,4 +114,46 @@ test('runSignalBacktest işlem kaydı riskAtr/tp1R/tp2R/entryIdx içerir', () =>
         assert.ok(Number.isInteger(tr.entryIdx));
         assert.equal(bars[tr.entryIdx].time, tr.entryTime);
     }
+});
+
+const sec = (y, m, d = 1) => Math.floor(Date.UTC(y, m, d) / 1000);
+
+test('sermaye eğrisi bileşik büyür (çıkış zamanına göre sıralı)', () => {
+    const trades = [
+        { entryTime: sec(2012, 2), exitTime: sec(2012, 3), r: 2 },
+        { entryTime: sec(2012, 0), exitTime: sec(2012, 1), r: 1 },
+        { entryTime: sec(2012, 1), exitTime: sec(2012, 2), r: -1 }
+    ];
+    const curve = simulateEquityCurve(trades, { riskPct: 0.01 });
+    const last = curve[curve.length - 1];
+    assert.ok(Math.abs(last.equity - 1.01 * 0.99 * 1.02) < 1e-12);
+    assert.equal(last.time, sec(2012, 3));
+    for (let i = 1; i < curve.length; i++) assert.ok(curve[i].time >= curve[i - 1].time);
+    assert.deepEqual(simulateEquityCurve([]), []);
+});
+
+test('al-tut ilk kapanışa normalize ve aralığa kırpılır', () => {
+    const bars = [10, 12, 15, 9, 20].map((c, i) => ({ time: sec(2015, i), close: c }));
+    const eq = buyHoldEquity(bars, { fromTime: sec(2015, 1), toTime: sec(2015, 3) });
+    assert.deepEqual(eq.map(p => p.equity), [1, 15 / 12, 9 / 12]);
+    assert.deepEqual(eq.map(p => p.time), [sec(2015, 1), sec(2015, 2), sec(2015, 3)]);
+});
+
+test('sermaye istatistikleri: CAGR, düşüş, Sharpe', () => {
+    const pts = Array.from({ length: 25 }, (_, k) => ({ time: sec(2010, k), equity: 1.01 ** k }));
+    const st = calcEquityStats(pts, { fromTime: pts[0].time, toTime: pts[24].time });
+    assert.ok(Math.abs(st.cagr - 0.1268) < 0.001, `cagr ${st.cagr}`);
+    assert.equal(st.maxDrawdownPct, 0);
+    assert.ok(st.sharpe === null || Number.isFinite(st.sharpe));
+    assert.ok(Math.abs(st.months - 24) < 0.1, `months ${st.months}`);
+
+    const dd = [1, 1.2, 0.9, 1.1].map((e, k) => ({ time: sec(2011, k), equity: e }));
+    const st2 = calcEquityStats(dd, { fromTime: dd[0].time, toTime: dd[3].time });
+    assert.ok(Math.abs(st2.maxDrawdownPct - 25) < 1e-9, `dd ${st2.maxDrawdownPct}`);
+    assert.ok(Number.isFinite(st2.sharpe));
+});
+
+test('sermaye istatistikleri: tek nokta null döner', () => {
+    const st = calcEquityStats([{ time: sec(2012, 0), equity: 1 }], { fromTime: sec(2012, 0), toTime: sec(2013, 0) });
+    assert.deepEqual(st, { cagr: null, maxDrawdownPct: null, sharpe: null, months: null });
 });

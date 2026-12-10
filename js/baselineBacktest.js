@@ -96,3 +96,105 @@ export function buildRandomMatchedTrades(bars, realTrades, {
     }
     return out;
 }
+
+// ---------------------------------------------------------------------
+// SERMAYE EĞRİSİ & SPY AL-TUT KARŞILAŞTIRMASI
+// ---------------------------------------------------------------------
+
+/**
+ * Sabit riskli bileşik sermaye eğrisi: işlemler çıkış zamanına göre sıralanır,
+ * her çıkışta equity *= 1 + riskPct * r. İlk nokta ilk girişte başlangıç sermayesidir.
+ */
+export function simulateEquityCurve(trades, { riskPct = 0.01, startEquity = 1 } = {}) {
+    const list = (Array.isArray(trades) ? trades : []).filter(t => t && Number.isFinite(t.r) && Number.isFinite(t.exitTime));
+    if (!list.length) return [];
+    const sorted = [...list].sort((a, b) => a.exitTime - b.exitTime);
+    const firstEntry = Math.min(...list.map(t => (Number.isFinite(t.entryTime) ? t.entryTime : t.exitTime)));
+    let equity = startEquity;
+    const out = [{ time: firstEntry, equity }];
+    for (const t of sorted) {
+        equity *= 1 + riskPct * t.r;
+        out.push({ time: t.exitTime, equity });
+    }
+    return out;
+}
+
+/** Al-tut sermaye eğrisi: [fromTime, toTime] aralığındaki kapanışlar, ilk kapanışa normalize. */
+export function buyHoldEquity(bars, { fromTime = -Infinity, toTime = Infinity } = {}) {
+    const inRange = (Array.isArray(bars) ? bars : [])
+        .filter(b => b && b.time >= fromTime && b.time <= toTime && Number.isFinite(b.close) && b.close > 0);
+    if (!inRange.length) return [];
+    const base = inRange[0].close;
+    return inRange.map(b => ({ time: b.time, equity: b.close / base }));
+}
+
+const SEC_PER_YEAR = 365.25 * 86400;
+
+/**
+ * Sermaye eğrisi istatistikleri ([fromTime, toTime]): CAGR, en büyük düşüş (%) ve
+ * aylık getirilerden yıllıklandırılmış Sharpe (risksiz faiz 0, √12). Bir anda değer yoksa
+ * son bilinen değer taşınır; ilk noktadan önceki anlar ilk noktanın değerini alır.
+ */
+export function calcEquityStats(points, { fromTime, toTime } = {}) {
+    const empty = { cagr: null, maxDrawdownPct: null, sharpe: null, months: null };
+    const pts = (Array.isArray(points) ? points : [])
+        .filter(p => p && Number.isFinite(p.time) && Number.isFinite(p.equity))
+        .sort((a, b) => a.time - b.time);
+    if (pts.length < 2) return empty;
+    const from = Number.isFinite(fromTime) ? fromTime : pts[0].time;
+    const to = Number.isFinite(toTime) ? toTime : pts[pts.length - 1].time;
+    if (!(to > from)) return empty;
+
+    let j = 0;
+    let cur = pts[0].equity;
+    const valueAt = t => {
+        while (j < pts.length && pts[j].time <= t) { cur = pts[j].equity; j++; }
+        return cur;
+    };
+
+    // Örnek anları: başlangıç, aralıktaki her ay sonu, bitiş
+    const samples = [from];
+    const d = new Date(from * 1000);
+    let y = d.getUTCFullYear();
+    let m = d.getUTCMonth();
+    for (;;) {
+        m++;
+        if (m > 11) { m = 0; y++; }
+        const monthEnd = Math.floor(Date.UTC(y, m, 1) / 1000) - 1;
+        if (monthEnd >= to) break;
+        if (monthEnd > from) samples.push(monthEnd);
+    }
+    samples.push(to);
+    const values = samples.map(valueAt);
+
+    // En büyük düşüş: aralıktaki tüm noktalar + örnekler üzerinden
+    const ddSeries = [values[0], ...pts.filter(p => p.time > from && p.time <= to).map(p => p.equity), values[values.length - 1]];
+    let peak = -Infinity;
+    let maxDd = 0;
+    for (const v of ddSeries) {
+        if (v > peak) peak = v;
+        if (peak > 0) maxDd = Math.max(maxDd, (peak - v) / peak);
+    }
+
+    const years = (to - from) / SEC_PER_YEAR;
+    const v0 = values[0];
+    const vEnd = values[values.length - 1];
+    const cagr = v0 > 0 && vEnd > 0 ? (vEnd / v0) ** (1 / years) - 1 : null;
+
+    const rets = [];
+    for (let i = 1; i < values.length; i++) {
+        if (values[i - 1] > 0) rets.push(values[i] / values[i - 1] - 1);
+    }
+    let sharpe = null;
+    if (rets.length >= 2) {
+        const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+        const sd = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / (rets.length - 1));
+        if (sd > 1e-12) sharpe = (mean / sd) * Math.sqrt(12);
+    }
+    return {
+        cagr,
+        maxDrawdownPct: maxDd * 100,
+        sharpe,
+        months: Number((years * 12).toFixed(1))
+    };
+}
