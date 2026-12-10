@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays } from '../js/exitSizingBacktest.js';
+import { EXIT_VARIANTS, simulateExit, buildRandomEntryStream, simulateStream, dropOverlaps, medianHoldDays, nearestHoldId, evaluateExitValue } from '../js/exitSizingBacktest.js';
 import { prepareSymbol, simulateFixedTrades } from '../js/momentumBacktest.js';
 
 const DAY = 86400;
@@ -222,4 +222,53 @@ test('medianHoldDays: [3,10,20] → 10; boş → null', () => {
     assert.equal(medianHoldDays([{ holdDays: 20 }, { holdDays: 3 }, { holdDays: 10 }]), 10);
     assert.equal(medianHoldDays([{ holdDays: 4 }, { holdDays: 10 }]), 7);
     assert.equal(medianHoldDays([]), null);
+});
+
+test('nearestHoldId: eşitlikte kısa olan; 14→h10, 15→h10, 16→h20, 32→h20, 33→h45', () => {
+    assert.deepEqual([14, 15, 16, 32, 33, 40, 3].map(nearestHoldId), ['h10', 'h10', 'h20', 'h20', 'h45', 'h45', 'h10']);
+});
+
+const P3 = [{ id: 't1' }, { id: 't2' }, { id: 't3' }];
+function ciFor(map) {
+    // map: { exitId: [d1, d2, d3, union] }
+    const ci = {};
+    const uni = {};
+    for (const [id, ds] of Object.entries(map)) {
+        ci[id] = { t1: { deltaLo: ds[0] }, t2: { deltaLo: ds[1] }, t3: { deltaLo: ds[2] } };
+        uni[id] = { tuneAll: { deltaLo: ds[3] } };
+    }
+    return { ci, uni };
+}
+
+test('evaluateExitValue: 2/3 dönemde deltaLo > 0 olan değer katar, 1/3 katmaz', () => {
+    const { ci, uni } = ciFor({ e0_mevcut: [0.1, 0.02, -0.1, 0.03], t_atr: [0.1, -0.02, -0.1, 0.05], t_st: [-1, -1, -1, -1] });
+    const res = evaluateExitValue({ medians: { e0_mevcut: 12, t_atr: 12, t_st: 5 }, ciByRef: { h10: ci, h20: ci, h45: ci }, unionCiByRef: { h10: uni, h20: uni, h45: uni }, periods: P3 });
+    const row = id => res.rows.find(r => r.exitId === id);
+    assert.deepEqual(res.rows.map(r => r.exitId), ['e0_mevcut', 't_atr', 't_st']);
+    assert.equal(row('e0_mevcut').passCount, 2);
+    assert.equal(row('e0_mevcut').adds, true);
+    assert.equal(row('e0_mevcut').refId, 'h10');
+    assert.equal(row('t_atr').adds, false);
+    assert.equal(res.selected, 'e0_mevcut');
+});
+
+test('evaluateExitValue: referans medyan tutma süresine göre seçilir', () => {
+    const good = ciFor({ e0_mevcut: [1, 1, 1, 1] });
+    const bad = ciFor({ e0_mevcut: [-1, -1, -1, -1] });
+    const res = evaluateExitValue({ medians: { e0_mevcut: 40 }, ciByRef: { h10: good.ci, h20: good.ci, h45: bad.ci }, unionCiByRef: { h10: good.uni, h20: good.uni, h45: bad.uni }, periods: P3 });
+    assert.equal(res.rows[0].refId, 'h45');
+    assert.equal(res.selected, null);
+});
+
+test('evaluateExitValue: iki aday katıyorsa birleşik deltaLo yüksek olan seçilir', () => {
+    const { ci, uni } = ciFor({ e0_mevcut: [0.1, 0.1, 0.1, 0.02], t_atr: [0.1, 0.1, -0.1, 0.05], t_st: [0.1, 0.1, 0.1, 0.04] });
+    const res = evaluateExitValue({ medians: { e0_mevcut: 12, t_atr: 12, t_st: 12 }, ciByRef: { h10: ci }, unionCiByRef: { h10: uni }, periods: P3 });
+    assert.equal(res.selected, 't_atr');
+});
+
+test('evaluateExitValue: hiçbiri katmazsa selected null; medyanı olmayan değerlendirilmez', () => {
+    const { ci, uni } = ciFor({ e0_mevcut: [-0.1, 0.1, -0.1, 0], t_atr: [0.1, 0.1, 0.1, 0.1], t_st: [-1, -1, -1, -1] });
+    const res = evaluateExitValue({ medians: { e0_mevcut: 12, t_atr: null, t_st: 12 }, ciByRef: { h10: ci }, unionCiByRef: { h10: uni }, periods: P3 });
+    assert.equal(res.rows.find(r => r.exitId === 't_atr').adds, false);
+    assert.equal(res.selected, null);
 });

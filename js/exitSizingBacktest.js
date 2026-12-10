@@ -160,3 +160,35 @@ export function medianHoldDays(trades = []) {
     const m = xs.length >> 1;
     return xs.length % 2 ? xs[m] : (xs[m - 1] + xs[m]) / 2;
 }
+
+const HOLD_REFS = [['h10', 10], ['h20', 20], ['h45', 45]];
+
+/** Medyan tutma süresine en yakın düz tutma varyantı (eşitlikte kısa olan). */
+export function nearestHoldId(medianDays) {
+    let best = HOLD_REFS[0];
+    for (const ref of HOLD_REFS) if (Math.abs(medianDays - ref[1]) < Math.abs(medianDays - best[1])) best = ref;
+    return best[0];
+}
+
+/**
+ * Aşama 1 karar kuralı (önceden sabit): stoplu/izli çıkış, medyan tutmaya en yakın düz tutmaya göre R/işlem farkı
+ * GA alt sınırı > 0'ı en az 2 ayar döneminde sağlıyorsa değer katar; birden çoğunda birleşik fark alt sınırı en yüksek.
+ * ciByRef[refId] / unionCiByRef[refId] = clusterBootstrapAvgR(..., {refId}) çıktısı.
+ */
+export function evaluateExitValue({ medians = {}, ciByRef = {}, unionCiByRef = {}, periods = [], unionPeriodId = 'tuneAll', minPass = 2 } = {}) {
+    const rows = [];
+    for (const v of EXIT_VARIANTS.filter(x => x.kind === 'stop')) {
+        const med = medians[v.id];
+        if (!Number.isFinite(med)) {
+            rows.push({ exitId: v.id, refId: null, medianDays: null, passCount: 0, adds: false, unionDeltaLo: null });
+            continue;
+        }
+        const refId = nearestHoldId(med);
+        const ci = (ciByRef[refId] || {})[v.id] || {};
+        const passCount = periods.filter(p => ci[p.id] && ci[p.id].deltaLo > 0).length;
+        const u = ((unionCiByRef[refId] || {})[v.id] || {})[unionPeriodId];
+        rows.push({ exitId: v.id, refId, medianDays: med, passCount, adds: passCount >= minPass, unionDeltaLo: u ? u.deltaLo : null });
+    }
+    const adders = rows.filter(r => r.adds).sort((a, b) => (b.unionDeltaLo ?? -Infinity) - (a.unionDeltaLo ?? -Infinity));
+    return { rows, selected: adders.length ? adders[0].exitId : null };
+}
