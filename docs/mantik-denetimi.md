@@ -3,6 +3,10 @@
 Tarih: 2026-12-10 · Kod tabanı: `main` @ 29d3556 (sürüm etiketi `20261209a7`)
 Durum: **Bulgular kayıt altında, henüz düzeltilmedi.** Her düzeltmeden önce hatayı yakalayan test yazılacak.
 
+> **Kapsam notu:** Uygulama artık yalnız ABD hisse/ETF, 4H / 1D / 1W ve ABD evrenleriyle çalışıyor. 1H/15m, Binance/kripto ve BIST
+> eski sistemden kalma; arayüzden kaldırıldı. Bunlara dayanan bulgular (V2, V3, PB1, PB3) **kapsam dışı** işaretlendi. Kodda hâlâ
+> izleri var (bkz. F bölümü, "Ölü kod temizliği"). CSV yükleme arayüzde durduğu için V1 geçerli.
+
 ## A. Geri test sonuçlarını DEĞİŞTİRMEYEN düzeltmeler (1. grup)
 
 Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup arşiv ablasyon sonuçlarına dokunmaz.
@@ -104,7 +108,7 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Düzeltme: Ayırıcıyı satırdan tespit et (`;` varsa yalnız `;` ile böl ve sayılarda `,` → `.`), OHLC tutarlılığı denetle,
   `GG.AA.YYYY` / `GG/AA/YYYY` biçimlerini destekle.
 
-### V2. 4H birleştirme ABD dışı Yahoo sembollerini ABD seansına göre grupluyor — KESİN HATA (doğrulandı)
+### V2. 4H birleştirme ABD dışı Yahoo sembollerini ABD seansına göre grupluyor — KAPSAM DIŞI (ABD dışı semboller kaldırıldı)
 - Yer: `isUsEquityYahooSymbol` yalnızca `.IS`, `USDT`, `=F`, `=X` dışlıyor; Avrupa (`.DE`, `.L`, `.PA`…), endeksler
   (`^GDAXI`…) ve Yahoo kripto (`BTC-USD`, Binance yedeği) "ABD hissesi" sayılıyor.
 - Tekrar üretim: `SAP.DE` 9 saatlik mum → tek "4H" mum (aslında günlük); `BTC-USD` 24 saatlik mum → 3 mum [5, 14, 5] saat.
@@ -112,7 +116,7 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
 - Düzeltme: ABD dışı sonekleri, `^` ile başlayan ABD dışı endeksleri ve `-USD` kripto çiftlerini dışla; tercihen
   Yahoo `meta.exchangeTimezoneName` / `currentTradingPeriod` ile seans tespiti yap.
 
-### V3. 1H grafikte MTF (4H) farklı kovalarla üretiliyor — KÜÇÜK
+### V3. 1H grafikte MTF (4H) farklı kovalarla üretiliyor — KAPSAM DIŞI (1H kaldırıldı)
 - `resampleToUpperTf` 1h→4h UTC 4 saatlik kovalar kullanıyor; ABD seansında yazın [3, 4], kışın [2, 4, 1] saatlik
   düzensiz mumlar çıkıyor. 4H grafiğin kendisi ve radar 2. adım doğrulaması ise seans hizalı (4 + 3) kullanıyor.
 
@@ -254,7 +258,7 @@ Giriş anındaki rejim/VIX araması ana durumda doğru: işlem `bars[entryIdx].t
 `closeTime = time + 0,95 × mum süresi` ile "kapandı" sayılıyor ve yalnız `closeTime <= giriş` olan mum kullanılıyor. ABD/BIST
 günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gününün kapanışını ya da daha öncesini veriyor (lookahead yok).
 
-### PB1. Kripto 1H işlemlerinde günlük BTC rejiminde ~1 saatlik lookahead — KÜÇÜK (aritmetik doğrulandı)
+### PB1. Kripto 1H işlemlerinde günlük BTC rejiminde ~1 saatlik lookahead — KAPSAM DIŞI (kripto/1H kaldırıldı)
 - Binance günlük mumu 00:00 UTC damgalı; `closeTime` = 22:48 UTC, gerçek kapanış 24:00 UTC. 23:00 UTC'de açılan 1H işlem,
   henüz kapanmamış günün kapanışıyla (BTC > EMA50) süzülüyor. 4H'de (20:00 açılışı < 22:48) sorun yok.
 - Öneri: `closeTime = time + medDiff` (tam süre) yeterli; 0,95 payına gerek yok, çünkü giriş zaten bir sonraki mumun açılışı.
@@ -268,7 +272,7 @@ günlük, haftalık ve günlük endeksle 1H/4H hisse işlemlerinde bu sinyal gü
   kıyası aynı sonucu verip kalkanın işe yaramadığı izlenimi yaratabiliyor.
 - Öneri: kapsanmayan işlem sayısını ayrı göster (ör. `uncoveredByRegime`), endeks yoksa uyarı ver.
 
-### PB3. Esnek kalkan / VIX filtresi ABD dışı evrenlere de ABD VIX'i uyguluyor — TASARIM
+### PB3. Esnek kalkan / VIX filtresi ABD dışı evrenlere de ABD VIX'i uyguluyor — KAPSAM DIŞI (yalnız ABD evrenleri kaldı)
 - `regimeGate: 'flexible'` ve `vixMax`, evren BIST, kripto ya da Avrupa olsa da `^VIX`'e bakıyor; esnek kalkandaki "SPY" aslında
   evrenin endeksi (XU100, BTC, STOXX50). Etiket ve mantık ABD'ye göre; diğer evrenlerde VIX ya muaf tutulmalı ya da raporda açıkça
   belirtilmeli.
@@ -416,7 +420,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
 - Bulut: S1 (günlük sorgusu en eski 100), S2 (yazılamayan kayıt kayboluyor), S3 (öz-denetim/çizim yarışı), S4 (açılışta bulut kazanır).
 - Günlük: G1 (canlı mum yeniden değerlendirme), G2 (tetiklenmemiş plan), G3 (başlangıç mumu), G4 (zaman aşımı).
-- Veri: V1 (Türkçe CSV), V2 (ABD dışı 4H birleştirme).
+- Veri: V1 (Türkçe CSV).
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
 - Risk: A1 (kasa modu pozisyon boyutu).
 - Tahmin: F1 (bekleyen tetikte simülasyon girişten başlamalı).
@@ -431,4 +435,11 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
   öncesi/sonrası çalıştırılmalı. `tests/fixtures/evaluateRadarBars.legacy.js.txt` gerekiyorsa aynı değişiklikle güncellenmeli.
 
 **4. tur — portföy geri testi ve şeffaflık**
-- PB1–PB6, F3–F5, O4–O5, P2–P4, V3, V5, Y2.
+- PB2, PB4–PB6, F3–F5, O4–O5, P2–P4, V5, Y2.
+
+**Ölü kod temizliği (ayrı PR, isteğe bağlı)**
+- `dataService.js`: Binance uçları / `resolveSource`'un `binance` dalı, `isUsEquityYahooSymbol` dışı 4H birleştirme yolu.
+- `radarUniverses.js` `getRadarScanThrottle` Binance dalı; `portfolioBacktest.js` `getUniverseRegimeBenchmark` BIST/kripto/Avrupa dalları.
+- `optionsPlanner.js` 1H/15m yıllıklandırma; `classifyAsset` kripto/BIST sınıfları.
+- Dikkat: `cloudSyncUtils.js` `VALID_TFS` ve `firestore.rules` içindeki `15m`/`1h` değerleri **kaldırılmamalı** (ya da göç planıyla
+  kaldırılmalı); buluttaki eski 1H günlük kayıtları aksi hâlde doğrulamadan geçemez ve güncellenemez.
