@@ -920,6 +920,36 @@ export async function fetchBenchmarkCached(spec, tf, workerUrl = '') {
     return bars;
 }
 
+// CSV hücresindeki sayıyı okur. Türkçe biçim (";" ayırıcılı dosyada "1.234,56") ondalık virgülle çözülür (V1).
+function parseCsvNumber(raw, decimalComma) {
+    let str = String(raw == null ? '' : raw).trim().replace(/\s+/g, '');
+    if (!str) return NaN;
+    if (decimalComma && str.includes(',')) {
+        str = str.replace(/\./g, '').replace(',', '.');
+    } else if (decimalComma && /^\d{1,3}(\.\d{3})+$/.test(str)) {
+        // Yalnız binlik noktalı tam sayı (ör. hacim 1.500.000)
+        str = str.replace(/\./g, '');
+    }
+    return Number(str);
+}
+
+// Zaman damgası: saniye/milisaniye sayısı, ISO tarih veya GG.AA.YYYY / GG/AA/YYYY [SS:DD[:ss]] (UTC)
+function parseCsvTimestamp(rawTs) {
+    const raw = String(rawTs || '').trim();
+    if (!raw) return NaN;
+    const numTs = Number(raw);
+    if (Number.isFinite(numTs)) return numTs > 1e12 ? Math.floor(numTs / 1000) : Math.floor(numTs);
+    const m = raw.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+        const [, d, mo, y, hh = '0', mi = '0', ss = '0'] = m;
+        const ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mi), Number(ss));
+        const dt = new Date(ms);
+        if (dt.getUTCDate() !== Number(d) || dt.getUTCMonth() !== Number(mo) - 1) return NaN;
+        return Math.floor(ms / 1000);
+    }
+    return Math.floor(Date.parse(raw) / 1000);
+}
+
 export function parseCsvText(csvText, maxBars = MAX_HISTORY_BARS) {
     const lines = String(csvText || '').trim().split(/\r?\n/);
     const bars = [];
@@ -927,20 +957,21 @@ export function parseCsvText(csvText, maxBars = MAX_HISTORY_BARS) {
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
-        const cols = line.split(/[;,]/).map(s => s.trim());
+        // Ayırıcı satırdan tespit edilir: ";" (Türkçe Excel) veya sekme varsa virgül ondalık işaretidir
+        const sep = line.includes(';') ? ';' : (line.includes('\t') ? '\t' : ',');
+        const decimalComma = sep !== ',';
+        const cols = line.split(sep).map(x => x.trim());
         if (cols.length < 5) continue;
-        // Başlık satırını atla
-        const rawTs = cols[0];
-        const o = Number(cols[1]);
-        const h = Number(cols[2]);
-        const l = Number(cols[3]);
-        const c = Number(cols[4]);
-        const v = Number(cols[5]) || 0;
+        // Başlık satırı sayı olmadığı için aşağıda elenir
+        const o = parseCsvNumber(cols[1], decimalComma);
+        const h = parseCsvNumber(cols[2], decimalComma);
+        const l = parseCsvNumber(cols[3], decimalComma);
+        const c = parseCsvNumber(cols[4], decimalComma);
+        const v = parseCsvNumber(cols[5], decimalComma) || 0;
         if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c) || c <= 0) continue;
-        const numTs = Number(rawTs);
-        const ts = Number.isFinite(numTs) && rawTs !== ''
-            ? (numTs > 1e12 ? Math.floor(numTs / 1000) : Math.floor(numTs))
-            : Math.floor(Date.parse(rawTs) / 1000);
+        // OHLC tutarlılığı: yüksek en büyük, düşük en küçük olmalı
+        if (l <= 0 || h < Math.max(o, c) || l > Math.min(o, c)) continue;
+        const ts = parseCsvTimestamp(cols[0]);
         if (!Number.isFinite(ts) || seen.has(ts)) continue;
         seen.add(ts);
         bars.push({ time: ts, open: o, high: h, low: l, close: c, volume: v });

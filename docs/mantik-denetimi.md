@@ -107,6 +107,9 @@ Geri test R cinsinden ve `liveLastBar: false` ile çalıştığı için bu grup 
   (bu durumda en azından "en az 25 geçerli satır" hatası veriyor).
 - Düzeltme: Ayırıcıyı satırdan tespit et (`;` varsa yalnız `;` ile böl ve sayılarda `,` → `.`), OHLC tutarlılığı denetle,
   `GG.AA.YYYY` / `GG/AA/YYYY` biçimlerini destekle.
+- ✅ **DÜZELTİLDİ:** ayırıcı satırdan tespit ediliyor (`;` veya sekme varsa ondalık virgül, binlik nokta: `1.234,56`);
+  yüksek/düşük tutarsız satırlar atlanıyor; `GG.AA.YYYY` / `GG/AA/YYYY [SS:DD]` (UTC) tanınıyor. Arşiv betiğinin ayrı ayrıştırıcısı
+  (`parseArchiveCsv`) etkilenmiyor. Test: `tests/csvParseTr.test.mjs`.
 
 ### V2. 4H birleştirme ABD dışı Yahoo sembollerini ABD seansına göre grupluyor — KAPSAM DIŞI (ABD dışı semboller kaldırıldı)
 - Yer: `isUsEquityYahooSymbol` yalnızca `.IS`, `USDT`, `=F`, `=X` dışlıyor; Avrupa (`.DE`, `.L`, `.PA`…), endeksler
@@ -456,7 +459,7 @@ Her grup ayrı commit; her hata için önce onu yakalayan test, sonra düzeltme.
 **1. tur — veri kaybı ve kesin hatalar (geri testi etkilemez)**
 - Bulut: ~~S1 (günlük sorgusu en eski 100)~~ ✅, ~~S2 (yazılamayan kayıt kayboluyor)~~ ✅, ~~S3 (öz-denetim/çizim yarışı)~~ ✅, ~~S4 (açılışta bulut kazanır)~~ ✅.
 - Günlük: ~~G1 (canlı mum yeniden değerlendirme)~~ ✅, ~~G2 (tetiklenmemiş plan)~~ ✅, ~~G3 (başlangıç mumu)~~ ✅, ~~G4 (zaman aşımı)~~ ✅.
-- Veri: V1 (Türkçe CSV).
+- Veri: ~~V1 (Türkçe CSV)~~ ✅.
 - Bilanço/opsiyon: O1 (31–90 gün bilanço görünmüyor), O2 (açıklama sonrası "BUGÜN").
 - Risk: A1 (kasa modu pozisyon boyutu).
 - Tahmin: F1 (bekleyen tetikte simülasyon girişten başlamalı).
