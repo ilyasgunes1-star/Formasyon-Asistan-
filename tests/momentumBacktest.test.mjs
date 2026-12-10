@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
     buildMomentumVariants,
     momentumScore,
-    buildRankIndex
+    buildRankIndex,
+    findMomentumSignals,
+    findGapSignals
 } from '../js/momentumBacktest.js';
 
 const DAY = 86400;
@@ -83,4 +85,58 @@ test('buildRankIndex: evren 20\'den küçükse NaN', () => {
     for (const arr of idx.values()) {
         assert.ok([...arr[126], ...arr[252]].every(Number.isNaN));
     }
+});
+
+const mVar = (trigger, topPct = 0.1) => ({ id: 'x', family: 'M', lookback: 252, topPct, trigger });
+
+test('enter tetiği yalnız dilime giriş gününde', () => {
+    const bars = makeBars(linear(6, 1));
+    const pct = Float64Array.from([NaN, 0.5, 0.95, 0.95, 0.5, 0.92]);
+    assert.deepEqual(findMomentumSignals(bars, pct, mVar('enter')), [2, 5]);
+});
+
+test('high52 önceki 252 günün zirvesini ister', () => {
+    const closes = Array(260).fill(100);
+    closes[259] = 101;
+    closes[258] = 100; // eşit kapanış sinyal değil
+    const bars = makeBars(closes);
+    const pct = new Float64Array(260).fill(1);
+    assert.deepEqual(findMomentumSignals(bars, pct, mVar('high52')), [259]);
+    const pctLow = new Float64Array(260).fill(0.5);
+    assert.deepEqual(findMomentumSignals(bars, pctLow, mVar('high52')), []);
+});
+
+test('pullback EMA20 dönüşü ve EMA50 üstü', () => {
+    // 150 bar yükseliş, 5 bar sert geri çekilme (EMA20 altı), sonra EMA20 üstüne dönüş
+    const up = linear(150, 1, 100);
+    const closes = [...up, 240, 236, 233, 231, 230, 252, 254];
+    const bars = makeBars(closes);
+    const pct = new Float64Array(closes.length).fill(1);
+    const sig = findMomentumSignals(bars, pct, mVar('pullback'));
+    assert.ok(sig.includes(155), `sinyaller: ${sig}`);
+    assert.ok(sig.every(i => i >= 150));
+    // aynı desen düşüş trendinde (EMA50 altında) sinyal vermez
+    const down = linear(150, -0.5, 200);
+    const closes2 = [...down, 118, 116, 115, 114, 113, 120, 121];
+    const sig2 = findMomentumSignals(makeBars(closes2), new Float64Array(closes2.length).fill(1), mVar('pullback'));
+    assert.deepEqual(sig2, []);
+});
+
+test('findGapSignals: %4 boşluk + 3× hacim, iki yön', () => {
+    const n = 80;
+    const closes = Array(n).fill(100);
+    const opens = Array(n).fill(100);
+    const vols = Array(n).fill(1000);
+    opens[60] = 105; closes[60] = 106; vols[60] = 3000; // yukarı boşluk
+    closes[61] = 106; opens[61] = 106;
+    for (let i = 62; i < n; i++) { closes[i] = 106; opens[i] = 106; }
+    opens[70] = 101; closes[70] = 100; vols[70] = 4000; // aşağı boşluk (106 → 101, −%4,7)
+    for (let i = 71; i < n; i++) { closes[i] = 100; opens[i] = 100; }
+    const bars = makeBars(closes, { opens, vols });
+    const g4 = { id: 'g_4', family: 'G', gapPct: 0.04 };
+    assert.deepEqual(findGapSignals(bars, g4), [{ i: 60, dir: 'bull' }, { i: 70, dir: 'bear' }]);
+    const vols2 = vols.slice();
+    vols2[60] = 2900;
+    vols2[70] = 2900;
+    assert.deepEqual(findGapSignals(makeBars(closes, { opens, vols: vols2 }), g4), []);
 });

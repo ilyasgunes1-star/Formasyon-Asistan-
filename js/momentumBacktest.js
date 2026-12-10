@@ -5,6 +5,8 @@
 // Koşucu: scripts/momentumBenchmark.mjs. DOM'a dokunmaz.
 // =====================================================================
 
+import { calcEMA } from './indicators.js?v=20261210a5';
+
 /** Momentum puanında atlanan son dönem (yaklaşık 1 ay) */
 export const MOMENTUM_SKIP = 21;
 /** Sıralamaya girmek için gereken en az bar geçmişi (252 + 21) */
@@ -91,6 +93,56 @@ export function buildRankIndex(universe = [], { lookbacks = LOOKBACKS, minUniver
                 j = k + 1;
             }
         }
+    }
+    return out;
+}
+
+/**
+ * M ailesi tetikleri (t kapanışında bilinen sinyal indeksleri, artan).
+ * inTop(i) = pct[i] ≥ 1 − topPct; enter: dilime giriş günü; high52: kapanış önceki 252 günün en yükseğini aşar;
+ * pullback: önceki kapanış EMA20 altı, bugün EMA20 üstü ve EMA50 üstü.
+ */
+export function findMomentumSignals(bars, pct, variant) {
+    const n = Array.isArray(bars) ? bars.length : 0;
+    const thr = 1 - variant.topPct;
+    const inTop = i => i >= 0 && i < n && Number.isFinite(pct[i]) && pct[i] >= thr - 1e-12;
+    const out = [];
+    if (variant.trigger === 'enter') {
+        for (let i = 0; i < n; i++) if (inTop(i) && !inTop(i - 1)) out.push(i);
+    } else if (variant.trigger === 'high52') {
+        for (let i = 252; i < n; i++) {
+            if (!inTop(i)) continue;
+            let hi = -Infinity;
+            for (let j = i - 252; j < i; j++) hi = Math.max(hi, Number(bars[j].high));
+            if (bars[i].close > hi) out.push(i);
+        }
+    } else if (variant.trigger === 'pullback') {
+        const e20 = calcEMA(bars, 20);
+        const e50 = calcEMA(bars, 50);
+        for (let i = 1; i < n; i++) {
+            if (!inTop(i) || e20[i] == null || e20[i - 1] == null || e50[i] == null) continue;
+            if (bars[i - 1].close < e20[i - 1] && bars[i].close > e20[i] && bars[i].close > e50[i]) out.push(i);
+        }
+    } else {
+        throw new Error(`Bilinmeyen tetik: ${variant.trigger}`);
+    }
+    return out;
+}
+
+/** G ailesi: |açılış / önceki kapanış − 1| ≥ gapPct ve hacim ≥ 3 × önceki 50 gün ortalaması; yön boşluğun işareti. */
+export function findGapSignals(bars, variant) {
+    const n = Array.isArray(bars) ? bars.length : 0;
+    const out = [];
+    let volSum = 0;
+    for (let i = 0; i < Math.min(50, n); i++) volSum += Number(bars[i].volume) || 0;
+    for (let i = 50; i < n; i++) {
+        const prevClose = Number(bars[i - 1].close);
+        const avgVol = volSum / 50;
+        const gap = prevClose > 0 ? Number(bars[i].open) / prevClose - 1 : NaN;
+        if (Number.isFinite(gap) && Math.abs(gap) >= variant.gapPct - 1e-12 && avgVol > 0 && Number(bars[i].volume) >= 3 * avgVol) {
+            out.push({ i, dir: gap > 0 ? 'bull' : 'bear' });
+        }
+        volSum += (Number(bars[i].volume) || 0) - (Number(bars[i - 50].volume) || 0);
     }
     return out;
 }
