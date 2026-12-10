@@ -2119,24 +2119,6 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         baseScore = 25;
         desc = 'Üç ardışık güçlü kırmızı mumla yoğun ve sürekli satış baskısı teyit edildi.';
     }
-    // 11. Boğa Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
-    else if (hasPowerBody && isGreen && body / range >= 0.72) {
-        found = true;
-        name = 'Boğa Marubozu';
-        conceptKey = 'candle_marubozu';
-        dir = 'bull';
-        baseScore = 24;
-        desc = 'Fitilsiz güçlü yeşil gövdeyle alıcı hakimiyeti teyit edildi.';
-    }
-    // 12. Ayı Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
-    else if (hasPowerBody && isRed && body / range >= 0.72) {
-        found = true;
-        name = 'Ayı Marubozu';
-        conceptKey = 'candle_marubozu';
-        dir = 'bear';
-        baseScore = 24;
-        desc = 'Fitilsiz güçlü kırmızı gövdeyle satıcı hakimiyeti teyit edildi.';
-    }
     // 13. Boğa Yutan (Bullish Engulfing — ABD küçük gece boşluğu toleransı %0.8)
     else if (hasPowerBody && isGreen && pRed && b.close > p.open && b.open <= p.close * 1.008 && body > pBody) {
         found = true;
@@ -2180,6 +2162,24 @@ function detectSingleBarPattern(bars, idx, pat, allowBreakoutFallback = true) {
         dir = 'bear';
         baseScore = 22;
         desc = 'Yüksek açılış sonrası önceki yeşil gövdenin yarısının altına inilerek sert satıcı müdahalesi teyit edildi.';
+    }
+    // 11. Boğa Marubozu (anlamlı oynaklık büyüklüğü şartıyla) — B2: iki mumlu Yutan/Delen/Kara Bulut'tan sonra kontrol edilir
+    else if (hasPowerBody && isGreen && body / range >= 0.72) {
+        found = true;
+        name = 'Boğa Marubozu';
+        conceptKey = 'candle_marubozu';
+        dir = 'bull';
+        baseScore = 24;
+        desc = 'Fitilsiz güçlü yeşil gövdeyle alıcı hakimiyeti teyit edildi.';
+    }
+    // 12. Ayı Marubozu (anlamlı oynaklık büyüklüğü şartıyla)
+    else if (hasPowerBody && isRed && body / range >= 0.72) {
+        found = true;
+        name = 'Ayı Marubozu';
+        conceptKey = 'candle_marubozu';
+        dir = 'bear';
+        baseScore = 24;
+        desc = 'Fitilsiz güçlü kırmızı gövdeyle satıcı hakimiyeti teyit edildi.';
     }
     // 17. Cımbız Dip (Tweezer Bottom - Boğa)
     else if (
