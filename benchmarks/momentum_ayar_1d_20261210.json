@@ -1,0 +1,2384 @@
+{
+  "meta": {
+    "mode": "momentum",
+    "split": "tune",
+    "generatedAt": "2026-12-10T18:26:21.747Z",
+    "elapsedSec": 8.5,
+    "dir": "/tmp/claude-0/s/326746100886/scratchpad/final/1D",
+    "symbolsTested": 141,
+    "skipped": [
+      {
+        "symbol": "ABNB",
+        "bars": 518
+      },
+      {
+        "symbol": "EXE",
+        "bars": 477
+      },
+      {
+        "symbol": "HONA",
+        "bars": 0
+      },
+      {
+        "symbol": "HOOD",
+        "bars": 360
+      },
+      {
+        "symbol": "NBIS",
+        "bars": 0
+      },
+      {
+        "symbol": "Q",
+        "bars": 0
+      },
+      {
+        "symbol": "RDDT",
+        "bars": 0
+      },
+      {
+        "symbol": "RKLB",
+        "bars": 529
+      },
+      {
+        "symbol": "VYLR",
+        "bars": 0
+      }
+    ],
+    "periods": [
+      {
+        "id": "t1",
+        "label": "2010–2015 (Ayar 1)",
+        "short": "Ayar 1",
+        "minYear": 2010,
+        "maxYear": 2015
+      },
+      {
+        "id": "t2",
+        "label": "2016–2019 (Ayar 2)",
+        "short": "Ayar 2",
+        "minYear": 2016,
+        "maxYear": 2019
+      },
+      {
+        "id": "t3",
+        "label": "2020–2022 (Ayar 3 · Kriz)",
+        "short": "Ayar 3",
+        "minYear": 2020,
+        "maxYear": 2022
+      }
+    ],
+    "slots": 4,
+    "bootstrap": 1000,
+    "candidate": null,
+    "from": null
+  },
+  "variants": [
+    {
+      "id": "m_126_10_enter",
+      "family": "M",
+      "label": "Momentum 6-1 ay · en güçlü %10 · dilime giriş",
+      "stats": {
+        "t1": {
+          "trades": 788,
+          "winRate": 45.8,
+          "profitFactor": 1.3,
+          "avgR": 0.169,
+          "netR": 133.22,
+          "maxDrawdownR": 49.02
+        },
+        "t2": {
+          "trades": 712,
+          "winRate": 47.6,
+          "profitFactor": 1.27,
+          "avgR": 0.153,
+          "netR": 109.03,
+          "maxDrawdownR": 78.3
+        },
+        "t3": {
+          "trades": 566,
+          "winRate": 41.9,
+          "profitFactor": 1.11,
+          "avgR": 0.066,
+          "netR": 37.23,
+          "maxDrawdownR": 80.99
+        },
+        "all": {
+          "trades": 2066,
+          "winRate": 45.4,
+          "profitFactor": 1.23,
+          "avgR": 0.135,
+          "netR": 279.48,
+          "maxDrawdownR": 80.99
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 15760,
+          "winRate": 47.8,
+          "profitFactor": 1.39,
+          "avgR": 0.216,
+          "netR": 3409.73,
+          "maxDrawdownR": 658.61
+        },
+        "t2": {
+          "trades": 14240,
+          "winRate": 48.5,
+          "profitFactor": 1.52,
+          "avgR": 0.285,
+          "netR": 4060.42,
+          "maxDrawdownR": 826.6
+        },
+        "t3": {
+          "trades": 11093,
+          "winRate": 43.9,
+          "profitFactor": 1.07,
+          "avgR": 0.038,
+          "netR": 424.62,
+          "maxDrawdownR": 1227.64
+        },
+        "all": {
+          "trades": 41093,
+          "winRate": 47,
+          "profitFactor": 1.34,
+          "avgR": 0.192,
+          "netR": 7894.76,
+          "maxDrawdownR": 1227.64
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 15760,
+          "winRate": 48.5,
+          "profitFactor": 1.56,
+          "avgR": 0.304,
+          "netR": 4784.42,
+          "maxDrawdownR": 525.57
+        },
+        "t2": {
+          "trades": 14240,
+          "winRate": 50.3,
+          "profitFactor": 1.7,
+          "avgR": 0.368,
+          "netR": 5235.95,
+          "maxDrawdownR": 479.32
+        },
+        "t3": {
+          "trades": 10944,
+          "winRate": 45.3,
+          "profitFactor": 1.22,
+          "avgR": 0.127,
+          "netR": 1385.49,
+          "maxDrawdownR": 842.33
+        },
+        "all": {
+          "trades": 40944,
+          "winRate": 48.3,
+          "profitFactor": 1.51,
+          "avgR": 0.279,
+          "netR": 11405.85,
+          "maxDrawdownR": 842.33
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.056,
+          "hi": 0.284,
+          "deltaLo": -0.153,
+          "deltaHi": 0.065
+        },
+        "t2": {
+          "lo": 0.04,
+          "hi": 0.259,
+          "deltaLo": -0.248,
+          "deltaHi": -0.016
+        },
+        "t3": {
+          "lo": -0.068,
+          "hi": 0.229,
+          "deltaLo": -0.101,
+          "deltaHi": 0.182
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.056,
+          "hi": 0.284,
+          "deltaLo": -0.232,
+          "deltaHi": -0.028
+        },
+        "t2": {
+          "lo": 0.04,
+          "hi": 0.259,
+          "deltaLo": -0.327,
+          "deltaHi": -0.106
+        },
+        "t3": {
+          "lo": -0.068,
+          "hi": 0.229,
+          "deltaLo": -0.202,
+          "deltaHi": 0.086
+        }
+      },
+      "ciUnion": {
+        "lo": 0.072,
+        "hi": 0.206
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.116,
+        "deltaHi": 0.01
+      },
+      "consistencyPositive": 3,
+      "equity": {
+        "cagr": 0.007985181593681334,
+        "maxDrawdownPct": 23.029488980201585,
+        "sharpe": 0.1259199078884251,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670889600
+    },
+    {
+      "id": "m_126_10_high52",
+      "family": "M",
+      "label": "Momentum 6-1 ay · en güçlü %10 · 52 hafta zirvesi",
+      "stats": {
+        "t1": {
+          "trades": 326,
+          "winRate": 40.2,
+          "profitFactor": 0.97,
+          "avgR": -0.021,
+          "netR": -6.91,
+          "maxDrawdownR": 26.2
+        },
+        "t2": {
+          "trades": 263,
+          "winRate": 47.1,
+          "profitFactor": 1.27,
+          "avgR": 0.151,
+          "netR": 39.74,
+          "maxDrawdownR": 22.4
+        },
+        "t3": {
+          "trades": 181,
+          "winRate": 39.8,
+          "profitFactor": 1.21,
+          "avgR": 0.127,
+          "netR": 23.07,
+          "maxDrawdownR": 39.49
+        },
+        "all": {
+          "trades": 770,
+          "winRate": 42.5,
+          "profitFactor": 1.12,
+          "avgR": 0.073,
+          "netR": 55.89,
+          "maxDrawdownR": 39.49
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 6520,
+          "winRate": 44,
+          "profitFactor": 1.22,
+          "avgR": 0.132,
+          "netR": 862.95,
+          "maxDrawdownR": 345.37
+        },
+        "t2": {
+          "trades": 5260,
+          "winRate": 46.5,
+          "profitFactor": 1.36,
+          "avgR": 0.203,
+          "netR": 1070.21,
+          "maxDrawdownR": 315.22
+        },
+        "t3": {
+          "trades": 3535,
+          "winRate": 42,
+          "profitFactor": 0.94,
+          "avgR": -0.034,
+          "netR": -120.21,
+          "maxDrawdownR": 413.68
+        },
+        "all": {
+          "trades": 15315,
+          "winRate": 44.4,
+          "profitFactor": 1.2,
+          "avgR": 0.118,
+          "netR": 1812.96,
+          "maxDrawdownR": 413.68
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 6520,
+          "winRate": 48.6,
+          "profitFactor": 1.62,
+          "avgR": 0.336,
+          "netR": 2190.53,
+          "maxDrawdownR": 239.88
+        },
+        "t2": {
+          "trades": 5260,
+          "winRate": 51.9,
+          "profitFactor": 1.94,
+          "avgR": 0.481,
+          "netR": 2531.45,
+          "maxDrawdownR": 154.33
+        },
+        "t3": {
+          "trades": 3502,
+          "winRate": 47.2,
+          "profitFactor": 1.39,
+          "avgR": 0.217,
+          "netR": 761.23,
+          "maxDrawdownR": 222.4
+        },
+        "all": {
+          "trades": 15282,
+          "winRate": 49.4,
+          "profitFactor": 1.67,
+          "avgR": 0.359,
+          "netR": 5483.21,
+          "maxDrawdownR": 326.74
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": -0.179,
+          "hi": 0.135,
+          "deltaLo": -0.321,
+          "deltaHi": 0.005
+        },
+        "t2": {
+          "lo": -0.062,
+          "hi": 0.368,
+          "deltaLo": -0.272,
+          "deltaHi": 0.182
+        },
+        "t3": {
+          "lo": -0.196,
+          "hi": 0.497,
+          "deltaLo": -0.146,
+          "deltaHi": 0.544
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": -0.179,
+          "hi": 0.135,
+          "deltaLo": -0.502,
+          "deltaHi": -0.214
+        },
+        "t2": {
+          "lo": -0.062,
+          "hi": 0.368,
+          "deltaLo": -0.53,
+          "deltaHi": -0.128
+        },
+        "t3": {
+          "lo": -0.196,
+          "hi": 0.497,
+          "deltaLo": -0.387,
+          "deltaHi": 0.286
+        }
+      },
+      "ciUnion": {
+        "lo": -0.054,
+        "hi": 0.226
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.183,
+        "deltaHi": 0.109
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": -0.043311861622479575,
+        "maxDrawdownPct": 21.515301605453775,
+        "sharpe": -0.48550902474748575,
+        "months": 35.9
+      },
+      "lastEntryTime": 1669852800
+    },
+    {
+      "id": "m_126_10_pullback",
+      "family": "M",
+      "label": "Momentum 6-1 ay · en güçlü %10 · EMA20 geri çekilme dönüşü",
+      "stats": {
+        "t1": {
+          "trades": 544,
+          "winRate": 45.2,
+          "profitFactor": 1.33,
+          "avgR": 0.19,
+          "netR": 103.22,
+          "maxDrawdownR": 38.97
+        },
+        "t2": {
+          "trades": 454,
+          "winRate": 42.3,
+          "profitFactor": 1.13,
+          "avgR": 0.08,
+          "netR": 36.46,
+          "maxDrawdownR": 61.57
+        },
+        "t3": {
+          "trades": 324,
+          "winRate": 40.7,
+          "profitFactor": 0.92,
+          "avgR": -0.048,
+          "netR": -15.39,
+          "maxDrawdownR": 79.43
+        },
+        "all": {
+          "trades": 1322,
+          "winRate": 43.1,
+          "profitFactor": 1.16,
+          "avgR": 0.094,
+          "netR": 124.29,
+          "maxDrawdownR": 79.43
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 10880,
+          "winRate": 45.5,
+          "profitFactor": 1.3,
+          "avgR": 0.173,
+          "netR": 1879.04,
+          "maxDrawdownR": 469.3
+        },
+        "t2": {
+          "trades": 9080,
+          "winRate": 50.3,
+          "profitFactor": 1.64,
+          "avgR": 0.336,
+          "netR": 3052.34,
+          "maxDrawdownR": 331.96
+        },
+        "t3": {
+          "trades": 6383,
+          "winRate": 43.8,
+          "profitFactor": 1.13,
+          "avgR": 0.076,
+          "netR": 485.75,
+          "maxDrawdownR": 656.5
+        },
+        "all": {
+          "trades": 26343,
+          "winRate": 46.8,
+          "profitFactor": 1.37,
+          "avgR": 0.206,
+          "netR": 5417.13,
+          "maxDrawdownR": 656.5
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 10880,
+          "winRate": 48.1,
+          "profitFactor": 1.52,
+          "avgR": 0.288,
+          "netR": 3137.79,
+          "maxDrawdownR": 388.36
+        },
+        "t2": {
+          "trades": 9080,
+          "winRate": 50.4,
+          "profitFactor": 1.75,
+          "avgR": 0.396,
+          "netR": 3596.94,
+          "maxDrawdownR": 287.35
+        },
+        "t3": {
+          "trades": 6266,
+          "winRate": 46.8,
+          "profitFactor": 1.39,
+          "avgR": 0.218,
+          "netR": 1363.91,
+          "maxDrawdownR": 299.56
+        },
+        "all": {
+          "trades": 26226,
+          "winRate": 48.6,
+          "profitFactor": 1.57,
+          "avgR": 0.309,
+          "netR": 8098.64,
+          "maxDrawdownR": 540.66
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.053,
+          "hi": 0.327,
+          "deltaLo": -0.119,
+          "deltaHi": 0.154
+        },
+        "t2": {
+          "lo": -0.099,
+          "hi": 0.275,
+          "deltaLo": -0.447,
+          "deltaHi": -0.07
+        },
+        "t3": {
+          "lo": -0.18,
+          "hi": 0.077,
+          "deltaLo": -0.254,
+          "deltaHi": 0.003
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.053,
+          "hi": 0.327,
+          "deltaLo": -0.22,
+          "deltaHi": 0.027
+        },
+        "t2": {
+          "lo": -0.099,
+          "hi": 0.275,
+          "deltaLo": -0.484,
+          "deltaHi": -0.13
+        },
+        "t3": {
+          "lo": -0.18,
+          "hi": 0.077,
+          "deltaLo": -0.454,
+          "deltaHi": -0.1
+        }
+      },
+      "ciUnion": {
+        "lo": 0,
+        "hi": 0.194
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.208,
+        "deltaHi": -0.017
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": -0.020591781069378978,
+        "maxDrawdownPct": 13.40943863354959,
+        "sharpe": -0.1525531794458252,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670976000
+    },
+    {
+      "id": "m_126_20_enter",
+      "family": "M",
+      "label": "Momentum 6-1 ay · en güçlü %20 · dilime giriş",
+      "stats": {
+        "t1": {
+          "trades": 1283,
+          "winRate": 45.1,
+          "profitFactor": 1.22,
+          "avgR": 0.13,
+          "netR": 167.39,
+          "maxDrawdownR": 69.49
+        },
+        "t2": {
+          "trades": 1083,
+          "winRate": 48.3,
+          "profitFactor": 1.45,
+          "avgR": 0.247,
+          "netR": 267.84,
+          "maxDrawdownR": 50.83
+        },
+        "t3": {
+          "trades": 878,
+          "winRate": 43.4,
+          "profitFactor": 1.21,
+          "avgR": 0.119,
+          "netR": 104.35,
+          "maxDrawdownR": 113.86
+        },
+        "all": {
+          "trades": 3244,
+          "winRate": 45.7,
+          "profitFactor": 1.29,
+          "avgR": 0.166,
+          "netR": 539.59,
+          "maxDrawdownR": 113.86
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 25660,
+          "winRate": 48.3,
+          "profitFactor": 1.41,
+          "avgR": 0.223,
+          "netR": 5710.73,
+          "maxDrawdownR": 840.66
+        },
+        "t2": {
+          "trades": 21660,
+          "winRate": 50,
+          "profitFactor": 1.6,
+          "avgR": 0.318,
+          "netR": 6895.74,
+          "maxDrawdownR": 1056.05
+        },
+        "t3": {
+          "trades": 17189,
+          "winRate": 43.6,
+          "profitFactor": 1.07,
+          "avgR": 0.043,
+          "netR": 746.96,
+          "maxDrawdownR": 2032.91
+        },
+        "all": {
+          "trades": 64509,
+          "winRate": 47.6,
+          "profitFactor": 1.37,
+          "avgR": 0.207,
+          "netR": 13353.43,
+          "maxDrawdownR": 2032.91
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 25660,
+          "winRate": 48,
+          "profitFactor": 1.46,
+          "avgR": 0.251,
+          "netR": 6429.4,
+          "maxDrawdownR": 827.51
+        },
+        "t2": {
+          "trades": 21660,
+          "winRate": 49.9,
+          "profitFactor": 1.66,
+          "avgR": 0.348,
+          "netR": 7547.76,
+          "maxDrawdownR": 729.19
+        },
+        "t3": {
+          "trades": 16902,
+          "winRate": 44.8,
+          "profitFactor": 1.14,
+          "avgR": 0.08,
+          "netR": 1360.3,
+          "maxDrawdownR": 1372.66
+        },
+        "all": {
+          "trades": 64222,
+          "winRate": 47.8,
+          "profitFactor": 1.43,
+          "avgR": 0.239,
+          "netR": 15337.46,
+          "maxDrawdownR": 1372.66
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.042,
+          "hi": 0.224,
+          "deltaLo": -0.185,
+          "deltaHi": 0.011
+        },
+        "t2": {
+          "lo": 0.152,
+          "hi": 0.341,
+          "deltaLo": -0.169,
+          "deltaHi": 0.032
+        },
+        "t3": {
+          "lo": -0.009,
+          "hi": 0.282,
+          "deltaLo": -0.047,
+          "deltaHi": 0.228
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.042,
+          "hi": 0.224,
+          "deltaLo": -0.195,
+          "deltaHi": -0.042
+        },
+        "t2": {
+          "lo": 0.152,
+          "hi": 0.341,
+          "deltaLo": -0.188,
+          "deltaHi": -0.011
+        },
+        "t3": {
+          "lo": -0.009,
+          "hi": 0.282,
+          "deltaLo": -0.087,
+          "deltaHi": 0.2
+        }
+      },
+      "ciUnion": {
+        "lo": 0.114,
+        "hi": 0.223
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.097,
+        "deltaHi": 0.019
+      },
+      "consistencyPositive": 3,
+      "equity": {
+        "cagr": 0.012928363646242502,
+        "maxDrawdownPct": 18.21990961662394,
+        "sharpe": 0.16254933670930377,
+        "months": 35.9
+      },
+      "lastEntryTime": 1671667200
+    },
+    {
+      "id": "m_126_20_high52",
+      "family": "M",
+      "label": "Momentum 6-1 ay · en güçlü %20 · 52 hafta zirvesi",
+      "stats": {
+        "t1": {
+          "trades": 594,
+          "winRate": 43.8,
+          "profitFactor": 1.08,
+          "avgR": 0.047,
+          "netR": 27.65,
+          "maxDrawdownR": 41.79
+        },
+        "t2": {
+          "trades": 487,
+          "winRate": 47.2,
+          "profitFactor": 1.38,
+          "avgR": 0.214,
+          "netR": 104.26,
+          "maxDrawdownR": 37.61
+        },
+        "t3": {
+          "trades": 306,
+          "winRate": 39.5,
+          "profitFactor": 1.2,
+          "avgR": 0.128,
+          "netR": 39.18,
+          "maxDrawdownR": 50.92
+        },
+        "all": {
+          "trades": 1387,
+          "winRate": 44.1,
+          "profitFactor": 1.21,
+          "avgR": 0.123,
+          "netR": 171.09,
+          "maxDrawdownR": 50.92
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 11880,
+          "winRate": 44,
+          "profitFactor": 1.22,
+          "avgR": 0.132,
+          "netR": 1564.54,
+          "maxDrawdownR": 691.1
+        },
+        "t2": {
+          "trades": 9740,
+          "winRate": 46.8,
+          "profitFactor": 1.38,
+          "avgR": 0.214,
+          "netR": 2083.31,
+          "maxDrawdownR": 660.75
+        },
+        "t3": {
+          "trades": 5981,
+          "winRate": 40.7,
+          "profitFactor": 0.97,
+          "avgR": -0.021,
+          "netR": -126.8,
+          "maxDrawdownR": 724.83
+        },
+        "all": {
+          "trades": 27601,
+          "winRate": 44.3,
+          "profitFactor": 1.22,
+          "avgR": 0.128,
+          "netR": 3521.05,
+          "maxDrawdownR": 724.83
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 11880,
+          "winRate": 49.1,
+          "profitFactor": 1.6,
+          "avgR": 0.322,
+          "netR": 3830.3,
+          "maxDrawdownR": 369.34
+        },
+        "t2": {
+          "trades": 9740,
+          "winRate": 51.7,
+          "profitFactor": 1.84,
+          "avgR": 0.43,
+          "netR": 4185.81,
+          "maxDrawdownR": 342.76
+        },
+        "t3": {
+          "trades": 5939,
+          "winRate": 46.1,
+          "profitFactor": 1.28,
+          "avgR": 0.155,
+          "netR": 923.05,
+          "maxDrawdownR": 421.75
+        },
+        "all": {
+          "trades": 27559,
+          "winRate": 49.4,
+          "profitFactor": 1.61,
+          "avgR": 0.324,
+          "netR": 8939.16,
+          "maxDrawdownR": 502.71
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": -0.078,
+          "hi": 0.188,
+          "deltaLo": -0.213,
+          "deltaHi": 0.051
+        },
+        "t2": {
+          "lo": 0.049,
+          "hi": 0.38,
+          "deltaLo": -0.161,
+          "deltaHi": 0.165
+        },
+        "t3": {
+          "lo": -0.148,
+          "hi": 0.484,
+          "deltaLo": -0.118,
+          "deltaHi": 0.488
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": -0.078,
+          "hi": 0.188,
+          "deltaLo": -0.391,
+          "deltaHi": -0.151
+        },
+        "t2": {
+          "lo": 0.049,
+          "hi": 0.38,
+          "deltaLo": -0.357,
+          "deltaHi": -0.069
+        },
+        "t3": {
+          "lo": -0.148,
+          "hi": 0.484,
+          "deltaLo": -0.28,
+          "deltaHi": 0.326
+        }
+      },
+      "ciUnion": {
+        "lo": 0.013,
+        "hi": 0.242
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.11,
+        "deltaHi": 0.114
+      },
+      "consistencyPositive": 3,
+      "equity": {
+        "cagr": 0.0610887045604076,
+        "maxDrawdownPct": 22.131461293373597,
+        "sharpe": 0.3381470824841112,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670457600
+    },
+    {
+      "id": "m_126_20_pullback",
+      "family": "M",
+      "label": "Momentum 6-1 ay · en güçlü %20 · EMA20 geri çekilme dönüşü",
+      "stats": {
+        "t1": {
+          "trades": 987,
+          "winRate": 44,
+          "profitFactor": 1.24,
+          "avgR": 0.141,
+          "netR": 139.21,
+          "maxDrawdownR": 55.33
+        },
+        "t2": {
+          "trades": 814,
+          "winRate": 44.7,
+          "profitFactor": 1.27,
+          "avgR": 0.157,
+          "netR": 127.44,
+          "maxDrawdownR": 46.39
+        },
+        "t3": {
+          "trades": 590,
+          "winRate": 40.7,
+          "profitFactor": 1.01,
+          "avgR": 0.004,
+          "netR": 2.63,
+          "maxDrawdownR": 117.56
+        },
+        "all": {
+          "trades": 2391,
+          "winRate": 43.4,
+          "profitFactor": 1.19,
+          "avgR": 0.113,
+          "netR": 269.29,
+          "maxDrawdownR": 117.56
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 19740,
+          "winRate": 46.7,
+          "profitFactor": 1.32,
+          "avgR": 0.179,
+          "netR": 3529.05,
+          "maxDrawdownR": 858.99
+        },
+        "t2": {
+          "trades": 16280,
+          "winRate": 50.3,
+          "profitFactor": 1.64,
+          "avgR": 0.338,
+          "netR": 5510.04,
+          "maxDrawdownR": 562.57
+        },
+        "t3": {
+          "trades": 11664,
+          "winRate": 43.8,
+          "profitFactor": 1.13,
+          "avgR": 0.077,
+          "netR": 893.79,
+          "maxDrawdownR": 1230.34
+        },
+        "all": {
+          "trades": 47684,
+          "winRate": 47.2,
+          "profitFactor": 1.37,
+          "avgR": 0.208,
+          "netR": 9932.89,
+          "maxDrawdownR": 1230.34
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 19740,
+          "winRate": 48.2,
+          "profitFactor": 1.5,
+          "avgR": 0.276,
+          "netR": 5439.53,
+          "maxDrawdownR": 637.36
+        },
+        "t2": {
+          "trades": 16280,
+          "winRate": 50.4,
+          "profitFactor": 1.71,
+          "avgR": 0.373,
+          "netR": 6071.25,
+          "maxDrawdownR": 569.16
+        },
+        "t3": {
+          "trades": 11378,
+          "winRate": 46.1,
+          "profitFactor": 1.26,
+          "avgR": 0.148,
+          "netR": 1679.92,
+          "maxDrawdownR": 807.27
+        },
+        "all": {
+          "trades": 47398,
+          "winRate": 48.4,
+          "profitFactor": 1.51,
+          "avgR": 0.278,
+          "netR": 13190.7,
+          "maxDrawdownR": 905.09
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.052,
+          "hi": 0.24,
+          "deltaLo": -0.14,
+          "deltaHi": 0.065
+        },
+        "t2": {
+          "lo": 0.045,
+          "hi": 0.271,
+          "deltaLo": -0.293,
+          "deltaHi": -0.064
+        },
+        "t3": {
+          "lo": -0.1,
+          "hi": 0.112,
+          "deltaLo": -0.181,
+          "deltaHi": 0.035
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.052,
+          "hi": 0.24,
+          "deltaLo": -0.211,
+          "deltaHi": -0.047
+        },
+        "t2": {
+          "lo": 0.045,
+          "hi": 0.271,
+          "deltaLo": -0.322,
+          "deltaHi": -0.106
+        },
+        "t3": {
+          "lo": -0.1,
+          "hi": 0.112,
+          "deltaLo": -0.274,
+          "deltaHi": -0.013
+        }
+      },
+      "ciUnion": {
+        "lo": 0.053,
+        "hi": 0.174
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.155,
+        "deltaHi": -0.034
+      },
+      "consistencyPositive": 3,
+      "equity": {
+        "cagr": -0.002795681286462681,
+        "maxDrawdownPct": 21.33414042652965,
+        "sharpe": 0.028289407429599813,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670976000
+    },
+    {
+      "id": "m_252_10_enter",
+      "family": "M",
+      "label": "Momentum 12-1 ay · en güçlü %10 · dilime giriş",
+      "stats": {
+        "t1": {
+          "trades": 533,
+          "winRate": 49.2,
+          "profitFactor": 1.35,
+          "avgR": 0.186,
+          "netR": 99.04,
+          "maxDrawdownR": 27.78
+        },
+        "t2": {
+          "trades": 478,
+          "winRate": 46.2,
+          "profitFactor": 1.34,
+          "avgR": 0.192,
+          "netR": 91.75,
+          "maxDrawdownR": 43.4
+        },
+        "t3": {
+          "trades": 378,
+          "winRate": 46.3,
+          "profitFactor": 1.12,
+          "avgR": 0.07,
+          "netR": 26.27,
+          "maxDrawdownR": 38.62
+        },
+        "all": {
+          "trades": 1389,
+          "winRate": 47.4,
+          "profitFactor": 1.28,
+          "avgR": 0.156,
+          "netR": 217.06,
+          "maxDrawdownR": 43.4
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 10660,
+          "winRate": 48.1,
+          "profitFactor": 1.36,
+          "avgR": 0.199,
+          "netR": 2122.79,
+          "maxDrawdownR": 441.4
+        },
+        "t2": {
+          "trades": 9560,
+          "winRate": 50.9,
+          "profitFactor": 1.71,
+          "avgR": 0.366,
+          "netR": 3499.27,
+          "maxDrawdownR": 633.76
+        },
+        "t3": {
+          "trades": 7417,
+          "winRate": 45.7,
+          "profitFactor": 1.16,
+          "avgR": 0.091,
+          "netR": 676.3,
+          "maxDrawdownR": 541.44
+        },
+        "all": {
+          "trades": 27637,
+          "winRate": 48.4,
+          "profitFactor": 1.42,
+          "avgR": 0.228,
+          "netR": 6298.35,
+          "maxDrawdownR": 633.76
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 10660,
+          "winRate": 48.8,
+          "profitFactor": 1.58,
+          "avgR": 0.318,
+          "netR": 3384.6,
+          "maxDrawdownR": 347.9
+        },
+        "t2": {
+          "trades": 9560,
+          "winRate": 51.2,
+          "profitFactor": 1.81,
+          "avgR": 0.419,
+          "netR": 4010.17,
+          "maxDrawdownR": 289.87
+        },
+        "t3": {
+          "trades": 7316,
+          "winRate": 46.1,
+          "profitFactor": 1.31,
+          "avgR": 0.174,
+          "netR": 1272.18,
+          "maxDrawdownR": 484.95
+        },
+        "all": {
+          "trades": 27536,
+          "winRate": 48.9,
+          "profitFactor": 1.58,
+          "avgR": 0.315,
+          "netR": 8666.96,
+          "maxDrawdownR": 494.07
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.05,
+          "hi": 0.335,
+          "deltaLo": -0.158,
+          "deltaHi": 0.136
+        },
+        "t2": {
+          "lo": 0.032,
+          "hi": 0.369,
+          "deltaLo": -0.329,
+          "deltaHi": 0
+        },
+        "t3": {
+          "lo": -0.071,
+          "hi": 0.222,
+          "deltaLo": -0.163,
+          "deltaHi": 0.122
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.05,
+          "hi": 0.335,
+          "deltaLo": -0.272,
+          "deltaHi": 0.011
+        },
+        "t2": {
+          "lo": 0.032,
+          "hi": 0.369,
+          "deltaLo": -0.382,
+          "deltaHi": -0.067
+        },
+        "t3": {
+          "lo": -0.071,
+          "hi": 0.222,
+          "deltaLo": -0.233,
+          "deltaHi": 0.038
+        }
+      },
+      "ciUnion": {
+        "lo": 0.074,
+        "hi": 0.24
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.15,
+        "deltaHi": 0.009
+      },
+      "consistencyPositive": 3,
+      "equity": {
+        "cagr": -0.03449464420720161,
+        "maxDrawdownPct": 23.384757508612363,
+        "sharpe": -0.30037743590463606,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670889600
+    },
+    {
+      "id": "m_252_10_high52",
+      "family": "M",
+      "label": "Momentum 12-1 ay · en güçlü %10 · 52 hafta zirvesi",
+      "stats": {
+        "t1": {
+          "trades": 312,
+          "winRate": 42.9,
+          "profitFactor": 1.03,
+          "avgR": 0.02,
+          "netR": 6.35,
+          "maxDrawdownR": 28.85
+        },
+        "t2": {
+          "trades": 232,
+          "winRate": 43.5,
+          "profitFactor": 1.4,
+          "avgR": 0.241,
+          "netR": 55.86,
+          "maxDrawdownR": 24.49
+        },
+        "t3": {
+          "trades": 154,
+          "winRate": 35.7,
+          "profitFactor": 0.96,
+          "avgR": -0.027,
+          "netR": -4.11,
+          "maxDrawdownR": 32.44
+        },
+        "all": {
+          "trades": 698,
+          "winRate": 41.5,
+          "profitFactor": 1.14,
+          "avgR": 0.083,
+          "netR": 58.1,
+          "maxDrawdownR": 42.11
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 6240,
+          "winRate": 42.4,
+          "profitFactor": 1.12,
+          "avgR": 0.076,
+          "netR": 476.36,
+          "maxDrawdownR": 364.15
+        },
+        "t2": {
+          "trades": 4640,
+          "winRate": 46.8,
+          "profitFactor": 1.4,
+          "avgR": 0.224,
+          "netR": 1039.87,
+          "maxDrawdownR": 276.36
+        },
+        "t3": {
+          "trades": 2988,
+          "winRate": 40.2,
+          "profitFactor": 0.85,
+          "avgR": -0.094,
+          "netR": -280.34,
+          "maxDrawdownR": 418.31
+        },
+        "all": {
+          "trades": 13868,
+          "winRate": 43.4,
+          "profitFactor": 1.15,
+          "avgR": 0.089,
+          "netR": 1235.88,
+          "maxDrawdownR": 493.69
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 6240,
+          "winRate": 50,
+          "profitFactor": 1.72,
+          "avgR": 0.384,
+          "netR": 2396.66,
+          "maxDrawdownR": 222.57
+        },
+        "t2": {
+          "trades": 4640,
+          "winRate": 53,
+          "profitFactor": 2.06,
+          "avgR": 0.522,
+          "netR": 2421.99,
+          "maxDrawdownR": 122.81
+        },
+        "t3": {
+          "trades": 2987,
+          "winRate": 49,
+          "profitFactor": 1.49,
+          "avgR": 0.263,
+          "netR": 785.82,
+          "maxDrawdownR": 126.96
+        },
+        "all": {
+          "trades": 13867,
+          "winRate": 50.8,
+          "profitFactor": 1.78,
+          "avgR": 0.404,
+          "netR": 5604.47,
+          "maxDrawdownR": 292.29
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": -0.126,
+          "hi": 0.149,
+          "deltaLo": -0.192,
+          "deltaHi": 0.069
+        },
+        "t2": {
+          "lo": 0.001,
+          "hi": 0.472,
+          "deltaLo": -0.217,
+          "deltaHi": 0.244
+        },
+        "t3": {
+          "lo": -0.329,
+          "hi": 0.362,
+          "deltaLo": -0.22,
+          "deltaHi": 0.417
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": -0.126,
+          "hi": 0.149,
+          "deltaLo": -0.507,
+          "deltaHi": -0.22
+        },
+        "t2": {
+          "lo": 0.001,
+          "hi": 0.472,
+          "deltaLo": -0.477,
+          "deltaHi": -0.083
+        },
+        "t3": {
+          "lo": -0.329,
+          "hi": 0.362,
+          "deltaLo": -0.573,
+          "deltaHi": 0.032
+        }
+      },
+      "ciUnion": {
+        "lo": -0.034,
+        "hi": 0.217
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.118,
+        "deltaHi": 0.116
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": -0.029032387768921253,
+        "maxDrawdownPct": 23.07671489299654,
+        "sharpe": -0.16398407739756662,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670544000
+    },
+    {
+      "id": "m_252_10_pullback",
+      "family": "M",
+      "label": "Momentum 12-1 ay · en güçlü %10 · EMA20 geri çekilme dönüşü",
+      "stats": {
+        "t1": {
+          "trades": 460,
+          "winRate": 48,
+          "profitFactor": 1.46,
+          "avgR": 0.252,
+          "netR": 115.69,
+          "maxDrawdownR": 27.95
+        },
+        "t2": {
+          "trades": 384,
+          "winRate": 43.5,
+          "profitFactor": 1.1,
+          "avgR": 0.058,
+          "netR": 22.24,
+          "maxDrawdownR": 29.78
+        },
+        "t3": {
+          "trades": 290,
+          "winRate": 43.1,
+          "profitFactor": 0.96,
+          "avgR": -0.022,
+          "netR": -6.44,
+          "maxDrawdownR": 50.74
+        },
+        "all": {
+          "trades": 1134,
+          "winRate": 45.2,
+          "profitFactor": 1.2,
+          "avgR": 0.116,
+          "netR": 131.5,
+          "maxDrawdownR": 50.74
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 9200,
+          "winRate": 46.4,
+          "profitFactor": 1.34,
+          "avgR": 0.193,
+          "netR": 1775.26,
+          "maxDrawdownR": 454.38
+        },
+        "t2": {
+          "trades": 7680,
+          "winRate": 49.4,
+          "profitFactor": 1.55,
+          "avgR": 0.295,
+          "netR": 2267.76,
+          "maxDrawdownR": 276.12
+        },
+        "t3": {
+          "trades": 5697,
+          "winRate": 44.1,
+          "profitFactor": 1.14,
+          "avgR": 0.079,
+          "netR": 450.22,
+          "maxDrawdownR": 595
+        },
+        "all": {
+          "trades": 22577,
+          "winRate": 46.8,
+          "profitFactor": 1.36,
+          "avgR": 0.199,
+          "netR": 4493.25,
+          "maxDrawdownR": 595
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 9200,
+          "winRate": 49.3,
+          "profitFactor": 1.63,
+          "avgR": 0.341,
+          "netR": 3141.2,
+          "maxDrawdownR": 343.25
+        },
+        "t2": {
+          "trades": 7680,
+          "winRate": 50.9,
+          "profitFactor": 1.88,
+          "avgR": 0.458,
+          "netR": 3513.98,
+          "maxDrawdownR": 226.31
+        },
+        "t3": {
+          "trades": 5640,
+          "winRate": 47,
+          "profitFactor": 1.44,
+          "avgR": 0.245,
+          "netR": 1381.04,
+          "maxDrawdownR": 287.59
+        },
+        "all": {
+          "trades": 22520,
+          "winRate": 49.3,
+          "profitFactor": 1.67,
+          "avgR": 0.357,
+          "netR": 8036.22,
+          "maxDrawdownR": 456.13
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.094,
+          "hi": 0.419,
+          "deltaLo": -0.076,
+          "deltaHi": 0.193
+        },
+        "t2": {
+          "lo": -0.072,
+          "hi": 0.192,
+          "deltaLo": -0.386,
+          "deltaHi": -0.083
+        },
+        "t3": {
+          "lo": -0.155,
+          "hi": 0.106,
+          "deltaLo": -0.247,
+          "deltaHi": 0.055
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.094,
+          "hi": 0.419,
+          "deltaLo": -0.231,
+          "deltaHi": 0.061
+        },
+        "t2": {
+          "lo": -0.072,
+          "hi": 0.192,
+          "deltaLo": -0.532,
+          "deltaHi": -0.278
+        },
+        "t3": {
+          "lo": -0.155,
+          "hi": 0.106,
+          "deltaLo": -0.457,
+          "deltaHi": -0.096
+        }
+      },
+      "ciUnion": {
+        "lo": 0.032,
+        "hi": 0.204
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.165,
+        "deltaHi": 0.003
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": 0.006381588915771008,
+        "maxDrawdownPct": 23.337267417269896,
+        "sharpe": 0.11098363438888158,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670889600
+    },
+    {
+      "id": "m_252_20_enter",
+      "family": "M",
+      "label": "Momentum 12-1 ay · en güçlü %20 · dilime giriş",
+      "stats": {
+        "t1": {
+          "trades": 884,
+          "winRate": 48,
+          "profitFactor": 1.4,
+          "avgR": 0.218,
+          "netR": 192.97,
+          "maxDrawdownR": 48.36
+        },
+        "t2": {
+          "trades": 770,
+          "winRate": 50.5,
+          "profitFactor": 1.57,
+          "avgR": 0.307,
+          "netR": 236.61,
+          "maxDrawdownR": 52.05
+        },
+        "t3": {
+          "trades": 607,
+          "winRate": 43.8,
+          "profitFactor": 1.07,
+          "avgR": 0.041,
+          "netR": 25.01,
+          "maxDrawdownR": 81.38
+        },
+        "all": {
+          "trades": 2261,
+          "winRate": 47.7,
+          "profitFactor": 1.36,
+          "avgR": 0.201,
+          "netR": 454.58,
+          "maxDrawdownR": 81.38
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 17680,
+          "winRate": 47.4,
+          "profitFactor": 1.37,
+          "avgR": 0.208,
+          "netR": 3669.32,
+          "maxDrawdownR": 886.38
+        },
+        "t2": {
+          "trades": 15400,
+          "winRate": 51.8,
+          "profitFactor": 1.83,
+          "avgR": 0.422,
+          "netR": 6493.71,
+          "maxDrawdownR": 590.22
+        },
+        "t3": {
+          "trades": 11929,
+          "winRate": 45.7,
+          "profitFactor": 1.2,
+          "avgR": 0.11,
+          "netR": 1317.57,
+          "maxDrawdownR": 1082.54
+        },
+        "all": {
+          "trades": 45009,
+          "winRate": 48.5,
+          "profitFactor": 1.47,
+          "avgR": 0.255,
+          "netR": 11480.6,
+          "maxDrawdownR": 1082.54
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 17680,
+          "winRate": 48.1,
+          "profitFactor": 1.48,
+          "avgR": 0.262,
+          "netR": 4625.49,
+          "maxDrawdownR": 627.17
+        },
+        "t2": {
+          "trades": 15400,
+          "winRate": 51,
+          "profitFactor": 1.72,
+          "avgR": 0.375,
+          "netR": 5768.72,
+          "maxDrawdownR": 481.59
+        },
+        "t3": {
+          "trades": 11716,
+          "winRate": 45.2,
+          "profitFactor": 1.21,
+          "avgR": 0.12,
+          "netR": 1403.54,
+          "maxDrawdownR": 967.5
+        },
+        "all": {
+          "trades": 44796,
+          "winRate": 48.3,
+          "profitFactor": 1.48,
+          "avgR": 0.263,
+          "netR": 11797.74,
+          "maxDrawdownR": 967.5
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.109,
+          "hi": 0.318,
+          "deltaLo": -0.088,
+          "deltaHi": 0.106
+        },
+        "t2": {
+          "lo": 0.189,
+          "hi": 0.433,
+          "deltaLo": -0.232,
+          "deltaHi": 0.006
+        },
+        "t3": {
+          "lo": -0.063,
+          "hi": 0.155,
+          "deltaLo": -0.173,
+          "deltaHi": 0.044
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.109,
+          "hi": 0.318,
+          "deltaLo": -0.143,
+          "deltaHi": 0.058
+        },
+        "t2": {
+          "lo": 0.189,
+          "hi": 0.433,
+          "deltaLo": -0.168,
+          "deltaHi": 0.047
+        },
+        "t3": {
+          "lo": -0.063,
+          "hi": 0.155,
+          "deltaLo": -0.186,
+          "deltaHi": 0.033
+        }
+      },
+      "ciUnion": {
+        "lo": 0.14,
+        "hi": 0.264
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.116,
+        "deltaHi": 0.007
+      },
+      "consistencyPositive": 3,
+      "equity": {
+        "cagr": -0.04695119915936663,
+        "maxDrawdownPct": 20.880224081653235,
+        "sharpe": -0.361208176602646,
+        "months": 35.9
+      },
+      "lastEntryTime": 1671580800
+    },
+    {
+      "id": "m_252_20_high52",
+      "family": "M",
+      "label": "Momentum 12-1 ay · en güçlü %20 · 52 hafta zirvesi",
+      "stats": {
+        "t1": {
+          "trades": 559,
+          "winRate": 42.4,
+          "profitFactor": 1.06,
+          "avgR": 0.039,
+          "netR": 22.02,
+          "maxDrawdownR": 44.28
+        },
+        "t2": {
+          "trades": 455,
+          "winRate": 42.4,
+          "profitFactor": 1.18,
+          "avgR": 0.112,
+          "netR": 50.94,
+          "maxDrawdownR": 51.46
+        },
+        "t3": {
+          "trades": 287,
+          "winRate": 33.1,
+          "profitFactor": 0.77,
+          "avgR": -0.158,
+          "netR": -45.47,
+          "maxDrawdownR": 50.57
+        },
+        "all": {
+          "trades": 1301,
+          "winRate": 40.4,
+          "profitFactor": 1.03,
+          "avgR": 0.021,
+          "netR": 27.48,
+          "maxDrawdownR": 63.76
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 11180,
+          "winRate": 43.2,
+          "profitFactor": 1.17,
+          "avgR": 0.1,
+          "netR": 1114.77,
+          "maxDrawdownR": 583.5
+        },
+        "t2": {
+          "trades": 9100,
+          "winRate": 46.7,
+          "profitFactor": 1.39,
+          "avgR": 0.218,
+          "netR": 1983.45,
+          "maxDrawdownR": 580.19
+        },
+        "t3": {
+          "trades": 5577,
+          "winRate": 41,
+          "profitFactor": 0.97,
+          "avgR": -0.019,
+          "netR": -107.94,
+          "maxDrawdownR": 545.22
+        },
+        "all": {
+          "trades": 25857,
+          "winRate": 43.9,
+          "profitFactor": 1.2,
+          "avgR": 0.116,
+          "netR": 2990.27,
+          "maxDrawdownR": 623.96
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 11180,
+          "winRate": 49.6,
+          "profitFactor": 1.64,
+          "avgR": 0.343,
+          "netR": 3838.64,
+          "maxDrawdownR": 376.35
+        },
+        "t2": {
+          "trades": 9100,
+          "winRate": 52.7,
+          "profitFactor": 1.9,
+          "avgR": 0.456,
+          "netR": 4151.54,
+          "maxDrawdownR": 250.33
+        },
+        "t3": {
+          "trades": 5567,
+          "winRate": 45.6,
+          "profitFactor": 1.25,
+          "avgR": 0.146,
+          "netR": 810.68,
+          "maxDrawdownR": 424.53
+        },
+        "all": {
+          "trades": 25847,
+          "winRate": 49.8,
+          "profitFactor": 1.64,
+          "avgR": 0.34,
+          "netR": 8800.86,
+          "maxDrawdownR": 485.08
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": -0.09,
+          "hi": 0.159,
+          "deltaLo": -0.188,
+          "deltaHi": 0.059
+        },
+        "t2": {
+          "lo": -0.065,
+          "hi": 0.287,
+          "deltaLo": -0.281,
+          "deltaHi": 0.057
+        },
+        "t3": {
+          "lo": -0.355,
+          "hi": 0.072,
+          "deltaLo": -0.348,
+          "deltaHi": 0.084
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": -0.09,
+          "hi": 0.159,
+          "deltaLo": -0.415,
+          "deltaHi": -0.186
+        },
+        "t2": {
+          "lo": -0.065,
+          "hi": 0.287,
+          "deltaLo": -0.5,
+          "deltaHi": -0.198
+        },
+        "t3": {
+          "lo": -0.355,
+          "hi": 0.072,
+          "deltaLo": -0.477,
+          "deltaHi": -0.116
+        }
+      },
+      "ciUnion": {
+        "lo": -0.079,
+        "hi": 0.114
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.188,
+        "deltaHi": -0.004
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": -0.07335606465868416,
+        "maxDrawdownPct": 26.080722361750674,
+        "sharpe": -0.7376842969089329,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670544000
+    },
+    {
+      "id": "m_252_20_pullback",
+      "family": "M",
+      "label": "Momentum 12-1 ay · en güçlü %20 · EMA20 geri çekilme dönüşü",
+      "stats": {
+        "t1": {
+          "trades": 905,
+          "winRate": 47.5,
+          "profitFactor": 1.43,
+          "avgR": 0.235,
+          "netR": 213.11,
+          "maxDrawdownR": 52.53
+        },
+        "t2": {
+          "trades": 731,
+          "winRate": 45.6,
+          "profitFactor": 1.24,
+          "avgR": 0.135,
+          "netR": 99.03,
+          "maxDrawdownR": 30.14
+        },
+        "t3": {
+          "trades": 543,
+          "winRate": 40,
+          "profitFactor": 0.85,
+          "avgR": -0.094,
+          "netR": -50.89,
+          "maxDrawdownR": 95.95
+        },
+        "all": {
+          "trades": 2179,
+          "winRate": 45,
+          "profitFactor": 1.21,
+          "avgR": 0.12,
+          "netR": 261.25,
+          "maxDrawdownR": 95.95
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 18100,
+          "winRate": 47.2,
+          "profitFactor": 1.4,
+          "avgR": 0.224,
+          "netR": 4046.1,
+          "maxDrawdownR": 866.31
+        },
+        "t2": {
+          "trades": 14620,
+          "winRate": 50.1,
+          "profitFactor": 1.64,
+          "avgR": 0.337,
+          "netR": 4927.2,
+          "maxDrawdownR": 459.73
+        },
+        "t3": {
+          "trades": 10755,
+          "winRate": 42.5,
+          "profitFactor": 1.07,
+          "avgR": 0.045,
+          "netR": 482.36,
+          "maxDrawdownR": 1113.3
+        },
+        "all": {
+          "trades": 43475,
+          "winRate": 47,
+          "profitFactor": 1.39,
+          "avgR": 0.217,
+          "netR": 9455.66,
+          "maxDrawdownR": 1113.3
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 18100,
+          "winRate": 48.7,
+          "profitFactor": 1.56,
+          "avgR": 0.305,
+          "netR": 5511.62,
+          "maxDrawdownR": 593.44
+        },
+        "t2": {
+          "trades": 14620,
+          "winRate": 51.1,
+          "profitFactor": 1.76,
+          "avgR": 0.392,
+          "netR": 5737.88,
+          "maxDrawdownR": 465.63
+        },
+        "t3": {
+          "trades": 10499,
+          "winRate": 45.9,
+          "profitFactor": 1.3,
+          "avgR": 0.168,
+          "netR": 1762.43,
+          "maxDrawdownR": 798.1
+        },
+        "all": {
+          "trades": 43219,
+          "winRate": 48.8,
+          "profitFactor": 1.56,
+          "avgR": 0.301,
+          "netR": 13011.93,
+          "maxDrawdownR": 840.59
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": 0.135,
+          "hi": 0.339,
+          "deltaLo": -0.081,
+          "deltaHi": 0.116
+        },
+        "t2": {
+          "lo": 0.02,
+          "hi": 0.247,
+          "deltaLo": -0.319,
+          "deltaHi": -0.086
+        },
+        "t3": {
+          "lo": -0.202,
+          "hi": 0.019,
+          "deltaLo": -0.247,
+          "deltaHi": -0.026
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": 0.135,
+          "hi": 0.339,
+          "deltaLo": -0.158,
+          "deltaHi": 0.028
+        },
+        "t2": {
+          "lo": 0.02,
+          "hi": 0.247,
+          "deltaLo": -0.362,
+          "deltaHi": -0.156
+        },
+        "t3": {
+          "lo": -0.202,
+          "hi": 0.019,
+          "deltaLo": -0.387,
+          "deltaHi": -0.15
+        }
+      },
+      "ciUnion": {
+        "lo": 0.053,
+        "hi": 0.188
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.161,
+        "deltaHi": -0.035
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": -0.03221639645493346,
+        "maxDrawdownPct": 19.617856895896374,
+        "sharpe": -0.24424732627656937,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670976000
+    },
+    {
+      "id": "g_4",
+      "family": "G",
+      "label": "Sert tepki: ≥%4 boşluk + 3× hacim",
+      "stats": {
+        "t1": {
+          "trades": 555,
+          "winRate": 43.1,
+          "profitFactor": 1.02,
+          "avgR": 0.009,
+          "netR": 5.2,
+          "maxDrawdownR": 25.39
+        },
+        "t2": {
+          "trades": 479,
+          "winRate": 44.1,
+          "profitFactor": 0.99,
+          "avgR": -0.007,
+          "netR": -3.42,
+          "maxDrawdownR": 30.95
+        },
+        "t3": {
+          "trades": 297,
+          "winRate": 43.4,
+          "profitFactor": 0.95,
+          "avgR": -0.031,
+          "netR": -9.18,
+          "maxDrawdownR": 33.89
+        },
+        "all": {
+          "trades": 1331,
+          "winRate": 43.5,
+          "profitFactor": 0.99,
+          "avgR": -0.006,
+          "netR": -7.41,
+          "maxDrawdownR": 39.24
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 10140,
+          "winRate": 39,
+          "profitFactor": 0.87,
+          "avgR": -0.087,
+          "netR": -878.52,
+          "maxDrawdownR": 1263.01
+        },
+        "t2": {
+          "trades": 9580,
+          "winRate": 40.1,
+          "profitFactor": 0.93,
+          "avgR": -0.044,
+          "netR": -420.98,
+          "maxDrawdownR": 790.48
+        },
+        "t3": {
+          "trades": 5850,
+          "winRate": 46.2,
+          "profitFactor": 1.08,
+          "avgR": 0.044,
+          "netR": 256.93,
+          "maxDrawdownR": 413.92
+        },
+        "all": {
+          "trades": 25570,
+          "winRate": 41.1,
+          "profitFactor": 0.93,
+          "avgR": -0.041,
+          "netR": -1042.57,
+          "maxDrawdownR": 1743.57
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 11060,
+          "winRate": 39.9,
+          "profitFactor": 0.92,
+          "avgR": -0.05,
+          "netR": -547.91,
+          "maxDrawdownR": 802.73
+        },
+        "t2": {
+          "trades": 9576,
+          "winRate": 39.5,
+          "profitFactor": 0.94,
+          "avgR": -0.037,
+          "netR": -353.71,
+          "maxDrawdownR": 677.2
+        },
+        "t3": {
+          "trades": 5748,
+          "winRate": 38.8,
+          "profitFactor": 0.89,
+          "avgR": -0.07,
+          "netR": -401.8,
+          "maxDrawdownR": 460.43
+        },
+        "all": {
+          "trades": 26384,
+          "winRate": 39.5,
+          "profitFactor": 0.92,
+          "avgR": -0.049,
+          "netR": -1303.42,
+          "maxDrawdownR": 1342.78
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": -0.115,
+          "hi": 0.133,
+          "deltaLo": -0.022,
+          "deltaHi": 0.215
+        },
+        "t2": {
+          "lo": -0.129,
+          "hi": 0.111,
+          "deltaLo": -0.071,
+          "deltaHi": 0.142
+        },
+        "t3": {
+          "lo": -0.176,
+          "hi": 0.131,
+          "deltaLo": -0.216,
+          "deltaHi": 0.07
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": -0.115,
+          "hi": 0.133,
+          "deltaLo": -0.049,
+          "deltaHi": 0.167
+        },
+        "t2": {
+          "lo": -0.129,
+          "hi": 0.111,
+          "deltaLo": -0.076,
+          "deltaHi": 0.134
+        },
+        "t3": {
+          "lo": -0.176,
+          "hi": 0.131,
+          "deltaLo": -0.115,
+          "deltaHi": 0.205
+        }
+      },
+      "ciUnion": {
+        "lo": -0.091,
+        "hi": 0.076
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.048,
+        "deltaHi": 0.112
+      },
+      "consistencyPositive": 1,
+      "equity": {
+        "cagr": -0.05346994528698212,
+        "maxDrawdownPct": 20.359528253566484,
+        "sharpe": -0.6799709928996084,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670976000
+    },
+    {
+      "id": "g_7",
+      "family": "G",
+      "label": "Sert tepki: ≥%7 boşluk + 3× hacim",
+      "stats": {
+        "t1": {
+          "trades": 259,
+          "winRate": 44.4,
+          "profitFactor": 1.03,
+          "avgR": 0.016,
+          "netR": 4.03,
+          "maxDrawdownR": 25.62
+        },
+        "t2": {
+          "trades": 210,
+          "winRate": 48.1,
+          "profitFactor": 1.29,
+          "avgR": 0.142,
+          "netR": 29.89,
+          "maxDrawdownR": 14.08
+        },
+        "t3": {
+          "trades": 173,
+          "winRate": 43.9,
+          "profitFactor": 0.99,
+          "avgR": -0.008,
+          "netR": -1.31,
+          "maxDrawdownR": 23.42
+        },
+        "all": {
+          "trades": 642,
+          "winRate": 45.5,
+          "profitFactor": 1.09,
+          "avgR": 0.051,
+          "netR": 32.61,
+          "maxDrawdownR": 30.06
+        }
+      },
+      "statsRandomStock": {
+        "t1": {
+          "trades": 4800,
+          "winRate": 40.2,
+          "profitFactor": 0.94,
+          "avgR": -0.036,
+          "netR": -174.05,
+          "maxDrawdownR": 408.15
+        },
+        "t2": {
+          "trades": 4200,
+          "winRate": 43.1,
+          "profitFactor": 1.13,
+          "avgR": 0.076,
+          "netR": 319.75,
+          "maxDrawdownR": 244.72
+        },
+        "t3": {
+          "trades": 3389,
+          "winRate": 49.8,
+          "profitFactor": 1.39,
+          "avgR": 0.202,
+          "netR": 685.12,
+          "maxDrawdownR": 236.61
+        },
+        "all": {
+          "trades": 12389,
+          "winRate": 43.8,
+          "profitFactor": 1.11,
+          "avgR": 0.067,
+          "netR": 830.82,
+          "maxDrawdownR": 408.76
+        }
+      },
+      "statsRandomDay": {
+        "t1": {
+          "trades": 5160,
+          "winRate": 40,
+          "profitFactor": 0.99,
+          "avgR": -0.009,
+          "netR": -44.59,
+          "maxDrawdownR": 297.69
+        },
+        "t2": {
+          "trades": 4197,
+          "winRate": 41.2,
+          "profitFactor": 1.09,
+          "avgR": 0.059,
+          "netR": 248.69,
+          "maxDrawdownR": 243.15
+        },
+        "t3": {
+          "trades": 3323,
+          "winRate": 38.9,
+          "profitFactor": 0.96,
+          "avgR": -0.025,
+          "netR": -83.65,
+          "maxDrawdownR": 295.73
+        },
+        "all": {
+          "trades": 12680,
+          "winRate": 40.1,
+          "profitFactor": 1.01,
+          "avgR": 0.009,
+          "netR": 120.45,
+          "maxDrawdownR": 297.69
+        }
+      },
+      "vsStock": {
+        "t1": {
+          "lo": -0.181,
+          "hi": 0.227,
+          "deltaLo": -0.136,
+          "deltaHi": 0.249
+        },
+        "t2": {
+          "lo": -0.08,
+          "hi": 0.369,
+          "deltaLo": -0.144,
+          "deltaHi": 0.266
+        },
+        "t3": {
+          "lo": -0.215,
+          "hi": 0.195,
+          "deltaLo": -0.438,
+          "deltaHi": 0.022
+        }
+      },
+      "vsDay": {
+        "t1": {
+          "lo": -0.181,
+          "hi": 0.227,
+          "deltaLo": -0.148,
+          "deltaHi": 0.219
+        },
+        "t2": {
+          "lo": -0.08,
+          "hi": 0.369,
+          "deltaLo": -0.122,
+          "deltaHi": 0.288
+        },
+        "t3": {
+          "lo": -0.215,
+          "hi": 0.195,
+          "deltaLo": -0.168,
+          "deltaHi": 0.199
+        }
+      },
+      "ciUnion": {
+        "lo": -0.082,
+        "hi": 0.17
+      },
+      "vsStockUnion": {
+        "deltaLo": -0.139,
+        "deltaHi": 0.098
+      },
+      "consistencyPositive": 2,
+      "equity": {
+        "cagr": -0.03484930324631186,
+        "maxDrawdownPct": 11.505685482828193,
+        "sharpe": -0.3843925760035169,
+        "months": 35.9
+      },
+      "lastEntryTime": 1670976000
+    }
+  ],
+  "spy": {
+    "cagr": 0.07297134848245634,
+    "maxDrawdownPct": 33.717256724185276,
+    "sharpe": 0.4367589119972224,
+    "months": 35.9
+  },
+  "classic": {
+    "momentum": {
+      "cagr": 0.16390320817772208,
+      "maxDrawdownPct": 29.897698157489565,
+      "sharpe": 0.6513964777308617,
+      "months": 35.9
+    },
+    "randomMedian": {
+      "cagr": 0.1254442994392625,
+      "maxDrawdownPct": 30.13573100001756,
+      "sharpe": 0.5789650107694997,
+      "months": 35.9
+    },
+    "holdings": 14
+  },
+  "candidates": {
+    "M": null,
+    "G": null
+  }
+}
