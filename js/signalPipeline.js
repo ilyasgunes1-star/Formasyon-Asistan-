@@ -19,7 +19,7 @@ import {
     calcRelativeStrength,
     calcMarketChopProfile,
     calcSupertrend
-} from './indicators.js?v=20261210a2';
+} from './indicators.js?v=20261210a3';
 import {
     detectAutoPattern,
     detectCandleConfirm,
@@ -30,15 +30,15 @@ import {
     applySignalSafetyCaps,
     applyForecastSafetyCap,
     mcCapPlanOutcome
-} from './patternEngine.js?v=20261210a2';
-import { analyzeRSI } from './rsiEngine.js?v=20261210a2';
+} from './patternEngine.js?v=20261210a3';
+import { analyzeRSI } from './rsiEngine.js?v=20261210a3';
 import {
     analyzeMtf,
     buildTradePlan
-} from './tradePlanAndBacktest.js?v=20261210a2';
-import { buildForecastReport } from './forecastEngine.js?v=20261210a2';
-import { getUpperTf, isBarLive } from './dataService.js?v=20261210a2';
-import { isRadarItemActionable, resampleToUpperTf } from './radarUniverses.js?v=20261210a2';
+} from './tradePlanAndBacktest.js?v=20261210a3';
+import { buildForecastReport } from './forecastEngine.js?v=20261210a3';
+import { getUpperTf, isBarLive } from './dataService.js?v=20261210a3';
+import { isRadarItemActionable, resampleToUpperTf } from './radarUniverses.js?v=20261210a3';
 
 /**
  * Birleşik Güven Skoruna etki eden bileşenler (ablasyon anahtarları).
