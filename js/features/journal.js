@@ -2,17 +2,17 @@
 // SİNYAL GÜNLÜĞÜ (TRADE JOURNAL — localStorage)
 // =====================================================================
 
-import { state } from '../appState.js?v=20261210a3';
-import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261210a3';
-import { MAX_JOURNAL_ITEMS, archiveDroppedJournal, trimJournalToMax } from '../cloudSyncUtils.js?v=20261210a3';
-import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261210a3';
-import { classifyAsset } from '../impactEngine.js?v=20261210a3';
-import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, journalStatusBadge, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261210a3';
-import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, journalTrackBlockReason, replayJournalEntry, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a3';
-import { $, showToast } from '../ui/dom.js?v=20261210a3';
-import { escHtml, fmtPrice } from '../ui/format.js?v=20261210a3';
-import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261210a3';
-import { loadSymbol } from '../app.js?v=20261210a3';
+import { state } from '../appState.js?v=20261210a4';
+import { isCloudSynced, syncJournalCreate, syncJournalDelete, syncJournalUpdate } from '../cloudSync.js?v=20261210a4';
+import { MAX_JOURNAL_ITEMS, archiveDroppedJournal, trimJournalToMax } from '../cloudSyncUtils.js?v=20261210a4';
+import { STORAGE_JOURNAL_KEY, TF_SECONDS, fetchBars, resolveSource } from '../dataService.js?v=20261210a4';
+import { classifyAsset } from '../impactEngine.js?v=20261210a4';
+import { STORAGE_JOURNAL_SNAPS_KEY, buildSignalSnapshot, journalStatusBadge, renderExpandedSignalModalHtml, renderTrackedSignalCardHtml } from '../journalCardRenderer.js?v=20261210a4';
+import { calcJournalSummary, calcPositionSizing, evaluateJournalEntry, findOpenDuplicateJournalEntry, isJournalActiveStatus, journalTrackBlockReason, replayJournalEntry, sizingModeOf } from '../tradePlanAndBacktest.js?v=20261210a4';
+import { $, showToast } from '../ui/dom.js?v=20261210a4';
+import { escHtml, fmtPrice } from '../ui/format.js?v=20261210a4';
+import { applyingRemoteState, updateCloudUi } from './cloudBridge.js?v=20261210a4';
+import { loadSymbol } from '../app.js?v=20261210a4';
 
 function loadJournalSnapshots() {
     try {

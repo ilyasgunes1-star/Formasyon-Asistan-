@@ -2,10 +2,10 @@
 // RADAR SESLİ ALARM (WEB AUDIO API) & OTOMATİK TARAMA
 // =====================================================================
 
-import { state } from '../appState.js?v=20261210a3';
-import { radarAlertKey } from '../radarUniverses.js?v=20261210a3';
-import { $, showToast } from '../ui/dom.js?v=20261210a3';
-import { runFavoritesRadar } from '../app.js?v=20261210a3';
+import { state } from '../appState.js?v=20261210a4';
+import { radarAlertKey } from '../radarUniverses.js?v=20261210a4';
+import { $, showToast } from '../ui/dom.js?v=20261210a4';
+import { runFavoritesRadar } from '../app.js?v=20261210a4';
 
 export function playRadarChime() {
     try {
