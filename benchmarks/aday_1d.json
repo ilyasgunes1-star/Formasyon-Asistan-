@@ -1,0 +1,17 @@
+{
+  "label": "Aday 1D: sade skor, 80+ eşik, yalnız LONG",
+  "components": {
+    "candle": false,
+    "bench": false,
+    "liquiditySweep": false,
+    "clvRvol": false,
+    "pocVwap": false,
+    "obv": false,
+    "ema": false,
+    "structure": false,
+    "rs": false
+  },
+  "filters": { "threshold70": true, "volRatio": false, "flexibleShield": false, "sectorBreadth": false },
+  "minScore": 80,
+  "dirs": "long"
+}
