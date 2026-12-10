@@ -116,7 +116,9 @@ import {
     isRadarItemDoubleConfirmed,
     calcRadarMarketPulse,
     filterAndSortRadarResults,
-    buildRadarBatchChatPrompt
+    buildRadarBatchChatPrompt,
+    mtfTfLabel,
+    prepareMtfBars
 } from './radarUniverses.js?v=20261210a2';
 
 import {
@@ -446,11 +448,13 @@ export function runAnalysis() {
 
     // İşlem Yönü
     let dir = null;
+    // C: yönsüz formasyonda yön mum teyidinden alınırsa aynı mum kendini "uyumlu" teyit etmesin
+    let dirFromCandle = false;
     if (pat) {
         if (pat.breakoutDir) dir = pat.breakoutDir;
         else if (pat.bias === 'BOĞA') dir = 'bull';
         else if (pat.bias === 'AYI') dir = 'bear';
-        else if (candle.dir) dir = candle.dir;
+        else if (candle.dir) { dir = candle.dir; dirFromCandle = true; }
     }
 
     const emaStretch = calcEmaStretch({
@@ -559,7 +563,7 @@ export function runAnalysis() {
     const impactMod = impactEnabled ? impactReport.scoreMod : 0;
 
     const patScore = pat ? pat.score : 0;
-    const cdlAlign = evaluateCandleAlignment(candle, dir);
+    const cdlAlign = evaluateCandleAlignment(candle, dir, dirFromCandle);
     const cdlScore = cdlAlign.effectiveScore;
     const cdlMod = cdlAlign.mod;
     const candleConflict = cdlAlign.conflict;
@@ -1181,7 +1185,7 @@ export function updateUI() {
     $('rsiHudZone').className = `px-1.5 py-0.5 rounded text-[10px] bg-card border border-borderc ${a.rsi.zoneCls}`;
 
     // MTF Kartı
-    const upTf = getUpperTf(state.timeframe).toUpperCase();
+    const upTf = mtfTfLabel(state.timeframe, getUpperTf(state.timeframe)).toUpperCase();
     $('mtfCardTitle').textContent = `Üst Zaman Dilimi (${upTf})`;
     if (!$('chkMtf').checked) {
         $('mtfTrendBadge').textContent = 'KAPALI';
@@ -1966,7 +1970,7 @@ export async function loadSymbol(sym, tf) {
             fetchMtfCached(src, clean, upTf, state.workerUrl)
                 .then(mtfBars => {
                     if (seq !== state.loadSeq) return;
-                    state.mtfData = analyzeMtf(mtfBars, bars[bars.length - 1].close, upTf);
+                    state.mtfData = analyzeMtf(prepareMtfBars(mtfBars, t), bars[bars.length - 1].close, mtfTfLabel(t, upTf));
                 })
                 .catch(() => {})
         );
@@ -2185,7 +2189,7 @@ async function onMtfToggle() {
         try {
             const up = getUpperTf(state.timeframe);
             const mb = await fetchMtfCached(resolveSource(state.symbol, state.sourceMode), state.symbol, up, state.workerUrl);
-            state.mtfData = analyzeMtf(mb, state.bars[state.bars.length - 1].close, up);
+            state.mtfData = analyzeMtf(prepareMtfBars(mb, state.timeframe), state.bars[state.bars.length - 1].close, mtfTfLabel(state.timeframe, up));
     } catch (e) { console.warn('[MTFVerisi]', e); }
     }
     runAnalysis();
@@ -3646,7 +3650,7 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                         ]);
                         if (seq !== state.radarSeq) return;
                         if (mtfBarsRes.status === 'fulfilled' && Array.isArray(mtfBarsRes.value) && mtfBarsRes.value.length >= 25) {
-                            mtfDataOverride = analyzeMtf(mtfBarsRes.value, bars[bars.length - 1].close, upTf);
+                            mtfDataOverride = analyzeMtf(prepareMtfBars(mtfBarsRes.value, state.timeframe), bars[bars.length - 1].close, mtfTfLabel(state.timeframe, upTf));
                         }
                         if (newsRes.status === 'fulfilled' && newsRes.value) {
                             newsData = newsRes.value;
