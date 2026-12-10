@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { calcATR, calcSupertrend } from '../js/indicators.js';
-import { buildTradePlan, runMiniBacktest } from '../js/tradePlanAndBacktest.js';
+import { buildTradePlan } from '../js/tradePlanAndBacktest.js';
 import { buildSymbolContext, buildSymbolReport, buildSymbolReportText } from '../js/symbolReport.js';
 import { CONCEPTS } from '../js/glossaryData.js';
 import { DEFAULT_OPTS } from '../js/cloudSyncUtils.js';
@@ -173,20 +173,6 @@ test('buildTradePlan trailingRunner enforces breakeven floor and locks R when Su
     assert.ok(planShort.trailingRunner.lockedR > 0);
 });
 
-test('runMiniBacktest returns numeric runnerNetR and runnerProfitFactor fields', () => {
-    const shortBars = makeTrendThenReversalBars().slice(0, 50);
-    const emptyBt = runMiniBacktest(shortBars, 5, calcATR(shortBars, 14));
-    assert.equal(emptyBt.runnerNetR, 0);
-    assert.equal(emptyBt.runnerProfitFactor, 0);
-
-    const bars = makeTrendThenReversalBars();
-    const bt = runMiniBacktest(bars, 4, calcATR(bars, 14));
-    assert.equal(typeof bt.runnerNetR, 'number');
-    assert.equal(typeof bt.runnerProfitFactor, 'number');
-    assert.ok(Number.isFinite(bt.runnerNetR));
-    assert.ok(Number.isFinite(bt.runnerProfitFactor));
-});
-
 test('symbolReport context/export text, glossary entry, and Firestore DEFAULT_OPTS compatibility', () => {
     assert.ok(CONCEPTS.supertrend_runner, 'supertrend_runner glossary concept must exist');
     assert.ok(CONCEPTS.supertrend_runner.nedir.length > 20);
@@ -215,21 +201,17 @@ test('symbolReport context/export text, glossary entry, and Firestore DEFAULT_OP
         bars,
         analysis: {
             pat,
-            plan,
-            totalScore: 82,
-            backtest: { closed: 6, winRate: 67, profitFactor: 2.1, expectancyR: 0.45, netR: 2.7, runnerNetR: 4.15, runnerProfitFactor: 3.1, maxConsecLoss: 1 }
+            plan
         }
     };
     const ctx = buildSymbolContext(input);
 
     assert.ok(ctx.tradePlan.trailingRunner);
     assert.equal(ctx.tradePlan.trailingRunner.aboveBreakeven, true);
-    assert.equal(ctx.backtest.runnerNetR, 4.15);
-    assert.equal(ctx.backtest.runnerProfitFactor, 3.1);
+    assert.equal('backtest' in ctx, false, 'Mini backtest kaldırıldı');
 
     const prompt = buildSymbolReportText(buildSymbolReport(input));
     assert.match(prompt, /TP1 Sonrası Takip \(Supertrend \(10, 3\)\)/);
-    assert.match(prompt, /TP1 Sonrası Supertrend Takibiyle: Net \+4\.15R \(Kâr Faktörü: 3\.1\)/);
 });
 
 test('calcSupertrend segments split multi-flip trends cleanly without overlap or cross-gap bridges', () => {

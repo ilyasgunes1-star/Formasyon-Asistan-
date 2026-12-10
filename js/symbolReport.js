@@ -252,7 +252,7 @@ export function extractMarketTapeIntuition(bars = [], analysis = null) {
 }
 
 /**
- * Canlı grafik, formasyon, indikatör, mum şeridi sezgiselliği, backtest ve haber durumunu
+ * Canlı grafik, formasyon, indikatör, mum şeridi sezgiselliği, ve haber durumunu
  * temiz, deterministik ve kompakt bir özete dönüştürür.
  */
 export function buildSymbolContext({
@@ -281,8 +281,16 @@ export function buildSymbolContext({
     const candle = a.candle || null;
     const rsi = a.rsi || null;
     const adxLast = a.adx && a.adx.last ? a.adx.last : null;
-    const qm = a.qualMods || {};
-    const bt = a.backtest || null;
+    const pva = a.pocVwapAlign || null;
+    const obv = a.obvData || null;
+    const ms = a.marketStructure || null;
+    const tradeDir = (plan && plan.dir) || a.dir || null;
+    const obvAligned = Boolean(obv && obv.hasVolume && tradeDir && (
+        (tradeDir === 'bull' && obv.bullDiv && !obv.bearDiv) || (tradeDir === 'bear' && obv.bearDiv && !obv.bullDiv)
+    ));
+    const structureEventLabel = ms && ms.event && ms.eventDir
+        ? `${ms.eventDir === 'bull' ? 'Boğa' : 'Ayı'} ${ms.event}`
+        : null;
     const imp = a.impactReport || null;
 
     let patSummary = null;
@@ -294,7 +302,6 @@ export function buildSymbolContext({
             state: pat.breakoutDir
                 ? (pat.isPreliminaryBreakout ? 'Ön Kırılım (Mum Kapanmadı)' : 'Kırılım Onaylı')
                 : 'Sıkışma / Kırılım Bekliyor',
-            score: pat.score ?? null,
             qualityPct: pat.quality ?? null,
             retestConfirmed: Boolean(pat.retestConfirmed),
             strongBreakoutClose: Boolean(pat.isStrongBreakoutClose),
@@ -344,26 +351,6 @@ export function buildSymbolContext({
         };
     }
 
-    let backtestSummary = null;
-    if (bt && bt.closed > 0) {
-        const patStat = pat && pat.conceptKey && bt.byPattern ? bt.byPattern[pat.conceptKey] : null;
-        backtestSummary = {
-            closedTrades: bt.closed,
-            winRatePct: bt.winRate,
-            profitFactor: bt.profitFactor,
-            expectancyR: bt.expectancyR,
-            netR: bt.netR,
-            runnerNetR: Number.isFinite(bt.runnerNetR) ? bt.runnerNetR : null,
-            runnerProfitFactor: Number.isFinite(bt.runnerProfitFactor) ? bt.runnerProfitFactor : null,
-            maxConsecLoss: bt.maxConsecLoss,
-            activePatternStat: patStat ? {
-                closed: patStat.closed,
-                winRatePct: patStat.winRate,
-                netR: patStat.netR
-            } : null
-        };
-    }
-
     const headlines = imp && Array.isArray(imp.headlines)
         ? imp.headlines.slice(0, 5).map(h => ({
             title: h.title || '',
@@ -386,49 +373,6 @@ export function buildSymbolContext({
 
     const marketTapeIntuition = extractMarketTapeIntuition(bars, a);
 
-    const fc = a.forecast && a.forecast.ready ? a.forecast : null;
-    let forecastSummary = null;
-    if (fc) {
-        const hBest = fc.horizons[fc.bestHorizon] || fc.horizons[10];
-        const h10 = fc.horizons[10] || hBest;
-        forecastSummary = {
-            confidenceGrade: fc.confidenceGrade,
-            confidenceLabel: fc.confidenceLabel,
-            bestHorizon: fc.bestHorizon,
-            consensus: `${fc.agreeCount}/${fc.totalModels} (%${fc.consensusPct})`,
-            marketMemory: fc.memory ? `${fc.memory.label} (H≈${fc.memory.hurstApprox})` : null,
-            upperTfBias: fc.upperTf ? fc.upperTf.label : null,
-            squeezeExpansion: Boolean(fc.squeezeExpansion),
-            invalidationPrice: fmtNum(fc.invalidationPrice),
-            walkForwardAccuracyPct: fc.calibration ? fc.calibration.dirAccuracyPct : null,
-            corridorHitPct: fc.calibration ? fc.calibration.corridorHitPct : null,
-            analogCount: fc.analogs ? fc.analogs.count : 0,
-            analogSimilarityPct: fc.analogs ? fc.analogs.avgSimilarity : 0,
-            seasonalityNote: fc.seasonality && fc.seasonality.active ? fc.seasonality.label : null,
-            horizon10: h10 ? {
-                direction: h10.directionLabel,
-                upPct: h10.upPct,
-                downPct: h10.downPct,
-                bearPrice: fmtNum(h10.bearPrice),
-                medianPrice: fmtNum(h10.medianPrice),
-                bullPrice: fmtNum(h10.bullPrice),
-                asymmetryRatio: h10.asymmetryRatio,
-                planOutcome: h10.planOutcome || null
-            } : null,
-            horizonBest: hBest ? {
-                horizon: hBest.horizon,
-                direction: hBest.directionLabel,
-                upPct: hBest.upPct,
-                downPct: hBest.downPct,
-                bearPrice: fmtNum(hBest.bearPrice),
-                medianPrice: fmtNum(hBest.medianPrice),
-                bullPrice: fmtNum(hBest.bullPrice),
-                asymmetryRatio: hBest.asymmetryRatio,
-                planOutcome: hBest.planOutcome || null
-            } : null
-        };
-    }
-
     return {
         symbol: String(symbol || '').toUpperCase(),
         symbolName: symbolInfo && symbolInfo.name ? symbolInfo.name : null,
@@ -441,27 +385,10 @@ export function buildSymbolContext({
         lastPrice: fmtNum(lastClose),
         lastBarChangePct: barChangePct,
         liveUnclosedBar: Boolean(a.liveLastBar),
-        scores: {
-            total: a.totalScore ?? 0,
-            rawBeforeCaps: a.rawScore ?? a.totalScore ?? 0,
-            capped: Boolean(a.scoreCapped),
-            capReasons: Array.isArray(a.capReasons) ? a.capReasons : [],
-            capCodes: Array.isArray(a.capCodes) ? a.capCodes : [],
-            pattern: a.patScore ?? 0,
-            candle: a.cdlScore ?? 0,
-            candleMod: a.cdlMod ?? 0,
-            candleConflict: Boolean(a.candleConflict),
-            rsi: a.rsiScore ?? 0,
-            mtfMod: a.mtfMod ?? 0,
-            benchMod: a.benchMod ?? 0,
-            qualityMod: qm.totalMod ?? 0,
-            impactMod: a.impactMod ?? 0
-        },
         pattern: patSummary,
         candle: candle && candle.found ? {
             name: candle.name || '',
-            dir: candle.dir || 'neutral',
-            conflictWithPattern: Boolean(a.candleConflict)
+            dir: candle.dir || 'neutral'
         } : null,
         tradePlan: planSummary,
         indicators: {
@@ -471,15 +398,14 @@ export function buildSymbolContext({
             adxValue: adxLast && Number.isFinite(adxLast.adx) ? Number(adxLast.adx.toFixed(1)) : null,
             adxRegime: adxLast ? adxLast.regime : null,
             squeezeOn: Boolean(a.squeeze && (a.squeeze.isSqueeze ?? a.squeeze.isSqueezed)),
-            pocWallBlocked: Boolean(qm.pocWallBlocked),
-            vwapAligned: Boolean(qm.vwapAligned),
-            obvAligned: Boolean(qm.obvAligned),
+            pocWallBlocked: Boolean(pva && pva.pocWallBlocked),
+            vwapAligned: Boolean(pva && pva.vwapAligned),
+            obvAligned,
             trendStage: a.trendVcp ? a.trendVcp.stage : null,
-            vcpConfirmed: Boolean(qm.vcpConfirmed),
-            marketStructureEvent: qm.structureEventLabel || null,
+            vcpConfirmed: Boolean(a.trendVcp && a.trendVcp.isVcp),
+            marketStructureEvent: structureEventLabel,
             relativeStrengthLabel: a.relStrength && a.relStrength.label ? a.relStrength.label : null
         },
-        forecast: forecastSummary,
         marketTapeIntuition,
         upperTimeframe: mtfData ? {
             tf: mtfData.upperTf || mtfData.tf || null,
@@ -492,7 +418,6 @@ export function buildSymbolContext({
             trend: benchData.trend || null,
             chg20Pct: Number.isFinite(benchData.chg20) ? Number(benchData.chg20.toFixed(2)) : null
         } : null,
-        backtest: backtestSummary,
         externalImpact: imp ? {
             netScore: imp.netScore ?? 0,
             summary: imp.summaryTr || '',
@@ -695,7 +620,6 @@ export function buildSymbolReport({
     mtfData = null,
     benchData = null,
     impactFeed = null,
-    patternReportCard = null,
     positionSizing = null,
     sizingConfig = null,
     optionsPlan = null,
@@ -721,7 +645,6 @@ export function buildSymbolReport({
         optionsPlan: summarizeOptionsPlan(optionsPlan),
         usRegime: summarizeRegime(usRegime, flexibleMacroShield),
         sector: summarizeSector(sector),
-        patternReportCard: patternReportCard || null,
         recentBars: summarizeRecentBars(bars, 30)
     };
 }
@@ -742,7 +665,6 @@ export function buildSymbolReportText(report) {
     const lines = [];
     const signPct = v => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v}%` : '-');
     const valOrDash = v => (v !== null && v !== undefined && v !== '' ? String(v) : '-');
-    const signR = v => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v}R` : '-');
 
     lines.push(SYMBOL_REPORT_INSTRUCTION);
     lines.push('');
@@ -756,14 +678,6 @@ export function buildSymbolReportText(report) {
     lines.push(`• Son Fiyat: ${valOrDash(c.lastPrice)}${c.currency ? ` ${c.currency}` : ''} (Son mum: ${signPct(c.lastBarChangePct)}) | Ölçek: ${c.scaleMode === 'lin' ? 'Lineer' : 'Logaritmik'} | Kaynak: ${valOrDash(c.source)}`);
     lines.push(`• Son Mum Durumu: ${c.liveUnclosedBar ? 'Henüz kapanmamış canlı mum' : 'Kapanmış mum'}`);
 
-    if (c.scores) {
-        const sc = c.scores;
-        const reasonStr = Array.isArray(sc.capReasons) && sc.capReasons.length ? `: ${sc.capReasons.join(', ')}` : '';
-        const capTxt = sc.capped ? ` (Ham puan ${sc.rawBeforeCaps}, kural tavanı uygulandı${reasonStr})` : '';
-        lines.push(`• Birleşik Güven Skoru: ${sc.total} / 100${capTxt}`);
-        lines.push(`  - Formasyon ${sc.pattern}/35 | Mum & Hacim ${sc.candle}/35 (Etki: ${sc.candleMod}) | RSI ${sc.rsi}/30 | Üst Z.D. ${sc.mtfMod} | Endeks ${sc.benchMod} | Kalite ${sc.qualityMod} | Dış Etki ${sc.impactMod}`);
-    }
-
     lines.push('');
     lines.push('--- FORMASYON & MUM TEYİDİ ---');
     if (c.pattern) {
@@ -774,7 +688,7 @@ export function buildSymbolReportText(report) {
         lines.push('• Aktif temiz formasyon tespit edilmedi.');
     }
     lines.push(c.candle
-        ? `• Mum Teyidi: ${c.candle.name} (${c.candle.conflictWithPattern ? 'Formasyonla ZIT yönde' : 'Uyumlu'})`
+        ? `• Mum Teyidi: ${c.candle.name}`
         : '• Mum Teyidi: Yok');
     if (c.swingPivots && c.swingPivots.count > 0) {
         const pv = c.swingPivots.pivots.slice(-8).map(x => `${x.type === 'H' ? 'Tepe' : 'Dip'} ${x.price} (${x.barsAgo} bar önce)`);
@@ -855,47 +769,7 @@ export function buildSymbolReportText(report) {
         if (mt.roundNumberNote) lines.push(`• Psikolojik Seviye Notu: ${mt.roundNumberNote}`);
     }
 
-    if (c.forecast) {
-        const fc = c.forecast;
-        const hb = fc.horizonBest || fc.horizon10;
-        lines.push('');
-        lines.push('--- TAHMİN & OLASILIK MOTORU ---');
-        lines.push(`• Güven Derecesi: ${fc.confidenceGrade} (${fc.confidenceLabel}) | Model Uzlaşısı: ${fc.consensus} | En Verimli Vade: ${fc.bestHorizon} mum`);
-        if (hb) {
-            lines.push(`• ${hb.horizon || 10} Mum Projeksiyonu: ${hb.direction} (Yükseliş %${hb.upPct} / Düşüş %${hb.downPct} | Asimetri ${hb.asymmetryRatio}x)`);
-            lines.push(`• Fiyat Koridoru: Alt ${valOrDash(hb.bearPrice)} | Orta ${valOrDash(hb.medianPrice)} | Üst ${valOrDash(hb.bullPrice)}`);
-            if (hb.planOutcome) {
-                const po = hb.planOutcome;
-                lines.push(`• Hedef vs Stop Temas Olasılığı: Önce TP1 %${po.tp1Pct} | Önce Stop %${po.slPct} | Arada %${po.neitherPct}${po.needsTrigger ? ` (bekleyen tetik: dolmadan iptal %${po.notFilledPct})` : ''}`);
-            }
-        }
-        if (fc.invalidationPrice !== null && fc.invalidationPrice !== undefined) lines.push(`• Tahmin İptal Eşiği: ${fc.invalidationPrice}`);
-        lines.push(`• Geçmiş Yön İsabeti (hızlı 3 alt model, tarih tekerrürü hariç) %${valOrDash(fc.walkForwardAccuracyPct)} | Koridor Başarısı %${valOrDash(fc.corridorHitPct)} | Benzer Dönem: ${fc.analogCount}`);
-        if (fc.seasonalityNote) lines.push(`• Mevsimsellik: ${fc.seasonalityNote}`);
-    }
-
     lines.push('');
-    lines.push('--- GEÇMİŞ TEST (BU SEMBOL) ---');
-    if (c.backtest) {
-        const bt = c.backtest;
-        lines.push(`• Kapanan İşlem: ${bt.closedTrades} | İsabet: %${bt.winRatePct} | Kâr Faktörü: ${bt.profitFactor} | Ort. Beklenti: ${signR(bt.expectancyR)} | Net: ${signR(bt.netR)} | Üst üste en çok kayıp: ${valOrDash(bt.maxConsecLoss)}`);
-        if (Number.isFinite(bt.runnerNetR)) {
-            const rPf = Number.isFinite(bt.runnerProfitFactor) ? (bt.runnerProfitFactor >= 9.9 ? '∞' : bt.runnerProfitFactor) : '-';
-            lines.push(`• TP1 Sonrası Supertrend Takibiyle: Net ${signR(bt.runnerNetR)} (Kâr Faktörü: ${rPf})`);
-        }
-        if (bt.activePatternStat) {
-            const ps = bt.activePatternStat;
-            lines.push(`• Bu Formasyonda: ${ps.closed} işlem, %${ps.winRatePct} isabet, Net ${signR(ps.netR)}`);
-        }
-    } else {
-        lines.push('• Bu sembolde yeterli kapanmış geçmiş işlem yok.');
-    }
-    if (c.patternReportCard) {
-        const rc = c.patternReportCard;
-        const ms = rc.marketStats || {};
-        lines.push(`• Formasyon Karnesi (${valOrDash(rc.pattern)} · ${valOrDash(rc.direction)} · ${valOrDash(rc.timeframe)}): Not ${valOrDash(rc.grade)} (${valOrDash(rc.gradeLabel)}) | ${valOrDash(rc.testedSymbolCount)} sembolde ${valOrDash(ms.trades)} işlem, %${valOrDash(ms.winRatePct)} isabet, PF ${valOrDash(ms.profitFactor)}, Net ${signR(ms.netR)}`);
-    }
-
     if (c.optionsPlan) {
         const op = c.optionsPlan;
         lines.push('');

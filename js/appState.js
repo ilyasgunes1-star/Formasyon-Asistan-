@@ -6,22 +6,18 @@
 
 import { STORAGE_WORKER_KEY, DEFAULT_WORKER_URL, STORAGE_SCALE_KEY } from './dataService.js?v=20261210a6';
 import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from './strategyConfig.js?v=20261210a6';
-import { loadPatternReportStore } from './patternReportCard.js?v=20261210a6';
 
 export const state = {
     symbol: 'NVDA',
     symbolInfo: null,
     timeframe: '1d',
-    forecastHorizon: 10,
     radarPreset: 'ready',
     radarDirFilter: DEFAULT_LONG_ONLY ? 'bull' : 'all',
-    radarSortBy: 'smart',
+    radarSortBy: 'quality',
     portfolioProfile: DEFAULT_PORTFOLIO_PROFILE,
     hybridExit4h: false,
     flexibleMacroShield: null,
     sourceMode: 'yahoo',
-    patternReportStore: loadPatternReportStore(),
-    activePatternReportCard: null,
     activeSource: 'Worker / Yahoo',
     scaleMode: localStorage.getItem(STORAGE_SCALE_KEY) || 'log',
     mode: 'auto',
@@ -70,12 +66,7 @@ export const state = {
     radarAutoTimer: null,
     radarAlertedKeys: new Set(),
     radarBarsCache: new Map(),
-    radarViewMode: 'live',
-    batchBtEntries: [],
-    batchBtBenchTimelines: {},
-    batchBtVixTimeline: [],
     radarRegimeInfo: null,
-    portfolioBtCfg: { exitMode: 'runner', maxConcurrent: 5, maxPerSector: 2, riskPct: 0.85, initialCapital: 10000, regimeGate: 'flexible', vixMax: 0, dirFilter: 'bull', minQuality: 0, minVolRatio: 1.2 },
     riskEquity: 1000,
     riskPct: 1,
     riskSizingMode: 'budget',

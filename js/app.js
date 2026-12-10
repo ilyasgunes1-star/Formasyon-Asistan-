@@ -56,13 +56,7 @@ import {
 import {
     evaluateCandidate,
     detectAutoPattern,
-    detectCandleConfirm,
-    evaluateCandleAlignment,
-    calcSignalQualityModifiers,
-    calcEmaStretch,
-    calcRsiScoreAndConflict,
-    applySignalSafetyCaps,
-    applyForecastSafetyCap
+    detectCandleConfirm
 } from './patternEngine.js?v=20261210a6';
 
 import { analyzeRSI } from './rsiEngine.js?v=20261210a6';
@@ -71,9 +65,6 @@ import {
     analyzeMtf,
     analyzeBenchmark,
     buildTradePlan,
-    runMiniBacktest,
-    aggregateBatchBacktest,
-    calcBacktestFeedback,
     calcAdaptiveRiskSuggestion,
     isJournalActiveStatus
 } from './tradePlanAndBacktest.js?v=20261210a6';
@@ -83,8 +74,7 @@ import {
     createChartManager
 } from './chartManager.js?v=20261210a6';
 
-import { buildForecastReport } from './forecastEngine.js?v=20261210a6';
-import { EARNINGS_GAP_RISK_TRADING_DAYS, EARNINGS_SCORE_CAP, isEarningsGapRisk, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261210a6';
+import { EARNINGS_GAP_RISK_TRADING_DAYS, isEarningsGapRisk, isEarningsOptionsBlock } from './earningsPolicy.js?v=20261210a6';
 import { evaluateSignalBars } from './signalPipeline.js?v=20261210a6';
 
 import { GLOSSARY_CATS, CONCEPTS } from './glossaryData.js?v=20261210a6';
@@ -93,7 +83,6 @@ import {
     signInWithGoogle,
     signOutCloud,
     isCloudSynced,
-    schedulePatternReportSync,
     scheduleDrawingsSync,
     syncJournalDelete,
     syncJournalDeleteMany,
@@ -103,31 +92,22 @@ import {
 
 
 import {
-    RADAR_READY_MIN_SCORE,
-    isRadarVerifyCandidate,
-    selectRadarVerifyCandidates,
-    summarizeRadarReady,
+    isRadarItemReady,
+    isRadarItemActionable,
     getRadarUniverse,
     getRadarUniversesByCategory,
     getRadarUniverseSymbols,
     getRadarScanThrottle,
-    isRadarItemDoubleConfirmed,
     calcRadarMarketPulse,
+    DEFAULT_RADAR_SORT,
+    RADAR_SORT_OPTIONS,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt,
     mtfTfLabel,
     prepareMtfBars
 } from './radarUniverses.js?v=20261210a6';
 
-import {
-    getUniverseRegimeBenchmark,
-    buildVixTimelineWithEma20,
-    buildBenchmarkRegimeTimeline,
-    evaluateCurrentBenchmarkRegime,
-    simulatePortfolioWalkForward,
-    buildPortfolioSvgChart,
-    formatPortfolioReportMarkdown
-} from './portfolioBacktest.js?v=20261210a6';
+import { getUniverseRegimeBenchmark, evaluateCurrentBenchmarkRegime } from './marketRegime.js?v=20261210a6';
 import { buildOptionsContractPlan } from './optionsPlanner.js?v=20261210a6';
 import {
     getStockSectorBadgeInfo,
@@ -148,11 +128,6 @@ import {
 } from './selfAuditAgent.js?v=20261210a6';
 
 import { createDrawingOverlay } from './chartDrawings.js?v=20261210a6';
-import {
-    savePatternReportStore,
-    ingestBatchBacktestIntoStore,
-    lookupPatternReportCard
-} from './patternReportCard.js?v=20261210a6';
 
 import { state } from './appState.js?v=20261210a6';
 import { fmtPrice, fmtVol, fmtDate, escHtml, safeExternalUrl, fmtTimeAgo } from './ui/format.js?v=20261210a6';
@@ -188,15 +163,9 @@ import {
     saveLocalSupertrendOpt
 } from './features/toolbarOptions.js?v=20261210a6';
 import {
-    buildPatternReportTooltip,
-    closePatternReportModal,
-    openPatternReportModal
-} from './features/patternReportModal.js?v=20261210a6';
-import {
     applyCloudAuditToApp,
     applyCloudDrawingsToApp,
     applyCloudJournalToApp,
-    applyCloudPatternReportToApp,
     applyCloudSettingsToApp,
     applyingRemoteState,
     collectCurrentSettings,
@@ -392,9 +361,7 @@ function getChartOptions() {
         showMtfWalls: $('chkMtfWalls').checked,
         showEma: $('chkEma').checked,
         showSupertrend: $('chkSupertrend') ? $('chkSupertrend').checked : true,
-        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : false,
-        showForecast: $('chkForecastCone') ? $('chkForecastCone').checked : true,
-        forecastHorizon: state.forecastHorizon || 10
+        showPocVwap: $('chkPocVwap') ? $('chkPocVwap').checked : false
     };
 }
 
@@ -446,45 +413,29 @@ export function runAnalysis() {
 
     // İşlem Yönü
     let dir = null;
-    // C: yönsüz formasyonda yön mum teyidinden alınırsa aynı mum kendini "uyumlu" teyit etmesin
-    let dirFromCandle = false;
     if (pat) {
         if (pat.breakoutDir) dir = pat.breakoutDir;
         else if (pat.bias === 'BOĞA') dir = 'bull';
         else if (pat.bias === 'AYI') dir = 'bear';
-        else if (candle.dir) { dir = candle.dir; dirFromCandle = true; }
+        else if (candle.dir) dir = candle.dir;
     }
 
-    const emaStretch = calcEmaStretch({
-        lastClose: bars[n - 1].close,
-        e50: ema50[n - 1],
-        e200: ema200[n - 1],
-        lastAtr,
-        dir
-    });
-
-    // RSI Puanlama (%30), Tazelik, Momentum Kırılımı & Çelişki Tespiti
-    const { rsiScore, conflict } = calcRsiScoreAndConflict(rsi, dir, emaStretch);
-
-    // MTF Katsayısı (-18 / +12)
-    let mtfMod = 0;
+    // Üst Zaman Dilimi uyumu: 1 = uyumlu, -1 = ters, 0 = nötr/kapalı (risk ölçekleme için)
+    let mtfAlign = 0;
     if ($('chkMtf').checked && state.mtfData && dir) {
         if ((dir === 'bull' && state.mtfData.trend === 'BOĞA') || (dir === 'bear' && state.mtfData.trend === 'AYI')) {
-            mtfMod = 12;
+            mtfAlign = 1;
         } else if ((dir === 'bull' && state.mtfData.trend === 'AYI') || (dir === 'bear' && state.mtfData.trend === 'BOĞA')) {
-            mtfMod = -18;
+            mtfAlign = -1;
         }
     }
 
-    // Lider Endeks Rüzgarı Katsayısı (-10 / +5)
-    let benchMod = 0;
+    // Lider Endeks Rüzgarı durumu (bilgi amaçlı)
     let benchStatus = 'neutral';
     if ($('chkBench').checked && state.benchData && !state.benchData.isSelf && !state.benchData.exempt && dir) {
         if ((dir === 'bull' && state.benchData.trend === 'BOĞA') || (dir === 'bear' && state.benchData.trend === 'AYI')) {
-            benchMod = 5;
             benchStatus = 'tailwind';
         } else if ((dir === 'bull' && state.benchData.trend === 'AYI') || (dir === 'bear' && state.benchData.trend === 'BOĞA')) {
-            benchMod = -10;
             benchStatus = 'headwind';
         }
     }
@@ -504,8 +455,6 @@ export function runAnalysis() {
         hybridExitMode: state.timeframe === '4h' && state.hybridExit4h
     });
 
-    const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
-    const btFeedback = calcBacktestFeedback(backtest, pat ? pat.conceptKey : null);
     const pocVwapAlign = (plan && volProfile.hasVolume)
         ? analyzePocVwapAlignment({
             dir,
@@ -526,21 +475,6 @@ export function runAnalysis() {
 
     const chopProfile = calcMarketChopProfile(bars);
 
-    const qualMods = calcSignalQualityModifiers({
-        pat,
-        dir,
-        adxLast: adx.last,
-        pocVwapAlign,
-        obvData,
-        btFeedback,
-        trendVcp,
-        marketStructure,
-        relStrength,
-        emaStretch,
-        chopProfile,
-        postBreakoutCandleWarning: Boolean(candle && candle.postBreakoutWarning)
-    });
-
     const impactReport = buildImpactReport({
         symbol: state.symbol,
         source: resolveSource(state.symbol, state.sourceMode),
@@ -549,7 +483,7 @@ export function runAnalysis() {
         bars,
         benchData: (state.benchData && !state.benchData.exempt) ? state.benchData : null,
         benchBars: (state.benchData && !state.benchData.exempt) ? state.benchBars : null,
-        benchAlreadyScored: Boolean(benchMod !== 0),
+        benchAlreadyScored: false,
         macroMap: state.impactFeed.macroMap,
         fearGreed: state.impactFeed.fearGreed,
         fundingRate: state.impactFeed.fundingRate,
@@ -557,106 +491,18 @@ export function runAnalysis() {
         journal: state.journal,
         isCsv: state.activeSource === 'CSV'
     });
-    const impactEnabled = !$('chkImpact') || $('chkImpact').checked;
-    const impactMod = impactEnabled ? impactReport.scoreMod : 0;
-
-    const patScore = pat ? pat.score : 0;
-    const cdlAlign = evaluateCandleAlignment(candle, dir, dirFromCandle);
-    const cdlScore = cdlAlign.effectiveScore;
-    const cdlMod = cdlAlign.mod;
-    const candleConflict = cdlAlign.conflict;
-    const rawScore = pat
-        ? Math.max(0, Math.min(100, patScore + cdlScore + cdlMod + rsiScore + mtfMod + benchMod + qualMods.totalMod + impactMod))
-        : 0;
-
     const isPreliminary = Boolean(pat && pat.isPreliminaryBreakout);
-    const baseCap = applySignalSafetyCaps({
-        rawScore,
-        pat,
-        plan,
-        qualMods,
-        cdlAlign,
-        candle,
-        earningsDaysAway: (impactReport && Number.isFinite(impactReport.earningsDaysAway))
-            ? impactReport.earningsDaysAway
-            : null
-    });
-
-    const forecast = buildForecastReport({
-        bars,
-        timeframe: state.timeframe,
-        ema50,
-        ema200,
-        atrArr,
-        lastAtr,
-        rsi,
-        adx,
-        squeeze,
-        volProfile,
-        mtfData: state.mtfData,
-        marketStructure,
-        relStrength,
-        pat,
-        candle,
-        plan,
-        totalScore: baseCap.totalScore,
-        btFeedback,
-        impactReport,
-        benchStatus
-    });
-
-    const fcCap = applyForecastSafetyCap({
-        totalScore: baseCap.totalScore,
-        rawScore,
-        scoreCapped: baseCap.scoreCapped,
-        capReasons: baseCap.capReasons,
-        capCodes: baseCap.capCodes,
-        dir,
-        forecast,
-        timeframe: state.timeframe
-    });
-    const totalScore = fcCap.totalScore;
-    const scoreCapped = fcCap.scoreCapped;
-    const capReasons = fcCap.capReasons;
-    const capCodes = fcCap.capCodes || [];
-    const forecastConflict = fcCap.forecastConflict;
-    const mcStopRiskHigh = fcCap.mcStopRiskHigh;
-
-    const fcH = (forecast && forecast.ready && forecast.horizons)
-        ? (forecast.horizons[forecast.bestHorizon] || forecast.horizons[10] || null)
-        : null;
-    const fcDir = fcH ? fcH.direction : null;
-    const fcGrade = forecast && forecast.ready ? forecast.confidenceGrade : null;
-    const doubleConfirmed = Boolean(
-        totalScore >= RADAR_READY_MIN_SCORE
-        && dir
-        && fcDir === dir
-        && (fcGrade === 'A' || fcGrade === 'B')
-        && !forecastConflict
-        && !mcStopRiskHigh
-    );
     const adaptiveRisk = calcAdaptiveRiskSuggestion({
         baseRiskPct: state.riskPct,
         lastClose: bars.length ? bars[bars.length - 1].close : null,
         lastAtr,
-        totalScore,
-        mtfMod,
-        doubleConfirmed
+        mtfMod: mtfAlign
     });
 
     state.analysis = {
         pat,
         candle,
-        candleConflict,
-        cdlMod,
-        rawScore,
-        scoreCapped,
-        capReasons,
-        capCodes,
-        forecastConflict,
-        mcStopRiskHigh,
         chopProfile,
-        emaStretch,
         rsi,
         adx,
         volProfile,
@@ -665,30 +511,18 @@ export function runAnalysis() {
         trendVcp,
         marketStructure,
         relStrength,
-        btFeedback,
-        qualMods,
         impactReport,
-        impactMod,
-        forecast,
         ema50,
         ema200,
         supertrend,
         lastAtr,
         squeeze,
         liveLastBar,
-        patScore,
-        cdlScore,
-        rsiScore,
-        mtfMod,
-        benchMod,
+        mtfAlign,
         benchStatus,
-        totalScore,
-        doubleConfirmed,
         adaptiveRisk,
-        conflict,
         isPreliminary,
         plan,
-        backtest,
         rsiByTime: rsi.rsiByTime
     };
 
@@ -747,165 +581,12 @@ function getPriceStatusBadgeClasses(tone) {
     }
 }
 
-export function renderForecastCard() {
-    if (!$('forecastCard')) return;
-    const fc = state.analysis && state.analysis.forecast;
-
-    // Aktif vade butonlarını vurgula
-    document.querySelectorAll('#forecastHorizonSwitcher .fc-h-btn').forEach(btn => {
-        const hVal = Number(btn.dataset.fcH);
-        const active = hVal === (state.forecastHorizon || 10);
-        const isBest = fc && fc.ready && fc.bestHorizon === hVal;
-        btn.className = `fc-h-btn px-2 py-0.5 rounded-md transition ${
-            active ? 'bg-cyan-500/25 text-cyan-200 font-bold' : 'text-slate-400 hover:text-white'
-        }`;
-        btn.textContent = isBest ? `${hVal}m ★` : `${hVal}m`;
-        btn.title = isBest ? 'Bu sembolde en verimli tahmin vadesi' : `${hVal} mum ileri projeksiyon`;
-    });
-
-    if (!fc || !fc.ready) {
-        $('forecastGradeBadge').textContent = '--';
-        $('forecastDirLabel').textContent = (fc && fc.reason) || 'Veri bekleniyor...';
-        $('forecastProbText').textContent = '--';
-        $('forecastUpBar').style.width = '50%';
-        $('forecastBearPrice').textContent = '-';
-        $('forecastMedPrice').textContent = '-';
-        $('forecastBullPrice').textContent = '-';
-        $('forecastBearPct').textContent = '-';
-        $('forecastMedPct').textContent = '-';
-        $('forecastBullPct').textContent = '-';
-        $('forecastPlanBox').classList.add('hidden');
-        $('forecastInvalidBox').textContent = 'Yeterli mum verisi yüklendiğinde iptal eşiği hesaplanır.';
-        $('forecastMetaBadges').innerHTML = '';
-        $('forecastModelVotes').innerHTML = '';
-        $('forecastCalibSummary').textContent = '';
-        return;
-    }
-
-    const h = state.forecastHorizon || fc.bestHorizon || 10;
-    const fh = fc.horizons[h] || fc.horizons[10];
-
-    // Güven Derecesi Rozeti (A / B / C / D)
-    const gEl = $('forecastGradeBadge');
-    gEl.textContent = `Güven ${fc.confidenceGrade}`;
-    gEl.title = `${fc.confidenceLabel} (Uzlaşı: ${fc.agreeCount}/${fc.totalModels})`;
-    gEl.className = `text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
-        fc.confidenceGrade === 'A'
-            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-            : fc.confidenceGrade === 'B'
-            ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
-            : fc.confidenceGrade === 'C'
-            ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-            : 'bg-card text-slate-400 border-borderc'
-    }`;
-
-    // Yön ve Olasılık Çubuğu
-    const dirEl = $('forecastDirLabel');
-    dirEl.textContent = `${h} Mum: ${fh.directionLabel}`;
-    dirEl.className = `font-semibold ${
-        fh.direction === 'bull' ? 'text-emerald-300' : fh.direction === 'bear' ? 'text-rose-300' : 'text-slate-300'
-    }`;
-    $('forecastProbText').textContent = fh.direction === 'bull'
-        ? `↗ %${fh.upPct} Yükseliş`
-        : fh.direction === 'bear'
-        ? `↘ %${fh.downPct} Düşüş`
-        : `↔ %${fh.upPct} / %${fh.downPct}`;
-    $('forecastUpBar').style.width = `${fh.upPct}%`;
-    $('forecastUpPctLbl').textContent = `Yükseliş: %${fh.upPct}`;
-    $('forecastDownPctLbl').textContent = `Düşüş: %${fh.downPct}`;
-    const asymTxt = fh.asymmetryRatio >= 1.25
-        ? `Yukarı ${fh.asymmetryRatio}x`
-        : fh.asymmetryRatio <= 0.80
-        ? `Aşağı ${(1 / Math.max(fh.asymmetryRatio, 0.1)).toFixed(2)}x`
-        : `Dengeli (${fh.asymmetryRatio}x)`;
-    $('forecastAsymLbl').textContent = `Asimetri: ${asymTxt}`;
-
-    // 3 Fiyat Koridoru
-    const fmtPct = v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
-    $('forecastBearPrice').textContent = fmtPrice(fh.bearPrice);
-    $('forecastBearPct').textContent = fmtPct(fh.bearPct);
-    $('forecastMedPrice').textContent = fmtPrice(fh.medianPrice);
-    $('forecastMedPct').textContent = fmtPct(fh.medianPct);
-    $('forecastBullPrice').textContent = fmtPrice(fh.bullPrice);
-    $('forecastBullPct').textContent = fmtPct(fh.bullPct);
-
-    // TP1 vs Stop Temas Olasılığı + Tahmini Süre
-    const planBox = $('forecastPlanBox');
-    if (fh.planOutcome) {
-        const po = fh.planOutcome;
-        planBox.classList.remove('hidden');
-        $('forecastEtaLbl').textContent = po.medianBarsToTp1 ? `Ort. TP1: ~${po.medianBarsToTp1} mum` : '';
-        $('forecastPlanProbRow').innerHTML = `
-            <span class="text-emerald-400 font-bold">TP1 Önce: %${po.tp1Pct}</span>
-            <span class="text-rose-400 font-bold">Stop Önce: %${po.slPct}</span>
-            <span class="text-slate-400">Arada: %${po.neitherPct}</span>${po.needsTrigger ? `
-            <span class="text-slate-500" title="Bekleyen tetik: senaryo önce girişe temas etmeli; temas etmeden stop bölgesine inen senaryolarda emir hiç dolmaz">Tetik dolmadan iptal: %${po.notFilledPct}</span>` : ''}
-        `;
-    } else {
-        planBox.classList.add('hidden');
-    }
-
-    // Tahmin İptal Eşiği
-    const invEl = $('forecastInvalidBox');
-    if (Number.isFinite(fc.invalidationPrice)) {
-        invEl.innerHTML = `<span class="text-amber-300 font-semibold">⚡ İptal Eşiği (${fmtPrice(fc.invalidationPrice)}):</span> ${escHtml(fc.invalidationText)}`;
-    } else {
-        invEl.textContent = fc.invalidationText;
-    }
-
-    // Meta Rozetler (Piyasa Hafızası, Üst Vade, Tarih Tekerrürü, Sıkışma, Mevsimsellik)
-    const badges = [];
-    if (fc.memory) {
-        const memCls = fc.memory.regime === 'TREND'
-            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-            : fc.memory.regime === 'MEAN_REV'
-            ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-            : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border ${memCls}">${escHtml(fc.memory.label)}</span>`);
-    }
-    if (fc.upperTf && fc.upperTf.ready) {
-        const utCls = fh.upperTfStatus === 'aligned'
-            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-            : fh.upperTfStatus === 'conflict'
-            ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-            : 'bg-card text-slate-300 border-borderc';
-        const utPrefix = fh.upperTfStatus === 'aligned' ? '✓ ' : fh.upperTfStatus === 'conflict' ? '⚠ Çatışma: ' : '';
-        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border ${utCls}">${utPrefix}${escHtml(fc.upperTf.label)}</span>`);
-    }
-    if (fh.analogSample >= 3) {
-        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-purple-500/15 text-purple-200 border-purple-500/35">Benzerlik: ${fh.analogSample} dönem (%${fh.analogUpPct} ↑)</span>`);
-    }
-    if (fc.squeezeExpansion) {
-        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-amber-500/15 text-amber-300 border-amber-500/35">⚡ Sıkışma Patlama Genişlemesi</span>`);
-    }
-    if (fc.seasonality && fc.seasonality.active) {
-        badges.push(`<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-cyan-500/15 text-cyan-200 border-cyan-500/35">${escHtml(fc.seasonality.label)}</span>`);
-    }
-    $('forecastMetaBadges').innerHTML = badges.join('');
-
-    // 4 Alt Modelin Uzlaşı Oyları
-    $('forecastModelVotes').innerHTML = (fc.modelVotes || []).map(mv => {
-        const dirTxt = !mv.active ? 'Veri Az' : mv.score > 0.08 ? '↗ Yükseliş' : mv.score < -0.08 ? '↘ Düşüş' : '↔ Nötr';
-        const clr = !mv.active ? 'text-slate-500' : mv.score > 0.08 ? 'text-emerald-300' : mv.score < -0.08 ? 'text-rose-300' : 'text-slate-400';
-        const wPct = Math.round((mv.weight || 0) * 100);
-        return `<div class="bg-card/60 border border-borderc/80 rounded-lg px-2 py-1 flex items-center justify-between gap-1">
-            <span class="text-slate-300 truncate">${escHtml(mv.label)} <span class="text-slate-500 font-mono">(%${wPct})</span></span>
-            <span class="font-mono font-bold ${clr} shrink-0">${dirTxt}</span>
-        </div>`;
-    }).join('');
-
-    // Sıfır Sızıntılı Doğruluk Karnesi Özeti
-    $('forecastCalibSummary').textContent = fc.calibration ? fc.calibration.summary : '';
-}
-
 function renderImpactCard() {
     const a = state.analysis;
     const rep = a && a.impactReport;
     if (!rep || !$('impactCard')) return;
 
     const loading = Boolean(state.impactFeed && state.impactFeed.loading);
-    const impactEnabled = !$('chkImpact') || $('chkImpact').checked;
-
     $('impactAssetClassText').textContent = rep.asset.labelTr;
     const vEl = $('impactVerdictText');
     vEl.textContent = loading && !rep.factors.length ? 'YÜKLENİYOR' : rep.verdictLabel;
@@ -923,8 +604,7 @@ function renderImpactCard() {
         'text-white'
     }`;
 
-    const perspSuffix = impactEnabled ? '' : ' · Skor kapalı';
-    $('impactPerspectiveText').textContent = `${rep.dirPerspectiveTr}${perspSuffix}`;
+    $('impactPerspectiveText').textContent = rep.dirPerspectiveTr;
 
     const barEl = $('impactBarFill');
     const magPct = Math.min(50, (Math.abs(rep.netScore) / 10) * 50);
@@ -1286,41 +966,8 @@ export function updateUI() {
             : 'Lider endeks verisi çekiliyor...';
     }
 
-    // Potansiyel Etki & Tahmin Kartları
+    // Potansiyel Etki Kartı
     renderImpactCard();
-    renderForecastCard();
-
-    // Birleşik Güven Skoru
-    $('totalScoreVal').textContent = a.totalScore;
-    $('scorePatVal').textContent = `${a.patScore}/35`;
-    if (a.candleConflict) {
-        $('scoreCdlVal').textContent = `${a.cdlMod}/35 (Ters)`;
-        $('scoreCdlVal').className = 'text-rose-400 font-bold';
-    } else {
-        $('scoreCdlVal').textContent = `${a.cdlScore}/35`;
-        $('scoreCdlVal').className = 'text-slate-200';
-    }
-    $('scoreRsiVal').textContent = `${a.rsiScore}/30`;
-    $('scoreMtfVal').textContent = a.mtfMod > 0 ? `+${a.mtfMod}` : `${a.mtfMod}`;
-    $('scoreMtfVal').className = a.mtfMod > 0 ? 'text-emerald-400' : a.mtfMod < 0 ? 'text-rose-400' : 'text-slate-400';
-    $('scoreBenchVal').textContent = a.benchMod > 0 ? `+${a.benchMod}` : `${a.benchMod}`;
-    $('scoreBenchVal').className = a.benchMod > 0 ? 'text-emerald-400' : a.benchMod < 0 ? 'text-rose-400' : 'text-slate-400';
-    const qMod = a.qualMods ? a.qualMods.totalMod : 0;
-    if ($('scoreQualityVal')) {
-        $('scoreQualityVal').textContent = qMod > 0 ? `+${qMod}` : `${qMod}`;
-        $('scoreQualityVal').className = qMod > 0 ? 'text-emerald-400' : qMod < 0 ? 'text-rose-400' : 'text-slate-400';
-    }
-    const iMod = Number(a.impactMod) || 0;
-    if ($('scoreImpactVal')) {
-        $('scoreImpactVal').textContent = (!$('chkImpact') || $('chkImpact').checked)
-            ? (iMod > 0 ? `+${iMod}` : `${iMod}`)
-            : '0 (Kapalı)';
-        $('scoreImpactVal').className = iMod > 0 ? 'text-emerald-400' : iMod < 0 ? 'text-rose-400' : 'text-slate-400';
-    }
-    $('totalScoreBar').style.width = `${a.totalScore}%`;
-    $('totalScoreBar').className = `h-full rounded-full transition-all duration-300 ${
-        a.totalScore >= 75 ? 'bg-emerald-400' : a.totalScore >= 50 ? 'bg-amber-400' : 'bg-rose-400'
-    }`;
 
     // Kalkan Rozetleri
     const badges = [];
@@ -1332,26 +979,14 @@ export function updateUI() {
     if (a.pat && a.pat.isStrongBreakoutClose) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">🔥 Güçlü Kapanış (${Math.round(a.pat.clv * 100)}% • ${a.pat.rvol}x)</span>`);
     }
-    if (a.qualMods && a.qualMods.regimeAligned && a.adx && Number.isFinite(a.adx.last.adx)) {
+    if (a.adx && a.adx.last && a.adx.last.regime === 'TREND' && Number.isFinite(a.adx.last.adx)) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ADX Trend (${a.adx.last.adx.toFixed(0)})</span>`);
     }
     if (a.squeeze && a.squeeze.isSqueeze) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">⚡ Squeeze (%${a.squeeze.pct})</span>`);
     if (a.benchStatus === 'tailwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">✓ ${escHtml(bd.symbol)} Uyumlu</span>`);
     if (a.benchStatus === 'headwind' && bd) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${escHtml(bd.symbol)} Ters Rüzgar</span>`);
-    if (a.qualMods && a.qualMods.chopShieldTriggered) {
-        const ch = a.chopProfile || {};
-        const chInfo = ch.isMeanReverting
-            ? `Testere Kalkanı (VR ${ch.vr})`
-            : `Yatay Kalkan (Verim ${Number.isFinite(ch.er) ? Math.round(ch.er * 100) + '%' : '-'})`;
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Yatay / geri dönüşlü piyasa tespit edildi — güçlü kurumsal hacim olmadan 70+ sinyale izin verilmez">🛡 ${chInfo}</span>`);
-    } else if (a.qualMods && a.qualMods.isChoppyMarket && a.adx && Number.isFinite(a.adx.last.adx)) {
+    if (a.adx && a.adx.last && a.adx.last.regime !== 'TREND' && a.adx.last.regime !== 'GELİŞEN' && Number.isFinite(a.adx.last.adx)) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Yatay Testere (ADX ${a.adx.last.adx.toFixed(0)})</span>`);
-    }
-    if (a.qualMods && a.qualMods.btStatus === 'strong' && a.qualMods.btLabel) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/40">${escHtml(a.qualMods.btLabel)}</span>`);
-    }
-    if (a.qualMods && a.qualMods.btStatus === 'weak' && a.qualMods.btLabel) {
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">${escHtml(a.qualMods.btLabel)}</span>`);
     }
     if (a.impactReport && Array.isArray(a.impactReport.shields)) {
         a.impactReport.shields.forEach(sh => {
@@ -1372,10 +1007,10 @@ export function updateUI() {
                 : 'bg-slate-500/15 text-slate-300 border-slate-500/35';
         badges.push(`<span data-active-sector-shield="1" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${secCls}" data-tip-title="${escHtml(secInfo.fullBadge)}" data-tip="${escHtml(secInfo.tip)}">${escHtml(secInfo.fullBadge)}</span>`);
     }
-    if (a.qualMods && a.qualMods.rsLeader && a.relStrength) {
+    if (a.relStrength && a.relStrength.status === 'LEADER') {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">🏆 Piyasa Lideri (RS ${a.relStrength.rsChg20Pct >= 0 ? '+' : ''}${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
     }
-    if (a.qualMods && a.qualMods.rsLaggard && a.relStrength) {
+    if (a.relStrength && a.relStrength.status === 'LAGGARD') {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Piyasadan Zayıf (RS ${a.relStrength.rsChg20Pct.toFixed(1)}%)</span>`);
     }
     if (a.rsi && a.rsi.momentumShift) {
@@ -1386,23 +1021,12 @@ export function updateUI() {
     if (a.candle && a.candle.postBreakoutWarning) {
         badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Son Mum Ters Dönüş (${escHtml(a.candle.postBreakoutWarning.name)})${a.candle.postBreakoutWarning.preliminary ? ' — mum kapanmadı' : ''}</span>`);
     }
-    if (a.candleConflict) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Ters Mum Çelişkisi (-10)</span>');
-    if (a.mcStopRiskHigh) {
-        const mcCapped = Array.isArray(a.capCodes) && a.capCodes.includes('MC_HIGH_STOP_RISK');
-        const mcTitle = mcCapped ? 'puan 66 ile sınırlandı' : 'haftalık grafikte puan sınırlanmaz, yalnızca uyarıdır';
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40" title="500 senaryolu olasılık simülasyonunda önce Stop olma riski TP1 olasılığından en az 15 puan yüksek — ${mcTitle}">⚠ Yüksek Stop Riski (Sim.)</span>`);
-    }
-    if (a.qualMods && a.qualMods.ema50Against && !(a.pat && a.pat.chartShape && a.pat.chartShape.kind === 'reversal')) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Fiyat EMA50 ana trendinin ters tarafında — 70+ güçlü sinyal sınırlandı">⚠ EMA50 Ters Taraf</span>');
     if (a.pat && a.pat.failedBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Sahte Kırılım (İçeri Döndü)</span>');
     if (a.pat && a.pat.isWeakCloseTrap) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Fitilli Tuzak Kapanış</span>');
     if (a.pat && a.pat.isWeakBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ Cılız Kırılım</span>');
     if (a.pat && a.pat.isExhaustionBreakout) badges.push('<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">⚠ Tükeniş Kırılımı (Retest Bekle)</span>');
     if (a.plan && a.plan.liveLowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="Güncel fiyattan kalan risk/ödül">⚠ Kalan R:R 1:${a.plan.liveRr1.toFixed(2)}</span>`);
     if (a.plan && a.plan.lowRR) badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40">⚠ ${a.plan.lowRr1 ? 'İlk Hedef R:R Düşük' : 'Düşük R:R (<1.5)'}</span>`);
-    if (a.scoreCapped) {
-        const capHint = a.capReasons && a.capReasons.length ? `: ${escHtml(a.capReasons[0])}` : '';
-        badges.push(`<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40" title="${escHtml((a.capReasons || []).join(' • '))}">🔒 Güvenlik Tavanı (${a.rawScore}→${a.totalScore}${capHint})</span>`);
-    }
     $('shieldBadgesRow').innerHTML = badges.join('');
 
     const vBadge = $('verdictBadge');
@@ -1414,41 +1038,32 @@ export function updateUI() {
         vBox.textContent = state.mode === 'manual'
             ? 'Grafik üzerinde 4 nokta (U1, U2, L1, L2) seçerek manuel formasyonunuzu teyit edin.'
             : 'Sıkı gövde ihlali, gerçek daralma ve temas dağılımı kurallarını geçen temiz bir formasyon bulunamadı. Pivot hassasiyetini değiştirebilir veya Manuel 4 Nokta kullanabilirsiniz.';
-    } else if (a.totalScore >= 75) {
-        vBadge.textContent = 'YÜKSEK GÜVEN';
-        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
-        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-500/35 text-xs text-emerald-200 leading-snug';
-        vBox.textContent = `✓ Katmanlar uyumlu (${a.pat.name} + ${a.candle.name} + RSI/MTF). İşlem planındaki Kırılan Çizgi+ATR SL ve sabit TP1/TP2 seviyeleri değerlendirilebilir.`;
-    } else if (a.totalScore >= 50) {
-        const waitingBreakout = Boolean(a.pat && a.pat.breakoutIdx === null);
-        vBadge.textContent = a.isPreliminary ? 'ÖN SİNYAL (BEKLE)' : waitingBreakout ? 'İZLEME (KIRILIM BEKLİYOR)' : 'ORTA GÜVEN / EK ONAY';
+    } else if (a.isPreliminary) {
+        vBadge.textContent = 'ÖN SİNYAL (BEKLE)';
         vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300';
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-amber-500/10 border-amber-500/35 text-xs text-amber-200 leading-snug';
-        vBox.textContent = a.isPreliminary
-            ? '⏳ Kırılım henüz kapanmamış canlı mumda oluştu. Sahte kırılım riskine karşı mum kapanışını bekleyin.'
-            : waitingBreakout
-            ? '👀 Formasyon hazır ancak henüz teyitli kırılım gerçekleşmedi. Kırılım kapanışı gelmeden erken giriş yapmayın.'
-            : a.candle && a.candle.postBreakoutWarning
-            ? `⚠ Kırılım sonrası son mumda ters dönüş uyarısı (${a.candle.postBreakoutWarning.name}) oluştu; temkinli olun.`
-            : a.candleConflict
-            ? '⚠ Son mum formasyon yönünün tersine işaret veriyor; ek onay ve temiz kapanış bekleyin.'
-            : (a.capReasons && a.capReasons.length)
-            ? `⚠ Güvenlik süzgeci devrede (${a.capReasons.join(' • ')}). Ek teyit veya daha temiz giriş bekleyin.`
-            : 'Formasyon geçerli ancak kırılım hacmi, R:R oranı, MTF veya Endeks Rüzgarı katmanlarından biri tam onay vermiyor.';
+        vBox.textContent = '⏳ Kırılım henüz kapanmamış canlı mumda oluştu. Sahte kırılım riskine karşı mum kapanışını bekleyin.';
+    } else if (a.pat.breakoutIdx === null || a.pat.breakoutIdx === undefined || !a.pat.breakoutDir) {
+        vBadge.textContent = 'İZLEME (KIRILIM BEKLİYOR)';
+        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/40 text-sky-300';
+        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-sky-500/10 border-sky-500/35 text-xs text-sky-200 leading-snug';
+        vBox.textContent = '👀 Formasyon hazır ancak henüz teyitli kırılım gerçekleşmedi. Kırılım kapanışı gelmeden erken giriş yapmayın.';
+    } else if (a.plan && isRadarItemActionable({ pat: a.pat, plan: a.plan })) {
+        vBadge.textContent = 'ONAYLI KIRILIM';
+        vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
+        vBox.className = 'mt-2 p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-500/35 text-xs text-emerald-200 leading-snug';
+        vBox.textContent = a.candle && a.candle.postBreakoutWarning
+            ? `✓ Kırılım onaylı (${a.pat.name}); ancak son mumda ters dönüş uyarısı (${a.candle.postBreakoutWarning.name}) var — temkinli olun.`
+            : `✓ Kapanışla onaylanmış kırılım (${a.pat.name}). İşlem planındaki SL ve TP1/TP2 seviyelerini kendi kurallarınızla değerlendirin.`;
     } else {
-        vBadge.textContent = 'ZAYIF / ÇELİŞKİLİ';
+        vBadge.textContent = 'KIRILIM VAR / PLAN GEÇERSİZ';
         vBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/40 text-rose-300';
         vBox.className = 'mt-2 p-2.5 rounded-xl border bg-rose-500/10 border-rose-500/35 text-xs text-rose-200 leading-snug';
-        vBox.textContent = a.candleConflict
-            ? '⚠ Mum teyidi formasyon yönüyle ters düşüyor; tuzak riski yüksek.'
-            : a.conflict
-            ? '⚠ Fiyat yönü ile RSI uyumsuzluğu çelişiyor; sahte kırılım riski yüksek.'
-            : 'Üst zaman dilimi veya endeks rüzgarı ters yönde / teyit zayıf. İşlemden kaçının.';
+        vBox.textContent = '⚠ Kırılım gerçekleşti ancak geçerli bir işlem planı yok (giriş kaçmış veya R:R yetersiz). Yeni kurulum bekleyin.';
     }
 
     // 1. Fiyat Formasyonu Kartı
     const patHelp = $('activePatternHelpBtn');
-    const histGradeBtn = $('patternHistGradeBtn');
     if (a.pat) {
         $('patternStatusBadge').textContent = a.pat.breakoutDir ? 'Kırılım Var' : 'Sıkışma';
         $('patternStatusBadge').className = `text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
@@ -1460,29 +1075,6 @@ export function updateUI() {
         patHelp.dataset.concept = a.pat.conceptKey;
         patHelp.classList.remove('hidden');
         $('patternBiasBadge').textContent = a.pat.bias;
-
-        const patDir = a.pat.breakoutDir || (a.plan ? a.plan.dir : null) || (a.pat.bias && String(a.pat.bias).toUpperCase().includes('AYI') ? 'bear' : 'bull');
-        const activePrc = lookupPatternReportCard(state.patternReportStore, {
-            symbol: state.symbol,
-            tf: state.timeframe,
-            patternName: a.pat.name,
-            conceptKey: a.pat.conceptKey,
-            dir: patDir
-        });
-        state.activePatternReportCard = activePrc;
-        if (histGradeBtn) {
-            const gm = activePrc.gradeMeta;
-            const icon = activePrc.grade === 'A' ? '🏅'
-                : activePrc.grade === 'B' ? '🔷'
-                : activePrc.grade === 'C' ? '🟡'
-                : activePrc.grade === 'D' ? '🔴'
-                : activePrc.grade === 'LOW_DATA' ? '⏳'
-                : '📊';
-            histGradeBtn.textContent = `${icon} ${gm.badgeText}`;
-            histGradeBtn.className = `text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border transition cursor-pointer ${gm.pillCls}`;
-            histGradeBtn.title = buildPatternReportTooltip(activePrc);
-            histGradeBtn.classList.remove('hidden');
-        }
 
         $('patternMetricsLine').textContent = `Kalite: %${a.pat.quality} • Örtüşme: %${a.pat.overlapPct} • Temas: Üst ${a.pat.upperTouch} / Alt ${a.pat.lowerTouch} • İhlal: G${a.pat.bodyBreach}/F${a.pat.wickBreach} • Hacim Daralması: %${a.pat.volContractPct}`;
         const clvTxt = a.pat.breakoutDir && Number.isFinite(a.pat.clv)
@@ -1499,8 +1091,6 @@ export function updateUI() {
         $('patResPrice').textContent = fmtPrice(dispRes);
         $('patSupPrice').textContent = fmtPrice(dispSup);
     } else {
-        state.activePatternReportCard = null;
-        if (histGradeBtn) histGradeBtn.classList.add('hidden');
         $('patternStatusBadge').textContent = 'Pas Geç';
         $('patternStatusBadge').className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-card text-slate-400 border border-borderc';
         $('patternNameText').textContent = state.mode === 'manual' ? '4 Nokta Seçimi Bekleniyor' : 'Temiz Formasyon Yok';
@@ -1687,133 +1277,6 @@ export function updateUI() {
     if (trackBtn) trackBtn.disabled = !a.plan;
     updateRiskSizingUI();
 
-    // 5. Mini Backtest Karnesi
-    const bt = a.backtest;
-    const btAdapt = $('btAdaptiveNotice');
-    if (btAdapt) {
-        const bf = a.btFeedback;
-        if (bf && bf.status !== 'neutral' && bf.label) {
-            btAdapt.textContent = `${bf.label} (${bf.closed} kapalı işlem • Net ${bf.netR >= 0 ? '+' : ''}${bf.netR.toFixed(2)}R • Skor etkisi: ${bf.mod > 0 ? '+' : ''}${bf.mod})`;
-            btAdapt.className = `mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug ${
-                bf.status === 'strong'
-                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                    : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
-            }`;
-            btAdapt.classList.remove('hidden');
-        } else if (bt && bt.total > 0 && bt.sampleWarning) {
-            btAdapt.textContent = `⚠ Az örneklem (${bt.closed} kapalı işlem < 20) — istatistik güvenilir değil; daha sağlam ölçüm için Toplu Geçmiş Testi'ni kullanın.`;
-            btAdapt.className = 'mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug bg-amber-500/10 border-amber-500/35 text-amber-200';
-            btAdapt.classList.remove('hidden');
-        } else {
-            btAdapt.classList.add('hidden');
-        }
-    }
-    if (bt && bt.total > 0) {
-        $('btWinRateBadge').textContent = bt.closed > 0 ? `İsabet: %${bt.winRate}` : 'Açık İşlem';
-        $('btWinRateBadge').className = `font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border ${
-            bt.winRate >= 55 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
-            bt.winRate >= 40 ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' :
-            'bg-rose-500/15 text-rose-300 border-rose-500/35'
-        }`;
-        $('btTotalVal').textContent = `${bt.total} (${bt.closed} kapalı)`;
-        $('btSplitVal').textContent = bt.timeout > 0
-            ? `${bt.tp2} / ${bt.tp1} / ${bt.sl} / ${bt.timeout}ZA`
-            : `${bt.tp2} / ${bt.tp1} / ${bt.sl}`;
-        $('btNetRVal').textContent = `${bt.netR >= 0 ? '+' : ''}${bt.netR.toFixed(2)}R`;
-        $('btNetRVal').className = `font-bold text-xs block mt-0.5 ${
-            bt.netR > 0 ? 'text-emerald-400' : bt.netR < 0 ? 'text-rose-400' : 'text-slate-300'
-        }`;
-        if ($('btPfVal')) {
-            const pf = Number(bt.profitFactor || 0);
-            $('btPfVal').textContent = bt.closed > 0 ? (pf >= 9.9 ? '∞' : pf.toFixed(2)) : '-';
-            $('btPfVal').className = `font-bold text-xs block mt-0.5 ${
-                pf >= 1.5 ? 'text-emerald-400' : pf >= 1.0 ? 'text-amber-300' : bt.closed > 0 ? 'text-rose-400' : 'text-slate-400'
-            }`;
-        }
-        if ($('btExpVal')) {
-            const exp = Number(bt.expectancyR || 0);
-            $('btExpVal').textContent = bt.closed > 0 ? `${exp >= 0 ? '+' : ''}${exp.toFixed(2)}R` : '-';
-            $('btExpVal').className = `font-bold text-xs block mt-0.5 ${
-                exp > 0 ? 'text-emerald-400' : exp < 0 ? 'text-rose-400' : 'text-slate-300'
-            }`;
-        }
-        if ($('btDdVal')) {
-            const dd = Number(bt.maxDrawdownR || 0);
-            const st = Number(bt.maxConsecLoss || 0);
-            $('btDdVal').textContent = bt.closed > 0 ? `-${dd.toFixed(1)}R (${st} SL)` : '-';
-            $('btDdVal').className = `font-bold text-xs block mt-0.5 ${
-                dd <= 2.0 ? 'text-slate-200' : dd <= 4.0 ? 'text-amber-300' : 'text-rose-400'
-            }`;
-        }
-        const btRunnerEl = $('btRunnerLine');
-        if (btRunnerEl) {
-            if (bt.closed > 0 && Number.isFinite(bt.runnerNetR)) {
-                const fixedR = Number(bt.netR || 0);
-                const runR = Number(bt.runnerNetR || 0);
-                const diffR = Number((runR - fixedR).toFixed(2));
-                const rPf = Number(bt.runnerProfitFactor || 0);
-                const rPfTxt = rPf >= 9.9 ? '∞' : rPf.toFixed(2);
-                btRunnerEl.className = `mb-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono leading-snug flex items-center justify-between gap-2 flex-wrap ${
-                    runR >= fixedR
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                        : 'bg-appbg/80 border-borderc text-slate-300'
-                }`;
-                btRunnerEl.innerHTML = `
-                    <span class="inline-flex items-center gap-1">
-                        <span>🚀 TP1 Sonrası Supertrend:</span>
-                        <b class="${runR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${runR >= 0 ? '+' : ''}${runR.toFixed(2)}R</b>
-                        <span class="opacity-80">(KF ${rPfTxt})</span>
-                    </span>
-                    <span class="inline-flex items-center gap-1">
-                        <span class="${diffR > 0 ? 'text-emerald-300 font-bold' : diffR < 0 ? 'text-amber-300' : 'text-slate-400'}">Sabit TP2'ye fark: ${diffR >= 0 ? '+' : ''}${diffR.toFixed(2)}R</span>
-                        <button type="button" data-concept="supertrend_runner" class="help-dot help-dot-xs" aria-label="Supertrend takip açıklaması">?</button>
-                    </span>`;
-                btRunnerEl.classList.remove('hidden');
-            } else {
-                btRunnerEl.classList.add('hidden');
-            }
-        }
-        $('btWinBar').style.width = `${bt.winRate}%`;
-        $('btWinBar').className = `h-full rounded-full transition-all duration-300 ${
-            bt.winRate >= 55 ? 'bg-emerald-400' : bt.winRate >= 40 ? 'bg-amber-400' : 'bg-rose-400'
-        }`;
-
-        $('btTradesList').innerHTML = bt.trades.map(tr => {
-            const outCls = tr.outcome === 'TP2' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' :
-                tr.outcome === 'TP1' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' :
-                tr.outcome === 'SL' ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' :
-                tr.outcome === 'TIMEOUT' ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' :
-                'bg-card text-slate-300 border-borderc';
-            const outTxt = tr.outcome === 'TP2' ? 'TP2 ✓' : tr.outcome === 'TP1' ? 'TP1 ✓' : tr.outcome === 'SL' ? 'SL ✕' : tr.outcome === 'TIMEOUT' ? 'SÜRE ⏱' : 'AÇIK';
-            return `
-            <div class="px-2.5 py-1.5 rounded-xl bg-appbg/80 border border-borderc/70 flex items-center justify-between gap-2 font-mono">
-                <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-bold ${tr.dir === 'bull' ? 'text-emerald-400' : 'text-rose-400'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
-                        <span class="text-slate-200 font-sans font-semibold truncate">${escHtml(tr.name)}</span>
-                    </div>
-                    <span class="text-[10px] text-slate-500">${fmtDate(tr.time, intraday)}</span>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="text-[10px] font-bold ${tr.rVal > 0 ? 'text-emerald-400' : tr.rVal < 0 ? 'text-rose-400' : 'text-slate-400'}">${tr.rVal > 0 ? '+' : ''}${tr.rVal.toFixed(2)}R</span>
-                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${outCls}">${outTxt}</span>
-                </div>
-            </div>`;
-        }).join('');
-    } else {
-        $('btWinRateBadge').textContent = 'Sinyal Yok';
-        $('btWinRateBadge').className = 'font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-card text-slate-400 border border-borderc';
-        $('btTotalVal').textContent = '0';
-        $('btSplitVal').textContent = '0 / 0 / 0';
-        $('btNetRVal').textContent = '0.00R';
-        $('btNetRVal').className = 'text-slate-400 font-bold text-xs block mt-0.5';
-        if ($('btPfVal')) { $('btPfVal').textContent = '-'; $('btPfVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
-        if ($('btExpVal')) { $('btExpVal').textContent = '-'; $('btExpVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
-        if ($('btDdVal')) { $('btDdVal').textContent = '-'; $('btDdVal').className = 'text-slate-400 font-bold text-xs block mt-0.5'; }
-        if ($('btRunnerLine')) $('btRunnerLine').classList.add('hidden');
-        $('btWinBar').style.width = '0%';
-        $('btTradesList').innerHTML = `<div class="text-slate-400 text-center py-2.5 bg-appbg/60 rounded-xl border border-borderc/60">Son ${state.bars.length} barda sıkı filtreleri geçen geçmiş kırılım bulunamadı.</div>`;
-    }
     renderOptionsPlannerCard();
     renderSymbolReportCard();
 }
@@ -2225,21 +1688,18 @@ async function onBenchToggle() {
 // =====================================================================
 // FAVORİLER SİNYAL RADARI (ÇOKLU SEMBOL TARAYICI)
 // =====================================================================
-function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = null) {
-    // Skor hesabı saf sinyal hattındadır (js/signalPipeline.js); burada yalnızca arayüz ayarları okunur.
+function evaluateRadarBars(sym, bars, sourceLabel, extraCtx = null) {
+    // Sinyal hesabı saf sinyal hattındadır (js/signalPipeline.js); burada yalnızca arayüz ayarları okunur.
     const core = evaluateSignalBars(bars, {
         timeframe: state.timeframe,
         pivotN: state.pivotN,
         scaleMode: state.scaleMode,
         rsiPeriod: state.rsiPeriod,
         strictTouches: Boolean($('chkStrictTouches') && $('chkStrictTouches').checked),
-        useMtf: Boolean($('chkMtf') && $('chkMtf').checked),
         useMtfWalls: Boolean($('chkMtfWalls') && $('chkMtfWalls').checked),
-        useBench: Boolean($('chkBench') && $('chkBench').checked),
         hybridExit4h: state.hybridExit4h,
         nowSec: Math.floor(Date.now() / 1000),
         symbol: sym,
-        benchCtx,
         extraCtx
     });
     const result = {
@@ -2254,13 +1714,10 @@ function evaluateRadarBars(sym, bars, sourceLabel, benchCtx = null, extraCtx = n
         bars,
         tf: state.timeframe,
         dir: result.dir,
-        totalScore: result.totalScore,
-        actionable: result.actionable,
-        doubleConfirmed: isRadarItemDoubleConfirmed(result),
+        actionable: isRadarItemReady(result),
         breakoutAge: result.breakoutAge,
         squeeze: result.squeeze,
         plan: result.plan,
-        forecast: result.forecastEta ? { etaBars: result.forecastEta } : null,
         earningsDaysAway: result.earningsDaysAway,
         tripleRegime: state.usTripleRegime
     });
@@ -2277,10 +1734,6 @@ export function updateRadarUniverseTabsUI() {
         const count = getRadarUniverseSymbols(u.id, state.favorites).length;
         $('radarUniverseDesc').textContent = `${u.description} (${count} sembol)`;
     }
-    const isLive = state.radarViewMode === 'live';
-    if ($('radarSmartControls')) $('radarSmartControls').classList.toggle('hidden', !isLive);
-    if ($('copyRadarTopBtn')) $('copyRadarTopBtn').classList.toggle('hidden', !isLive);
-    if (!isLive && $('radarMarketPulseBar')) $('radarMarketPulseBar').classList.add('hidden');
 
     const catWrap = $('radarCategoryTabs');
     if (catWrap) {
@@ -2345,724 +1798,44 @@ function stopRadarScan(silent = false) {
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = '🔍 Tara';
     }
-    if ($('runBatchBacktestBtn')) {
-        $('runBatchBacktestBtn').disabled = false;
-        $('runBatchBacktestBtn').textContent = '📊 Toplu Geçmiş Testi';
-    }
     if ($('stopRadarScanBtn')) {
         $('stopRadarScanBtn').classList.add('hidden');
     }
     if (wasScanning && !silent) {
-        if (state.radarViewMode === 'batch_bt') {
-            const agg = aggregateBatchBacktest(state.batchBtEntries);
-            const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
-            if ($('radarProgressText')) {
-                $('radarProgressText').textContent = `Durduruldu (${agg.symbolsTested} sembol • ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt})`;
-            }
-            renderBatchBacktestReport();
-        } else {
-            const strongCount = state.radarResults.filter(x => !x.error && x.totalScore >= RADAR_READY_MIN_SCORE).length;
-            if ($('radarProgressText')) {
-                $('radarProgressText').textContent = `Durduruldu (${state.radarResults.length} tarandı • ${strongCount} fırsat ${RADAR_READY_MIN_SCORE}+)`;
-            }
-            renderRadarResults();
+        const readyCount = state.radarResults.filter(isRadarItemReady).length;
+        if ($('radarProgressText')) {
+            $('radarProgressText').textContent = `Durduruldu (${state.radarResults.length} tarandı • ${readyCount} onaylı kırılım)`;
         }
+        renderRadarResults();
     }
 }
 
-export function renderBatchBacktestReport() {
-    const box = $('radarResultsContainer');
-    if (!box) return;
-    const u = getRadarUniverse(state.radarUniverse);
-    const agg = aggregateBatchBacktest(state.batchBtEntries);
-    const errEntries = state.batchBtEntries.filter(x => x && x.error);
-    const totalSyms = getRadarUniverseSymbols(u.id, state.favorites).length;
+// 2. aşama doğrulamada (gerçek MTF + bilanço) en fazla kaç onaylı kırılım yeniden değerlendirilir
+const RADAR_VERIFY_MAX = 40;
 
-    const statusBadge = state.radarScanning
-        ? '<span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[10px] font-bold">⏳ Test Sürüyor</span>'
-        : '<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">✓ Karne Hazır</span>';
-
-    const headerHtml = `
-        <div class="px-3.5 py-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold text-white text-xs">📊 ${escHtml(u.label)} — Toplu Geçmiş Başarı Karnesi</span>
-                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(state.timeframe.toUpperCase())}</span>
-                ${statusBadge}
-                <span class="text-[11px] text-slate-400 font-mono">${agg.symbolsTested}/${totalSyms} sembol${errEntries.length ? ` • ${errEntries.length} hata` : ''}</span>
-            </div>
-            <button type="button" data-radar-mode="live" class="px-2.5 py-1 rounded-lg bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 font-bold text-[11px] transition">
-                📡 Canlı Sinyallere Dön
-            </button>
-        </div>`;
-
-    if (agg.closed === 0) {
-        let bodyMsg = '';
-        if (state.radarScanning) {
-            bodyMsg = `<div class="text-center py-8 text-purple-200">${escHtml(u.label)} geçmişi taranıyor... İlk kapanmış işlemler hesaplandığında karne burada canlı olarak güncellenecek.</div>`;
-        } else if (errEntries.length > 0 && agg.symbolsTested === 0) {
-            bodyMsg = `<div class="text-center py-8 text-rose-300">Veri alınamadığı için geçmiş testi yapılamadı.<br><span class="text-[11px] text-slate-400">${escHtml(errEntries[0].error)}</span></div>`;
-        } else {
-            bodyMsg = `<div class="text-center py-8 text-slate-400">${escHtml(u.label)} (${escHtml(state.timeframe.toUpperCase())}) içinde test edilen sembollerde kapanmış geçmiş formasyon işlemi bulunamadı.</div>`;
-        }
-        box.innerHTML = headerHtml + bodyMsg;
-        return;
-    }
-
-    const wrCls = agg.winRate >= 55 ? 'text-emerald-300' : agg.winRate >= 45 ? 'text-sky-300' : 'text-rose-300';
-    const pfStr = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
-    const pfCls = agg.profitFactor >= 1.5 ? 'text-emerald-300' : agg.profitFactor >= 1.15 ? 'text-sky-300' : agg.profitFactor >= 1.0 ? 'text-amber-300' : 'text-rose-300';
-    const netCls = agg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-    const expCls = agg.expectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-    const fmtSignedR = v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`;
-
-    const kpiHtml = `
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
-                <div class="text-[10px] text-slate-400">Kapanan İşlem</div>
-                <div class="text-base font-mono font-extrabold text-white mt-0.5 tabular-nums">${agg.closed}</div>
-                <div class="text-[10px] text-slate-500 mt-0.5">${agg.symbolsWithTrades} sembol • ${agg.open} açık</div>
-            </div>
-            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
-                <div class="text-[10px] text-slate-400">Genel İsabet</div>
-                <div class="text-base font-mono font-extrabold ${wrCls} mt-0.5 tabular-nums">%${agg.winRate}</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 font-mono">TP2:${agg.tp2} • TP1:${agg.tp1} • SL:${agg.sl}${agg.timeout ? ` • ZA:${agg.timeout}` : ''}</div>${agg.sampleWarning ? '<div class="text-[10px] text-amber-300 mt-0.5">⚠ Az örneklem (&lt;20)</div>' : ''}
-            </div>
-            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
-                <div class="text-[10px] text-slate-400">Kâr Faktörü (PF)</div>
-                <div class="text-base font-mono font-extrabold ${pfCls} mt-0.5 tabular-nums">${pfStr}</div>
-                <div class="text-[10px] text-slate-500 mt-0.5">${agg.profitFactor >= 1.5 ? 'Güçlü avantaj' : agg.profitFactor >= 1.15 ? 'Pozitif avantaj' : agg.profitFactor >= 1.0 ? 'Başabaş üstü' : 'Zayıf verim'}</div>
-            </div>
-            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc">
-                <div class="text-[10px] text-slate-400">Toplam Net Getiri</div>
-                <div class="text-base font-mono font-extrabold ${netCls} mt-0.5 tabular-nums">${agg.netR >= 0 ? '+' : ''}${agg.netR.toFixed(1)}R</div>
-                <div class="text-[10px] ${expCls} mt-0.5 font-mono">İşlem başı: ${fmtSignedR(agg.expectancyR)}</div>
-            </div>
-            <div class="p-2.5 rounded-xl bg-appbg/85 border border-borderc col-span-2 sm:col-span-1">
-                <div class="text-[10px] text-slate-400">En Zorlu Seri</div>
-                <div class="text-base font-mono font-extrabold text-amber-300 mt-0.5 tabular-nums">${agg.maxConsecLoss} kayıp</div>
-                <div class="text-[10px] text-rose-300/90 mt-0.5 font-mono">Maks. düşüş: -${agg.maxDrawdownR.toFixed(1)}R</div>
-            </div>
-        </div>`;
-
-    // 🚀 TP1 Sonrası Supertrend (10, 3) Kâr Takibi ile Sabit TP2 Çıkışı Karşılaştırması
-    let runnerHtml = '';
-    if (Number.isFinite(agg.runnerNetR)) {
-        const runDiff = Number((agg.runnerNetR - agg.netR).toFixed(2));
-        const runBetter = runDiff >= 0;
-        const runPfStr = agg.runnerProfitFactor >= 9.99 ? '9.99+' : Number(agg.runnerProfitFactor || 0).toFixed(2);
-        const runNetCls = agg.runnerNetR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-        const diffCls = runBetter ? 'text-emerald-300' : 'text-amber-300';
-        runnerHtml = `
-        <div class="px-3 py-2 rounded-xl ${runBetter ? 'bg-emerald-500/8 border-emerald-500/30' : 'bg-amber-500/8 border-amber-500/30'} border flex flex-wrap items-center justify-between gap-2" title="TP1'de pozisyonun %20'si kapatılır; kalan %80 sabit TP2 yerine Supertrend (10, 3) takip stobu ile taşınır. Bu kutu iki yöntemin aynı işlemlerdeki toplam sonucunu karşılaştırır.">
-            <span class="font-bold text-[11px] text-white">🚀 TP1 Sonrası Supertrend (10, 3) Kâr Takibi</span>
-            <div class="font-mono text-[11px] flex flex-wrap items-center gap-2.5 tabular-nums">
-                <span class="text-slate-400">Sabit TP2: <b class="${netCls}">${fmtSignedR(agg.netR)}</b></span>
-                <span class="text-slate-400">ST Takip: <b class="${runNetCls}">${fmtSignedR(agg.runnerNetR)}</b></span>
-                <span class="text-slate-400">PF: <b class="text-sky-300">${runPfStr}</b></span>
-                <span class="text-slate-400">İşlem başı: <b class="${runNetCls}">${fmtSignedR(Number(agg.runnerExpectancyR || 0))}</b></span>
-                <span class="px-1.5 py-0.5 rounded bg-appbg/80 border border-borderc ${diffCls} font-bold">Fark: ${fmtSignedR(runDiff)}</span>
-            </div>
-        </div>`;
-    }
-
-    // 💼 Gerçek Veri Portföy, Üçlü ABD Rejim/VIX Kalkanı & Walk-Forward (İlk %50 vs Son %50) Simülasyonu
-    const pCfg = {
-        exitMode: 'runner',
-        maxConcurrent: 5,
-        maxPerSector: 2,
-        riskPct: 0.85,
-        initialCapital: 10000,
-        regimeGate: 'flexible',
-        vixMax: 0,
-        dirFilter: 'bull',
-        minQuality: 0,
-        minVolRatio: 1.2,
-        ...(state.portfolioBtCfg || {})
-    };
-    const benchTimelines = state.batchBtBenchTimelines || {};
-    const vixTimeline = state.batchBtVixTimeline || [];
-    const hasBenchTimelines = Object.keys(benchTimelines).length > 0;
-    const pSim = simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, benchmarkTimelines: benchTimelines, vixTimeline });
-    const shieldActive = (pCfg.regimeGate !== 'off' && hasBenchTimelines) || (pCfg.vixMax > 0 && vixTimeline.length > 0);
-    const baseSim = shieldActive
-        ? simulatePortfolioWalkForward(state.batchBtEntries, { ...pCfg, regimeGate: 'off', vixMax: 0, benchmarkTimelines: benchTimelines, vixTimeline })
-        : null;
-
-    let portfolioWfHtml = '';
-    if (agg.closed > 0) {
-        const pfFmt = v => (v >= 9.99 ? '9.99+' : Number(v || 0).toFixed(2));
-        const pctFmt = v => `${v >= 0 ? '+' : ''}${Number(v || 0).toFixed(1)}%`;
-        const pfColor = v => v >= 1.5 ? 'text-emerald-300' : v >= 1.15 ? 'text-sky-300' : v >= 1.0 ? 'text-amber-300' : 'text-rose-300';
-        const pillCls = (active) => active
-            ? 'px-2 py-0.5 rounded-md bg-sky-500/25 border border-sky-400/50 text-sky-200 font-bold'
-            : 'px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400 hover:text-white';
-        const shieldPillCls = (active) => active
-            ? 'px-2 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/55 text-emerald-200 font-bold'
-            : 'px-2 py-0.5 rounded-md bg-card border border-borderc text-slate-400 hover:text-white';
-        const benchTag = (pSim.benchmarkSymbols && pSim.benchmarkSymbols.length)
-            ? pSim.benchmarkSymbols.join(', ')
-            : (pSim.regimeBenchmarkMissing ? '⚠ endeks verisi yok' : (hasBenchTimelines ? Object.keys(benchTimelines).join(', ') : ''));
-
-        const controlsHtml = `
-            <div class="space-y-1.5 text-[10px]">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1 flex-wrap" title="Ana ABD endeksinin (QQQ/SPY) ve ^VIX rejimine göre ters kırılımları filtreler (sıfır lookahead)">
-                        <span class="text-slate-400 mr-0.5">🛡️ Rejim${benchTag ? ` (${escHtml(benchTag)})` : ''}:</span>
-                        <button type="button" data-pbt-regime="off" class="${pillCls(pCfg.regimeGate === 'off')}">Kapalı</button>
-                        <button type="button" data-pbt-regime="flexible" class="${shieldPillCls(pCfg.regimeGate === 'flexible')}" title="Faz 4 Esnek Kalkan: Endeks > EMA50 VE (VIX < 30 VEYA VIX < VIX_EMA20)">🛡️ Esnek Kalkan</button>
-                        <button type="button" data-pbt-regime="ema50" class="${shieldPillCls(pCfg.regimeGate === 'ema50')}">🛡️ EMA50</button>
-                        <button type="button" data-pbt-regime="strict" class="${shieldPillCls(pCfg.regimeGate === 'strict')}">🛡️ 50+200</button>
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Kırılım barı hacminin 20 barlık ortalamaya oranı (sıfır lookahead)">
-                        <span class="text-slate-400 mr-0.5">📊 Hacim:</span>
-                        <button type="button" data-pbt-vol="0" class="${pillCls(Number(pCfg.minVolRatio || 0) === 0)}">Tümü</button>
-                        <button type="button" data-pbt-vol="1.2" class="${shieldPillCls(Number(pCfg.minVolRatio || 0) >= 1.2)}">Hacim ≥ 1.2x</button>
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="^VIX korku endeksi 25 ve üzerindeyken (panik & pahalı opsiyon primi) Long kırılımları durdurur (sıfır lookahead)">
-                        <span class="text-slate-400 mr-0.5">⚡ VIX:</span>
-                        <button type="button" data-pbt-vix="0" class="${pillCls(Number(pCfg.vixMax) === 0)}">Kapalı</button>
-                        <button type="button" data-pbt-vix="25" class="${shieldPillCls(Number(pCfg.vixMax) === 25)}">🛡️ VIX &lt; 25</button>
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Yalnız Long, yalnız Short veya her iki yönü birlikte test edin">
-                        <span class="text-slate-400 mr-0.5">Yön:</span>
-                        <button type="button" data-pbt-dir="all" class="${pillCls(pCfg.dirFilter === 'all')}">Tümü</button>
-                        <button type="button" data-pbt-dir="bull" class="${pillCls(pCfg.dirFilter === 'bull')}">Long</button>
-                        <button type="button" data-pbt-dir="bear" class="${pillCls(pCfg.dirFilter === 'bear')}">Short</button>
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Minimum formasyon kalite puanı filtresi">
-                        <span class="text-slate-400 mr-0.5">Kalite:</span>
-                        ${[0, 70, 80].map(q => `<button type="button" data-pbt-qual="${q}" class="${pillCls(Number(pCfg.minQuality) === q)}">${q === 0 ? 'Tümü' : `${q}+`}</button>`).join('')}
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1 flex-wrap" title="TP1 sonrası Supertrend(10,3) koşucu, 4H C5 Hibrit (+2R %40 / %60 ST) veya Sabit TP2 çıkışını kıyaslayın">
-                        <span class="text-slate-400 mr-0.5">Çıkış:</span>
-                        <button type="button" data-pbt-exit="runner" class="${pillCls(pCfg.exitMode !== 'fixed' && pCfg.exitMode !== 'hybrid_c5')}">🚀 ST Runner</button>
-                        <button type="button" data-pbt-exit="hybrid_c5" class="${shieldPillCls(pCfg.exitMode === 'hybrid_c5')}" title="Faz 4 4H C5 Hibrit: +2R'de %40 kâr al, kalan %60 başabaş tabanlı Supertrend (10,3)">⚡ 4H C5</button>
-                        <button type="button" data-pbt-exit="fixed" class="${pillCls(pCfg.exitMode === 'fixed')}">🎯 Sabit TP2</button>
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Aynı anda açık olabilecek maksimum pozisyon sayısı; doluysa gelen ek sinyaller gerçekçi biçimde atlanır">
-                        <span class="text-slate-400 mr-0.5">Maks. Poz:</span>
-                        ${[3, 5, 8, 0].map(c => `<button type="button" data-pbt-cap="${c}" class="${pillCls(Number(pCfg.maxConcurrent) === c)}">${c === 0 ? 'Sınırsız' : c}</button>`).join('')}
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Aynı ABD sektör ETF'inde aynı anda açık olabilecek maksimum pozisyon sayısı">
-                        <span class="text-slate-400 mr-0.5">Sektör Kotası:</span>
-                        ${[0, 2, 3].map(s => `<button type="button" data-pbt-sec="${s}" class="${pillCls(Number(pCfg.maxPerSector) === s)}">${s === 0 ? 'Sınırsız' : `Maks ${s}`}</button>`).join('')}
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap" title="Her 1R işlemde güncel hesap bakiyesinin yüzde kaçının riske edileceği (bileşik bakiye)">
-                        <span class="text-slate-400 mr-0.5">Risk/1R:</span>
-                        ${[0.5, 0.85, 1, 1.25, 1.5, 2].map(r => `<button type="button" data-pbt-risk="${r}" class="${pillCls(Number(pCfg.riskPct) === r)}">%${r}</button>`).join('')}
-                    </div>
-                </div>
-            </div>`;
-
-        if (pSim && pSim.takenTrades > 0) {
-            const stab = pSim.walkForward.stability;
-            const stabCls = stab.tone === 'emerald'
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                : stab.tone === 'rose'
-                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                    : 'bg-amber-500/15 border-amber-500/40 text-amber-200';
-            const svgChart = buildPortfolioSvgChart(pSim.curve, pSim.config.initialCapital, pSim.benchmarkComparison && pSim.benchmarkComparison.ready ? pSim.benchmarkComparison.curve : null);
-            const isSeg = pSim.walkForward.inSample;
-            const oosSeg = pSim.walkForward.outOfSample;
-
-            let abDiffHtml = '';
-            if (baseSim && baseSim.takenTrades > 0 && shieldActive) {
-                const pfDiff = Number((pSim.profitFactor - baseSim.profitFactor).toFixed(2));
-                const rDiff = Number((pSim.netR - baseSim.netR).toFixed(1));
-                const ddSaved = Number((baseSim.maxDrawdownPct - pSim.maxDrawdownPct).toFixed(1));
-                const improved = pfDiff > 0 || ddSaved >= 2;
-                const blockedTotal = (pSim.skippedByRegime || 0) + (pSim.skippedByVix || 0);
-                abDiffHtml = `
-                <div class="px-2.5 py-1.5 rounded-lg ${improved ? 'bg-emerald-500/10 border-emerald-500/35' : 'bg-amber-500/10 border-amber-500/35'} border flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
-                    <span class="font-sans font-bold text-slate-200">🛡️ Rejim/VIX Kalkanı A/B Farkı <span class="text-slate-400 font-normal">(${blockedTotal} riskli kırılım engellendi)</span></span>
-                    <div class="flex flex-wrap items-center gap-2.5 tabular-nums">
-                        <span class="text-slate-400">PF: ${pfFmt(baseSim.profitFactor)} → <b class="${pfDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pfFmt(pSim.profitFactor)} (${pfDiff >= 0 ? '+' : ''}${pfDiff.toFixed(2)})</b></span>
-                        <span class="text-slate-400">Net R: ${fmtSignedR(baseSim.netR)} → <b class="${rDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(pSim.netR)} (${rDiff >= 0 ? '+' : ''}${rDiff.toFixed(1)}R)</b></span>
-                        <span class="text-slate-400">Maks DD: -%${baseSim.maxDrawdownPct} → <b class="${ddSaved >= 0 ? 'text-emerald-300' : 'text-rose-300'}">-%${pSim.maxDrawdownPct} (${ddSaved >= 0 ? `-${ddSaved}% azaldı` : `+${Math.abs(ddSaved)}% arttı`})</b></span>
-                    </div>
-                </div>`;
-            } else if (!hasBenchTimelines && pCfg.regimeGate !== 'off') {
-                abDiffHtml = `<div class="px-2.5 py-1 rounded-lg bg-slate-800/70 border border-borderc text-[10px] text-slate-400">ℹ️ Endeks referans verisi yüklenemedi. Rejim kalkanı uygulanmadı.</div>`;
-            }
-
-            const annualRows = (pSim.annual || []).map(yr => `
-                <tr class="border-t border-borderc/60 hover:bg-card/50">
-                    <td class="py-1 px-2 font-mono font-bold text-slate-200">${yr.year}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums text-slate-300">${yr.closed}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.winRate >= 55 ? 'text-emerald-300' : yr.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${yr.winRate}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pfColor(yr.profitFactor)}">${pfFmt(yr.profitFactor)}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums ${yr.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(yr.netR)}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${yr.returnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(yr.returnPct)}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums text-rose-300/90">-%${yr.maxDrawdownPct}</td>
-                </tr>`).join('');
-
-            const patternRows = (pSim.byPattern || []).map((pt, idx) => {
-                const medal = idx === 0 && pt.netR > 0 ? '🥇 ' : idx === 1 && pt.netR > 0 ? '🥈 ' : idx === 2 && pt.netR > 0 ? '🥉 ' : '';
-                const expCls = pt.expectancyR >= 0.25 ? 'text-emerald-300' : pt.expectancyR >= 0 ? 'text-sky-300' : 'text-rose-300';
-                const expTxt = `${pt.expectancyR >= 0 ? '+' : ''}${Number(pt.expectancyR || 0).toFixed(2)}R`;
-                return `
-                <tr class="border-t border-borderc/60 hover:bg-card/50">
-                    <td class="py-1 px-2 font-semibold text-slate-200">${medal}${escHtml(pt.name)}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums text-slate-300">${pt.closed}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums ${pt.winRate >= 55 ? 'text-emerald-300' : pt.winRate >= 45 ? 'text-sky-300' : 'text-rose-300'}">%${pt.winRate}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pfColor(pt.profitFactor)}">${pfFmt(pt.profitFactor)}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums font-bold ${pt.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(pt.netR)}</td>
-                    <td class="py-1 px-2 text-right font-mono tabular-nums ${expCls}">${expTxt}</td>
-                </tr>`;
-            }).join('');
-
-            const skipParts = [];
-            if (pSim.skippedByRegime > 0) skipParts.push(`${pSim.skippedByRegime} rejim`);
-            if (pSim.uncoveredByRegime > 0) skipParts.push(`${pSim.uncoveredByRegime} rejimsiz geçti`);
-            if (pSim.skippedByVolume > 0) skipParts.push(`${pSim.skippedByVolume} hacim`);
-            if (pSim.skippedBySectorCap > 0) skipParts.push(`${pSim.skippedBySectorCap} sektör`);
-            skipParts.push(`${pSim.skippedByCapacity + pSim.skippedBySameSymbol} kap.`);
-            const skipLabel = skipParts.join(' • ');
-            const rolling12mBadge = (pSim.rolling12m && pSim.rolling12m.ready)
-                ? `<span class="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 font-mono text-[10px]" title="12 aylık kayan pencere tutarlılığı">📈 ${escHtml(pSim.rolling12m.summary)}</span>`
-                : '';
-
-            const bc = pSim.benchmarkComparison;
-            const benchCompHtml = (bc && bc.ready) ? `
-                <div class="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-sans font-bold text-slate-200">📊 Referans Endeks Al-Tut Kıyaslaması (${escHtml(bc.symbol)})</span>
-                        <span class="px-1.5 py-0.5 rounded border font-bold ${bc.beatBenchmark ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-amber-500/15 border-amber-500/40 text-amber-300'}">Alfa: ${pctFmt(bc.alphaPct)}</span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2.5 tabular-nums">
-                        <span class="text-slate-400">${escHtml(bc.symbol)} Al-Tut: <b class="${bc.returnPct >= 0 ? 'text-slate-200' : 'text-rose-300'}">${pctFmt(bc.returnPct)}</b> (${bc.finalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })})</span>
-                        <span class="text-slate-400">Maks DD: <b class="text-slate-300">-%${bc.maxDrawdownPct}</b> vs <b class="${bc.ddDiffPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">-%${pSim.maxDrawdownPct}</b></span>
-                        <span class="text-slate-400">Calmar: <b class="text-slate-300">${bc.calmar}</b> vs <b class="${pSim.calmar >= bc.calmar ? 'text-emerald-300' : 'text-amber-300'}">${pSim.calmar}</b></span>
-                    </div>
-                </div>` : '';
-
-            portfolioWfHtml = `
-            <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
-                <div class="px-3 py-2 bg-sky-500/10 border-b border-sky-500/25 flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
-                        <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold ${stabCls}" title="${escHtml(stab.reason)}">${escHtml(stab.label)}</span>
-                        ${rolling12mBadge}
-                        <span class="text-[10px] font-mono text-slate-400">${escHtml(pSim.startDate)} → ${escHtml(pSim.endDate)}</span>
-                    </div>
-                    <button type="button" data-pbt-copy="1" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold text-[10px] transition" title="Tüm portföy, Rejim Kalkanı A/B farkı, Walk-Forward, yıllık ve formasyon bazlı kırılım raporunu Markdown olarak kopyalar">
-                        📋 Raporu Kopyala
-                    </button>
-                </div>
-                <div class="p-3 space-y-2.5">
-                    ${controlsHtml}
-                    ${abDiffHtml}
-
-                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                            <div class="text-[10px] text-slate-400">Bileşik Bakiye</div>
-                            <div class="font-mono font-extrabold text-sm ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'} tabular-nums">${pSim.finalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}</div>
-                            <div class="text-[10px] font-mono ${pSim.totalReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${pctFmt(pSim.totalReturnPct)}</div>
-                        </div>
-                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                            <div class="text-[10px] text-slate-400">Portföy PF</div>
-                            <div class="font-mono font-extrabold text-sm ${pfColor(pSim.profitFactor)} tabular-nums">${pfFmt(pSim.profitFactor)}</div>
-                            <div class="text-[10px] font-mono text-slate-400">%${pSim.winRate} isabet • ${fmtSignedR(pSim.netR)}</div>
-                        </div>
-                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                            <div class="text-[10px] text-slate-400">Maks. Düşüş (DD)</div>
-                            <div class="font-mono font-extrabold text-sm text-rose-300 tabular-nums">-%${pSim.maxDrawdownPct}</div>
-                            <div class="text-[10px] font-mono text-slate-400">-${pSim.maxDrawdownR}R • Calmar ${pSim.calmar}</div>
-                        </div>
-                        <div class="p-2 rounded-lg bg-card/80 border border-borderc">
-                            <div class="text-[10px] text-slate-400">Alınan İşlem</div>
-                            <div class="font-mono font-extrabold text-sm text-white tabular-nums">${pSim.takenTrades}</div>
-                            <div class="text-[10px] font-mono text-slate-400">${skipLabel}</div>
-                        </div>
-                        <div class="p-2 rounded-lg bg-card/80 border border-borderc col-span-2 sm:col-span-1">
-                            <div class="text-[10px] text-slate-400" title="Zaman bölmesi; parametreler ilk yarıda öğrenilmediği için gerçek ileri test değildir">Son %50 Dilim</div>
-                            <div class="font-mono font-extrabold text-sm ${pfColor(oosSeg.profitFactor)} tabular-nums">PF ${pfFmt(oosSeg.profitFactor)}</div>
-                            <div class="text-[10px] font-mono ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)} • ${pctFmt(oosSeg.returnPct)}</div>
-                        </div>
-                    </div>
-
-                    ${benchCompHtml}
-
-                    <div class="rounded-lg bg-slate-950/70 border border-borderc/80 p-2">
-                        <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1 flex-wrap gap-1">
-                            <span>📈 Bileşik Bakiye Eğrisi (Başlangıç: ${pSim.config.initialCapital.toLocaleString('en-US')})${bc && bc.ready ? ` <span class="text-slate-500">• Kesikli: ${escHtml(bc.symbol)} Al-Tut</span>` : ''}</span>
-                            <span class="font-mono text-slate-300">${escHtml(stab.reason)}</span>
-                        </div>
-                        ${svgChart}
-                    </div>
-
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
-                        <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
-                            <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">🔬 İlk %50 / Son %50 Tutarlılığı (zaman bölmesi — filtreler tüm dönem görülerek seçildiği için gerçek ileri test değildir)</div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-[10px]">
-                                    <thead class="text-slate-400 font-mono">
-                                        <tr>
-                                            <th class="py-1 px-2 text-left">Dönem</th>
-                                            <th class="py-1 px-1.5 text-right">İşlem</th>
-                                            <th class="py-1 px-1.5 text-right">İsabet</th>
-                                            <th class="py-1 px-1.5 text-right">PF</th>
-                                            <th class="py-1 px-1.5 text-right">Net R</th>
-                                            <th class="py-1 px-2 text-right">DD</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr class="border-t border-borderc/60">
-                                            <td class="py-1 px-2 font-semibold text-slate-200">İlk %50 <span class="text-[9px] text-slate-500 font-mono block">${escHtml(isSeg.startDate)} → ${escHtml(isSeg.endDate)}</span></td>
-                                            <td class="py-1 px-1.5 text-right font-mono">${isSeg.closed}</td>
-                                            <td class="py-1 px-1.5 text-right font-mono">%${isSeg.winRate}</td>
-                                            <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(isSeg.profitFactor)}">${pfFmt(isSeg.profitFactor)}</td>
-                                            <td class="py-1 px-1.5 text-right font-mono ${isSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(isSeg.netR)}</td>
-                                            <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${isSeg.maxDrawdownPct}</td>
-                                        </tr>
-                                        <tr class="border-t border-borderc/60 bg-sky-500/5">
-                                            <td class="py-1 px-2 font-bold text-sky-200">Son %50 <span class="text-[9px] text-slate-400 font-mono block">${escHtml(oosSeg.startDate)} → ${escHtml(oosSeg.endDate)}</span></td>
-                                            <td class="py-1 px-1.5 text-right font-mono">${oosSeg.closed}</td>
-                                            <td class="py-1 px-1.5 text-right font-mono">%${oosSeg.winRate}</td>
-                                            <td class="py-1 px-1.5 text-right font-mono font-bold ${pfColor(oosSeg.profitFactor)}">${pfFmt(oosSeg.profitFactor)}</td>
-                                            <td class="py-1 px-1.5 text-right font-mono font-bold ${oosSeg.netR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(oosSeg.netR)}</td>
-                                            <td class="py-1 px-2 text-right font-mono text-rose-300/90">-%${oosSeg.maxDrawdownPct}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
-                            <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc text-[10px] font-bold text-slate-200">📅 Yıllık Gerçek Piyasa Kırılımı</div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-[10px]">
-                                    <thead class="text-slate-400 font-mono">
-                                        <tr>
-                                            <th class="py-1 px-2 text-left">Yıl</th>
-                                            <th class="py-1 px-2 text-right">İşlem</th>
-                                            <th class="py-1 px-2 text-right">İsabet</th>
-                                            <th class="py-1 px-2 text-right">PF</th>
-                                            <th class="py-1 px-2 text-right">Net R</th>
-                                            <th class="py-1 px-2 text-right">Getiri</th>
-                                            <th class="py-1 px-2 text-right">DD</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>${annualRows || '<tr><td colspan="7" class="py-2 text-center text-slate-500">Yıllık veri yok</td></tr>'}</tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="rounded-lg bg-card/50 border border-borderc overflow-hidden">
-                        <div class="px-2.5 py-1.5 bg-card/80 border-b border-borderc flex items-center justify-between gap-2 text-[10px]">
-                            <span class="font-bold text-slate-200">🧩 Formasyon Bazlı Performans Kırılımı (En Kârlıdan En Zayıfa)</span>
-                            <span class="text-slate-400 font-mono">${(pSim.byPattern || []).length} formasyon türü</span>
-                        </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-[10px]">
-                                <thead class="text-slate-400 font-mono">
-                                    <tr>
-                                        <th class="py-1 px-2 text-left">Formasyon</th>
-                                        <th class="py-1 px-2 text-right">İşlem</th>
-                                        <th class="py-1 px-2 text-right">İsabet</th>
-                                        <th class="py-1 px-2 text-right">PF</th>
-                                        <th class="py-1 px-2 text-right">Net R</th>
-                                        <th class="py-1 px-2 text-right">Ort. R/İşlem</th>
-                                    </tr>
-                                </thead>
-                                <tbody>${patternRows || '<tr><td colspan="6" class="py-2 text-center text-slate-500">Formasyon kırılımı yok</td></tr>'}</tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>`;
-        } else {
-            portfolioWfHtml = `
-            <div class="rounded-xl bg-appbg/90 border border-sky-500/35 overflow-hidden">
-                <div class="px-3 py-2 bg-sky-500/10 border-b border-sky-500/25 flex items-center justify-between gap-2">
-                    <span class="font-bold text-white text-[11px]">💼 Gerçek Veri Portföy &amp; Walk-Forward Testi</span>
-                    <span class="text-[10px] text-amber-300 font-mono">Seçili filtrelerle işlem bulunamadı</span>
-                </div>
-                <div class="p-3 space-y-2">
-                    ${controlsHtml}
-                    <div class="text-[11px] text-slate-400 text-center py-2">Aktif Rejim/Yön/Kalite filtreleriyle eşleşen işlem yok. Yukarıdan filtreleri gevşeterek yeniden görüntüleyebilirsiniz.</div>
-                </div>
-            </div>`;
-        }
-    }
-
-    const bullRCls = agg.byDir.bull.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-    const bearRCls = agg.byDir.bear.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-    const dirHtml = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div class="px-3 py-2 rounded-xl bg-emerald-500/8 border border-emerald-500/25 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold">LONG</span>
-                    <span class="text-slate-300 font-semibold">${agg.byDir.bull.closed} işlem</span>
-                </div>
-                <div class="font-mono text-[11px] flex items-center gap-2.5 tabular-nums">
-                    <span class="text-slate-200">%${agg.byDir.bull.winRate} isabet</span>
-                    <span class="font-bold ${bullRCls}">${fmtSignedR(agg.byDir.bull.netR)}</span>
-                </div>
-            </div>
-            <div class="px-3 py-2 rounded-xl bg-rose-500/8 border border-rose-500/25 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/35 font-mono text-[10px] font-bold">SHORT</span>
-                    <span class="text-slate-300 font-semibold">${agg.byDir.bear.closed} işlem</span>
-                </div>
-                <div class="font-mono text-[11px] flex items-center gap-2.5 tabular-nums">
-                    <span class="text-slate-200">%${agg.byDir.bear.winRate} isabet</span>
-                    <span class="font-bold ${bearRCls}">${fmtSignedR(agg.byDir.bear.netR)}</span>
-                </div>
-            </div>
-        </div>`;
-
-    const patRows = agg.byPatternList.map(p => {
-        const pWrCls = p.winRate >= 55 ? 'text-emerald-300' : p.winRate >= 45 ? 'text-sky-300' : 'text-rose-300';
-        const pPfTxt = p.profitFactor >= 9.99 ? '9.99+' : p.profitFactor.toFixed(2);
-        const pPfCls = p.profitFactor >= 1.5 ? 'text-emerald-300' : p.profitFactor >= 1.1 ? 'text-sky-300' : p.profitFactor >= 1.0 ? 'text-amber-300' : 'text-rose-300';
-        const pNetCls = p.netR >= 0 ? 'text-emerald-300' : 'text-rose-300';
-        return `
-            <tr class="border-t border-borderc/60 hover:bg-card/60">
-                <td class="py-1.5 px-2.5 font-semibold text-slate-200">${escHtml(p.name)}</td>
-                <td class="py-1.5 px-2 text-right font-mono tabular-nums text-slate-300">${p.closed}</td>
-                <td class="py-1.5 px-2 text-right font-mono tabular-nums font-bold ${pWrCls}">%${p.winRate}</td>
-                <td class="py-1.5 px-2 text-right font-mono tabular-nums font-bold ${pPfCls}">${pPfTxt}</td>
-                <td class="py-1.5 px-2 text-right font-mono tabular-nums ${p.expectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtSignedR(p.expectancyR)}</td>
-                <td class="py-1.5 px-2.5 text-right font-mono tabular-nums font-bold ${pNetCls}">${fmtSignedR(p.netR)}</td>
-            </tr>`;
-    }).join('');
-
-    const patTableHtml = `
-        <div class="rounded-xl bg-appbg/85 border border-borderc overflow-hidden">
-            <div class="px-3 py-2 bg-card/80 border-b border-borderc flex items-center justify-between">
-                <span class="font-bold text-slate-200 text-[11px]">🏆 Formasyon Bazlı Başarı Sıralaması</span>
-                <span class="text-[10px] text-slate-400">Net R getirisine göre sıralı</span>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-[11px]">
-                    <thead class="bg-card/40 text-slate-400 font-mono text-[10px]">
-                        <tr>
-                            <th class="py-1.5 px-2.5 text-left">Formasyon</th>
-                            <th class="py-1.5 px-2 text-right">İşlem</th>
-                            <th class="py-1.5 px-2 text-right">İsabet</th>
-                            <th class="py-1.5 px-2 text-right">Kâr Faktörü</th>
-                            <th class="py-1.5 px-2 text-right">Ort. R</th>
-                            <th class="py-1.5 px-2.5 text-right">Net R</th>
-                        </tr>
-                    </thead>
-                    <tbody>${patRows}</tbody>
-                </table>
-            </div>
-        </div>`;
-
-    const symChip = (s, positive) => `
-        <button type="button" data-radar-open="${escHtml(s.symbol)}" title="Grafiği aç"
-            class="px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center gap-2 transition ${positive ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-200' : 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 text-rose-200'}">
-            <span class="font-mono font-bold text-white">${escHtml(s.symbol)}</span>
-            <span class="font-mono text-[10px] text-slate-300">%${s.winRate} (${s.closed})</span>
-            <span class="font-mono font-bold tabular-nums">${fmtSignedR(s.netR)}</span>
-        </button>`;
-
-    const topHtml = agg.topSymbols.length ? `
-        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-2">
-            <div class="text-[11px] font-bold text-emerald-300">🌟 En İyi Performans Gösteren Semboller (2+ işlem)</div>
-            <div class="flex flex-wrap gap-1.5">${agg.topSymbols.map(s => symChip(s, true)).join('')}</div>
-        </div>` : '';
-
-    const weakHtml = agg.weakSymbols.length ? `
-        <div class="p-3 rounded-xl bg-appbg/85 border border-borderc space-y-2">
-            <div class="text-[11px] font-bold text-rose-300">⚠️ En Zayıf Kalan Semboller (2+ işlem)</div>
-            <div class="flex flex-wrap gap-1.5">${agg.weakSymbols.map(s => symChip(s, false)).join('')}</div>
-        </div>` : '';
-
-    const symBlocks = (topHtml || weakHtml)
-        ? `<div class="grid grid-cols-1 ${topHtml && weakHtml ? 'md:grid-cols-2' : ''} gap-2">${topHtml}${weakHtml}</div>`
-        : '';
-
-    const footNote = `
-        <div class="text-[10px] text-slate-500 px-1">
-            Not: Tüm işlemler geleceği görme hatası olmadan, komisyon/kayma payı düşülerek ve mum mum kronolojik Hedef/Stop sırasıyla hesaplanır. Sembol kartlarına tıklayarak grafiği doğrudan açabilirsiniz.
-        </div>`;
-
-    box.innerHTML = `<div class="space-y-2.5">${headerHtml}${kpiHtml}${runnerHtml}${portfolioWfHtml}${dirHtml}${patTableHtml}${symBlocks}${footNote}</div>`;
+// Eski kayıtlı seçimler (ör. 'double' sekmesi, 'smart'/'score' sıralaması) yeni seçeneklere eşlenir.
+function getRadarPreset() {
+    const p = state.radarPreset || 'ready';
+    return ['ready', 'watchlist', 'all'].includes(p) ? p : 'ready';
 }
 
-async function runBatchBacktestRadar(universeId = state.radarUniverse) {
-    state.radarUniverse = universeId || 'favorites';
-    state.radarViewMode = 'batch_bt';
-    updateRadarUniverseTabsUI();
-
-    const u = getRadarUniverse(state.radarUniverse);
-    const syms = getRadarUniverseSymbols(u.id, state.favorites);
-    if (!syms.length) {
-        $('radarProgressText').textContent = u.id === 'favorites' ? 'Favori listesi boş' : 'Test listesi boş';
-        if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
-        state.batchBtEntries = [];
-        renderBatchBacktestReport();
-        return;
-    }
-
-    const seq = ++state.radarSeq;
-    state.radarScanning = true;
-    state.batchBtEntries = [];
-    state.batchBtBenchTimelines = {};
-    state.batchBtVixTimeline = [];
-    $('radarTfBadge').textContent = state.timeframe.toUpperCase();
-    if ($('runRadarScanBtn')) $('runRadarScanBtn').disabled = true;
-    if ($('runBatchBacktestBtn')) {
-        $('runBatchBacktestBtn').disabled = true;
-        $('runBatchBacktestBtn').textContent = 'Test Ediliyor...';
-    }
-    if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
-    if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
-    $('radarProgressText').textContent = 'Endeks rejim & ^VIX verisi hazırlanıyor...';
-    renderBatchBacktestReport();
-
-    // Piyasa Rejimi Kalkanı için ana endeks(lerin) + ^VIX günlük (1D) mumlarını tarama başında 1 kez önbellekli çek
-    const symBenchMap = new Map();
-    const uniqueBenchSpecs = new Map();
-    for (const sym of syms) {
-        const spec = getUniverseRegimeBenchmark(u.id, sym, getBenchmarkSpec(sym));
-        if (spec && !spec.exempt && spec.symbol) {
-            symBenchMap.set(sym, spec.symbol);
-            if (!uniqueBenchSpecs.has(spec.symbol)) uniqueBenchSpecs.set(spec.symbol, spec);
-        } else {
-            symBenchMap.set(sym, null);
-        }
-    }
-    const benchTf = state.timeframe === '1w' ? '1w' : '1d';
-    const vixPromise = fetchBenchmarkCached({ symbol: '^VIX', src: 'yahoo', exempt: false }, benchTf, state.workerUrl)
-        .then(vBars => {
-            if (vBars && vBars.length >= 10 && seq === state.radarSeq) {
-                state.batchBtVixTimeline = buildVixTimelineWithEma20(vBars);
-            }
-        })
-        .catch(e => { console.warn('[PortfoyVix]', e); });
-
-    await Promise.all([
-        vixPromise,
-        ...Array.from(uniqueBenchSpecs.values()).map(async spec => {
-            try {
-                const bBars = await fetchBenchmarkCached(spec, benchTf, state.workerUrl);
-                if (bBars && bBars.length >= 52) {
-                    state.batchBtBenchTimelines[spec.symbol] = buildBenchmarkRegimeTimeline(bBars);
-                }
-            } catch (e) { console.warn('[PortfoyRejimEndeksi]', spec.symbol, e); }
-        })
-    ]);
-    if (seq !== state.radarSeq) return;
-
-    $('radarProgressText').textContent = `0 / ${syms.length} test edildi...`;
-
-    let completed = 0;
-    let cursor = 0;
-    const throttle = getRadarScanThrottle(u, syms.length);
-    const concurrency = Math.min(throttle.concurrency, 3);
-    const cacheTtlMs = 3 * 60 * 1000;
-    const startedAt = Date.now();
-    const strictTouches = $('chkStrictTouches') ? $('chkStrictTouches').checked : true;
-
-    async function worker() {
-        while (cursor < syms.length && seq === state.radarSeq) {
-            const sym = syms[cursor++];
-            const benchSymbol = symBenchMap.get(sym) || null;
-            try {
-                const src = u.sourceHint === 'auto'
-                    ? resolveSource(sym, state.sourceMode)
-                    : u.sourceHint;
-                const cacheKey = `${src}:${sym}:${state.timeframe}`;
-                const cached = state.radarBarsCache.get(cacheKey);
-                let bars;
-                if (sym === state.symbol && state.bars.length >= 25 && state.activeSource !== 'CSV') {
-                    bars = state.bars;
-                } else if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
-                    bars = cached.bars;
-                } else {
-                    if (src === 'yahoo' && throttle.delayMs > 0) {
-                        await new Promise(r => setTimeout(r, throttle.delayMs));
-                        if (seq !== state.radarSeq) return;
-                    }
-                    bars = await fetchRadarBarsWithRetry(
-                        src, sym, state.timeframe, state.workerUrl, throttle,
-                        () => seq === state.radarSeq
-                    );
-                    if (!bars || seq !== state.radarSeq) return;
-                    state.radarBarsCache.set(cacheKey, { ts: Date.now(), bars });
-                }
-                if (seq !== state.radarSeq) return;
-
-                const atrArr = calcATR(bars, 14);
-                const backtest = runMiniBacktest(bars, state.pivotN, atrArr, state.scaleMode, strictTouches);
-                state.batchBtEntries.push({ symbol: sym, benchSymbol, backtest, error: null });
-            } catch (err) {
-                if (seq !== state.radarSeq) return;
-                const msg = (err && err.message) ? err.message : 'Veri alınamadı';
-                const shortMsg = msg.includes('Worker') ? 'Hisse/BIST testi için Worker URL gerekli' : msg;
-                state.batchBtEntries.push({ symbol: sym, benchSymbol, backtest: null, error: shortMsg });
-            }
-            completed++;
-            if (seq === state.radarSeq) {
-                const pct = Math.round((completed / syms.length) * 100);
-                if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
-                const agg = aggregateBatchBacktest(state.batchBtEntries);
-                const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
-                const etaTxt = fmtRadarEta(startedAt, completed, syms.length);
-                $('radarProgressText').textContent = `${completed} / ${syms.length} test edildi • ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt}${etaTxt}`;
-                const refreshStep = syms.length > 200 ? 6 : 2;
-                if (completed % refreshStep === 0 || completed === syms.length) {
-                    renderBatchBacktestReport();
-                }
-            }
-            // Tarayıcı arayüzünü akıcı tutmak ve Durdur butonuna anında yanıt vermek için kısa nefes
-            await new Promise(r => setTimeout(r, 10));
-        }
-    }
-
-    await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
-
-    if (seq === state.radarSeq) {
-        state.radarScanning = false;
-        if ($('runRadarScanBtn')) {
-            $('runRadarScanBtn').disabled = false;
-            $('runRadarScanBtn').textContent = '🔍 Tara';
-        }
-        if ($('runBatchBacktestBtn')) {
-            $('runBatchBacktestBtn').disabled = false;
-            $('runBatchBacktestBtn').textContent = '📊 Toplu Geçmiş Testi';
-        }
-        if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
-        if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
-        const agg = aggregateBatchBacktest(state.batchBtEntries);
-        const pfTxt = agg.profitFactor >= 9.99 ? '9.99+' : agg.profitFactor.toFixed(2);
-
-        // Tarihsel Formasyon & Hisse Karnesini otomatik güncelle + Firebase buluta eşitle
-        let prcNote = '';
-        try {
-            const ing = ingestBatchBacktestIntoStore(state.patternReportStore, state.batchBtEntries, state.timeframe, Date.now());
-            if (ing.updatedSymbols > 0) {
-                state.patternReportStore = savePatternReportStore(ing.store);
-                schedulePatternReportSync(state.patternReportStore);
-                if (state.analysis) updateUI();
-                prcNote = ` • 🏅 Karne güncellendi (${ing.tfSymbolCount} hisse)`;
-            }
-        } catch (e) { console.warn('[TarihselKarneKaydi]', e); }
-
-        $('radarProgressText').textContent = `${u.shortLabel} Karnesi: ${agg.closed} işlem • %${agg.winRate} isabet • PF ${pfTxt} • ${agg.netR >= 0 ? '+' : ''}${agg.netR.toFixed(1)}R${prcNote}`;
-        renderBatchBacktestReport();
-    }
+function getRadarSortBy() {
+    const s = state.radarSortBy;
+    return RADAR_SORT_OPTIONS.includes(s) ? s : DEFAULT_RADAR_SORT;
 }
 
 function getCurrentRadarFilteredList() {
-    const onlyHigh = $('radarFilterHighOnly') ? $('radarFilterHighOnly').checked : true;
+    const onlyConfirmed = $('radarFilterHighOnly') ? $('radarFilterHighOnly').checked : true;
     const onlyFresh = $('radarFilterFreshOnly') ? $('radarFilterFreshOnly').checked : true;
-    const preset = state.radarPreset || 'ready';
+    const preset = getRadarPreset();
     const tfRule = getTfStrategyRule(state.timeframe, { hybridExit4h: state.hybridExit4h });
-    const enforceFaz4Live = preset === 'ready' || preset === 'double';
+    const enforceFaz4Live = preset === 'ready';
     const breadthMap = tfRule.sectorBreadthShield ? computeSectorBreadthMap(state.radarResults) : null;
-    const effSort = (state.radarSortBy === 'smart' && tfRule.rankByVolume) ? 'volRatio' : (state.radarSortBy || 'smart');
+    const userSort = getRadarSortBy();
+    const effSort = (userSort === DEFAULT_RADAR_SORT && tfRule.rankByVolume) ? 'volRatio' : userSort;
     return filterAndSortRadarResults(state.radarResults, {
-        onlyStrong70: onlyHigh,
+        onlyConfirmed,
         onlyActionable: onlyFresh,
-        minScore: 70,
         preset,
         dirFilter: state.radarDirFilter || (DEFAULT_LONG_ONLY ? 'bull' : 'all'),
         sortBy: effSort,
@@ -3078,13 +1851,11 @@ function updateRadarSmartControlsUI(pulse) {
     if (presetTabs) {
         const labels = {
             ready: `🔥 İşleme Hazır (${pulse.readyCount})`,
-            double: `🎯 Çifte Onaylı (${pulse.doubleConfirmedCount})`,
             watchlist: `👀 Kırılım Eşiğinde (${pulse.watchlistCount})`,
             all: pulse.scanned > 0 ? `Tümü (${pulse.scanned})` : 'Tümü'
         };
         const activeStyleMap = {
             ready: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45 font-bold',
-            double: 'bg-cyan-500/20 text-cyan-200 border-cyan-500/45 font-bold',
             watchlist: 'bg-amber-500/20 text-amber-200 border-amber-500/45 font-bold',
             all: 'bg-sky-500/20 text-sky-200 border-sky-500/45 font-bold'
         };
@@ -3092,7 +1863,7 @@ function updateRadarSmartControlsUI(pulse) {
         presetTabs.querySelectorAll('[data-radar-preset]').forEach(btn => {
             const key = btn.dataset.radarPreset;
             if (labels[key]) btn.textContent = labels[key];
-            const isActive = (state.radarPreset || 'ready') === key;
+            const isActive = getRadarPreset() === key;
             btn.className = `px-2.5 py-1 rounded-lg border transition ${isActive ? (activeStyleMap[key] || activeStyleMap.ready) : inactiveStyle}`;
         });
     }
@@ -3116,13 +1887,13 @@ function updateRadarSmartControlsUI(pulse) {
         });
     }
 
-    if ($('radarSortSelect') && $('radarSortSelect').value !== (state.radarSortBy || 'smart')) {
-        $('radarSortSelect').value = state.radarSortBy || 'smart';
+    if ($('radarSortSelect') && $('radarSortSelect').value !== getRadarSortBy()) {
+        $('radarSortSelect').value = getRadarSortBy();
     }
 
     const pulseBar = $('radarMarketPulseBar');
     if (pulseBar) {
-        if (state.radarViewMode !== 'live' || pulse.scanned === 0) {
+        if (pulse.scanned === 0) {
             pulseBar.classList.add('hidden');
             pulseBar.innerHTML = '';
         } else {
@@ -3150,8 +1921,7 @@ function updateRadarSmartControlsUI(pulse) {
                 <div class="flex items-center gap-2.5 flex-wrap text-slate-300">
                     <span class="font-bold text-white">📊 Piyasa Nabzı</span>
                     <span class="font-mono text-[10px] text-slate-400">Taranan: <b class="text-slate-200">${pulse.scanned}</b></span>
-                    <span class="font-mono text-[10px] text-emerald-300">Hazır (${RADAR_READY_MIN_SCORE}+): <b>${pulse.readyCount}</b> <span class="text-slate-400">(${pulse.readyLong}L / ${pulse.readyShort}S)</span></span>
-                    <span class="font-mono text-[10px] text-cyan-300">Çifte Onay: <b>${pulse.doubleConfirmedCount}</b></span>
+                    <span class="font-mono text-[10px] text-emerald-300">Hazır (Onaylı Kırılım): <b>${pulse.readyCount}</b> <span class="text-slate-400">(${pulse.readyLong}L / ${pulse.readyShort}S)</span></span>
                     <span class="font-mono text-[10px] text-amber-300">Eşikte: <b>${pulse.watchlistCount}</b></span>
                 </div>
                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -3171,7 +1941,7 @@ export function renderRadarResults() {
 
     const list = getCurrentRadarFilteredList();
     const u = getRadarUniverse(state.radarUniverse);
-    const preset = state.radarPreset || 'ready';
+    const preset = getRadarPreset();
     const onlyFresh = $('radarFilterFreshOnly') ? $('radarFilterFreshOnly').checked : true;
 
     const copyBtn = $('copyRadarTopBtn');
@@ -3189,16 +1959,14 @@ export function renderRadarResults() {
             box.innerHTML = `<div class="text-center py-8 text-slate-400">Yukarıdan kategori ve piyasayı seçip <b class="text-sky-300">🔍 Tara</b> butonuna basın <span class="text-slate-500">(Seçili: <b class="text-slate-200">${escHtml(u.label)}</b>)</span>.</div>`;
         } else {
             let extraHint = '<br><span class="text-[11px] text-slate-500">Üstteki sekmeleri veya yön filtresini değiştirerek diğer fırsatları görebilirsiniz.</span>';
-            if (preset === 'double' && pulse.readyCount > 0) {
-                extraHint = `<br><span class="text-[11px] text-cyan-300/90">(${pulse.readyCount} adet "İşleme Hazır" kurulum var — Tahmin Motoru A/B eşleşmesi aramadan görmek için "🔥 İşleme Hazır" sekmesine geçebilirsiniz.)</span>`;
-            } else if (preset === 'watchlist') {
-                extraHint = `<br><span class="text-[11px] text-amber-300/90">(Kırılım eşiğinde 58+ puanlı temiz sıkışma bulunmadı — "🔥 İşleme Hazır" veya "Tümü" sekmesine bakabilirsiniz.)</span>`;
+            if (preset === 'watchlist') {
+                extraHint = `<br><span class="text-[11px] text-amber-300/90">(Kırılım eşiğinde temiz sıkışma bulunmadı — "🔥 İşleme Hazır" veya "Tümü" sekmesine bakabilirsiniz.)</span>`;
             } else if (preset === 'ready' && pulse.watchlistCount > 0) {
                 extraHint = `<br><span class="text-[11px] text-amber-300/90">(${pulse.watchlistCount} adet kırılım eşiğinde izleme adayı var — görmek için "👀 Kırılım Eşiğinde" sekmesine tıklayın.)</span>`;
             } else if (preset === 'all' && onlyFresh) {
-                const totalReady = state.radarResults.filter(x => !x.error && x.totalScore >= RADAR_READY_MIN_SCORE).length;
-                if (totalReady > 0) {
-                    extraHint = `<br><span class="text-[11px] text-amber-300/90">(${totalReady} adet ${RADAR_READY_MIN_SCORE}+ kurulum TP1/Geç Giriş/Stop nedeniyle elendi — görmek için "Sadece Taze" kutusunu kaldırabilirsiniz.)</span>`;
+                const totalBreakouts = state.radarResults.filter(x => !x.error && x.pat && x.hasBreakout && !x.isPreliminary).length;
+                if (totalBreakouts > 0) {
+                    extraHint = `<br><span class="text-[11px] text-amber-300/90">(${totalBreakouts} adet onaylı kırılım TP1/Geç Giriş/Stop nedeniyle elendi — görmek için "Sadece Taze" kutusunu kaldırabilirsiniz.)</span>`;
                 }
             }
             box.innerHTML = `<div class="text-center py-8 text-slate-400">${escHtml(u.label)} içinde seçili filtrelere uyan fırsat bulunamadı.${extraHint}</div>`;
@@ -3216,13 +1984,6 @@ export function renderRadarResults() {
         sl_zone: { text: '⚠ Stop İhlali', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' }
     };
 
-    const gradeClsMap = {
-        A: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
-        B: 'bg-sky-500/20 text-sky-200 border-sky-500/45',
-        C: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
-        D: 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-    };
-
     box.innerHTML = list.map(item => {
         if (item.error) {
             return `
@@ -3235,24 +1996,29 @@ export function renderRadarResults() {
             </div>`;
         }
 
-        const scoreCls = item.totalScore >= 75
+        const isReady = isRadarItemReady(item);
+        const patQuality = item.pat && Number.isFinite(item.pat.quality) ? item.pat.quality : null;
+        const readyCls = isReady
             ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-            : item.totalScore >= RADAR_READY_MIN_SCORE
-            ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
-            : item.totalScore >= 58
+            : item.pat && item.hasBreakout
             ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+            : item.pat
+            ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
             : 'bg-card text-slate-400 border-borderc';
+        const readyLabel = isReady
+            ? 'Onaylı Kırılım'
+            : item.pat && item.hasBreakout
+            ? (item.isPreliminary ? 'Ön Sinyal' : 'Plan Geçersiz')
+            : item.pat
+            ? 'Kırılım Bekliyor'
+            : 'Formasyon Yok';
         const dirBadge = item.dir === 'bull'
             ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-mono text-[10px] font-bold" data-tip-title="LONG (Yükseliş Yönü)" data-tip="Yukarı yönlü kırılım / alış kurulumu.">LONG</span>'
             : item.dir === 'bear'
             ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 font-mono text-[10px] font-bold" data-tip-title="SHORT (Düşüş Yönü)" data-tip="Aşağı yönlü kırılım / satış kurulumu.">SHORT</span>'
             : '<span class="px-1.5 py-0.5 rounded bg-card text-slate-400 border border-borderc font-mono text-[10px]" data-tip-title="Nötr Yön" data-tip="Henüz net yönlü kırılım oluşmadı; kırılım yönünü bekleyin.">NÖTR</span>';
 
-        const doubleConfirmed = isRadarItemDoubleConfirmed(item);
         const tags = [];
-        if (doubleConfirmed) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 text-[10px] font-mono font-bold" data-tip-title="🎯 Çifte Onay (En Yüksek Kalite)" data-tip="${RADAR_READY_MIN_SCORE}+ onaylı kırılım ile bağımsız Tahmin Motoru (A/B) aynı yönde eşleşti — en yüksek seçicilik önceliğine sahip grup.">🎯 Çifte Onay</span>`);
-        }
         if (item.hasBreakout && Number.isFinite(item.breakoutAge)) {
             if (item.breakoutAge <= 1) {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 text-[10px] font-mono font-bold" data-tip-title="⚡ Taze Kırılım (${item.breakoutAge === 0 ? 'Kırılım Mumu' : '1 Mum Önce'})" data-tip="Kırılımın ilk 0–1 mumu — risk/ödül (R:R) ve ivme açısından en temiz giriş penceresi.">⚡ Taze Kırılım (${item.breakoutAge}m)</span>`);
@@ -3267,7 +2033,7 @@ export function renderRadarResults() {
             const eCls = isEarningsGapRisk(item.earningsDaysAway)
                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold'
                 : 'bg-amber-500/15 text-amber-200 border-amber-500/40';
-            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya ${EARNINGS_GAP_RISK_TRADING_DAYS} işlem günü veya daha az kaldıysa gece boşluğu (gap) riski nedeniyle ${EARNINGS_SCORE_CAP} puan güvenlik tavanı uygulanır ve işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
+            tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${eCls}" data-tip-title="Yaklaşan Bilanço Riski" data-tip="Bilançoya ${EARNINGS_GAP_RISK_TRADING_DAYS} işlem günü veya daha az kaldıysa gece boşluğu (gap) riski nedeniyle işlem önerilmez.">📅 Bilanço ${item.earningsDaysAway === 0 ? 'BUGÜN' : `${item.earningsDaysAway}g`}</span>`);
         }
         const stInfo = item.statusCode ? statusLabelMap[item.statusCode] : null;
         if (stInfo) {
@@ -3297,7 +2063,7 @@ export function renderRadarResults() {
             const aligned = item.dir === 'bull' ? ri.above50 === true : ri.above50 === false;
             if (!aligned) {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/45 text-[10px] font-mono font-bold" data-tip-title="🛑 Endeks Rejimi Ters (${escHtml(ri.symbol)})" data-tip="Bu ${item.dir === 'bull' ? 'LONG' : 'SHORT'} sinyali ana endeks (${escHtml(ri.symbol)} EMA50) rejiminin tersinde. Gerçek piyasa testlerinde rejim tersi kırılımlar yüksek stop riski taşır — ya pas geçin ya da riski küçültün (0.5R).">🛑 Endeks Ters</span>`);
-            } else if (item.actionable && item.totalScore >= RADAR_READY_MIN_SCORE) {
+            } else if (isReady) {
                 tags.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono" data-tip-title="🛡️ Endeks Rejimi Uyumlu (${escHtml(ri.symbol)})" data-tip="Sinyal yönü ana endeksin (${escHtml(ri.symbol)} EMA50) mevcut trendiyle aynı yönde — gerçek piyasa rejim kalkanından geçti.">🛡️ Rejim ✓</span>`);
             }
         }
@@ -3321,9 +2087,6 @@ export function renderRadarResults() {
             const oCls = optClsMap[optInfo.tone] || 'bg-card text-slate-300 border-borderc';
             const optTip = `${optInfo.strategy} • ${optInfo.dteLabel} • ${optInfo.deltaLabel} • ${optInfo.pricingLabel}. ${optInfo.summary}`;
             tags.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${oCls}" data-tip-title="🎯 Opsiyon Rehberi: ${escHtml(optInfo.badge)}" data-tip="${escHtml(optTip)}">${escHtml(optInfo.shortBadge)}</span>`);
-        }
-        if (item.scoreCapped && Array.isArray(item.capReasons) && item.capReasons.length) {
-            tags.push(`<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-amber-200 border border-amber-500/35 text-[10px] font-mono" data-tip-title="🛡 Güvenlik Kalkanı Aktif" data-tip="Güvenlik tavanı nedenleri: ${escHtml(item.capReasons.join(' • '))}">🛡 ${escHtml(item.capReasons[0])}</span>`);
         }
 
         const curSym = (item.symbolInfo && (item.symbolInfo.currencySign || item.symbolInfo.currencySymbol)) || '';
@@ -3367,60 +2130,7 @@ export function renderRadarResults() {
                 </div>`;
         }
 
-        let forecastStripHtml = '';
-        if (item.forecastGrade) {
-            const gCls = gradeClsMap[item.forecastGrade] || gradeClsMap.C;
-            const dirProbTxt = item.forecastDir === 'bull'
-                ? `<span class="text-emerald-300 font-bold">↑ %${item.forecastUpPct}</span>`
-                : item.forecastDir === 'bear'
-                ? `<span class="text-rose-300 font-bold">↓ %${item.forecastDownPct}</span>`
-                : `<span class="text-slate-300 font-semibold">↔ %${item.forecastUpPct}/%${item.forecastDownPct}</span>`;
-            const hasTpSl = Number.isFinite(item.forecastTp1Pct) && Number.isFinite(item.forecastSlPct);
-            const tpSlHtml = hasTpSl
-                ? `<span class="text-slate-500">•</span><span>Önce TP1 <b class="${item.forecastTp1Pct >= item.forecastSlPct ? 'text-emerald-300' : 'text-amber-300'}">%${item.forecastTp1Pct}</b> / SL <b class="text-rose-300">%${item.forecastSlPct}</b></span>`
-                : '';
-            const mcEdgeVal = hasTpSl ? Math.round(item.forecastTp1Pct - item.forecastSlPct) : null;
-            const edgeHtml = mcEdgeVal !== null
-                ? `<span class="text-slate-500">•</span><span title="Simülasyonda önce TP1 olasılığı ile önce Stop olasılığı arasındaki fark (puan)">Avantaj <b class="${mcEdgeVal >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${mcEdgeVal >= 0 ? '+' : ''}${mcEdgeVal}p</b></span>`
-                : '';
-            const asymHtml = Number.isFinite(item.forecastAsymmetry)
-                ? `<span class="text-slate-500">•</span><span class="text-slate-300">Asimetri <b>${item.forecastAsymmetry}x</b></span>`
-                : '';
-            const etaHtml = Number.isFinite(item.forecastEta)
-                ? `<span class="text-slate-500">•</span><span class="text-cyan-300">~${item.forecastEta}m</span>`
-                : '';
-            forecastStripHtml = `
-                <div class="mt-1 px-2 py-1 rounded-lg bg-card/75 border border-borderc/70 flex items-center gap-1.5 flex-wrap font-mono text-[10px] text-slate-300 tabular-nums">
-                    <span class="px-1.5 py-0.5 rounded border font-bold ${gCls}">Tahmin ${escHtml(item.forecastGrade)}</span>
-                    <span>${item.forecastHorizon || 10}m: ${dirProbTxt}</span>
-                    ${tpSlHtml}${edgeHtml}${asymHtml}${etaHtml}
-                </div>`;
-        }
-
-        let histBadgeHtml = '';
-        if (item.pat) {
-            const rDir = item.pat.breakoutDir || (item.plan ? item.plan.dir : null) || (item.dir === 'bear' ? 'bear' : 'bull');
-            const prc = lookupPatternReportCard(state.patternReportStore, {
-                symbol: item.symbol,
-                tf: state.timeframe,
-                patternName: item.pat.name,
-                conceptKey: item.pat.conceptKey || '',
-                dir: rDir
-            });
-            if (prc.testedSymbolCount > 0) {
-                const gm = prc.gradeMeta;
-                const icon = prc.grade === 'A' ? '🏅'
-                    : prc.grade === 'B' ? '🔷'
-                    : prc.grade === 'C' ? '🟡'
-                    : prc.grade === 'D' ? '🔴'
-                    : '⏳';
-                histBadgeHtml = `<button type="button" data-prc-sym="${escHtml(item.symbol)}" data-prc-name="${escHtml(item.pat.name)}" data-prc-key="${escHtml(item.pat.conceptKey || '')}" data-prc-dir="${escHtml(rDir)}" title="${escHtml(buildPatternReportTooltip(prc))}" class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold transition cursor-pointer ${gm.pillCls}">${icon} ${escHtml(gm.badgeText)}</button>`;
-            }
-        }
-
-        const cardBorder = doubleConfirmed
-            ? 'border-cyan-500/45 bg-cyan-500/[0.04] hover:bg-card/85'
-            : 'border-borderc bg-appbg/80 hover:bg-card/80';
+        const cardBorder = 'border-borderc bg-appbg/80 hover:bg-card/80';
 
         return `
         <div class="px-3.5 py-2.5 rounded-xl border ${cardBorder} flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition">
@@ -3434,7 +2144,6 @@ export function renderRadarResults() {
                 </div>
                 <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
                     <span class="font-semibold text-white">${escHtml(patName)}</span>
-                    ${histBadgeHtml}
                     <span class="text-slate-500">•</span>
                     <span class="text-slate-400">${escHtml(cdlName)}</span>
                     <span class="text-slate-500">•</span>
@@ -3442,12 +2151,11 @@ export function renderRadarResults() {
                     ${slChipHtml}
                 </div>
                 ${planStripHtml}
-                ${forecastStripHtml}
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 <div class="text-right font-mono">
                     <div class="text-[10px] text-slate-400">${rrTxt}</div>
-                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-md border font-bold text-xs tabular-nums ${scoreCls}">${item.totalScore} / 100</span>
+                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-md border font-bold text-[11px] ${readyCls}" title="Formasyon kalitesi${patQuality !== null ? `: %${patQuality}` : ''}">${readyLabel}${patQuality !== null ? ` • %${patQuality}` : ''}</span>
                 </div>
                 <button type="button" data-radar-fav="${escHtml(item.symbol)}" title="${isFav ? 'Favorilerde' : 'Favorilere ekle'}"
                     class="px-2 py-1.5 rounded-xl border text-xs font-bold transition ${isFav ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-card hover:bg-hoverc border-borderc text-slate-400 hover:text-amber-300'}">${isFav ? '★' : '☆'}</button>
@@ -3459,7 +2167,6 @@ export function renderRadarResults() {
 
 async function runMarketRadar(universeId = state.radarUniverse) {
     state.radarUniverse = universeId || 'favorites';
-    state.radarViewMode = 'live';
     updateRadarUniverseTabsUI();
 
     const u = getRadarUniverse(state.radarUniverse);
@@ -3479,56 +2186,27 @@ async function runMarketRadar(universeId = state.radarUniverse) {
     $('radarTfBadge').textContent = state.timeframe.toUpperCase();
     $('runRadarScanBtn').disabled = true;
     $('runRadarScanBtn').textContent = 'Taranıyor...';
-    if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = true;
     if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.remove('hidden');
     if ($('radarProgressBar')) $('radarProgressBar').style.width = '0%';
     $('radarProgressText').textContent = 'Lider endeks ve rejim kalkanı hazırlanıyor...';
     renderRadarResults();
 
-    // Piyasa liderlerini + günlük Endeks Rejimi Kalkanını tarama başında yalnızca 1 kez önbellekli çek
-    const benchMap = new Map();
+    // Günlük Endeks Rejimi Kalkanını tarama başında yalnızca 1 kez önbellekli çek
     const regimeSpec = getUniverseRegimeBenchmark(u.id, syms[0] || '', getBenchmarkSpec(syms[0] || ''));
-    const regimePromise = (regimeSpec && !regimeSpec.exempt && regimeSpec.symbol)
-        ? fetchBenchmarkCached(regimeSpec, state.timeframe === '1w' ? '1w' : '1d', state.workerUrl)
-            .then(bBars => {
-                if (bBars && bBars.length >= 52 && seq === state.radarSeq) {
-                    state.radarRegimeInfo = evaluateCurrentBenchmarkRegime(bBars, regimeSpec.symbol);
-                }
-            })
-            .catch(e => { console.warn('[RadarRejimKalkani]', regimeSpec.symbol, e); })
-        : Promise.resolve();
-
-    if ($('chkBench') && $('chkBench').checked) {
-        const uniqueSpecs = new Map();
-        for (const sym of syms) {
-            const spec = getBenchmarkSpec(sym);
-            if (!spec || spec.exempt || spec.isSelf || !spec.symbol) continue;
-            if (!uniqueSpecs.has(spec.symbol)) uniqueSpecs.set(spec.symbol, spec);
-        }
-        await Promise.all([
-            regimePromise,
-            ...Array.from(uniqueSpecs.values()).map(async spec => {
-                try {
-                    const bBars = await fetchBenchmarkCached(spec, state.timeframe, state.workerUrl);
-                    if (bBars && bBars.length >= 25) {
-                        benchMap.set(spec.symbol, {
-                            benchBars: bBars,
-                            benchData: analyzeBenchmark(bBars, spec, false)
-                        });
-                    }
-                } catch (e) { console.warn('[RadarLiderEndeks]', spec.symbol, e); }
-            })
-        ]);
-        if (seq !== state.radarSeq) return;
-    } else {
-        await regimePromise;
-        if (seq !== state.radarSeq) return;
+    if (regimeSpec && !regimeSpec.exempt && regimeSpec.symbol) {
+        try {
+            const bBars = await fetchBenchmarkCached(regimeSpec, state.timeframe === '1w' ? '1w' : '1d', state.workerUrl);
+            if (bBars && bBars.length >= 52 && seq === state.radarSeq) {
+                state.radarRegimeInfo = evaluateCurrentBenchmarkRegime(bBars, regimeSpec.symbol);
+            }
+        } catch (e) { console.warn('[RadarRejimKalkani]', regimeSpec.symbol, e); }
     }
+    if (seq !== state.radarSeq) return;
 
-    $('radarProgressText').textContent = `0 / ${syms.length} tarandı • 0 taze fırsat (${RADAR_READY_MIN_SCORE}+)`;
+    $('radarProgressText').textContent = `0 / ${syms.length} tarandı • 0 onaylı kırılım`;
 
     let completed = 0;
-    let strongActionable = 0;
+    let readyCount = 0;
     let cursor = 0;
     const throttle = getRadarScanThrottle(u, syms.length);
     const concurrency = throttle.concurrency;
@@ -3570,34 +2248,28 @@ async function runMarketRadar(universeId = state.radarUniverse) {
                 }
                 if (seq !== state.radarSeq) return;
 
-                const bSpec = getBenchmarkSpec(sym);
-                const benchCtx = (bSpec && !bSpec.exempt && !bSpec.isSelf && bSpec.symbol)
-                    ? (benchMap.get(bSpec.symbol) || null)
-                    : null;
-
-                const evaluated = evaluateRadarBars(sym, bars, label, benchCtx);
+                const evaluated = evaluateRadarBars(sym, bars, label);
                 state.radarResults.push(evaluated);
                 scanBars.set(sym, bars);
                 scanSrc.set(sym, src);
                 verifyAuditRecordsForSymbol(sym, state.timeframe, bars);
-                if (isRadarVerifyCandidate(evaluated, RADAR_READY_MIN_SCORE)) deferredAuditSyms.add(sym);
-                else autoRecordRadarSignalToAudit(evaluated, bars);
-                if (!evaluated.error && evaluated.totalScore >= RADAR_READY_MIN_SCORE && evaluated.actionable) {
-                    strongActionable++;
+                if (isRadarItemReady(evaluated)) {
+                    deferredAuditSyms.add(sym);
+                    readyCount++;
                     foundStrongThisStep = true;
                 }
             } catch (err) {
                 if (seq !== state.radarSeq) return;
                 const msg = (err && err.message) ? err.message : 'Veri alınamadı';
                 const shortMsg = msg.includes('Worker') ? 'Hisse/BIST taraması için Worker URL gerekli' : msg;
-                state.radarResults.push({ symbol: sym, error: shortMsg, totalScore: -1, hasBreakout: false, actionable: false });
+                state.radarResults.push({ symbol: sym, error: shortMsg, hasBreakout: false, actionable: false });
             }
             completed++;
             if (seq === state.radarSeq) {
                 const pct = Math.round((completed / syms.length) * 100);
                 if ($('radarProgressBar')) $('radarProgressBar').style.width = `${pct}%`;
                 const etaTxt = fmtRadarEta(startedAt, completed, syms.length);
-                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${strongActionable} taze fırsat (${RADAR_READY_MIN_SCORE}+)${etaTxt}`;
+                $('radarProgressText').textContent = `${completed} / ${syms.length} tarandı • ${readyCount} onaylı kırılım${etaTxt}`;
                 const renderStep = syms.length > 250 ? 8 : 4;
                 if (foundStrongThisStep || completed % renderStep === 0 || completed === syms.length) {
                     renderRadarResults();
@@ -3608,15 +2280,18 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
     await Promise.all(Array.from({ length: Math.min(concurrency, syms.length) }, () => worker()));
 
-    // 2. Aşama Doğrulama (Rd1): 70+ ve 64–69 sınır adaylar (skora göre en fazla RADAR_VERIFY_MAX) gerçek üst vade (MTF)
-    // ve canlı Bilanço/Haber takvimiyle ana grafiğe eşitlenir; doğrulanamayanlar sayaçta ayrı gösterilir.
+    // 2. Aşama Doğrulama (Rd1): İşleme Hazır (onaylı kırılım + plan) adaylar, formasyon kalitesine göre en fazla
+    // RADAR_VERIFY_MAX tanesi, gerçek üst vade (MTF) ve canlı Bilanço takvimiyle ana grafiğe eşitlenir.
     if (seq === state.radarSeq) {
-        const topReady = selectRadarVerifyCandidates(state.radarResults, RADAR_READY_MIN_SCORE);
+        const topReady = state.radarResults
+            .map((item, idx) => ({ item, idx }))
+            .filter(x => isRadarItemReady(x.item))
+            .sort((x, y) => ((y.item.pat && y.item.pat.quality) || 0) - ((x.item.pat && x.item.pat.quality) || 0))
+            .slice(0, RADAR_VERIFY_MAX);
 
         if (topReady.length > 0) {
             const upTf = getUpperTf(state.timeframe);
             const useMtf = Boolean(($('chkMtf') && $('chkMtf').checked) || ($('chkMtfWalls') && $('chkMtfWalls').checked));
-            const useImpact = !$('chkImpact') || $('chkImpact').checked;
             let vCursor = 0;
             let vDone = 0;
             if ($('radarProgressText')) {
@@ -3655,43 +2330,17 @@ async function runMarketRadar(universeId = state.radarUniverse) {
 
                     if (seq !== state.radarSeq) return;
 
-                    const bSpec = getBenchmarkSpec(sym);
-                    const benchCtx = (bSpec && !bSpec.exempt && !bSpec.isSelf && bSpec.symbol)
-                        ? (benchMap.get(bSpec.symbol) || null)
-                        : null;
-                    let impactMod = 0;
-                    let earningsDaysAway = (newsData && Number.isFinite(newsData.earningsDaysAway)) ? newsData.earningsDaysAway : null;
-                    if (useImpact && newsData) {
-                        const rep = buildImpactReport({
-                            symbol: sym,
-                            source: src,
-                            dir: item.dir,
-                            hasPattern: Boolean(item.pat),
-                            bars,
-                            benchData: (benchCtx && benchCtx.benchData && !benchCtx.benchData.exempt) ? benchCtx.benchData : null,
-                            benchBars: (benchCtx && benchCtx.benchBars) ? benchCtx.benchBars : null,
-                            benchAlreadyScored: Boolean(item.benchMod !== 0),
-                            macroMap: state.impactFeed ? state.impactFeed.macroMap : {},
-                            fearGreed: state.impactFeed ? state.impactFeed.fearGreed : null,
-                            fundingRate: null,
-                            newsData,
-                            journal: state.journal,
-                            isCsv: false
-                        });
-                        if (rep && Number.isFinite(rep.scoreMod)) impactMod = rep.scoreMod;
-                        if (rep && Number.isFinite(rep.earningsDaysAway)) earningsDaysAway = rep.earningsDaysAway;
-                    }
+                    const earningsDaysAway = (newsData && Number.isFinite(newsData.earningsDaysAway)) ? newsData.earningsDaysAway : null;
 
-                    const reEval = evaluateRadarBars(sym, bars, item.source, benchCtx, {
+                    const reEval = evaluateRadarBars(sym, bars, item.source, {
                         mtfDataOverride,
                         earningsDaysAway,
-                        impactMod,
                         radarVerified: Boolean(mtfDataOverride || newsData)
                     });
                     state.radarResults[idx] = reEval;
                     vDone++;
                     if (seq === state.radarSeq && $('radarProgressText')) {
-                        $('radarProgressText').textContent = `Doğrulama: ${vDone} / ${topReady.length} güçlü aday MTF & Bilanço ile eşitlendi`;
+                        $('radarProgressText').textContent = `Doğrulama: ${vDone} / ${topReady.length} onaylı kırılım MTF & Bilanço ile eşitlendi`;
                     }
                 }
             }
@@ -3713,12 +2362,13 @@ async function runMarketRadar(universeId = state.radarUniverse) {
         state.radarScanning = false;
         $('runRadarScanBtn').disabled = false;
         $('runRadarScanBtn').textContent = '🔍 Tara';
-        if ($('runBatchBacktestBtn')) $('runBatchBacktestBtn').disabled = false;
         if ($('stopRadarScanBtn')) $('stopRadarScanBtn').classList.add('hidden');
         if ($('radarProgressBar')) $('radarProgressBar').style.width = '100%';
-        const readySum = summarizeRadarReady(state.radarResults, RADAR_READY_MIN_SCORE);
-        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${readySum.ready} fırsat (${RADAR_READY_MIN_SCORE}+)`
-            + ` — ${readySum.verified} doğrulandı${readySum.unverified ? `, ${readySum.unverified} doğrulanamadı` : ''}`;
+        const readyItems = state.radarResults.filter(isRadarItemReady);
+        const verifiedCount = readyItems.filter(x => x.radarVerified).length;
+        const unverifiedCount = readyItems.length - verifiedCount;
+        $('radarProgressText').textContent = `${u.shortLabel}: ${syms.length} tarandı • ${readyItems.length} onaylı kırılım`
+            + ` — ${verifiedCount} doğrulandı${unverifiedCount ? `, ${unverifiedCount} doğrulanamadı` : ''}`;
         renderRadarResults();
         checkRadarAudioAlerts(state.radarResults, scanBars);
     }
@@ -3879,7 +2529,6 @@ function bindEvents() {
         const u = getRadarUniverse(nextId);
         stopRadarScan(true);
         state.radarUniverse = u.id;
-        state.radarViewMode = 'live';
         state.radarResults = [];
         if (state.radarLastByCat && u.category) {
             state.radarLastByCat[u.category] = u.id;
@@ -3905,7 +2554,7 @@ function bindEvents() {
                 const count = getRadarUniverseSymbols(u.id, state.favorites).length;
                 $('radarProgressText').textContent = `${u.shortLabel} (${count} sembol) seçili — kategori/piyasa seçip "🔍 Tara" butonuna basın.`;
             }
-            if (state.radarViewMode === 'live') renderRadarResults();
+            renderRadarResults();
         }
     });
     $('closeRadarBtn').addEventListener('click', () => {
@@ -3938,11 +2587,6 @@ function bindEvents() {
     $('runRadarScanBtn').addEventListener('click', () => {
         if (!state.radarScanning) runMarketRadar(state.radarUniverse);
     });
-    if ($('runBatchBacktestBtn')) {
-        $('runBatchBacktestBtn').addEventListener('click', () => {
-            if (!state.radarScanning) runBatchBacktestRadar(state.radarUniverse);
-        });
-    }
     if ($('stopRadarScanBtn')) {
         $('stopRadarScanBtn').addEventListener('click', () => {
             stopRadarScan(false);
@@ -3951,13 +2595,13 @@ function bindEvents() {
     $('radarFilterHighOnly').addEventListener('change', () => {
         state.radarPreset = 'all';
         triggerSettingsCloudSync();
-        if (state.radarViewMode === 'live') renderRadarResults();
+        renderRadarResults();
     });
     if ($('radarFilterFreshOnly')) {
         $('radarFilterFreshOnly').addEventListener('change', () => {
             state.radarPreset = 'all';
             triggerSettingsCloudSync();
-            if (state.radarViewMode === 'live') renderRadarResults();
+            renderRadarResults();
         });
     }
     if ($('radarPresetTabs')) {
@@ -3970,13 +2614,9 @@ function bindEvents() {
             if (nextPreset === 'all') {
                 if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = false;
                 if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = false;
-            } else if (nextPreset === 'ready' || nextPreset === 'double') {
+            } else if (nextPreset === 'ready') {
                 if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = true;
                 if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = true;
-            }
-            if (state.radarViewMode !== 'live') {
-                state.radarViewMode = 'live';
-                updateRadarUniverseTabsUI();
             }
             triggerSettingsCloudSync();
             renderRadarResults();
@@ -3988,14 +2628,14 @@ function bindEvents() {
             if (!btn) return;
             state.radarDirFilter = btn.dataset.radarDir || 'all';
             triggerSettingsCloudSync();
-            if (state.radarViewMode === 'live') renderRadarResults();
+            renderRadarResults();
         });
     }
     if ($('radarSortSelect')) {
         $('radarSortSelect').addEventListener('change', e => {
-            state.radarSortBy = e.target.value || 'smart';
+            state.radarSortBy = e.target.value || DEFAULT_RADAR_SORT;
             triggerSettingsCloudSync();
-            if (state.radarViewMode === 'live') renderRadarResults();
+            renderRadarResults();
         });
     }
     if ($('portfolioProfileSelect')) {
@@ -4046,123 +2686,10 @@ function bindEvents() {
         });
     }
     $('radarResultsContainer').addEventListener('click', e => {
-        const pbtRegimeBtn = e.target.closest('[data-pbt-regime]');
-        if (pbtRegimeBtn) {
-            const mode = pbtRegimeBtn.dataset.pbtRegime;
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), regimeGate: (mode === 'flexible' || mode === 'strict' || mode === 'ema50') ? mode : 'off' };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtVolBtn = e.target.closest('[data-pbt-vol]');
-        if (pbtVolBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), minVolRatio: Number(pbtVolBtn.dataset.pbtVol) || 0 };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtVixBtn = e.target.closest('[data-pbt-vix]');
-        if (pbtVixBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), vixMax: Number(pbtVixBtn.dataset.pbtVix) || 0 };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtDirBtn = e.target.closest('[data-pbt-dir]');
-        if (pbtDirBtn) {
-            const d = pbtDirBtn.dataset.pbtDir;
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), dirFilter: (d === 'bull' || d === 'bear') ? d : 'all' };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtQualBtn = e.target.closest('[data-pbt-qual]');
-        if (pbtQualBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), minQuality: Number(pbtQualBtn.dataset.pbtQual) || 0 };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtExitBtn = e.target.closest('[data-pbt-exit]');
-        if (pbtExitBtn) {
-            const em = pbtExitBtn.dataset.pbtExit;
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), exitMode: em === 'fixed' ? 'fixed' : em === 'hybrid_c5' ? 'hybrid_c5' : 'runner' };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtCapBtn = e.target.closest('[data-pbt-cap]');
-        if (pbtCapBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxConcurrent: Number(pbtCapBtn.dataset.pbtCap) || 0 };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtSecBtn = e.target.closest('[data-pbt-sec]');
-        if (pbtSecBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), maxPerSector: Number(pbtSecBtn.dataset.pbtSec) || 0 };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtRiskBtn = e.target.closest('[data-pbt-risk]');
-        if (pbtRiskBtn) {
-            state.portfolioBtCfg = { ...(state.portfolioBtCfg || {}), riskPct: Number(pbtRiskBtn.dataset.pbtRisk) || 1.0 };
-            triggerSettingsCloudSync();
-            renderBatchBacktestReport();
-            return;
-        }
-        const pbtCopyBtn = e.target.closest('[data-pbt-copy]');
-        if (pbtCopyBtn) {
-            const u = getRadarUniverse(state.radarUniverse);
-            const cfg = {
-                ...(state.portfolioBtCfg || {}),
-                benchmarkTimelines: state.batchBtBenchTimelines || {},
-                vixTimeline: state.batchBtVixTimeline || []
-            };
-            const sim = simulatePortfolioWalkForward(state.batchBtEntries, cfg);
-            const hasShield = (cfg.regimeGate && cfg.regimeGate !== 'off' && Object.keys(cfg.benchmarkTimelines).length > 0) || (cfg.vixMax > 0 && cfg.vixTimeline.length > 0);
-            const baselineSim = hasShield
-                ? simulatePortfolioWalkForward(state.batchBtEntries, { ...cfg, regimeGate: 'off', vixMax: 0 })
-                : null;
-            const md = formatPortfolioReportMarkdown(sim, { universeLabel: u.label, timeframe: state.timeframe, baselineSim });
-            copyText(md, 'Gerçek veri Portföy, Rejim/VIX Kalkanı & Walk-Forward raporu panoya kopyalandı!');
-            return;
-        }
-        const modeBtn = e.target.closest('[data-radar-mode="live"]');
-        if (modeBtn) {
-            stopRadarScan(true);
-            state.radarViewMode = 'live';
-            updateRadarUniverseTabsUI();
-            if (state.radarResults.length > 0) {
-                const u = getRadarUniverse(state.radarUniverse);
-                const freshCount = state.radarResults.filter(x => !x.error && x.totalScore >= RADAR_READY_MIN_SCORE && x.actionable).length;
-                if ($('radarProgressText')) {
-                    $('radarProgressText').textContent = `${u.shortLabel}: ${state.radarResults.length} tarandı • ${freshCount} taze fırsat (${RADAR_READY_MIN_SCORE}+)`;
-                }
-                renderRadarResults();
-            } else {
-                runMarketRadar(state.radarUniverse);
-            }
-            return;
-        }
         const favBtn = e.target.closest('[data-radar-fav]');
         if (favBtn) {
             toggleFavorite(favBtn.dataset.radarFav);
-            if (state.radarViewMode === 'live') renderRadarResults();
-            return;
-        }
-        const prcBtn = e.target.closest('[data-prc-sym]');
-        if (prcBtn) {
-            e.stopPropagation();
-            const card = lookupPatternReportCard(state.patternReportStore, {
-                symbol: prcBtn.dataset.prcSym,
-                tf: state.timeframe,
-                patternName: prcBtn.dataset.prcName,
-                conceptKey: prcBtn.dataset.prcKey,
-                dir: prcBtn.dataset.prcDir
-            });
-            openPatternReportModal(card);
+            renderRadarResults();
             return;
         }
         const btn = e.target.closest('[data-radar-open]');
@@ -4171,26 +2698,6 @@ function bindEvents() {
             stopRadarAutoScan();
             $('radarModal').classList.add('hidden');
             loadSymbol(btn.dataset.radarOpen, state.timeframe);
-        }
-    });
-
-    // Tarihsel Formasyon Karnesi (A/B/C/D) etiket tıklaması & modal kapatma
-    if ($('patternHistGradeBtn')) {
-        $('patternHistGradeBtn').addEventListener('click', () => {
-            if (state.activePatternReportCard) openPatternReportModal(state.activePatternReportCard);
-        });
-    }
-    if ($('closePatternReportModalBtn')) {
-        $('closePatternReportModalBtn').addEventListener('click', closePatternReportModal);
-    }
-    if ($('patternReportModal')) {
-        $('patternReportModal').addEventListener('click', e => {
-            if (e.target === $('patternReportModal')) closePatternReportModal();
-        });
-    }
-    document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && $('patternReportModal') && !$('patternReportModal').classList.contains('hidden')) {
-            closePatternReportModal();
         }
     });
 
@@ -4262,9 +2769,7 @@ function bindEvents() {
                         baseRiskPct: state.riskPct,
                         lastClose: state.bars[state.bars.length - 1].close,
                         lastAtr: state.analysis.lastAtr,
-                        totalScore: state.analysis.totalScore,
-                        mtfMod: state.analysis.mtfMod,
-                        doubleConfirmed: Boolean(state.analysis.doubleConfirmed)
+                        mtfMod: state.analysis.mtfAlign
                     });
                 }
                 saveRiskConfig();
@@ -4622,13 +3127,6 @@ function bindEvents() {
         triggerSettingsCloudSync();
         onBenchToggle();
     });
-    if ($('chkImpact')) {
-        $('chkImpact').addEventListener('change', () => {
-            saveLocalOpts();
-            triggerSettingsCloudSync();
-            if (state.bars.length) runAnalysis();
-        });
-    }
     if ($('impactTabsRow')) {
         $('impactTabsRow').addEventListener('click', e => {
             const btn = e.target.closest('[data-impact-tab]');
@@ -4656,28 +3154,6 @@ function bindEvents() {
     // Sembol Raporu (yapay zeka sohbetine kopyala)
     if ($('copySymbolReportBtn')) {
         $('copySymbolReportBtn').addEventListener('click', copySymbolReport);
-    }
-    if ($('forecastHorizonSwitcher')) {
-        $('forecastHorizonSwitcher').addEventListener('click', e => {
-            const btn = e.target.closest('[data-fc-h]');
-            if (!btn) return;
-            const nextH = Number(btn.dataset.fcH);
-            if (![5, 10, 20].includes(nextH)) return;
-            state.forecastHorizon = nextH;
-            triggerSettingsCloudSync();
-            renderForecastCard();
-            if (state.charts && state.bars.length && state.analysis) {
-                state.charts.render({
-                    bars: state.bars,
-                    analysis: state.analysis,
-                    mtfData: state.mtfData,
-                    mode: state.mode,
-                    manualPoints: state.manualPoints,
-                    scaleMode: state.scaleMode,
-                    options: getChartOptions()
-                });
-            }
-        });
     }
     // Worker Modalı
     $('openWorkerBtn').addEventListener('click', () => {
@@ -4764,9 +3240,9 @@ function bindEvents() {
     let touchTipTimer = null;
 
     const UI_DYNAMIC_LABEL_TIPS = [
-        { re: /^YÜKSEK GÜVEN$/i, title: 'Yüksek Güven (75–100)', body: 'Formasyon, mum/hacim, RSI, MTF ve rejim katmanları güçlü uyum içinde. 80+ bandı tüm katmanların güçlü uyum gösterdiği elit kurulum bölgesidir.' },
-        { re: /^ORTA GÜVEN/i, title: 'Orta Güven / Ek Onay', body: 'Kurulum geçerli ancak bir kalkan veya eksik teyit nedeniyle temkin gerektirir; ek teyit gelmeden acele etmeyin.' },
-        { re: /^DÜŞÜK GÜVEN/i, title: 'Düşük Güven', body: 'Katmanlar arasında çelişki veya kırılım eksikliği var — bu seviyede işlem açmak önerilmez.' },
+        { re: /^ONAYLI KIRILIM$/i, title: 'Onaylı Kırılım', body: 'Kırılım kapanmış mumla gerçekleşti ve işlem planı geçerli (taze giriş, yeterli R:R). Kararı rozetlere ve kendi kurallarınıza göre verin.' },
+        { re: /^İZLEME \(KIRILIM BEKLİYOR\)$/i, title: 'İzleme (Kırılım Bekliyor)', body: 'Formasyon hazır ancak henüz kapanışla onaylanmış kırılım yok; erken giriş yapmayın.' },
+        { re: /^KIRILIM VAR \/ PLAN GEÇERSİZ$/i, title: 'Kırılım Var / Plan Geçersiz', body: 'Kırılım gerçekleşti ancak giriş kaçmış, hedef/stop görülmüş veya R:R yetersiz — yeni kurulum bekleyin.' },
         { re: /Squeeze/i, title: 'Volatilite Sıkışması (Squeeze)', body: 'Fiyat dar bir banda sıkışarak yay enerjisi biriktiriyor; kırılım anında sert yönlü hareket potansiyeli artar.' },
         { re: /Retest/i, title: 'Retest Onayı', body: 'Fiyat kırılım sonrasında kırılan çizgiye geri dönüp test etti ve o seviyeyi başarıyla savundu.' },
         { re: /VCP/i, title: 'VCP (Daralan Oynaklık Tabanı)', body: 'Minervini tarzı daralan geri çekilmeler ve kuruyan hacimle kurumsal birikim tabanı oluştu.' },
@@ -4776,12 +3252,9 @@ function bindEvents() {
         { re: /Piyasadan Güçlü|Lider/i, title: 'Göreli Güç (RS) Lideri', body: 'Bu varlık kendi ana ABD endeksinden (SPY / QQQ) daha güçlü performans gösteriyor.' },
         { re: /Piyasadan Zayıf/i, title: 'Göreli Güç (RS) Zayıf', body: 'Bu varlık kendi ana endeksinin gerisinde kalıyor; LONG işlemlerde ekstra seçici olun.' },
         { re: /Portföy Yoğunlaşması/i, title: 'Portföy Yoğunlaşması Uyarısı', body: 'Aynı sektör veya aynı yönde birden fazla açık işleminiz var; korelasyon riskini katlamamak için toplam riski sınırlayın.' },
-        { re: /Güvenlik Tavanı/i, title: 'Güvenlik Tavanı Aktif', body: 'Yalın-5 güvenlik kalkanlarından biri (bilanço, düşük R:R, yüksek stop riski, ters mum vb.) skoru otomatik olarak sınırlandırdı.' },
-        { re: /İlk Hedef R:R Düşük/i, title: 'İlk Hedef (TP1) R:R Düşük', body: 'TP1 mesafesi Stop-Loss riskine göre dar (<1.05x) — risk/ödül dengesi zayıf olduğu için skor tavanlandı.' },
-        { re: /1\.25R/i, title: '1.25R Elit Risk Ölçeği', body: 'Çifte Onaylı veya 80+ MTF uyumlu en kaliteli kurulumlar için kanıtlanmış %1.25× temel risk önerisi.' },
-        { re: /0\.65R/i, title: '0.65R Temkinli Risk Freni', body: 'Üst zaman dilimi ters veya 70–79 sınır bandı kurulumlarda kaybı sınırlamak için %65 küçültülmüş risk.' },
-        { re: /0\.81R/i, title: '0.81R Temkinli Çifte Onay', body: 'Çifte Onaylı güçlü kurulum ancak üst zaman dilimi ters yönde — dengeli temkinli risk ölçeği.' },
-        { re: /1\.0R/i, title: '1.0R Standart Risk', body: 'Kasanızın %1 temel riskiyle standart işlem boyutu.' },
+        { re: /İlk Hedef R:R Düşük/i, title: 'İlk Hedef (TP1) R:R Düşük', body: 'TP1 mesafesi Stop-Loss riskine göre dar (<1.05x) — risk/ödül dengesi zayıf; plan işleme uygun sayılmaz.' },
+        { re: /0\.65R/i, title: '0.65R MTF Ters Freni', body: 'Üst zaman dilimi işlem yönüne ters olduğunda kaybı sınırlamak için %65 küçültülmüş risk.' },
+        { re: /1\.0R/i, title: '1.0R Standart Risk', body: 'Girdiğiniz sabit risk yüzdesiyle standart işlem boyutu.' },
         { re: /^BEKLE$/i, title: 'Plan Durumu: BEKLE', body: 'Kurulum henüz tam olgunlaşmadı; kapanış teyidi, retest veya daha temiz giriş beklenmeli.' }
     ];
 
@@ -5122,12 +3595,10 @@ async function bootApp() {
                 return snap ? { ...item, snapshot: snap } : item;
             }),
             getLocalAudit: () => state.auditRecords,
-            getLocalPatternReport: () => state.patternReportStore,
             getLocalDrawings: collectLocalDrawingsMap,
             applyCloudSettings: applyCloudSettingsToApp,
             applyCloudJournal: applyCloudJournalToApp,
             applyCloudAudit: applyCloudAuditToApp,
-            applyCloudPatternReport: applyCloudPatternReportToApp,
             applyCloudDrawings: applyCloudDrawingsToApp,
             onStatusChange: info => {
                 setCloudUiState(info);

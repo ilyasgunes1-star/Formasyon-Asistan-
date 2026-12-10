@@ -1,6 +1,6 @@
 // =====================================================================
 // ABD OPSİYON KONTRAT PLANLAYICI (HV20/HV60 + IV CRUSH + DTE + DELTA + THETA)
-// Ücretsiz OHLCV + Bilanço Takvimi + Tahmin Motoru + VIX ile sıfır ek maliyetli
+// Ücretsiz OHLCV + Bilanço Takvimi + Onaylı Kırılım Planı + VIX ile sıfır ek maliyetli
 // yönlü CALL / PUT / Debit Spread karar ve risk çerçevesi
 // =====================================================================
 
@@ -46,13 +46,10 @@ export function calcHistoricalVolatility(bars = [], period = 20, tf = '1d') {
  * @param {Array} [input.bars]
  * @param {string} [input.tf='1d']
  * @param {'bull'|'bear'|null} [input.dir]
- * @param {number} [input.totalScore=0]
- * @param {boolean} [input.actionable=false]
- * @param {boolean} [input.doubleConfirmed=false]
+ * @param {boolean} [input.actionable=false]  Onaylı kırılım + geçerli plan (radar "İşleme Hazır")
  * @param {number|null} [input.breakoutAge=null]
  * @param {Object|null} [input.squeeze=null]
  * @param {Object|null} [input.plan=null]
- * @param {Object|null} [input.forecast=null]
  * @param {number|null} [input.earningsDaysAway=null]
  * @param {number|null} [input.vixValue=null]
  * @param {Object|null} [input.tripleRegime=null]
@@ -60,9 +57,7 @@ export function calcHistoricalVolatility(bars = [], period = 20, tf = '1d') {
 export function buildOptionsContractPlan(input = {}) {
     const tf = String(input.tf || '1d').toLowerCase();
     const dir = (input.dir === 'bull' || input.dir === 'bear') ? input.dir : null;
-    const totalScore = Number(input.totalScore) || 0;
     const actionable = Boolean(input.actionable);
-    const doubleConfirmed = Boolean(input.doubleConfirmed);
     const breakoutAge = Number.isFinite(input.breakoutAge) ? Number(input.breakoutAge) : null;
     const isSqueeze = Boolean(input.squeeze && input.squeeze.isSqueeze);
     const plan = input.plan || null;
@@ -97,28 +92,7 @@ export function buildOptionsContractPlan(input = {}) {
         pricingDetail = 'Volatilite ortalamanın altında sıkışmış — kırılım anında hem yön hem volatilite genişlemesi (Vega/Gamma) avantajı oluşur. İşlem öncesi aracı kurumda IV Rank ve Bid-Ask makası (mid fiyatın <%5–8\'i) teyidi yapın.';
     }
 
-    // 2) Tahmini Hedef Süresinden (ETA) Vade (DTE) ve Zaman Stopu (Theta Kalkanı) Hesabı
-    let etaBars = null;
-    if (input.forecast) {
-        // O4: Süre en uzun vadeden (20 mum) ve tüm senaryoların medyanından ölçülür; "en verimli vade" 5 seçildiğinde
-        // yalnız 5 mum içinde değenlerin medyanı ETA'yı aşağı çekiyordu.
-        const longH = input.forecast.horizons && input.forecast.horizons[20];
-        const longPo = longH && longH.planOutcome;
-        const bestH = input.forecast.bestHorizon || 10;
-        const hObj = input.forecast.horizons && input.forecast.horizons[bestH];
-        if (longPo && longPo.etaBeyondHorizon === true) {
-            etaBars = 21;
-        } else if (longPo && Number.isFinite(longPo.etaBarsAll)) {
-            etaBars = Math.round(longPo.etaBarsAll);
-        } else if (hObj && hObj.planOutcome && Number.isFinite(hObj.planOutcome.medianBarsToTp1)) {
-            etaBars = Math.round(hObj.planOutcome.medianBarsToTp1);
-        } else if (hObj && Number.isFinite(hObj.etaBars)) {
-            etaBars = Math.round(hObj.etaBars);
-        } else if (Number.isFinite(input.forecast.etaBars)) {
-            etaBars = Math.round(input.forecast.etaBars);
-        }
-    }
-
+    // 2) Vade (DTE) ve Zaman Stopu (Theta Kalkanı) Hesabı
     let dteLabel = '30–45 DTE';
     let dteMax = 45;
     let timeStopLabel = '5 işlem günü';
@@ -132,13 +106,8 @@ export function buildOptionsContractPlan(input = {}) {
         timeStopLabel = '3 işlem günü';
     } else {
         // 1D (ABD Swing ana periyodu)
-        if (etaBars !== null && etaBars > 11) {
-            dteLabel = '45–60 DTE';
-            dteMax = 60;
-        } else {
-            dteLabel = '30–45 DTE';
-            dteMax = 45;
-        }
+        dteLabel = '30–45 DTE';
+        dteMax = 45;
         timeStopLabel = '5 işlem günü';
     }
 
@@ -169,13 +138,9 @@ export function buildOptionsContractPlan(input = {}) {
 
     // 3) Rejim Uyumu Kontrolü (SPY/QQQ)
     let regimeConflict = false;
-    let regimeAligned = false;
     if (dir && input.tripleRegime && input.tripleRegime.regime) {
         if (dir === 'bull' && input.tripleRegime.regime === 'bear') regimeConflict = true;
         else if (dir === 'bear' && input.tripleRegime.regime === 'bull') regimeConflict = true;
-        else if ((dir === 'bull' && input.tripleRegime.regime === 'bull') || (dir === 'bear' && input.tripleRegime.regime === 'bear')) {
-            regimeAligned = true;
-        }
     }
 
     const reasons = [];
@@ -208,7 +173,6 @@ export function buildOptionsContractPlan(input = {}) {
             hv60,
             hvRatio,
             vixValue,
-            etaBars,
             stockEntry,
             stockStop,
             stockTp1,
@@ -218,11 +182,11 @@ export function buildOptionsContractPlan(input = {}) {
         });
     }
 
-    if (!dir || !plan || !actionable || totalScore < 70) {
+    if (!dir || !plan || !actionable) {
         return finalize({
             status: 'wait',
             tone: 'slate',
-            badge: '⏳ Kırılım / 70+ Bekle',
+            badge: '⏳ Onaylı Kırılım Bekle',
             shortBadge: '',
             direction: 'BEKLE',
             strategy: 'BEKLE',
@@ -237,13 +201,12 @@ export function buildOptionsContractPlan(input = {}) {
             hv60,
             hvRatio,
             vixValue,
-            etaBars,
             stockEntry,
             stockStop,
             stockTp1,
             regimeConflict,
             reasons,
-            summary: 'Yönlü opsiyonda zaman erimesi (Theta) aleyhinize çalışır. Temiz kırılım teyidi ve en az 70+ konfluans skoru oluşmadan kontrat açmayın.'
+            summary: 'Yönlü opsiyonda zaman erimesi (Theta) aleyhinize çalışır. Kapanışla onaylanmış kırılım ve geçerli işlem planı oluşmadan kontrat açmayın.'
         });
     }
 
@@ -269,7 +232,6 @@ export function buildOptionsContractPlan(input = {}) {
             hv60,
             hvRatio,
             vixValue,
-            etaBars,
             stockEntry,
             stockStop,
             stockTp1,
@@ -299,7 +261,6 @@ export function buildOptionsContractPlan(input = {}) {
             hv60,
             hvRatio,
             vixValue,
-            etaBars,
             stockEntry,
             stockStop,
             stockTp1,
@@ -311,10 +272,6 @@ export function buildOptionsContractPlan(input = {}) {
 
     // 5) İşleme Uygun CALL / PUT veya Debit Spread
     const isExpensive = pricingCode === 'expensive';
-    const isFresh = breakoutAge === null || breakoutAge <= 1;
-    const isElite = (doubleConfirmed || totalScore >= 80) && isFresh && !isExpensive && (regimeAligned || !input.tripleRegime);
-    const isBorderline = totalScore < 80;
-
     if (isExpensive) {
         const spreadName = dir === 'bull' ? 'BULL CALL SPREAD' : 'BEAR PUT SPREAD';
         reasons.unshift('Volatilite/VIX yüksek — Debit Spread prim ve IV düşüşüne karşı korur');
@@ -327,7 +284,7 @@ export function buildOptionsContractPlan(input = {}) {
             strategy: spreadName,
             dteLabel,
             deltaLabel: '0.60 Al / 0.30 Sat (Debit Spread)',
-            maxRiskR: isBorderline ? 0.5 : 0.75,
+            maxRiskR: 0.75,
             timeStopLabel,
             pricingCode,
             pricingLabel,
@@ -336,48 +293,17 @@ export function buildOptionsContractPlan(input = {}) {
             hv60,
             hvRatio,
             vixValue,
-            etaBars,
             stockEntry,
             stockStop,
             stockTp1,
             regimeConflict: false,
             reasons,
-            summary: `Kurulum güçlü (${totalScore}/100) ancak volatilite/VIX yüksek olduğu için çıplak opsiyon pahalı. ${spreadName} ile üst bacağı satarak prim maliyetini ve IV riskini düşürün.`
+            summary: `Onaylı kırılım var ancak volatilite/VIX yüksek olduğu için çıplak opsiyon pahalı. ${spreadName} ile üst bacağı satarak prim maliyetini ve IV riskini düşürün.`
         });
     }
 
-    if (isElite) {
-        reasons.unshift(`${doubleConfirmed ? 'Çifte Onaylı' : `${totalScore} puan`} + taze kırılım + uygun volatilite`);
-        return finalize({
-            status: 'elite',
-            tone: 'cyan',
-            badge: `🔥 ELİT ${optDir}`,
-            shortBadge: `🔥 ${optDir}`,
-            direction: optDir,
-            strategy: `LONG ${optDir}`,
-            dteLabel,
-            deltaLabel: '0.55–0.65 Delta (ATM / Hafif ITM)',
-            maxRiskR: 1.0,
-            timeStopLabel,
-            pricingCode,
-            pricingLabel,
-            pricingDetail,
-            hv20,
-            hv60,
-            hvRatio,
-            vixValue,
-            etaBars,
-            stockEntry,
-            stockStop,
-            stockTp1,
-            regimeConflict: false,
-            reasons,
-            summary: `Elit ${optDir} kurulumu: Taze kırılım, ${pricingCode === 'cheap' ? 'sıkışmış/ucuz volatilite' : 'dengeli volatilite'} ve güçlü konfluans. Toplam kontrat primi ≤ 1.0R olacak şekilde ${dteLabel} vade ve 0.55–0.65 Delta seçin.`
-        });
-    }
-
-    const maxRiskR = isBorderline ? 0.5 : 1.0;
-    const deltaLabel = isBorderline ? '0.65–0.70 Delta (ITM • 0.5R)' : '0.55–0.65 Delta (ATM / Hafif ITM)';
+    const maxRiskR = 1.0;
+    const deltaLabel = '0.55–0.65 Delta (ATM / Hafif ITM)';
     return finalize({
         status: 'ready',
         tone: 'emerald',
@@ -396,12 +322,11 @@ export function buildOptionsContractPlan(input = {}) {
         hv60,
         hvRatio,
         vixValue,
-        etaBars,
         stockEntry,
         stockStop,
         stockTp1,
         regimeConflict: false,
         reasons,
-        summary: `İşleme uygun ${optDir} kurulumu (${totalScore}/100). ${isBorderline ? '70–79 sınır bandında olduğu için yarım bütçe (0.5R) ve daha yüksek Delta (ITM) tercih edin.' : `Toplam prim ≤ 1.0R sınırıyla ${dteLabel} vade ve hisse stopuna bağlı çıkış uygulayın.`}`
+        summary: `Onaylı kırılımlı ${optDir} kurulumu. Toplam prim ≤ 1.0R sınırıyla ${dteLabel} vade ve hisse stopuna bağlı çıkış uygulayın.`
     });
 }

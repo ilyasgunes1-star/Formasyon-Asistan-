@@ -78,7 +78,7 @@ test('Journal Cards: renderMiniChartSvg and renderTrackedSignalCardHtml render b
         dir: 'bull',
         patName: 'Yükselen Üçgen',
         candleName: 'Boğa Marubozu',
-        score: 84,
+        patQuality: 84,
         entry: 122,
         sl: 117,
         tp1: 129,
@@ -125,7 +125,8 @@ test('Journal Cards: renderMiniChartSvg and renderTrackedSignalCardHtml render b
     assert.ok(cardHtml.includes('BTCUSDT'));
     assert.ok(cardHtml.includes('Yükselen Üçgen'));
     assert.ok(cardHtml.includes('Boğa Marubozu'));
-    assert.ok(cardHtml.includes('Güven Skoru'));
+    assert.ok(cardHtml.includes('Formasyon Kalitesi'));
+    assert.ok(!cardHtml.includes('Güven Skoru'));
     assert.ok(cardHtml.includes('İşlem Planı'));
 
     // Fallback without snapshot (e.g. synced from another device)
@@ -136,6 +137,6 @@ test('Journal Cards: renderMiniChartSvg and renderTrackedSignalCardHtml render b
     // Expanded modal view (large SVG + full details)
     const expandedHtml = renderExpandedSignalModalHtml(entry, snap, v => Number(v).toFixed(2), s => String(s));
     assert.ok(expandedHtml.includes('viewBox="0 0 820 330"'));
-    assert.ok(expandedHtml.includes('Birleşik Güven Skoru'));
+    assert.ok(expandedHtml.includes('Formasyon Kalitesi'));
     assert.ok(expandedHtml.includes('Ana Grafikte Aç'));
 });

@@ -280,10 +280,6 @@ export function trackActiveSignal() {
         dir: pl.dir,
         mode: sizingModeOf(state.riskSizingMode)
     });
-    const fc = a.forecast && a.forecast.ready ? a.forecast : null;
-    const fcH = fc ? (fc.horizons[fc.bestHorizon] || fc.horizons[10]) : null;
-    const fcDir = fcH ? fcH.direction : null;
-    const fcGrade = fc ? fc.confidenceGrade : null;
     const assetSpec = classifyAsset(state.symbol);
     const pendingTrigger = pl.hasBreakout === false;
     // Takibin başladığı mum ve o andaki yüksek/düşük: sonraki değerlendirmelerde bu mumda yalnız bunların
@@ -302,13 +298,10 @@ export function trackActiveSignal() {
         dir: pl.dir,
         patName: a.pat.name,
         candleName: a.candle && a.candle.found ? a.candle.name : 'Mum Teyidi Yok',
-        score: a.totalScore,
+        patQuality: a.pat && Number.isFinite(a.pat.quality) ? a.pat.quality : null,
         hasBreakout: Boolean(a.pat && a.pat.breakoutDir),
         retestConfirmed: Boolean(a.pat && a.pat.retestConfirmed),
         entryStatusCode: pl.priceStatus ? pl.priceStatus.code : null,
-        forecastGrade: fcGrade,
-        forecastAligned: Boolean(fcDir && pl.dir && fcDir === pl.dir && (fcGrade === 'A' || fcGrade === 'B')),
-        forecastConflict: Boolean(fcDir && fcDir !== 'neutral' && pl.dir && fcDir !== pl.dir),
         marketBucket: (assetSpec && assetSpec.labelTr) || 'Genel',
         entry: pl.entry,
         sl: pl.sl,
@@ -384,7 +377,7 @@ export function renderJournalModal() {
                     <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-borderc text-sky-300">${escHtml(String(tr.tf || '1d').toUpperCase())}</span>
                     <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${tr.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-rose-500/15 text-rose-300 border-rose-500/35'}">${tr.dir === 'bull' ? 'LONG' : 'SHORT'}</span>
                     <span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${stCls} font-bold">${stTxt}</span>
-                    <span class="text-[10px] font-mono text-slate-500">${dateStr} • Skor ${tr.score}/100</span>
+                    <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
                 </div>
                 <div class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
                     <span class="font-semibold text-white">${escHtml(tr.patName)}</span>

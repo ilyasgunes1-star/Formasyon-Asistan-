@@ -5,7 +5,7 @@
 import { state } from '../appState.js?v=20261210a6';
 import { fetchBenchmarkCached, fetchYahooBars } from '../dataService.js?v=20261210a6';
 import { buildOptionsContractPlan } from '../optionsPlanner.js?v=20261210a6';
-import { evaluateFlexibleMacroShield, evaluateUsTripleRegime } from '../portfolioBacktest.js?v=20261210a6';
+import { evaluateFlexibleMacroShield, evaluateUsTripleRegime } from '../marketRegime.js?v=20261210a6';
 import { US_SECTOR_ETFS, getStockSectorBadgeInfo, rankUsSectors } from '../sectorRotation.js?v=20261210a6';
 import { $ } from '../ui/dom.js?v=20261210a6';
 import { escHtml, fmtPrice } from '../ui/format.js?v=20261210a6';
@@ -238,7 +238,7 @@ export async function loadUsSectorRotation(forceRefresh = false, preloadedSpyBar
             state.sectorReport = rep;
             renderSectorCompassUI();
             renderOptionsPlannerCard();
-            if ($('radarModal') && !$('radarModal').classList.contains('hidden') && state.radarViewMode === 'live') {
+            if ($('radarModal') && !$('radarModal').classList.contains('hidden')) {
                 renderRadarResults();
             }
         }
@@ -290,7 +290,8 @@ export function computeActiveOptionsPlan() {
         ? Math.max(0, (state.bars.length - 1) - pat.breakoutIdx)
         : null;
     const statusCode = plan && plan.priceStatus ? plan.priceStatus.code : null;
-    const actionable = Boolean(pat && plan && !plan.lowRR && !plan.liveLowRR && !['tp1_hit', 'tp1_be', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
+    // İşleme hazır = kapanışla onaylı kırılım + geçerli (taze, yeterli R:R) plan
+    const actionable = Boolean(pat && pat.breakoutDir && !a.isPreliminary && plan && !plan.lowRR && !plan.liveLowRR && !['tp1_hit', 'tp1_be', 'tp2_hit', 'sl_zone', 'late_entry'].includes(statusCode));
     const earningsDaysAway = a.impactReport && Number.isFinite(a.impactReport.earningsDaysAway)
         ? a.impactReport.earningsDaysAway
         : null;
@@ -300,13 +301,10 @@ export function computeActiveOptionsPlan() {
         bars: state.bars,
         tf: state.timeframe,
         dir: a.dir,
-        totalScore: a.totalScore,
         actionable,
-        doubleConfirmed: Boolean(a.doubleConfirmed),
         breakoutAge,
         squeeze: a.squeeze,
         plan,
-        forecast: a.forecast,
         earningsDaysAway,
         tripleRegime: state.usTripleRegime
     });
@@ -386,7 +384,7 @@ export function renderOptionsPlannerCard() {
                 <span class="font-sans text-[9px] text-slate-400 block">STRATEJİ</span>
                 <b class="${opt.direction === 'CALL' ? 'text-emerald-300' : 'text-rose-300'} text-[11px]">${escHtml(opt.strategy)}</b>
             </div>
-            <div class="p-2 rounded-lg bg-card/85 border border-borderc/80" data-tip-title="Önerilen Vade (DTE)" data-tip="Tahmin Motoru hedef süresine göre son 21 günlük sert Theta çöküş bölgesinden uzak tutan vade penceresi.">
+            <div class="p-2 rounded-lg bg-card/85 border border-borderc/80" data-tip-title="Önerilen Vade (DTE)" data-tip="Zaman dilimine göre son 21 günlük sert Theta çöküş bölgesinden uzak tutan vade penceresi.">
                 <span class="font-sans text-[9px] text-slate-400 block">ÖNERİLEN VADE</span>
                 <b class="text-sky-200 text-[11px]">${escHtml(opt.dteLabel)}</b>
             </div>

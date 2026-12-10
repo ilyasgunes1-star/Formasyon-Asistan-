@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcATR } from '../js/indicators.js';
-import { lineValAt, evaluateCandidate, detectCandleConfirm, applySignalSafetyCaps } from '../js/patternEngine.js';
+import { lineValAt, evaluateCandidate, detectCandleConfirm } from '../js/patternEngine.js';
 
 // tests/signalQualityFixes.test.mjs "Quality Fix 5" senaryosu: 66. mum kırılım, 67. mum içeri sarkıyor
 function scenario() {
@@ -41,17 +41,6 @@ test('A3: canlı mumun içeri sarkması otomatik modda formasyonu silmez, yalnı
     assert.ok(live, 'canlı mumda formasyon korunur');
     assert.equal(live.breakoutDir, 'bull');
     assert.equal(live.liveSlipWarning, true);
-});
-
-test('A3: canlı mumdaki ters dönüş yalnız ön uyarı; 60 tavanı uygulanmaz', () => {
-    const pat = { breakoutIdx: 66, breakoutDir: 'bull' };
-    const warn = preliminary => ({ postBreakoutWarning: { name: 'Yutan Ayı', dir: 'bear', idx: 67, preliminary } });
-    const fin = applySignalSafetyCaps({ rawScore: 80, pat, candle: warn(false) });
-    assert.equal(fin.totalScore, 60);
-    assert.ok(fin.capCodes.includes('COUNTER_CANDLE'));
-    const live = applySignalSafetyCaps({ rawScore: 80, pat, candle: warn(true) });
-    assert.equal(live.totalScore, 80);
-    assert.ok(!live.capCodes.includes('COUNTER_CANDLE'));
 });
 
 test('A3: detectCandleConfirm canlı bayrağını uyarıya işler', () => {

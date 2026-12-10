@@ -19,33 +19,16 @@ export const WORKER_URL_REGEX = /^https?:\/\/.*$/;
 
 export const VALID_PORTFOLIO_PROFILES = ['P1_BALANCED', 'P2_GROWTH'];
 export const VALID_RISK_SIZING_MODES = ['budget', 'equity'];
-export const VALID_FORECAST_HORIZONS = [5, 10, 20];
-export const VALID_RADAR_PRESETS = ['all', 'ready', 'double', 'watchlist'];
+export const VALID_RADAR_PRESETS = ['all', 'ready', 'watchlist'];
 export const VALID_RADAR_DIR_FILTERS = ['all', 'bull', 'bear'];
-export const VALID_RADAR_SORT_BY = ['smart', 'score', 'rr', 'mcEdge', 'fresh'];
+export const VALID_RADAR_SORT_BY = ['quality', 'rr2', 'volRatio'];
 export const RADAR_UNIVERSE_REGEX = /^[a-z0-9_]{2,32}$/;
-export const VALID_PBT_EXIT_MODES = ['runner', 'fixed', 'hybrid_c5'];
-export const VALID_PBT_REGIME_GATES = ['off', 'ema50', 'strict', 'flexible'];
-export const VALID_PBT_DIR_FILTERS = ['all', 'bull', 'bear'];
 
 export const DEFAULT_RADAR_PREFS = {
     universe: 'nasdaq200',
     preset: 'ready',
     dirFilter: 'bull',
-    sortBy: 'smart'
-};
-
-export const DEFAULT_PORTFOLIO_BT_CFG = {
-    exitMode: 'runner',
-    maxConcurrent: 5,
-    maxPerSector: 2,
-    riskPct: 0.85,
-    initialCapital: 10000,
-    regimeGate: 'flexible',
-    vixMax: 0,
-    dirFilter: 'bull',
-    minQuality: 0,
-    minVolRatio: 1.2
+    sortBy: 'quality'
 };
 
 export const DEFAULT_OPTS = {
@@ -60,7 +43,6 @@ export const DEFAULT_OPTS = {
     bench: true,
     impact: true,
     strictTouches: false,
-    forecastCone: true,
     supertrend: true
 };
 
@@ -139,11 +121,6 @@ export function sanitizeRiskSizingMode(raw) {
     return VALID_RISK_SIZING_MODES.includes(v) ? v : 'budget';
 }
 
-export function sanitizeForecastHorizon(raw) {
-    const n = Number(raw);
-    return VALID_FORECAST_HORIZONS.includes(n) ? n : 10;
-}
-
 export function sanitizeRadarPrefs(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const rawU = String(src.universe || '').toLowerCase().trim().slice(0, 32);
@@ -155,28 +132,6 @@ export function sanitizeRadarPrefs(raw) {
     const rawS = String(src.sortBy || '').trim();
     const sortBy = VALID_RADAR_SORT_BY.includes(rawS) ? rawS : DEFAULT_RADAR_PREFS.sortBy;
     return { universe, preset, dirFilter, sortBy };
-}
-
-export function sanitizePortfolioBtCfg(raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
-    const rawExit = String(src.exitMode || '').toLowerCase().trim();
-    const exitMode = VALID_PBT_EXIT_MODES.includes(rawExit) ? rawExit : DEFAULT_PORTFOLIO_BT_CFG.exitMode;
-    const rawGate = String(src.regimeGate || '').toLowerCase().trim();
-    const regimeGate = VALID_PBT_REGIME_GATES.includes(rawGate) ? rawGate : DEFAULT_PORTFOLIO_BT_CFG.regimeGate;
-    const rawDir = String(src.dirFilter || '').toLowerCase().trim();
-    const dirFilter = VALID_PBT_DIR_FILTERS.includes(rawDir) ? rawDir : DEFAULT_PORTFOLIO_BT_CFG.dirFilter;
-    return {
-        exitMode,
-        maxConcurrent: clampInt(src.maxConcurrent, 0, 50, DEFAULT_PORTFOLIO_BT_CFG.maxConcurrent),
-        maxPerSector: clampInt(src.maxPerSector, 0, 20, DEFAULT_PORTFOLIO_BT_CFG.maxPerSector),
-        riskPct: Number(clampNum(src.riskPct, 0.1, 10, DEFAULT_PORTFOLIO_BT_CFG.riskPct).toFixed(2)),
-        initialCapital: clampNum(src.initialCapital, 100, 1000000000, DEFAULT_PORTFOLIO_BT_CFG.initialCapital),
-        regimeGate,
-        vixMax: clampNum(src.vixMax, 0, 100, DEFAULT_PORTFOLIO_BT_CFG.vixMax),
-        dirFilter,
-        minQuality: clampInt(src.minQuality, 0, 98, DEFAULT_PORTFOLIO_BT_CFG.minQuality),
-        minVolRatio: Number(clampNum(src.minVolRatio, 0, 10, DEFAULT_PORTFOLIO_BT_CFG.minVolRatio).toFixed(2))
-    };
 }
 
 export function sanitizeSettingsPayload(raw, uid) {
@@ -198,9 +153,7 @@ export function sanitizeSettingsPayload(raw, uid) {
         portfolioProfile: sanitizePortfolioProfile(src.portfolioProfile),
         hybridExit4h: sanitizeHybridExit4h(src.hybridExit4h),
         riskSizingMode: sanitizeRiskSizingMode(src.riskSizingMode),
-        forecastHorizon: sanitizeForecastHorizon(src.forecastHorizon),
-        radarPrefs: sanitizeRadarPrefs(src.radarPrefs),
-        portfolioBtCfg: sanitizePortfolioBtCfg(src.portfolioBtCfg)
+        radarPrefs: sanitizeRadarPrefs(src.radarPrefs)
     };
 }
 
@@ -213,9 +166,7 @@ export function stripExtendedSettings(cleanSettings) {
     delete out.portfolioProfile;
     delete out.hybridExit4h;
     delete out.riskSizingMode;
-    delete out.forecastHorizon;
     delete out.radarPrefs;
-    delete out.portfolioBtCfg;
     return out;
 }
 
@@ -233,9 +184,7 @@ export function settingsFingerprint(settings) {
         portfolioProfile: sanitizePortfolioProfile(settings.portfolioProfile),
         hybridExit4h: sanitizeHybridExit4h(settings.hybridExit4h),
         riskSizingMode: sanitizeRiskSizingMode(settings.riskSizingMode),
-        forecastHorizon: sanitizeForecastHorizon(settings.forecastHorizon),
-        radarPrefs: sanitizeRadarPrefs(settings.radarPrefs),
-        portfolioBtCfg: sanitizePortfolioBtCfg(settings.portfolioBtCfg)
+        radarPrefs: sanitizeRadarPrefs(settings.radarPrefs)
     };
     return JSON.stringify(clean);
 }
@@ -677,12 +626,12 @@ export function archiveDroppedJournal(prevArchive, droppedItems) {
     return out;
 }
 
-const SETTINGS_OBJECT_FIELDS = new Set(['opts', 'radarPrefs', 'portfolioBtCfg']);
+const SETTINGS_OBJECT_FIELDS = new Set(['opts', 'radarPrefs']);
 
 /**
  * Ayarlar için alan bazında üç yönlü seçim (S4). `base` = bu cihazın son eşitlediği bulut ayarları.
  * Yerelde tabana göre değişen alan yerelden, değişmeyen alan buluttan alınır; nesne alanlarında
- * (opts, radarPrefs, portfolioBtCfg) aynı kural anahtar bazında, favorilerde ekleme/silme bazında uygulanır.
+ * (opts, radarPrefs) aynı kural anahtar bazında, favorilerde ekleme/silme bazında uygulanır.
  * Dönen nesne "etkin bulut" gibi davranır; temizleme mergeSettingsWithCloud içinde yapılır.
  */
 function threeWaySettingsSource(baseSettings, localSettings, cloudSettings) {
@@ -747,16 +696,9 @@ export function mergeSettingsWithCloud(localSettings, cloudSettings, baseSetting
         riskSizingMode: cloudSettings.riskSizingMode !== undefined && cloudSettings.riskSizingMode !== null
             ? sanitizeRiskSizingMode(cloudSettings.riskSizingMode)
             : sanitizeRiskSizingMode(localSettings.riskSizingMode),
-        forecastHorizon: cloudSettings.forecastHorizon !== undefined && cloudSettings.forecastHorizon !== null
-            ? sanitizeForecastHorizon(cloudSettings.forecastHorizon)
-            : sanitizeForecastHorizon(localSettings.forecastHorizon),
         radarPrefs: sanitizeRadarPrefs({
             ...(localSettings.radarPrefs && typeof localSettings.radarPrefs === 'object' ? localSettings.radarPrefs : {}),
             ...(cloudSettings.radarPrefs && typeof cloudSettings.radarPrefs === 'object' ? cloudSettings.radarPrefs : {})
-        }),
-        portfolioBtCfg: sanitizePortfolioBtCfg({
-            ...(localSettings.portfolioBtCfg && typeof localSettings.portfolioBtCfg === 'object' ? localSettings.portfolioBtCfg : {}),
-            ...(cloudSettings.portfolioBtCfg && typeof cloudSettings.portfolioBtCfg === 'object' ? cloudSettings.portfolioBtCfg : {})
         })
     };
     const shouldPatchCloud = settingsFingerprint(resolved) !== settingsFingerprint(cloudSettings);
@@ -871,26 +813,17 @@ export function threeWayMergeAudit(base, local, remote, maxItems = MAX_CLOUD_AUD
     return trimAuditByPrimaryQuota(sorted, maxItems);
 }
 
-export function sanitizeAuditCloudPayload(records = [], uid, patternReportStore = null) {
+export function sanitizeAuditCloudPayload(records = [], uid) {
     const ownerId = String(uid || '').trim().slice(0, 128);
     if (!ownerId || !ID_REGEX.test(ownerId)) return null;
     const valid = (Array.isArray(records) ? records : [])
         .filter(r => r && r.id && r.symbol && Number.isFinite(Number(r.entry)));
     let slice = trimAuditByPrimaryQuota(valid, MAX_CLOUD_AUDIT_ITEMS);
 
-    const hasPatternReport = Boolean(
-        patternReportStore &&
-        typeof patternReportStore === 'object' &&
-        patternReportStore.byTf &&
-        Object.values(patternReportStore.byTf).some(tf => tf && tf.symbols && Object.keys(tf.symbols).length > 0)
-    );
-
-    const pack = (arr) => hasPatternReport
-        ? JSON.stringify({ v: 2, records: arr, patternReport: patternReportStore })
-        : JSON.stringify(arr);
+    const pack = (arr) => JSON.stringify(arr);
 
     let payloadJson = pack(slice);
-    // Boyut sınırını aşarsa önce gölge (55–69) kayıtları düşür, gerçek 70+ kayıtları koru
+    // Boyut sınırını aşarsa önce eski sürümlerden kalan gölge (isShadow) kayıtları düşür
     if (payloadJson.length > MAX_APPDATA_JSON_LEN && slice.some(r => r.isShadow)) {
         slice = slice.filter(r => !r.isShadow);
         payloadJson = pack(slice);
@@ -921,25 +854,11 @@ export function parseAuditCloudPayload(docData) {
     }
 }
 
-export function parsePatternReportCloudPayload(docData) {
-    if (!docData || typeof docData.payloadJson !== 'string') return null;
-    try {
-        const parsed = JSON.parse(docData.payloadJson);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.patternReport && typeof parsed.patternReport === 'object') {
-            return parsed.patternReport;
-        }
-        return null;
-    } catch (e) {
-        return null;
-    }
-}
-
-export function auditFingerprint(records = [], patternReportFp = '') {
+export function auditFingerprint(records = []) {
     const recPart = (!Array.isArray(records) || !records.length)
         ? '0'
         : `${records.length}:${records.map(r => `${r.id}|${r.status}|${r.barsElapsed || 0}|${r.forecastEvaluated ? 1 : 0}`).join(',')}`;
-    const prPart = (patternReportFp && patternReportFp !== 'empty') ? `#pr:${patternReportFp}` : '';
-    return `${recPart}${prPart}`;
+    return recPart;
 }
 
 export function mergeDrawingsMaps(localMap = {}, cloudMap = {}) {

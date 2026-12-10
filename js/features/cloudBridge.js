@@ -5,18 +5,17 @@
 import { state } from '../appState.js?v=20261210a6';
 import { STORAGE_DRAWINGS_PREFIX } from '../chartDrawings.js?v=20261210a6';
 import { scheduleSettingsSync } from '../cloudSync.js?v=20261210a6';
-import { sanitizeForecastHorizon, sanitizeHybridExit4h, sanitizePortfolioBtCfg, sanitizePortfolioProfile, sanitizeRadarPrefs, sanitizeRiskSizingMode } from '../cloudSyncUtils.js?v=20261210a6';
+import { sanitizeHybridExit4h, sanitizePortfolioProfile, sanitizeRadarPrefs, sanitizeRiskSizingMode } from '../cloudSyncUtils.js?v=20261210a6';
 import { DEFAULT_WORKER_URL, STORAGE_FAV_KEY, STORAGE_RISK_KEY, STORAGE_WORKER_KEY } from '../dataService.js?v=20261210a6';
 import { renderJournalModal, saveJournal } from './journal.js?v=20261210a6';
 import { updateRiskSizingUI } from './riskSizing.js?v=20261210a6';
 import { renderAuditModal, updateAuditCountBadge } from './selfAudit.js?v=20261210a6';
 import { applyToolbarOptsToDom, readToolbarOptsFromDom, saveLocalOpts, saveLocalSupertrendOpt } from './toolbarOptions.js?v=20261210a6';
-import { savePatternReportStore } from '../patternReportCard.js?v=20261210a6';
 import { getRadarUniverse } from '../radarUniverses.js?v=20261210a6';
 import { STORAGE_AUDIT_KEY } from '../selfAuditAgent.js?v=20261210a6';
 import { DEFAULT_LONG_ONLY, DEFAULT_PORTFOLIO_PROFILE } from '../strategyConfig.js?v=20261210a6';
 import { $ } from '../ui/dom.js?v=20261210a6';
-import { renderBatchBacktestReport, renderFavModalList, renderFavoritesBar, renderForecastCard, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateUI, updateWorkerUi } from '../app.js?v=20261210a6';
+import { renderFavModalList, renderFavoritesBar, renderRadarResults, runAnalysis, setScaleMode, updateCurFavButtons, updateRadarUniverseTabsUI, updateWorkerUi } from '../app.js?v=20261210a6';
 
 // Buluttan gelen veri uygulanırken true; bu sırada yerel değişiklikler tekrar buluta gönderilmez.
 export let applyingRemoteState = false;
@@ -39,14 +38,12 @@ export function collectCurrentSettings() {
         portfolioProfile: state.portfolioProfile || DEFAULT_PORTFOLIO_PROFILE,
         hybridExit4h: Boolean(state.hybridExit4h),
         riskSizingMode: state.riskSizingMode || 'budget',
-        forecastHorizon: state.forecastHorizon || 10,
         radarPrefs: {
             universe: state.radarUniverse || 'nasdaq200',
             preset: state.radarPreset || 'ready',
             dirFilter: state.radarDirFilter || (DEFAULT_LONG_ONLY ? 'bull' : 'all'),
-            sortBy: state.radarSortBy || 'smart'
-        },
-        portfolioBtCfg: { ...(state.portfolioBtCfg || {}) }
+            sortBy: state.radarSortBy || 'quality'
+        }
     };
 }
 
@@ -84,20 +81,6 @@ export function applyCloudAuditToApp(mergedRecords) {
         applyingRemoteState = false;
     }
     updateCloudUi();
-}
-
-export function applyCloudPatternReportToApp(mergedStore) {
-    if (!mergedStore || typeof mergedStore !== 'object') return;
-    applyingRemoteState = true;
-    try {
-        state.patternReportStore = savePatternReportStore(mergedStore);
-        if (state.analysis) updateUI();
-        if (state.radarViewMode === 'live' && state.radarResults && state.radarResults.length) {
-            renderRadarResults();
-        }
-    } finally {
-        applyingRemoteState = false;
-    }
 }
 
 export function applyCloudDrawingsToApp(drawingsMap) {
@@ -199,10 +182,6 @@ export function applyCloudSettingsToApp(cloudData) {
             applyToolbarOptsToDom(cloudData.opts);
             saveLocalSupertrendOpt();
         }
-        if (cloudData.forecastHorizon !== undefined && cloudData.forecastHorizon !== null) {
-            state.forecastHorizon = sanitizeForecastHorizon(cloudData.forecastHorizon);
-            renderForecastCard();
-        }
         if (cloudData.radarPrefs && typeof cloudData.radarPrefs === 'object') {
             const rp = sanitizeRadarPrefs(cloudData.radarPrefs);
             const resolvedU = getRadarUniverse(rp.universe);
@@ -216,20 +195,14 @@ export function applyCloudSettingsToApp(cloudData) {
             if (rp.preset === 'all') {
                 if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = false;
                 if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = false;
-            } else if (rp.preset === 'ready' || rp.preset === 'double') {
+            } else if (rp.preset === 'ready') {
                 if ($('radarFilterHighOnly')) $('radarFilterHighOnly').checked = true;
                 if ($('radarFilterFreshOnly')) $('radarFilterFreshOnly').checked = true;
             }
             if ($('radarSortSelect')) $('radarSortSelect').value = state.radarSortBy;
             updateRadarUniverseTabsUI();
-            if (state.radarViewMode === 'live' && state.radarResults && state.radarResults.length) {
+            if (state.radarResults && state.radarResults.length) {
                 renderRadarResults();
-            }
-        }
-        if (cloudData.portfolioBtCfg && typeof cloudData.portfolioBtCfg === 'object') {
-            state.portfolioBtCfg = sanitizePortfolioBtCfg(cloudData.portfolioBtCfg);
-            if (state.batchBtEntries && state.batchBtEntries.length) {
-                renderBatchBacktestReport();
             }
         }
         saveLocalOpts();

@@ -15,16 +15,16 @@ const base = {
     pivotN: 5,
     rsiPeriod: 14,
     opts: {},
-    radarPrefs: { universe: 'nasdaq200', preset: 'ready', dirFilter: 'bull', sortBy: 'smart' }
+    radarPrefs: { universe: 'nasdaq200', preset: 'ready', dirFilter: 'bull', sortBy: 'quality' }
 };
 
 test('S4: yerelde değişen alan yerelden, uzakta değişen alan buluttan gelir', () => {
-    const local = { ...base, riskPct: 0.5, radarPrefs: { ...base.radarPrefs, sortBy: 'rr' } };      // bu cihaz (çevrimdışı)
+    const local = { ...base, riskPct: 0.5, radarPrefs: { ...base.radarPrefs, sortBy: 'rr2' } };      // bu cihaz (çevrimdışı)
     const cloud = { ...base, pivotN: 7, radarPrefs: { ...base.radarPrefs, preset: 'all' } };        // öteki cihaz
     const res = mergeSettingsWithCloud(local, cloud, base);
     assert.equal(res.resolved.riskPct, 0.5);
     assert.equal(res.resolved.pivotN, 7);
-    assert.equal(res.resolved.radarPrefs.sortBy, 'rr');
+    assert.equal(res.resolved.radarPrefs.sortBy, 'rr2');
     assert.equal(res.resolved.radarPrefs.preset, 'all');
     assert.equal(res.shouldPatchCloud, true, 'yerel değişiklik buluta yazılmalı');
 });

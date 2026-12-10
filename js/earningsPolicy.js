@@ -1,18 +1,16 @@
 // =====================================================================
 // BİLANÇO EŞİKLERİ — TEK KAYNAK (O3)
-// Skor tavanı, etki motoru, opsiyon planlayıcı ve radar etiketleri aynı eşikleri buradan kullanır.
+// Etki motoru, opsiyon planlayıcı ve radar etiketleri aynı eşikleri buradan kullanır.
 // Gap (açılış boşluğu) riski seansa bağlı olduğundan İŞLEM GÜNÜYLE ölçülür; opsiyon vadesi (DTE)
 // takvim günüyle sayıldığı için IV kilidi TAKVİM GÜNÜYLE ölçülür. Saf modül (DOM'a dokunmaz).
 // =====================================================================
 
-/** Bu kadar işlem günü içindeki bilanço: skor tavanı 65, etki −3, radarda kırmızı etiket */
+/** Bu kadar işlem günü içindeki bilanço: etki −3, radarda kırmızı etiket (gap riski) */
 export const EARNINGS_GAP_RISK_TRADING_DAYS = 4;
 /** Bu kadar işlem günü içindeki bilanço: etki −1 (vadeyi bilanço öncesine göre planla) */
 export const EARNINGS_WATCH_TRADING_DAYS = 10;
 /** Opsiyon: bu kadar takvim günü içindeki bilançoda opsiyon alma (IV çöküşü) */
 export const EARNINGS_OPTIONS_BLOCK_DAYS = 7;
-/** Skor tavanı */
-export const EARNINGS_SCORE_CAP = 65;
 
 const nyDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 

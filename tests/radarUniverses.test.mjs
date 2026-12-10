@@ -9,15 +9,15 @@ import {
     getRadarUniverseSymbols,
     getRadarScanThrottle,
     isRadarItemActionable,
-    isRadarItemDoubleConfirmed,
     isRadarItemWatchlist,
+    isRadarItemConfirmedBreakout,
+    isRadarItemReady,
     calcRadarMarketPulse,
     resampleToUpperTf,
     filterAndSortRadarResults,
     buildRadarBatchChatPrompt
 } from '../js/radarUniverses.js';
 import { getBenchmarkSpec } from '../js/dataService.js';
-import { aggregateBatchBacktest } from '../js/tradePlanAndBacktest.js';
 
 test('Radar Universes: all 8 US-focused markets across 4 categories exist with clean, unique tickers', () => {
     const catIds = RADAR_CATEGORIES.map(c => c.id);
@@ -83,18 +83,20 @@ test('Radar Universes: all 8 US-focused markets across 4 categories exist with c
     assert.equal(getRadarUniverse('unknown').id, 'favorites');
 });
 
-test('Radar Results Filter: defaults strictly to 70+ fresh/actionable setups (excluding TP1/TP2/SL/Late/LowRR)', () => {
+test('Radar Results Filter: varsayılan yalnız onaylı kırılımlı taze kurulumlar (TP1/TP2/SL/Geç/Düşük R:R hariç), kaliteye göre sıralı', () => {
+    const P = q => ({ name: 'Üçgen', quality: q });
     const sample = [
-        { symbol: 'ERR', error: 'timeout', totalScore: -1, hasBreakout: false },
-        { symbol: 'LOW', error: null, totalScore: 54, hasBreakout: true, statusCode: 'entry_retest' },
-        { symbol: 'MID', error: null, totalScore: 69, hasBreakout: true, statusCode: 'entry_retest' },
-        { symbol: 'TP1DONE', error: null, totalScore: 92, hasBreakout: true, statusCode: 'tp1_hit' },
-        { symbol: 'TP2DONE', error: null, totalScore: 95, hasBreakout: true, statusCode: 'tp2_hit' },
-        { symbol: 'STOPPED', error: null, totalScore: 81, hasBreakout: true, statusCode: 'sl_zone' },
-        { symbol: 'LATE', error: null, totalScore: 86, hasBreakout: true, statusCode: 'late_entry' },
-        { symbol: 'LOWRR', error: null, totalScore: 78, hasBreakout: true, statusCode: 'entry_retest', plan: { lowRR: true } },
-        { symbol: 'FRESH_SQ', error: null, totalScore: 74, hasBreakout: false, statusCode: 'awaiting_breakout', plan: { lowRR: false } },
-        { symbol: 'FRESH_BO', error: null, totalScore: 84, hasBreakout: true, statusCode: 'entry_retest', plan: { lowRR: false } }
+        { symbol: 'ERR', error: 'timeout', hasBreakout: false },
+        { symbol: 'NOPAT', error: null, pat: null, hasBreakout: true, statusCode: 'entry_retest' },
+        { symbol: 'PRELIM', error: null, pat: P(90), hasBreakout: true, isPreliminary: true, statusCode: 'entry_retest', plan: { lowRR: false } },
+        { symbol: 'TP1DONE', error: null, pat: P(92), hasBreakout: true, statusCode: 'tp1_hit' },
+        { symbol: 'TP2DONE', error: null, pat: P(95), hasBreakout: true, statusCode: 'tp2_hit' },
+        { symbol: 'STOPPED', error: null, pat: P(81), hasBreakout: true, statusCode: 'sl_zone' },
+        { symbol: 'LATE', error: null, pat: P(86), hasBreakout: true, statusCode: 'late_entry' },
+        { symbol: 'LOWRR', error: null, pat: P(78), hasBreakout: true, statusCode: 'entry_retest', plan: { lowRR: true } },
+        { symbol: 'FRESH_SQ', error: null, pat: P(74), hasBreakout: false, statusCode: 'awaiting_breakout', plan: { lowRR: false } },
+        { symbol: 'FRESH_BO', error: null, pat: P(64), hasBreakout: true, statusCode: 'entry_retest', plan: { lowRR: false } },
+        { symbol: 'FRESH_BO2', error: null, pat: P(88), hasBreakout: true, statusCode: 'entry_zone', plan: { lowRR: false } }
     ];
 
     assert.equal(isRadarItemActionable(sample[3]), false, 'tp1_hit must not be actionable');
@@ -105,16 +107,23 @@ test('Radar Results Filter: defaults strictly to 70+ fresh/actionable setups (ex
     assert.equal(isRadarItemActionable(sample[8]), true, 'awaiting_breakout must be actionable');
     assert.equal(isRadarItemActionable(sample[9]), true, 'entry_retest must be actionable');
 
-    const freshStrong = filterAndSortRadarResults(sample);
+    assert.equal(isRadarItemConfirmedBreakout(sample[2]), false, 'Ön sinyal onaylı kırılım sayılmaz');
+    assert.equal(isRadarItemReady(sample[8]), false, 'Kırılımsız sıkışma hazır değildir');
+    assert.equal(isRadarItemReady(sample[9]), true);
+
+    const ready = filterAndSortRadarResults(sample);
     assert.deepEqual(
-        freshStrong.map(x => x.symbol),
-        ['FRESH_BO', 'FRESH_SQ'],
-        'Default filter must keep only >= 70 fresh actionable opportunities'
+        ready.map(x => x.symbol),
+        ['FRESH_BO2', 'FRESH_BO'],
+        'Varsayılan filtre yalnız onaylı kırılımlı taze fırsatları tutar ve formasyon kalitesine göre sıralar'
     );
 
-    const all70IncludingStale = filterAndSortRadarResults(sample, { onlyStrong70: true, onlyActionable: false });
-    assert.equal(all70IncludingStale.length, 7);
-    assert.equal(all70IncludingStale[0].symbol, 'TP2DONE');
+    const confirmedIncludingStale = filterAndSortRadarResults(sample, { onlyConfirmed: true, onlyActionable: false });
+    assert.equal(confirmedIncludingStale.length, 7);
+    assert.equal(confirmedIncludingStale[0].symbol, 'TP2DONE');
+
+    const watch = filterAndSortRadarResults(sample, { preset: 'watchlist' });
+    assert.ok(watch.some(x => x.symbol === 'FRESH_SQ'), 'İzleme listesi kırılım bekleyen sıkışmayı içerir');
 });
 
 test('Radar Upper-TF Resampler: accurately aggregates 1d->1w (Monday-aligned) and 4h->1d OHLCV', () => {
@@ -159,227 +168,6 @@ test('Radar Upper-TF Resampler: accurately aggregates 1d->1w (Monday-aligned) an
     assert.equal(dBars[1].volume, 3000);
 });
 
-test('Batch Backtest Aggregator: accurately computes KPIs, LONG/SHORT split, pattern leaderboard, drawdown and symbol rankings', () => {
-    const entries = [
-        { symbol: 'FAIL', error: 'timeout', backtest: null },
-        {
-            symbol: 'NVDA',
-            error: null,
-            backtest: {
-                allTrades: [
-                    { time: 100, dir: 'bull', conceptKey: 'asc_triangle', name: 'Yükselen Üçgen', outcome: 'TP2', rVal: 2.4 },
-                    { time: 300, dir: 'bull', conceptKey: 'bull_flag', name: 'Boğa Bayrağı', outcome: 'TP1', rVal: 1.1 },
-                    { time: 500, dir: 'bull', conceptKey: 'asc_triangle', name: 'Yükselen Üçgen', outcome: 'OPEN', rVal: 0 }
-                ]
-            }
-        },
-        {
-            symbol: 'AAPL',
-            error: null,
-            backtest: {
-                allTrades: [
-                    { time: 200, dir: 'bear', conceptKey: 'desc_triangle', name: 'Alçalan Üçgen', outcome: 'SL', rVal: -1.0 },
-                    { time: 250, dir: 'bear', conceptKey: 'desc_triangle', name: 'Alçalan Üçgen', outcome: 'SL', rVal: -1.0 },
-                    { time: 400, dir: 'bull', conceptKey: 'asc_triangle', name: 'Yükselen Üçgen', outcome: 'TP2', rVal: 2.0 }
-                ]
-            }
-        },
-        {
-            symbol: 'WEAK',
-            error: null,
-            backtest: {
-                allTrades: [
-                    { time: 350, dir: 'bear', conceptKey: 'desc_triangle', name: 'Alçalan Üçgen', outcome: 'SL', rVal: -1.0 },
-                    { time: 450, dir: 'bull', conceptKey: 'bull_flag', name: 'Boğa Bayrağı', outcome: 'SL', rVal: -1.0 }
-                ]
-            }
-        }
-    ];
-
-    const agg = aggregateBatchBacktest(entries);
-    assert.equal(agg.symbolsTested, 3);
-    assert.equal(agg.symbolsWithTrades, 3);
-    assert.equal(agg.total, 8);
-    assert.equal(agg.open, 1);
-    assert.equal(agg.closed, 7);
-    assert.equal(agg.wins, 3);
-    assert.equal(agg.tp2, 2);
-    assert.equal(agg.tp1, 1);
-    assert.equal(agg.sl, 4);
-    assert.equal(agg.winRate, 43); // Math.round(3/7 * 100)
-    assert.equal(agg.netR, 1.5);   // 2.4 + 1.1 + 2.0 - 4.0 = 1.5
-    assert.equal(agg.profitFactor, 1.38); // 5.5 / 4.0 = 1.375 -> 1.38
-    assert.equal(agg.expectancyR, 0.21);  // 1.5 / 7 = 0.214 -> 0.21
-
-    // Chronological order: 100(+2.4), 200(-1), 250(-1), 300(+1.1), 350(-1), 400(+2.0), 450(-1)
-    // Equity: 2.4 -> 1.4 -> 0.4 (dd=2.0, streak=2) -> 1.5 -> 0.5 -> 2.5 -> 1.5
-    assert.equal(agg.maxConsecLoss, 2);
-    assert.equal(agg.maxDrawdownR, 2);
-
-    // Direction breakdown
-    assert.equal(agg.byDir.bull.closed, 4);
-    assert.equal(agg.byDir.bull.wins, 3);
-    assert.equal(agg.byDir.bull.winRate, 75);
-    assert.equal(agg.byDir.bull.netR, 4.5);
-
-    assert.equal(agg.byDir.bear.closed, 3);
-    assert.equal(agg.byDir.bear.wins, 0);
-    assert.equal(agg.byDir.bear.winRate, 0);
-    assert.equal(agg.byDir.bear.netR, -3);
-
-    // Pattern leaderboard sorted by netR desc
-    assert.equal(agg.byPatternList.length, 3);
-    assert.equal(agg.byPatternList[0].conceptKey, 'asc_triangle');
-    assert.equal(agg.byPatternList[0].netR, 4.4);
-    assert.equal(agg.byPatternList[0].winRate, 100);
-    assert.equal(agg.byPatternList[2].conceptKey, 'desc_triangle');
-    assert.equal(agg.byPatternList[2].netR, -3);
-
-    // Symbol rankings (closed >= 2)
-    assert.equal(agg.topSymbols[0].symbol, 'NVDA');
-    assert.equal(agg.topSymbols[0].netR, 3.5);
-    assert.equal(agg.weakSymbols.length, 1);
-    assert.equal(agg.weakSymbols[0].symbol, 'WEAK');
-    assert.equal(agg.weakSymbols[0].netR, -2);
-});
-
-test('Radar v2: Double Confirmation, Watchlist, Market Pulse & Smart Preset/Direction/Sort filtering', () => {
-    const sample = [
-        { symbol: 'ERR', error: 'timeout', totalScore: -1, hasBreakout: false },
-        {
-            symbol: 'NVDA',
-            error: null,
-            dir: 'bull',
-            totalScore: 86,
-            hasBreakout: true,
-            statusCode: 'entry_retest',
-            plan: { lowRR: false, rr1: 1.4, rr2: 2.6, entry: 120, sl: 112, tp1: 131, tp2: 141 },
-            forecastGrade: 'A',
-            forecastDir: 'bull',
-            forecastUpPct: 71,
-            forecastDownPct: 29,
-            forecastTp1Pct: 68,
-            forecastSlPct: 24,
-            forecastAsymmetry: 1.9
-        },
-        {
-            symbol: 'TSLA',
-            error: null,
-            dir: 'bear',
-            totalScore: 78,
-            hasBreakout: true,
-            statusCode: 'entry_retest',
-            plan: { lowRR: false, rr1: 1.6, rr2: 3.4, entry: 210, sl: 222, tp1: 191, tp2: 169 },
-            forecastGrade: 'B',
-            forecastDir: 'bear',
-            forecastUpPct: 33,
-            forecastDownPct: 67,
-            forecastTp1Pct: 72,
-            forecastSlPct: 21,
-            forecastAsymmetry: 0.45 // Bearish asymmetry (< 1 -> inverted = 2.22 > 1.9!)
-        },
-        {
-            symbol: 'CONFLICT',
-            error: null,
-            dir: 'bull',
-            totalScore: 74,
-            hasBreakout: true,
-            statusCode: 'entry_retest',
-            plan: { lowRR: false, rr1: 1.2, rr2: 2.1 },
-            forecastGrade: 'A',
-            forecastDir: 'bear',
-            forecastUpPct: 32,
-            forecastDownPct: 68,
-            forecastTp1Pct: 40,
-            forecastSlPct: 55,
-            forecastAsymmetry: 0.7
-        },
-        {
-            symbol: 'WATCH_OK',
-            error: null,
-            dir: 'bull',
-            totalScore: 64,
-            hasBreakout: false,
-            statusCode: 'awaiting_breakout',
-            plan: { lowRR: false, rr1: 1.3, rr2: 2.5 },
-            forecastGrade: 'B',
-            forecastDir: 'bull',
-            forecastTp1Pct: 61,
-            forecastAsymmetry: 1.5
-        },
-        {
-            symbol: 'WATCH_LOW',
-            error: null,
-            dir: 'bull',
-            totalScore: 54,
-            hasBreakout: false,
-            statusCode: 'awaiting_breakout',
-            plan: { lowRR: false, rr1: 1.1, rr2: 2.0 }
-        },
-        {
-            symbol: 'STALE_DOUBLE',
-            error: null,
-            dir: 'bull',
-            totalScore: 90,
-            hasBreakout: true,
-            statusCode: 'tp1_hit',
-            plan: { lowRR: false, rr1: 1.5, rr2: 3.0 },
-            forecastGrade: 'A',
-            forecastDir: 'bull'
-        }
-    ];
-
-    // Double confirmation rules
-    assert.equal(isRadarItemDoubleConfirmed(sample[1]), true, '70+ breakout + Forecast A same dir must be double confirmed');
-    assert.equal(isRadarItemDoubleConfirmed(sample[2]), true, '70+ breakout + Forecast B same bear dir must be double confirmed');
-    assert.equal(isRadarItemDoubleConfirmed(sample[3]), false, 'Conflicting forecast direction must NOT be double confirmed');
-    assert.equal(isRadarItemDoubleConfirmed(sample[4]), false, 'Unbroken watchlist item (<70) must NOT be double confirmed');
-    assert.equal(isRadarItemDoubleConfirmed(sample[6]), false, 'Stale tp1_hit setup must NOT be double confirmed');
-
-    // Watchlist rules
-    assert.equal(isRadarItemWatchlist(sample[4]), true, '58+ awaiting_breakout must be in watchlist');
-    assert.equal(isRadarItemWatchlist(sample[5]), false, '<58 awaiting_breakout must be excluded from watchlist');
-    assert.equal(isRadarItemWatchlist(sample[1]), false, 'Already broken entry_retest must not be in watchlist');
-
-    // Market pulse summary
-    const pulse = calcRadarMarketPulse(sample);
-    assert.equal(pulse.scanned, 6);
-    assert.equal(pulse.readyCount, 3);
-    assert.equal(pulse.readyLong, 2);
-    assert.equal(pulse.readyShort, 1);
-    assert.equal(pulse.doubleConfirmedCount, 2);
-    assert.equal(pulse.watchlistCount, 1);
-    assert.ok(pulse.bullBiasPct > 60, `Expected bullish tilt > 60%, got ${pulse.bullBiasPct}`);
-    assert.ok(pulse.marketTiltLabel.includes('Boğa'), `Unexpected tilt label: ${pulse.marketTiltLabel}`);
-
-    // Preset filtering
-    const ready = filterAndSortRadarResults(sample, { preset: 'ready' });
-    assert.deepEqual(ready.map(x => x.symbol), ['NVDA', 'TSLA', 'CONFLICT']);
-
-    const dbl = filterAndSortRadarResults(sample, { preset: 'double' });
-    assert.deepEqual(dbl.map(x => x.symbol), ['NVDA', 'TSLA']);
-
-    const watch = filterAndSortRadarResults(sample, { preset: 'watchlist' });
-    assert.deepEqual(watch.map(x => x.symbol), ['WATCH_OK']);
-
-    // Direction filtering
-    const readyShort = filterAndSortRadarResults(sample, { preset: 'ready', dirFilter: 'bear' });
-    assert.deepEqual(readyShort.map(x => x.symbol), ['TSLA']);
-
-    const readyLong = filterAndSortRadarResults(sample, { preset: 'ready', dirFilter: 'bull' });
-    assert.deepEqual(readyLong.map(x => x.symbol), ['NVDA', 'CONFLICT']);
-
-    // Smart sorting (tp1Prob, rr2, asymmetry including bear inversion)
-    const byTp1 = filterAndSortRadarResults(sample, { preset: 'ready', sortBy: 'tp1Prob' });
-    assert.deepEqual(byTp1.map(x => x.symbol), ['TSLA', 'NVDA', 'CONFLICT']);
-
-    const byRr2 = filterAndSortRadarResults(sample, { preset: 'ready', sortBy: 'rr2' });
-    assert.deepEqual(byRr2.map(x => x.symbol), ['TSLA', 'NVDA', 'CONFLICT']);
-
-    const byAsym = filterAndSortRadarResults(sample, { preset: 'ready', sortBy: 'asymmetry' });
-    assert.deepEqual(byAsym.map(x => x.symbol), ['TSLA', 'NVDA', 'CONFLICT']);
-});
-
 test('Radar v2: buildRadarBatchChatPrompt generates clean comparative Turkish AI prompt capped at top 5', () => {
     const items = Array.from({ length: 7 }, (_, i) => ({
         symbol: i === 0 ? 'THYAO.IS' : `SYM${i}`,
@@ -387,22 +175,12 @@ test('Radar v2: buildRadarBatchChatPrompt generates clean comparative Turkish AI
         error: null,
         dir: i % 2 === 0 ? 'bull' : 'bear',
         price: 310.5 + i,
-        totalScore: 88 - i * 2,
         statusText: 'Giriş / Retest',
-        pat: { name: 'Yükselen Üçgen' },
+        pat: { name: 'Yükselen Üçgen', quality: 90 - i * 2 },
+        hasBreakout: true,
         candle: { found: true, name: 'Boğa Yutan' },
         plan: { entry: 310, sl: 295, tp1: 332, tp2: 355, rr1: 1.47, rr2: 3.0 },
-        slMeta: { anchorLabel: 'Son Dip Çapası', atrMultiple: 1.4, roundProtected: '₺300' },
-        forecastGrade: 'A',
-        forecastHorizon: 10,
-        forecastDir: 'bull',
-        forecastUpPct: 72,
-        forecastDownPct: 28,
-        forecastTp1Pct: 69,
-        forecastSlPct: 22,
-        forecastAsymmetry: 1.85,
-        forecastInvalidation: 298,
-        capReasons: i === 1 ? ['Kırılım Bekliyor'] : []
+        slMeta: { anchorLabel: 'Son Dip Çapası', atrMultiple: 1.4, roundProtected: '₺300' }
     }));
 
     const pulse = {
@@ -411,7 +189,6 @@ test('Radar v2: buildRadarBatchChatPrompt generates clean comparative Turkish AI
         readyLong: 5,
         readyShort: 2,
         watchlistCount: 9,
-        doubleConfirmedCount: 3,
         marketTiltLabel: '%71 Boğa Ağırlıklı'
     };
 
@@ -427,10 +204,8 @@ test('Radar v2: buildRadarBatchChatPrompt generates clean comparative Turkish AI
     assert.ok(prompt.includes('THYAO.IS (Türk Hava Yolları)'), 'Should include company name');
     assert.ok(prompt.includes('₺310.50'), 'Should include currency symbol');
     assert.ok(prompt.includes('Son Dip Çapası, 1.4×ATR, ₺300 korumalı'), 'Should include Stop-Loss v2 metadata');
-    assert.ok(prompt.includes('Önce TP1 %69 vs Stop %22'), 'Should include Forecast TP1 vs SL odds');
-    assert.ok(prompt.includes('Güvenlik Tavanı: Kırılım Bekliyor'), 'Should include cap warnings');
+    assert.ok(!/Güven Skoru|Tahmin|Önce TP1 %/.test(prompt), 'Skor ve tahmin satırları artık yok');
     assert.ok(!prompt.includes('SYM5'), 'Should not include 6th item');
     assert.ok(!prompt.includes('SYM6'), 'Should not include 7th item');
 });
-
 

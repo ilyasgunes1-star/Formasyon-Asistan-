@@ -5,11 +5,7 @@ import { findPivots, calcATR, analyzeOBV } from '../js/indicators.js';
 import {
     getBreakoutClearance,
     evaluateCandidate,
-    detectCandleConfirm,
-    calcEmaStretch,
-    calcRsiScoreAndConflict,
-    applySignalSafetyCaps,
-    calcSignalQualityModifiers
+    detectCandleConfirm
 } from '../js/patternEngine.js';
 import { analyzeRSI } from '../js/rsiEngine.js';
 import { buildTradePlan } from '../js/tradePlanAndBacktest.js';
@@ -155,7 +151,7 @@ test('Signal Precision v3 (3): Candlestick ATR size guard, Hanging Man vs Hammer
     assert.equal(boCandle.postBreakoutWarning.dir, 'bear');
 });
 
-test('Signal Precision v3 (4): RSI extreme-zone/delta filter, 26-bar freshness, 50-cross momentum shift, EMA stretch, and Hard Safety Caps', () => {
+test('Signal Precision v3 (4): RSI extreme-zone/delta filter, 26-bar freshness, 50-cross momentum shift and TP1 R:R floor', () => {
     const baseTime = 1730000000;
 
     // 4A) RSI 50-centerline bullish cross sets momentumShift
@@ -167,41 +163,6 @@ test('Signal Precision v3 (4): RSI extreme-zone/delta filter, 26-bar freshness, 
     }
     const rsiCross = analyzeRSI(crossBars, 14);
     assert.ok(rsiCross.momentumShift && rsiCross.momentumShift.dir === 'bull', 'RSI crossing above 50 must report bullish momentumShift');
-    const { rsiScore } = calcRsiScoreAndConflict(rsiCross, 'bull');
-    assert.ok(rsiScore >= 24, `Aligned RSI 50-cross should boost rsiScore (${rsiScore})`);
-
-    // 4B) EMA50 overextension detection
-    const stretch = calcEmaStretch({ lastClose: 120, e50: 100, e200: 90, lastAtr: 4.0, dir: 'bull' });
-    assert.equal(stretch.overextended, true, 'Price 5.0*ATR above EMA50 must be flagged overextended');
-    assert.equal(stretch.distAtr50, 5);
-
-    // 4C) Yalın-5 (v6) Hard Safety Caps keep unconfirmed, low-vol, and post-breakout-warning strictly < 70
-    // while redundant fallingKnife & RSI-div caps no longer over-block clean breakouts
-    const mockPatBreakout = { breakoutIdx: 25, breakoutDir: 'bull', isWeakBreakout: false, isWeakCloseTrap: false, isExhaustionBreakout: false };
-    const mockPatPre = { breakoutIdx: null, breakoutDir: null };
-    const mockPatRevPre = { breakoutIdx: null, breakoutDir: null, chartShape: { kind: 'reversal' } };
-
-    const capPre = applySignalSafetyCaps({ rawScore: 88, pat: mockPatPre });
-    assert.equal(capPre.totalScore, 68, 'Unbroken triangle/channel must cap at 68 (Watchlist)');
-    const capRevPre = applySignalSafetyCaps({ rawScore: 88, pat: mockPatRevPre });
-    assert.equal(capRevPre.totalScore, 64, 'Unbroken reversal pattern must cap at 64');
-
-    const capLowVol = applySignalSafetyCaps({ rawScore: 85, pat: mockPatBreakout, qualMods: { isLowVolBreakout: true } });
-    assert.equal(capLowVol.totalScore, 66, 'Low-volume breakout must cap at 66');
-
-    const noCapKnife = applySignalSafetyCaps({ rawScore: 85, pat: mockPatBreakout, qualMods: { fallingKnife: true }, mtfMod: -18 });
-    assert.equal(noCapKnife.totalScore, 85, 'Yalın-5 (v6): redundant fallingKnife no longer hard-caps (EMA50 floor handles trend)');
-
-    const noCapRsiOpp = applySignalSafetyCaps({ rawScore: 85, pat: mockPatBreakout, conflict: true });
-    assert.equal(noCapRsiOpp.totalScore, 85, 'Yalın-5 (v6): RSI divergence adjusts score softly without hard-capping breakouts');
-
-    const capPostWarn = applySignalSafetyCaps({ rawScore: 85, pat: mockPatBreakout, candle: { postBreakoutWarning: { name: 'Ayı Yutan' } } });
-    assert.equal(capPostWarn.totalScore, 60, 'Post-breakout opposing reversal candle must cap at 60');
-
-    const cleanPass = applySignalSafetyCaps({ rawScore: 86, pat: mockPatBreakout, qualMods: { isLowVolBreakout: false, isOverextended: true, fallingKnife: false } });
-    assert.equal(cleanPass.totalScore, 86, 'Clean A-grade confirmed breakout (even strong momentum >3.2xATR) must pass uncapped');
-    assert.equal(cleanPass.scoreCapped, false);
-
     // 4D) TP1 R:R floor flags lowRr1 when MTF wall caps TP1 too close to entry
     const planBars = Array.from({ length: 30 }, (_, i) => ({
         time: baseTime + i * 86400,
@@ -237,25 +198,4 @@ test('Signal Precision v3 (4): RSI extreme-zone/delta filter, 26-bar freshness, 
     });
     assert.equal(cappedPlan.lowRr1, true, 'MTF-capped shallow TP1 must set lowRr1=true');
     assert.equal(cappedPlan.lowRR, true, 'lowRr1 must trigger lowRR=true');
-
-    // 4E) calcSignalQualityModifiers accounts for emaStretch & postBreakoutCandleWarning
-    const qm = calcSignalQualityModifiers({
-        pat: { ...mockPatBreakout, isExhaustionBreakout: true, rvol: 1.1 },
-        dir: 'bull',
-        adxLast: { adx: 26, dir: 'bull' },
-        emaStretch: stretch,
-        postBreakoutCandleWarning: true
-    });
-    assert.equal(qm.isOverextended, true);
-    assert.equal(qm.isExhaustionBreakout, true);
-    assert.equal(qm.postBreakoutCandleWarning, true);
-    assert.ok(qm.emaMod < 0);
-    // Tükeniş ve ters mum ek puan cezası taşımaz: bu sinyalleri güvenlik tavanları (64 / 60) zaten 70+ altında tutar
-    const qmPlain = calcSignalQualityModifiers({
-        pat: { ...mockPatBreakout, rvol: 1.1 },
-        dir: 'bull',
-        adxLast: { adx: 26, dir: 'bull' },
-        emaStretch: stretch
-    });
-    assert.equal(qm.qualityMod, qmPlain.qualityMod);
 });

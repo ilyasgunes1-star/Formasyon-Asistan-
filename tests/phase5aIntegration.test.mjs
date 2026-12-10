@@ -16,13 +16,6 @@ import {
 } from '../js/strategyConfig.js';
 import { parseYahooJson, resampleBars } from '../js/dataService.js';
 import { calcATR, calcVolumeProfileAndVWAP } from '../js/indicators.js';
-import {
-    evaluateCandidate,
-    detectCandleConfirm,
-    calcSignalQualityModifiers,
-    applySignalSafetyCaps,
-    applyForecastSafetyCap
-} from '../js/patternEngine.js';
 import { classifyAsset, scoreHeadline, buildImpactReport } from '../js/impactEngine.js';
 import {
     resolveStockSectorEtf,
@@ -31,11 +24,6 @@ import {
     isSectorBreadthBullish
 } from '../js/sectorRotation.js';
 import { buildTradePlan, calcJournalSummary } from '../js/tradePlanAndBacktest.js';
-import {
-    buildVixTimelineWithEma20,
-    lookupVixEmaAtTime,
-    evaluateFlexibleMacroShield
-} from '../js/portfolioBacktest.js';
 import { applyFaz4LiveRadarFilter } from '../js/radarUniverses.js';
 
 test('Phase 5A (1): strategyConfig freezes Faz 4 rules (1w/1d/4h, no 1h, Long-only, C2/C4/C5, P1/P2)', () => {
@@ -83,44 +71,6 @@ test('Phase 5A (1): strategyConfig freezes Faz 4 rules (1w/1d/4h, no 1h, Long-on
     assert.equal(vr.ready, true);
     assert.ok(vr.volRatio > 1.8 && vr.volRatio < 2.0, 'Future bars after signalIdx must not leak into SMA20');
     assert.equal(vr.passesMinRatio, true);
-});
-
-test('Phase 5A (2): Flexible Macro Shield (SPY > EMA50 && (VIX < 30 || VIX < VIX_EMA20))', () => {
-    const baseT = 1700000000;
-    const makeSpy = (lastClose) => Array.from({ length: 65 }, (_, i) => ({
-        time: baseT + i * 86400,
-        open: 500, high: 502, low: 498,
-        close: i === 64 ? lastClose : 500 + i * 0.2,
-        volume: 1000000
-    }));
-    const makeVix = (closes) => closes.map((c, i) => ({
-        time: baseT + i * 86400,
-        open: c, high: c + 0.5, low: c - 0.5, close: c, volume: 0
-    }));
-
-    // VIX=32 but VIX_EMA20 ~ 37 -> VIX < EMA20 passes!
-    const vixCooling = makeVix([...Array(25).fill(38), 32]);
-    const tl = buildVixTimelineWithEma20(vixCooling);
-    assert.ok(tl.length === 26 && Number.isFinite(tl[25].ema20));
-    const look = lookupVixEmaAtTime(tl, tl[25].closeTime + 10);
-    assert.equal(look.close, 32);
-
-    const passCooling = evaluateFlexibleMacroShield({ spyBars: makeSpy(530), vixBars: vixCooling });
-    assert.equal(passCooling.ready, true);
-    assert.equal(passCooling.pass, true);
-    assert.equal(passCooling.vixUnder30, false);
-    assert.equal(passCooling.vixUnderEma, true);
-
-    // VIX=32 and VIX_EMA20 ~ 22 -> fails!
-    const vixSpike = makeVix([...Array(25).fill(20), 32]);
-    const failSpike = evaluateFlexibleMacroShield({ spyBars: makeSpy(530), vixBars: vixSpike });
-    assert.equal(failSpike.pass, false);
-
-    // SPY below EMA50 -> fails even if VIX=15
-    const vixCalm = makeVix(Array(26).fill(15));
-    const failSpy = evaluateFlexibleMacroShield({ spyBars: makeSpy(450), vixBars: vixCalm });
-    assert.equal(failSpy.pass, false);
-    assert.equal(failSpy.spyOk, false);
 });
 
 test('Phase 5A (3): dataService adjclose OHLC adjustment & US regular-session 4H resampling', () => {
@@ -198,85 +148,6 @@ test('Phase 5A (4): indicators Anchored VWAP returns YTD or major pivot label', 
     }));
     const vpPivot = calcVolumeProfileAndVWAP(earlyJanBars, 120, 24, { tf: '1d' });
     assert.ok(vpPivot.vwapAnchorLabel.includes('Majör'), `Expected major pivot label when YTD < 15, got: ${vpPivot.vwapAnchorLabel}`);
-});
-
-test('Phase 5A (5): patternEngine EP exception, US gap candle tolerance, Trend Budget [-10,+10], and capCodes', () => {
-    const baseTime = 1730000000;
-    const bars = [];
-    for (let i = 0; i < 22; i++) {
-        const c = 100 + i * 1.1;
-        bars.push({ time: baseTime + i * 86400, open: c - 0.5, high: c + 0.8, low: c - 0.8, close: c, volume: 100000 });
-    }
-    for (let i = 22; i <= 37; i++) {
-        const t = i - 22;
-        const r = 124 - t * 0.25;
-        const s = 119 - t * 0.25;
-        const mid = (r + s) / 2;
-        const hi = (i === 23 || i === 33) ? r : mid + 1.2;
-        const lo = (i === 26 || i === 35) ? s : mid - 1.2;
-        bars.push({ time: baseTime + i * 86400, open: mid, high: hi, low: lo, close: mid - 0.1, volume: 80000 });
-    }
-    // Tight base + strong CLV (>=0.72) + RVOL >= 2.0 -> Breakaway Gap / EP (NOT exhaustion)
-    bars.push({ time: baseTime + 38 * 86400, open: 120.5, high: 132.0, low: 120.0, close: 131.5, volume: 320000 });
-    const atrArr = calcATR(bars, 14);
-    const u1 = { idx: 23, price: bars[23].high };
-    const u2 = { idx: 33, price: bars[33].high };
-    const l1 = { idx: 26, price: bars[26].low };
-    const l2 = { idx: 35, price: bars[35].low };
-    const epPat = evaluateCandidate(bars, u1, u2, l1, l2, false, atrArr, null, false, 'linear');
-    assert.equal(epPat.isBreakawayGapEp, true);
-    assert.equal(epPat.isExhaustionBreakout, false);
-
-    // US overnight gap Bullish Engulfing (open slightly above prev close by +0.5% <= 1.008)
-    const engBars = Array.from({ length: 28 }, (_, i) => ({
-        time: baseTime + i * 86400, open: 100, high: 101.2, low: 98.8, close: 100, volume: 100000
-    }));
-    engBars.push({ time: baseTime + 28 * 86400, open: 101.4, high: 101.8, low: 99.8, close: 100.0, volume: 100000 }); // red, not inside bar
-    engBars.push({ time: baseTime + 29 * 86400, open: 100.5, high: 104.5, low: 100.1, close: 103.5, volume: 180000 }); // +0.5% gap open, body/range=0.68, engulfs prev body
-    const engCdl = detectCandleConfirm(engBars, null);
-    assert.equal(engCdl.conceptKey, 'candle_engulfing');
-    assert.equal(engCdl.dir, 'bull');
-
-    // Trend Budget clamped to [-10, +10] and VCP anti-double-counting
-    const maxedMods = calcSignalQualityModifiers({
-        pat: { conceptKey: 'falling_wedge', breakoutIdx: 38, volContractPct: 25, isSqueeze: true, isStrongBreakoutClose: true },
-        dir: 'bull',
-        adxLast: { adx: 32, dir: 'bull' },
-        pocVwapAlign: { pocWallBlocked: false, vwapAligned: true, vwapAgainst: false, mod: 4 },
-        trendVcp: { stage: 'STAGE2_BULL', isVcp: true },
-        emaStretch: { overextended: false, aligned50: true, aligned200: true, againstBoth: false, against50: false },
-        marketStructure: { event: 'BOS', eventDir: 'bull', label: 'Boğa' },
-        relStrength: { status: 'LEADER' }
-    });
-    assert.equal(maxedMods.trendBudgetMod, 10, '6 trend components must clamp to +10 budget');
-    assert.equal(maxedMods.vcpMod, 0, 'VCP bonus suppressed when pattern already has contraction/squeeze');
-
-    // capCodes + weekend-safe earningsDaysAway <= 4
-    const capRes = applySignalSafetyCaps({
-        rawScore: 88,
-        pat: { breakoutIdx: 38, isExhaustionBreakout: true },
-        plan: { lowRR: true, priceStatus: { code: 'sl_zone' } },
-        qualMods: { isLowVolBreakout: true, chopShieldTriggered: true, ema50Against: true },
-        earningsDaysAway: 4
-    });
-    assert.ok(capRes.capCodes.includes('EARNINGS_GAP'));
-    assert.ok(capRes.capCodes.includes('SL_BREACHED'));
-    assert.ok(capRes.capCodes.includes('LOW_RR'));
-    assert.ok(capRes.capCodes.includes('LOW_VOL'));
-    assert.ok(capRes.capCodes.includes('CHOP_SHIELD'));
-    assert.ok(capRes.capCodes.includes('EMA50_AGAINST'));
-    assert.ok(capRes.capCodes.includes('EXHAUSTION'));
-
-    const fcRes = applyForecastSafetyCap({
-        totalScore: 82,
-        capReasons: [],
-        capCodes: [],
-        dir: 'bull',
-        forecastTp1Pct: 30,
-        forecastSlPct: 55
-    });
-    assert.equal(fcRes.totalScore, 66);
-    assert.ok(fcRes.capCodes.includes('MC_HIGH_STOP_RISK'));
 });
 
 test('Phase 5A (6): impactEngine vixHigh floor, INDEX_ETFS, ^TNX sector sensitivity, and 0.5x question damper', () => {
@@ -389,12 +260,12 @@ test('Phase 5A (8): calcJournalSummary open/realized R split, buildTradePlan vol
 
     // Faz 4 live radar filter: Long-only, volRatio >= 1.2, 1W breadth+volRatio sort, 1D no breadth block
     const mockItems = [
-        { symbol: 'NVDA', dir: 'bull', totalScore: 82, hasBreakout: true, volRatio: 1.5, aboveEma50: true, plan: { rr2: 2.2, priceStatus: { code: 'entry_zone' } } },
-        { symbol: 'AVGO', dir: 'bull', totalScore: 80, hasBreakout: true, volRatio: 2.4, aboveEma50: true, plan: { rr2: 2.0, priceStatus: { code: 'entry_zone' } } },
-        { symbol: 'XOM',  dir: 'bull', totalScore: 85, hasBreakout: true, volRatio: 1.9, aboveEma50: false, plan: { rr2: 2.5, priceStatus: { code: 'entry_zone' } } },
-        { symbol: 'CVX',  dir: 'bull', totalScore: 55, hasBreakout: false, volRatio: 0.9, aboveEma50: false, plan: { rr2: 1.2, priceStatus: { code: 'entry_zone' } } },
-        { symbol: 'AMD',  dir: 'bull', totalScore: 84, hasBreakout: true, volRatio: 0.95, aboveEma50: true, plan: { rr2: 2.1, priceStatus: { code: 'entry_zone' } } },
-        { symbol: 'TSLA', dir: 'bear', totalScore: 86, hasBreakout: true, volRatio: 2.1, aboveEma50: false, plan: { rr2: 2.3, priceStatus: { code: 'entry_zone' } } }
+        { symbol: 'NVDA', dir: 'bull', pat: { name: 'Üçgen' }, hasBreakout: true, volRatio: 1.5, aboveEma50: true, plan: { rr2: 2.2, priceStatus: { code: 'entry_zone' } } },
+        { symbol: 'AVGO', dir: 'bull', pat: { name: 'Üçgen' }, hasBreakout: true, volRatio: 2.4, aboveEma50: true, plan: { rr2: 2.0, priceStatus: { code: 'entry_zone' } } },
+        { symbol: 'XOM',  dir: 'bull', pat: { name: 'Üçgen' }, hasBreakout: true, volRatio: 1.9, aboveEma50: false, plan: { rr2: 2.5, priceStatus: { code: 'entry_zone' } } },
+        { symbol: 'CVX',  dir: 'bull', pat: { name: 'Üçgen' }, hasBreakout: false, volRatio: 0.9, aboveEma50: false, plan: { rr2: 1.2, priceStatus: { code: 'entry_zone' } } },
+        { symbol: 'AMD',  dir: 'bull', pat: { name: 'Üçgen' }, hasBreakout: true, volRatio: 0.95, aboveEma50: true, plan: { rr2: 2.1, priceStatus: { code: 'entry_zone' } } },
+        { symbol: 'TSLA', dir: 'bear', pat: { name: 'Üçgen' }, hasBreakout: true, volRatio: 2.1, aboveEma50: false, plan: { rr2: 2.3, priceStatus: { code: 'entry_zone' } } }
     ];
     const res1w = applyFaz4LiveRadarFilter(mockItems, { tf: '1w' });
     // TSLA excluded (bear), AMD excluded (volRatio < 1.2), XOM excluded (XLE breadth 0% <= 50%)

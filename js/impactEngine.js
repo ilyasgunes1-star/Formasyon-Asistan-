@@ -401,7 +401,7 @@ export function analyzePortfolioConcentration(journal, symbol, assetClass, dir) 
 
 /**
  * Seçili ürün için tüm gerçek dış etkenleri ve haberleri birleştirip
- * Net Etki Puanı (-10..+10), Güven Skoru Katkısı (-10..+6),
+ * Net Etki Puanı (-10..+10), scoreMod alanı (-10..+6; bilgi amaçlı),
  * Türkçe karar cümlesi ve faktör listesini üretir.
  */
 export function buildImpactReport({
@@ -877,7 +877,7 @@ export function buildImpactReport({
         }
     }
 
-    // Toplam Net Etki Puanı (-10..+10) ve Güven Skoru Katkısı (-10..+6)
+    // Toplam Net Etki Puanı (-10..+10) ve scoreMod alanı (-10..+6; bilgi amaçlı, sinyal kararına girmez)
     const rawSum = factors.reduce((acc, f) => acc + (Number(f.points) || 0), 0);
     const netScore = Math.max(-10, Math.min(10, rawSum));
     const rawMod = Math.round(netScore * 0.8);

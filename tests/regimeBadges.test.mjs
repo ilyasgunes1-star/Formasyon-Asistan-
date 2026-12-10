@@ -5,7 +5,7 @@ import {
     evaluateFlexibleMacroShield,
     evaluateUsTripleRegime,
     evaluateCurrentBenchmarkRegime
-} from '../js/portfolioBacktest.js';
+} from '../js/marketRegime.js';
 
 const DAY = 86400;
 const T0 = Date.UTC(2025, 0, 2) / 1000;
