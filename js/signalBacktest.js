@@ -10,7 +10,7 @@
 // çağırana ait geri çağırma fonksiyonlarıyla sağlanır.
 // =====================================================================
 
-import { calcSupertrend } from './indicators.js?v=20261210a5';
+import { calcSupertrend, calcATR } from './indicators.js?v=20261210a5';
 import {
     analyzeBenchmark,
     simulateBreakoutTradeExits
@@ -155,6 +155,7 @@ export function runSignalBacktest(bars, opts = {}) {
     if (n < warmup + 10) return out;
 
     const stFull = calcSupertrend(bars, 10, 3.0);
+    const atrFull = calcATR(bars, 14);
 
     const vState = variants.map(v => ({
         v,
@@ -282,8 +283,11 @@ export function runSignalBacktest(bars, opts = {}) {
             const exitIdx = Math.max(sim.exitIdx, sim.runnerExitIdx);
             s.busyUntil = exitIdx;
             const ri = getRankInfo();
+            const riskAbs = Math.abs(entry - sl);
+            const atrT = atrFull[t];
             trades[s.v.id].push({
                 symbol,
+                entryIdx,
                 entryTime: bars[entryIdx].time,
                 exitTime: bars[exitIdx].time,
                 dir,
@@ -295,7 +299,11 @@ export function runSignalBacktest(bars, opts = {}) {
                 smart: ri.smart,
                 volRatio: Number(volRatio.toFixed(2)),
                 pattern: patternKey,
-                candle: candleKey
+                candle: candleKey,
+                // Rastgele giriş eşleşmesi için: aynı risk katı ve hedef oranları
+                riskAtr: Number.isFinite(atrT) && atrT > 0 ? Number((riskAbs / atrT).toFixed(3)) : null,
+                tp1R: riskAbs > 0 ? Number((Math.abs(tp1 - entry) / riskAbs).toFixed(3)) : null,
+                tp2R: riskAbs > 0 ? Number((Math.abs(tp2 - entry) / riskAbs).toFixed(3)) : null
             });
         }
     }
@@ -377,7 +385,7 @@ export function calcPeriodStats(list = [], periods = ABLATION_PERIODS) {
 // ---------------------------------------------------------------------
 // SLOT SINIRLI PORTFÖY & KÜME BOOTSTRAP GÜVEN ARALIĞI
 // ---------------------------------------------------------------------
-function createRng(seed = 1) {
+export function createRng(seed = 1) {
     let a = (seed >>> 0) || 1;
     return () => {
         a = (a + 0x6D2B79F5) >>> 0;
