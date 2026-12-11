@@ -29,7 +29,7 @@
             <button id="workerBtn" type="button" class="flex items-center gap-1.5 bg-card border border-borderc hover:bg-hoverc rounded-xl px-3 py-1.5 text-xs"><span id="workerDot" class="w-2 h-2 rounded-full bg-amber-400"></span>Worker Ayarla</button>
         </div>
     </div>
-    <!-- Kontroller: piyasa, sembol, zaman dilimi -->
+    <!-- Kontroller: piyasa, sembol -->
     <div class="border-t border-borderc/60">
         <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center gap-2">
             <div class="flex bg-appbg border border-borderc rounded-xl p-0.5 text-xs font-semibold" role="group" aria-label="Piyasa">
@@ -43,12 +43,6 @@
                 <button id="openBtn" type="submit" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold px-4 py-1.5 rounded-xl text-xs">Tara</button>
                 <ul id="suggestList" role="listbox" aria-label="Arama önerileri" class="hidden absolute left-0 right-16 top-full mt-1 z-30 max-h-80 overflow-y-auto bg-card border border-borderc rounded-xl shadow-lg py-1"></ul>
             </form>
-            <div class="flex bg-appbg border border-borderc rounded-xl p-0.5 font-mono text-xs" role="group" aria-label="Zaman dilimi">
-                <button type="button" data-tf="1h" class="px-2.5 py-1.5 rounded-lg">1H</button>
-                <button type="button" data-tf="4h" class="px-2.5 py-1.5 rounded-lg">4H</button>
-                <button type="button" data-tf="1d" class="px-2.5 py-1.5 rounded-lg">1D</button>
-                <button type="button" data-tf="1w" class="px-2.5 py-1.5 rounded-lg">1W</button>
-            </div>
         </div>
     </div>
     <!-- İzleme listesi -->
@@ -68,7 +62,7 @@
                 <button type="button" data-heat-period="1w" class="px-2 py-1 rounded-lg">1H</button>
                 <button type="button" data-heat-period="1m" class="px-2 py-1 rounded-lg">1A</button>
             </div>
-            <div id="heatTiles" class="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap" aria-label="Piyasa ısı haritası"></div>
+            <div id="heatTiles" class="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-start gap-2.5" aria-label="Piyasa ısı haritası"></div>
             <div id="heatSource" class="hidden md:block shrink-0 text-right text-[11px] text-slate-500 whitespace-nowrap"></div>
         </div>
     </div>
@@ -76,12 +70,18 @@
 
 <main class="max-w-[1920px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 sm:p-4">
     <section class="lg:col-span-7 bg-panel border border-borderc rounded-2xl flex flex-col min-h-[420px] lg:min-h-[560px]" aria-label="Grafik">
-        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 border-b border-borderc">
-            <div class="flex items-baseline gap-2 min-w-0">
+        <div class="grid grid-cols-2 sm:grid-cols-[1fr_auto_1fr] items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-borderc">
+            <div class="col-start-1 row-start-1 flex items-baseline gap-2 min-w-0">
                 <span id="activeSymbol" class="font-mono font-bold text-lg text-white truncate"></span>
                 <span id="activeMeta" class="text-xs text-slate-500 whitespace-nowrap"></span>
             </div>
-            <div class="ml-auto flex flex-col items-end min-w-0">
+            <div class="col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 justify-self-center flex bg-appbg border border-borderc rounded-xl p-0.5 font-mono text-xs" role="group" aria-label="Zaman dilimi">
+                <button type="button" data-tf="1h" class="px-2.5 py-1 rounded-lg">1H</button>
+                <button type="button" data-tf="4h" class="px-2.5 py-1 rounded-lg">4H</button>
+                <button type="button" data-tf="1d" class="px-2.5 py-1 rounded-lg">1D</button>
+                <button type="button" data-tf="1w" class="px-2.5 py-1 rounded-lg">1W</button>
+            </div>
+            <div class="col-start-2 row-start-1 sm:col-start-3 sm:row-start-1 justify-self-end flex flex-col items-end min-w-0">
                 <div class="flex items-baseline gap-2">
                     <span id="activePrice" class="font-mono text-sm font-bold text-white"></span>
                     <span id="activeChange" class="font-mono text-xs text-slate-500"></span>

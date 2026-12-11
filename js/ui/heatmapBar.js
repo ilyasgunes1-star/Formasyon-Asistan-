@@ -74,12 +74,18 @@ export function renderHeatmap(view) {
         if (groups.at(-1)?.grup !== it.grup) groups.push({ grup: it.grup, items: [] });
         groups.at(-1).items.push(it);
     }
+    const multi = groups.length > 1;
     groups.forEach((g, gi) => {
-        if (gi > 0) host.append(el('div', 'shrink-0 self-stretch w-px bg-borderc mx-1', ''));
-        const wrap = el('div', 'flex items-center gap-1.5 sm:flex-wrap');
-        wrap.append(el('span', 'shrink-0 text-[10px] uppercase tracking-wide text-slate-500 mr-0.5', GROUP_TITLES[g.grup]));
-        for (const it of g.items) wrap.append(tile(it, view));
-        host.append(wrap);
+        if (gi > 0) host.append(el('div', 'hidden sm:block shrink-0 self-stretch w-px bg-borderc', ''));
+        const colCls = multi && gi === 0
+            ? 'shrink-0 sm:w-[210px] lg:w-[316px] flex flex-col gap-1'
+            : 'flex-1 min-w-0 flex flex-col gap-1';
+        const col = el('div', colCls);
+        col.append(el('div', 'text-[10px] uppercase tracking-wide text-slate-500', GROUP_TITLES[g.grup]));
+        const grid = el('div', 'flex items-center gap-1.5 overflow-x-auto sm:flex-wrap');
+        for (const it of g.items) grid.append(tile(it, view));
+        col.append(grid);
+        host.append(col);
     });
     const parts = [view.etiket];
     if (view.guncelleme) parts.push(formatClock(view.guncelleme, TZ.ist));
