@@ -46,3 +46,10 @@ test('saat biçimi', () => {
     assert.equal(formatClock(at('2026-12-16T14:35:07Z'), TZ.ist), '17:35:07');
     assert.equal(formatClock(at('2026-12-16T05:00:00Z'), TZ.ny), '00:00:00');
 });
+
+test('localTime New York kış ve yaz saati', async () => {
+    const { localTime } = await import('../js/session.js');
+    assert.deepEqual(localTime(new Date('2026-12-10T15:00:00Z'), 'America/New_York'), { weekday: 'Thu', min: 600, ymd: '2026-12-10' });
+    assert.deepEqual(localTime(new Date('2026-07-01T13:30:00Z'), 'America/New_York'), { weekday: 'Wed', min: 570, ymd: '2026-07-01' });
+    assert.deepEqual(localTime(new Date('2026-12-10T22:30:00Z'), 'Europe/Istanbul'), { weekday: 'Fri', min: 90, ymd: '2026-12-11' });
+});

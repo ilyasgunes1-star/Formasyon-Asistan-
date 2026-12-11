@@ -8,7 +8,8 @@ function partsOf(date, timeZone) {
     let f = formatters.get(timeZone);
     if (!f) {
         f = new Intl.DateTimeFormat('en-US', {
-            timeZone, hourCycle: 'h23', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit'
+            timeZone, hourCycle: 'h23', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
         });
         formatters.set(timeZone, f);
     }
@@ -21,6 +22,12 @@ function partsOf(date, timeZone) {
 export function formatClock(date, timeZone) {
     const p = partsOf(date, timeZone);
     return `${p.hour}:${p.minute}:${p.second}`;
+}
+
+/** Verilen saat diliminde haftanın günü ('Mon'…'Sun'), gün içi dakika ve 'YYYY-MM-DD'. */
+export function localTime(date, timeZone) {
+    const p = partsOf(date, timeZone);
+    return { weekday: p.weekday, min: Number(p.hour) * 60 + Number(p.minute), ymd: `${p.year}-${p.month}-${p.day}` };
 }
 
 const WEEKEND = new Set(['Sat', 'Sun']);
