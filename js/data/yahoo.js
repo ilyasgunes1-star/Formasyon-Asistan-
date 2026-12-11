@@ -1,8 +1,8 @@
 // Yahoo v8 chart, v7 spark ve v1 search yanıtlarını ayrıştırır (saf modül).
 // Yahoo'nun son satırı mumun başlangıcı değil son işlem anıdır; her satır kendi kovasının başına indirilir ve
 // aynı kovaya düşen satırlar tek mumda birleştirilir.
-import { localTime } from '../session.js?v=20261211a2';
-import { normalizeSymbol } from '../markets.js?v=20261211a2';
+import { localTime } from '../session.js?v=20261211a3';
+import { normalizeSymbol } from '../markets.js?v=20261211a3';
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 

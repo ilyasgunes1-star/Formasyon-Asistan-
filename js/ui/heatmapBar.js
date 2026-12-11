@@ -1,9 +1,9 @@
 // Piyasa ısı haritası şeridi: dönem seçici, endeks/sektör kutuları, kaynak ve tazelik.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a2';
-import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a2';
-import { TZ, formatClock } from '../session.js?v=20261211a2';
-import { $ } from './dom.js?v=20261211a2';
+import { formatChange, formatPrice } from '../format.js?v=20261211a3';
+import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a3';
+import { TZ, formatClock } from '../session.js?v=20261211a3';
+import { $ } from './dom.js?v=20261211a3';
 
 // Sınıflar burada tam yazılır ki Tailwind derleyicisi görsün.
 const LEVEL_CLS = {
@@ -74,20 +74,23 @@ export function renderHeatmap(view) {
         if (groups.at(-1)?.grup !== it.grup) groups.push({ grup: it.grup, items: [] });
         groups.at(-1).items.push(it);
     }
+    const ORDER = { sektor: 0, endeks: 1, coin: 0 };
+    groups.sort((a, b) => (ORDER[a.grup] ?? 9) - (ORDER[b.grup] ?? 9));
     const multi = groups.length > 1;
-    groups.forEach((g, gi) => {
+    groups.forEach(g => {
+        const isEndeks = multi && g.grup === 'endeks';
         const colCls = !multi
-            ? 'col-span-full flex flex-col gap-1.5 min-w-0'
-            : gi === 0
-                ? 'sm:col-span-4 xl:col-span-3 sm:border-r sm:border-borderc sm:pr-3 flex flex-col gap-1.5 min-w-0'
-                : 'sm:col-span-8 xl:col-span-9 flex flex-col gap-1.5 min-w-0';
+            ? 'col-span-full bg-appbg/50 border border-borderc/80 rounded-xl p-2.5 flex flex-col gap-1.5 min-w-0'
+            : isEndeks
+                ? 'sm:col-span-4 xl:col-span-3 bg-appbg/50 border border-borderc/80 rounded-xl p-2.5 flex flex-col gap-1.5 min-w-0'
+                : 'sm:col-span-8 xl:col-span-9 bg-appbg/50 border border-borderc/80 rounded-xl p-2.5 flex flex-col gap-1.5 min-w-0';
         const gridCls = !multi
             ? 'grid grid-cols-[repeat(auto-fill,minmax(105px,1fr))] gap-1.5'
-            : gi === 0
+            : isEndeks
                 ? 'grid grid-cols-[repeat(auto-fill,minmax(90px,1fr))] gap-1.5'
                 : 'grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5';
         const col = el('div', colCls);
-        col.append(el('div', 'text-[10px] font-semibold uppercase tracking-wider text-slate-500', GROUP_TITLES[g.grup]));
+        col.append(el('div', 'text-[10px] font-semibold uppercase tracking-wider text-slate-400', GROUP_TITLES[g.grup]));
         const grid = el('div', gridCls);
         for (const it of g.items) grid.append(tile(it, view));
         col.append(grid);
