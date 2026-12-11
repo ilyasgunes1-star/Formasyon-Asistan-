@@ -29,9 +29,17 @@ function bucketer(interval, tz) {
             return [k, k];
         };
     }
+    // 1d/1wk: mum zamanı kovanın başı (yerel gece yarısı / Pazartesi gece yarısı). Yahoo süren mumun satırını son
+    // işlem anıyla verebilir; sabit bir başlangıç, her yoklamada aynı mumun güncellenmesini sağlar.
     const zone = tz || 'UTC';
-    if (interval === '1wk') return t => { const l = localTime(new Date(t * 1000), zone); return [mondayOf(l.ymd, l.weekday), t]; };
-    return t => [localTime(new Date(t * 1000), zone).ymd, t];
+    const midnight = (t, l) => t - (l.min * 60 + (((t % 60) + 60) % 60));
+    if (interval === '1wk') {
+        return t => {
+            const l = localTime(new Date(t * 1000), zone);
+            return [mondayOf(l.ymd, l.weekday), midnight(t, l) - DAYS[l.weekday] * 86400];
+        };
+    }
+    return t => { const l = localTime(new Date(t * 1000), zone); return [l.ymd, midnight(t, l)]; };
 }
 
 /** v8 chart JSON → { bars, meta }. Bozuk girdide boş döner, hata fırlatmaz. */

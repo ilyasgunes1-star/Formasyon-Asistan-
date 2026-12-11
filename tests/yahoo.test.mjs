@@ -61,7 +61,18 @@ test('1d: aynı yerel güne düşen satırlar tek mum', () => {
         open: [10, 11], high: [12, 13], low: [9, 10], close: [11, 12], volume: [100, 0]
     }] } }] } };
     const { bars } = parseChart(json, '1d');
-    assert.deepEqual(bars, [{ t: 1796913000, o: 10, h: 13, l: 9, c: 12, v: 100 }]);
+    assert.deepEqual(bars, [{ t: Date.parse('2026-12-10T05:00:00Z') / 1000, o: 10, h: 13, l: 9, c: 12, v: 100 }]);
+});
+
+test('1d/1wk mum zamanı kovanın başı: son işlem anı değişse de aynı mum', () => {
+    const mk = (last, interval) => parseChart({ chart: { result: [{ meta: { exchangeTimezoneName: NY }, timestamp: [1796826600, last], indicators: { quote: [{
+        open: [1, 2], high: [1, 2], low: [1, 2], close: [1, 2], volume: [1, 1]
+    }] } }] } }, interval).bars.at(-1).t;
+    const t1 = Date.parse('2026-12-10T19:35:00Z') / 1000;
+    const t2 = Date.parse('2026-12-10T19:40:00Z') / 1000;
+    assert.equal(mk(t1, '1d'), mk(t2, '1d'));
+    assert.equal(mk(t1, '1d'), Date.parse('2026-12-10T05:00:00Z') / 1000);
+    assert.equal(mk(t1, '1wk'), Date.parse('2026-12-07T05:00:00Z') / 1000);
 });
 
 test('kripto (UTC) 60m: epoch saatine hizalanır', () => {
