@@ -1,0 +1,136 @@
+// Isı haritası verisi: seçili piyasanın endeks/sektör (kriptoda büyük coin) fiyatları grafik sıklığında yenilenir;
+// 1H/1A kıyas kapanışları piyasa günü başına bir kez çekilir ve değişim tarayıcıda hesaplanır.
+import { toYahooSymbol } from '../markets.js?v=20261211a1';
+import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a1';
+import { localTime } from '../session.js?v=20261211a1';
+import { toBinanceSymbol } from './binance.js?v=20261211a1';
+import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a1';
+
+const REF_RANGE = '3mo';
+const REF_DAYS = 40;
+
+export function createHeatmapFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onData }) {
+    let market = null;
+    let period = '1d';
+    let gen = 0;
+    let timer = null;
+    const quotes = {}; // piyasa → { kısaSembol: quote }
+    const refs = {}; // piyasa → { gun, map: { kısaSembol: {t, c} } }
+
+    function stopTimer() {
+        if (timer) { timers.clear(timer); timer = null; }
+    }
+
+    const ySym = sym => toYahooSymbol(market, sym);
+    const byShort = (list, map, keyOf) => Object.fromEntries(list.filter(s => map[keyOf(s)]).map(s => [s, map[keyOf(s)]]));
+
+    /** Canlı fiyatlar → { quotes, kaynak, hata }. */
+    async function fetchLive(m, syms) {
+        if (m !== 'crypto') {
+            try {
+                return { quotes: byShort(syms, await worker.spark(syms.map(ySym)), ySym), kaynak: 'yahoo', hata: null };
+            } catch (e) {
+                return { quotes: null, kaynak: 'yahoo', hata: e?.kod || 'ag' };
+            }
+        }
+        const flags = await Promise.all(syms.map(s => binance.isListed(toBinanceSymbol(s)).catch(() => false)));
+        let listed = syms.filter((_, i) => flags[i]);
+        const fallback = syms.filter((_, i) => !flags[i]);
+        const out = {};
+        let hata = null;
+        if (listed.length) {
+            try {
+                Object.assign(out, byShort(listed, await binance.ticker24h(listed.map(toBinanceSymbol)), toBinanceSymbol));
+            } catch {
+                fallback.push(...listed);
+                listed = [];
+            }
+        }
+        if (fallback.length) {
+            try {
+                Object.assign(out, byShort(fallback, await worker.spark(fallback.map(ySym)), ySym));
+            } catch (e) {
+                hata = e?.kod || 'ag';
+            }
+        }
+        return { quotes: out, kaynak: listed.length ? 'binance' : 'yahoo', hata: Object.keys(out).length ? null : hata };
+    }
+
+    /** Kıyas serileri → { kısaSembol: {t, c} }; tamamen başarısızsa null (saklanmaz, sonra yeniden). */
+    async function fetchRefs(m, syms) {
+        if (m !== 'crypto') {
+            try { return byShort(syms, await worker.sparkSeries(syms.map(ySym), REF_RANGE), ySym); } catch { return null; }
+        }
+        const flags = await Promise.all(syms.map(s => binance.isListed(toBinanceSymbol(s)).catch(() => false)));
+        const out = {};
+        const fallback = [];
+        await Promise.all(syms.map(async (s, i) => {
+            if (!flags[i]) { fallback.push(s); return; }
+            try {
+                const bars = await binance.klines(toBinanceSymbol(s), '1d', { limit: REF_DAYS });
+                out[s] = { t: bars.map(b => b.t), c: bars.map(b => b.c) };
+            } catch {
+                fallback.push(s);
+            }
+        }));
+        if (fallback.length) {
+            try { Object.assign(out, byShort(fallback, await worker.sparkSeries(fallback.map(ySym), REF_RANGE), ySym)); } catch { /* yedek de yok */ }
+        }
+        return Object.keys(out).length ? out : null;
+    }
+
+    async function refresh() {
+        stopTimer();
+        if (!market) return;
+        const my = ++gen;
+        const m = market;
+        const p = period;
+        const set = HEATMAP_SETS[m];
+        const syms = set.map(x => x.symbol);
+        const tz = HEAT_TZ[m];
+        const gun = localTime(now(), tz).ymd;
+        const needRefs = p !== '1d' && refs[m]?.gun !== gun;
+
+        const [live, refMap] = await Promise.all([fetchLive(m, syms), needRefs ? fetchRefs(m, syms) : null]);
+        if (my !== gen) return;
+        if (live.quotes) quotes[m] = { ...(quotes[m] || {}), ...live.quotes };
+        if (refMap) refs[m] = { gun, map: refMap };
+
+        const q = quotes[m] || {};
+        const at = now();
+        const items = set.map(x => {
+            const quote = q[x.symbol];
+            const ref = p === '1d' ? null : referenceClose(refs[m]?.map?.[x.symbol], at, tz, p);
+            return { symbol: x.symbol, etiket: x.etiket, grup: x.grup, fiyat: quote?.fiyat ?? null, degisim: changeFor(p, quote, ref) };
+        });
+        const hasPrice = items.some(i => i.fiyat !== null);
+        const ms = refreshMs(m, 'yahoo', at, { live: false });
+        onData({
+            market: m,
+            period: p,
+            items,
+            kaynak: live.kaynak,
+            etiket: sourceLabel({ market: m, source: live.kaynak, ms, live: false }),
+            guncelleme: live.quotes && Object.keys(live.quotes).length ? at : null,
+            hata: live.hata,
+            kiyasEksik: p !== '1d' && hasPrice && items.every(i => i.degisim === null)
+        });
+        if (!isHidden()) timer = timers.set(refresh, ms);
+    }
+
+    return {
+        setMarket(m) {
+            market = m;
+            return refresh();
+        },
+        setPeriod(p) {
+            period = p;
+            return refresh();
+        },
+        refresh,
+        stop() {
+            stopTimer();
+            gen++;
+        }
+    };
+}
