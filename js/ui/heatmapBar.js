@@ -1,9 +1,9 @@
 // Piyasa ısı haritası şeridi: dönem seçici, endeks/sektör kutuları, kaynak ve tazelik.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a3';
-import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a3';
-import { TZ, formatClock } from '../session.js?v=20261211a3';
-import { $ } from './dom.js?v=20261211a3';
+import { formatChange, formatPrice } from '../format.js?v=20261211a5';
+import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a5';
+import { TZ, formatClock } from '../session.js?v=20261211a5';
+import { $ } from './dom.js?v=20261211a5';
 
 // Sınıflar burada tam yazılır ki Tailwind derleyicisi görsün.
 const LEVEL_CLS = {
@@ -39,9 +39,27 @@ export function renderHeatPeriod(period) {
     });
 }
 
+const OUTER_COLS = {
+    9: 'grid grid-cols-1 md:grid-cols-9 gap-2.5',
+    10: 'grid grid-cols-1 md:grid-cols-10 gap-2.5'
+};
+const PANEL_SPAN = {
+    2: 'md:col-span-2',
+    3: 'md:col-span-3',
+    6: 'md:col-span-6',
+    8: 'md:col-span-8'
+};
+const INNER_GRID = {
+    2: 'grid grid-cols-2 auto-rows-fr gap-1.5',
+    3: 'grid grid-cols-3 auto-rows-fr gap-1.5',
+    5: 'grid grid-cols-2 sm:grid-cols-5 auto-rows-fr gap-1.5',
+    6: 'grid grid-cols-3 sm:grid-cols-6 auto-rows-fr gap-1.5',
+    8: 'grid grid-cols-4 sm:grid-cols-8 auto-rows-fr gap-1.5'
+};
+
 function tile(it, view) {
     const lvl = heatLevel(it.degisim, view.period);
-    const b = el('button', `w-full min-w-0 rounded-lg px-2 py-1.5 text-left leading-tight hover:ring-1 hover:ring-sky-400/60 ${LEVEL_CLS[lvl ?? 'yok']}`);
+    const b = el('button', `w-full h-full min-w-0 rounded-lg px-2 py-1.5 text-left leading-tight hover:ring-1 hover:ring-sky-400/60 ${LEVEL_CLS[lvl ?? 'yok']}`);
     b.type = 'button';
     b.dataset.heatSymbol = it.symbol;
     b.dataset.heatMarket = view.market;
@@ -49,7 +67,7 @@ function tile(it, view) {
     b.title = `${it.symbol} · ${it.fiyat === null ? '—' : formatPrice(it.fiyat)} · ${donem}`;
     b.append(
         el('div', 'text-[11px] font-semibold truncate', it.etiket),
-        el('div', 'font-mono text-xs', it.degisim === null ? '—' : formatChange(it.degisim).metin)
+        el('div', 'font-mono text-xs tabular-nums', it.degisim === null ? '—' : formatChange(it.degisim).metin)
     );
     return b;
 }
@@ -60,7 +78,8 @@ export function renderHeatmap(view) {
     const src = $('heatSource');
     host.replaceChildren();
     if (view.hata === 'worker-yok' && !view.items.some(i => i.fiyat !== null)) {
-        const msg = el('div', 'col-span-full flex flex-wrap items-center gap-2 text-xs text-slate-400 py-1');
+        host.className = 'grid grid-cols-1 gap-2.5';
+        const msg = el('div', 'flex flex-wrap items-center gap-2 text-xs text-slate-400 py-1');
         const btn = el('button', 'px-2.5 py-1 rounded-lg border border-borderc text-slate-200 hover:bg-hoverc', 'Worker Ayarla');
         btn.type = 'button';
         btn.dataset.heatWorker = '';
@@ -74,24 +93,18 @@ export function renderHeatmap(view) {
         if (groups.at(-1)?.grup !== it.grup) groups.push({ grup: it.grup, items: [] });
         groups.at(-1).items.push(it);
     }
-    const ORDER = { sektor: 0, endeks: 1, coin: 0 };
+    const ORDER = { endeks: 0, sektor: 1, coin: 0 };
     groups.sort((a, b) => (ORDER[a.grup] ?? 9) - (ORDER[b.grup] ?? 9));
     const multi = groups.length > 1;
-    groups.forEach(g => {
-        const isEndeks = multi && g.grup === 'endeks';
-        const colCls = !multi
-            ? 'col-span-full bg-appbg/50 border border-borderc/80 rounded-xl p-2.5 flex flex-col gap-1.5 min-w-0'
-            : isEndeks
-                ? 'sm:col-span-4 xl:col-span-3 bg-appbg/50 border border-borderc/80 rounded-xl p-2.5 flex flex-col gap-1.5 min-w-0'
-                : 'sm:col-span-8 xl:col-span-9 bg-appbg/50 border border-borderc/80 rounded-xl p-2.5 flex flex-col gap-1.5 min-w-0';
-        const gridCls = !multi
-            ? 'grid grid-cols-[repeat(auto-fill,minmax(105px,1fr))] gap-1.5'
-            : isEndeks
-                ? 'grid grid-cols-[repeat(auto-fill,minmax(90px,1fr))] gap-1.5'
-                : 'grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5';
-        const col = el('div', colCls);
+    const colCounts = groups.map(g => Math.max(1, Math.ceil(g.items.length / 2)));
+    const totalCols = colCounts.reduce((sum, n) => sum + n, 0);
+    host.className = multi && OUTER_COLS[totalCols] ? OUTER_COLS[totalCols] : 'grid grid-cols-1 gap-2.5';
+    groups.forEach((g, gi) => {
+        const cols = colCounts[gi];
+        const span = multi ? (PANEL_SPAN[cols] || '') : '';
+        const col = el('div', `${span} bg-appbg/50 border border-borderc/80 rounded-xl p-2 flex flex-col gap-1.5 min-w-0`.trim());
         col.append(el('div', 'text-[10px] font-semibold uppercase tracking-wider text-slate-400', GROUP_TITLES[g.grup]));
-        const grid = el('div', gridCls);
+        const grid = el('div', INNER_GRID[cols] || 'grid grid-cols-2 sm:grid-cols-5 auto-rows-fr gap-1.5');
         for (const it of g.items) grid.append(tile(it, view));
         col.append(grid);
         host.append(col);

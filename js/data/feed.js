@@ -1,10 +1,10 @@
 // Grafik veri akışı: geçmişi yükler, kaynağı seçer (kripto: Binance → Yahoo), yenilemeyi yürütür.
 // Her open() bir istek kimliği alır; eski isteğin geç gelen yanıtı yok sayılır.
-import { toYahooSymbol } from '../markets.js?v=20261211a3';
-import { toBinanceSymbol } from './binance.js?v=20261211a3';
-import { aggregate4h, mergeTail } from './candles.js?v=20261211a3';
-import { DataError } from './errors.js?v=20261211a3';
-import { historyPlan, marketTz, refreshMs, sourceLabel, tailFor } from './timeframes.js?v=20261211a3';
+import { toYahooSymbol } from '../markets.js?v=20261211a5';
+import { toBinanceSymbol } from './binance.js?v=20261211a5';
+import { aggregate4h, mergeTail } from './candles.js?v=20261211a5';
+import { DataError } from './errors.js?v=20261211a5';
+import { historyPlan, marketTz, refreshMs, sourceLabel, tailFor } from './timeframes.js?v=20261211a5';
 
 export function createFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onHistory, onBar, onStatus, onReplace = () => {} }) {
     const RETRY_MS = 30000;

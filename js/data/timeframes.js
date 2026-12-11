@@ -1,5 +1,5 @@
 // Zaman dilimi planı ve yenileme aralıkları (saf modül).
-import { TZ, getSessionStatus, localTime } from '../session.js?v=20261211a3';
+import { TZ, getSessionStatus, localTime } from '../session.js?v=20261211a5';
 
 const YAHOO_HISTORY = {
     '1h': { interval: '60m', range: '1y', aggregate: false },
