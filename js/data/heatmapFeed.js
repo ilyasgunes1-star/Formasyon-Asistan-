@@ -8,6 +8,7 @@ import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a1';
 
 const REF_RANGE = '3mo';
 const REF_DAYS = 40;
+const REF_RETRY_MS = 60000; // eksik kıyaslar (eski Worker, yarım yanıt) en sık bu aralıkla yeniden sorulur
 
 export function createHeatmapFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onData }) {
     let market = null;
@@ -15,7 +16,7 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
     let gen = 0;
     let timer = null;
     const quotes = {}; // piyasa → { kısaSembol: quote }
-    const refs = {}; // piyasa → { gun, map: { kısaSembol: {t, c} } }
+    const refs = {}; // piyasa → { gun, at (ms), map: { kısaSembol: {t, c} } }
 
     function stopTimer() {
         if (timer) { timers.clear(timer); timer = null; }
@@ -88,13 +89,20 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
         const set = HEATMAP_SETS[m];
         const syms = set.map(x => x.symbol);
         const tz = HEAT_TZ[m];
-        const gun = localTime(now(), tz).ymd;
-        const needRefs = p !== '1d' && refs[m]?.gun !== gun;
+        const start = now();
+        const gun = localTime(start, tz).ymd;
+        const cur = refs[m]?.gun === gun ? refs[m] : null;
+        let refSyms = [];
+        if (p !== '1d') {
+            if (!cur) refSyms = syms;
+            else if (start - cur.at >= REF_RETRY_MS) refSyms = syms.filter(s => referenceClose(cur.map[s], start, tz, p) === null);
+        }
 
-        const [live, refMap] = await Promise.all([fetchLive(m, syms), needRefs ? fetchRefs(m, syms) : null]);
+        const [live, refMap] = await Promise.all([fetchLive(m, syms), refSyms.length ? fetchRefs(m, refSyms) : null]);
         if (my !== gen) return;
         if (live.quotes) quotes[m] = { ...(quotes[m] || {}), ...live.quotes };
-        if (refMap) refs[m] = { gun, map: refMap };
+        if (refSyms.length && cur) refs[m] = { gun, at: start.getTime(), map: { ...cur.map, ...(refMap || {}) } };
+        else if (refMap) refs[m] = { gun, at: start.getTime(), map: refMap };
 
         const q = quotes[m] || {};
         const at = now();
@@ -128,6 +136,11 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
             return refresh();
         },
         refresh,
+        /** Kıyasları unutup hemen yeniden çeker (ör. Worker adresi kaydedilince). */
+        invalidate() {
+            for (const k of Object.keys(refs)) delete refs[k];
+            return refresh();
+        },
         stop() {
             stopTimer();
             gen++;

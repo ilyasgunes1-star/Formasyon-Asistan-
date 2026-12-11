@@ -137,7 +137,7 @@ const workerModal = bindWorkerModal({
         writeStore(WORKER_URL_KEY, url || '');
         renderWorkerDot();
         openCurrent();
-        heat.refresh();
+        heat.invalidate();
     }
 });
 

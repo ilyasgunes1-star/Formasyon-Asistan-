@@ -215,3 +215,58 @@ test('piyasa seçilmeden setPeriod bir şey çekmez', async () => {
     assert.equal(calls.spark.length + calls.series.length, 0);
     assert.equal(out.length, 0);
 });
+
+test('eksik kıyas 60 sn sonra yeniden denenir (Worker güncellenince uyarı kalkar)', async () => {
+    let old = true;
+    const { feed, calls, out, clock } = setup({
+        worker: {
+            sparkSeries: async (syms, range) => {
+                calls.series.push({ syms, range });
+                return Object.fromEntries(syms.map(s => [s, series(clock.now, { days: old ? 0 : 60 })]));
+            }
+        }
+    });
+    await feed.setMarket('us');
+    await feed.setPeriod('1w');
+    assert.equal(out.at(-1).kiyasEksik, true);
+    old = false;
+    clock.now = new Date(US_OPEN.getTime() + 10e3);
+    await feed.refresh();
+    assert.equal(calls.series.length, 1); // 60 sn dolmadan tekrar sorulmaz
+    clock.now = new Date(US_OPEN.getTime() + 61e3);
+    await feed.refresh();
+    assert.equal(calls.series.length, 2);
+    assert.equal(out.at(-1).kiyasEksik, false);
+    assert.ok(out.at(-1).items[0].degisim > 0.09);
+});
+
+test('yarım gelen kıyas: eksik semboller yeniden sorulur, gelenler korunur', async () => {
+    let n = 0;
+    const { feed, calls, out, clock } = setup({
+        worker: {
+            sparkSeries: async (syms, range) => {
+                calls.series.push({ syms, range });
+                n++;
+                return Object.fromEntries(syms.filter(s => n > 1 || s !== 'XLK').map(s => [s, series(clock.now)]));
+            }
+        }
+    });
+    await feed.setMarket('us');
+    await feed.setPeriod('1w');
+    const xlk = () => out.at(-1).items.find(i => i.symbol === 'XLK');
+    assert.equal(xlk().degisim, null);
+    clock.now = new Date(US_OPEN.getTime() + 61e3);
+    await feed.refresh();
+    assert.deepEqual(calls.series.at(-1).syms, ['XLK']);
+    assert.ok(xlk().degisim > 0.09);
+    assert.ok(out.at(-1).items[0].degisim > 0.09);
+});
+
+test('invalidate kıyası hemen yeniden çeker (Worker kaydedilince)', async () => {
+    const { feed, calls } = setup();
+    await feed.setMarket('us');
+    await feed.setPeriod('1w');
+    assert.equal(calls.series.length, 1);
+    await feed.invalidate();
+    assert.equal(calls.series.length, 2);
+});
