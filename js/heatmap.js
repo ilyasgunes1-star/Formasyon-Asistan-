@@ -1,5 +1,5 @@
 // Piyasa ısı haritası: şerit listeleri, dönem kıyası ve renk kademesi (saf modül, DOM'a dokunmaz).
-import { localTime } from './session.js?v=20261211a7';
+import { localTime } from './session.js?v=20261211a8';
 
 export const HEAT_PERIODS = Object.freeze(['1d', '1w', '1m']);
 export const PERIOD_LABELS = Object.freeze({ '1d': '1G', '1w': '1H', '1m': '1A' });
@@ -21,10 +21,12 @@ export const HEATMAP_SETS = Object.freeze({
             ['XULAS', 'Ulaştırma'], ['XTCRT', 'Ticaret'], ['XMANA', 'Metal Ana'], ['XKMYA', 'Kimya'], ['XINSA', 'İnşaat'],
             ['XILTM', 'İletişim'], ['XUTEK', 'Teknoloji'], ['XSGRT', 'Sigorta'], ['XGMYO', 'GYO'], ['XTEKS', 'Tekstil']].map(item('sektor'))
     ]),
-    crypto: Object.freeze(
-        [['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['SOL', 'Solana'], ['BNB', 'BNB'], ['XRP', 'XRP'], ['DOGE', 'Dogecoin'],
-            ['ADA', 'Cardano'], ['AVAX', 'Avalanche'], ['LINK', 'Chainlink'], ['TRX', 'Tron']].map(item('coin'))
-    )
+    crypto: Object.freeze([
+        ['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['BNB', 'BNB'], ['XRP', 'XRP'], ['SOL', 'Solana'],
+        ['TRX', 'Tron'], ['HYPE', 'Hyperliquid'], ['ZEC', 'Zcash'], ['DOGE', 'Dogecoin'], ['LINK', 'Chainlink'],
+        ['ADA', 'Cardano'], ['XLM', 'Stellar'], ['BCH', 'Bitcoin Cash'], ['NEAR', 'NEAR'], ['LTC', 'Litecoin'],
+        ['AVAX', 'Avalanche'], ['SUI', 'Sui'], ['UNI', 'Uniswap'], ['HBAR', 'Hedera'], ['SHIB', 'Shiba Inu']
+    ].map(item('coin')))
 });
 
 const pad = n => String(n).padStart(2, '0');

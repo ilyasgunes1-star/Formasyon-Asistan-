@@ -1,9 +1,9 @@
 // Piyasa ısı haritası şeridi: dönem seçici, endeks/sektör kutuları, kaynak ve tazelik.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a7';
-import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a7';
-import { TZ, formatClock } from '../session.js?v=20261211a7';
-import { $ } from './dom.js?v=20261211a7';
+import { formatChange, formatPrice } from '../format.js?v=20261211a8';
+import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a8';
+import { TZ, formatClock } from '../session.js?v=20261211a8';
+import { $ } from './dom.js?v=20261211a8';
 
 // Sınıflar burada tam yazılır ki Tailwind derleyicisi görsün.
 const LEVEL_CLS = {
@@ -54,7 +54,8 @@ const INNER_GRID = {
     3: 'grid grid-cols-3 auto-rows-fr gap-1.5',
     5: 'grid grid-cols-2 sm:grid-cols-5 auto-rows-fr gap-1.5',
     6: 'grid grid-cols-3 sm:grid-cols-6 auto-rows-fr gap-1.5',
-    8: 'grid grid-cols-4 sm:grid-cols-8 auto-rows-fr gap-1.5'
+    8: 'grid grid-cols-4 sm:grid-cols-8 auto-rows-fr gap-1.5',
+    10: 'grid grid-cols-2 sm:grid-cols-5 md:grid-cols-10 auto-rows-fr gap-1.5'
 };
 
 function tile(it, view) {
