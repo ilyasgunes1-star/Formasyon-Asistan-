@@ -270,3 +270,34 @@ test('invalidate kıyası hemen yeniden çeker (Worker kaydedilince)', async () 
     await feed.invalidate();
     assert.equal(calls.series.length, 2);
 });
+
+test('bist: sparkSeries tek çubuk dönen alt endeksler saatlik (60m/1y) grafikle tamamlanır', async () => {
+    const chartCalls = [];
+    const { feed, out } = setup({
+        worker: {
+            sparkSeries: async syms => Object.fromEntries(syms.map(s => [
+                s,
+                s === 'XU100.IS' ? series(US_OPEN, { days: 60, close: 100 }) : series(US_OPEN, { days: 0, close: 100 })
+            ])),
+            chart: async (sym, interval, range) => {
+                chartCalls.push({ sym, interval, range });
+                const s = series(US_OPEN, { days: 60, close: 100 });
+                // Aynı gün içine iki saatlik mum koy: son mumun kapanışı (100) seçilmeli.
+                const bars = s.t.flatMap(t => [{ t: t - 3600, o: 90, h: 90, l: 90, c: 90, v: 1 }, { t, o: 100, h: 100, l: 100, c: 100, v: 1 }]);
+                return { bars };
+            }
+        }
+    });
+    await feed.setMarket('bist');
+    await feed.setPeriod('1w');
+    assert.equal(chartCalls.length, 19); // XU100.IS hariç 19 alt endeks
+    assert.ok(chartCalls.every(c => c.interval === '60m' && c.range === '1y'));
+    const v1w = out.at(-1);
+    assert.equal(v1w.kiyasEksik, false);
+    assert.ok(v1w.items.every(i => Math.abs(i.degisim - 0.1) < 1e-12));
+
+    // 1A'ya geçince aynı gün önbellekten hesaplanır, ek chart isteği atılmaz
+    await feed.setPeriod('1m');
+    assert.equal(chartCalls.length, 19);
+    assert.ok(out.at(-1).items.every(i => Math.abs(i.degisim - 0.1) < 1e-12));
+});

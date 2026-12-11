@@ -1,14 +1,28 @@
 // Isı haritası verisi: seçili piyasanın endeks/sektör (kriptoda büyük coin) fiyatları grafik sıklığında yenilenir;
 // 1H/1A kıyas kapanışları piyasa günü başına bir kez çekilir ve değişim tarayıcıda hesaplanır.
-import { toYahooSymbol } from '../markets.js?v=20261211a6';
-import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a6';
-import { localTime } from '../session.js?v=20261211a6';
-import { toBinanceSymbol } from './binance.js?v=20261211a6';
-import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a6';
+import { toYahooSymbol } from '../markets.js?v=20261211a7';
+import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a7';
+import { localTime } from '../session.js?v=20261211a7';
+import { toBinanceSymbol } from './binance.js?v=20261211a7';
+import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a7';
 
 const REF_RANGE = '3mo';
 const REF_DAYS = 40;
 const REF_RETRY_MS = 60000; // eksik kıyaslar (eski Worker, yarım yanıt) en sık bu aralıkla yeniden sorulur
+const CHART_FALLBACK_BATCH = 4;
+
+/** Saatlik mumlardan yerel gün sonu kapanış serisi ({ t, c }) üretir. */
+function dailyFromBars(bars, tz) {
+    if (!Array.isArray(bars) || !bars.length) return null;
+    const byDay = new Map();
+    for (const b of bars) {
+        if (typeof b?.t === 'number' && typeof b?.c === 'number') {
+            byDay.set(localTime(new Date(b.t * 1000), tz).ymd, b);
+        }
+    }
+    const list = [...byDay.values()];
+    return list.length ? { t: list.map(b => b.t), c: list.map(b => b.c) } : null;
+}
 
 export function createHeatmapFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onData }) {
     let market = null;
@@ -22,11 +36,11 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
         if (timer) { timers.clear(timer); timer = null; }
     }
 
-    const ySym = sym => toYahooSymbol(market, sym);
     const byShort = (list, map, keyOf) => Object.fromEntries(list.filter(s => map[keyOf(s)]).map(s => [s, map[keyOf(s)]]));
 
     /** Canlı fiyatlar → { quotes, kaynak, hata }. */
     async function fetchLive(m, syms) {
+        const ySym = s => toYahooSymbol(m, s);
         if (m !== 'crypto') {
             try {
                 return { quotes: byShort(syms, await worker.spark(syms.map(ySym)), ySym), kaynak: 'yahoo', hata: null };
@@ -58,9 +72,34 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
     }
 
     /** Kıyas serileri → { kısaSembol: {t, c} }; tamamen başarısızsa null (saklanmaz, sonra yeniden). */
-    async function fetchRefs(m, syms) {
+    async function fetchRefs(m, syms, at, tz, isStale) {
+        const ySym = s => toYahooSymbol(m, s);
         if (m !== 'crypto') {
-            try { return byShort(syms, await worker.sparkSeries(syms.map(ySym), REF_RANGE), ySym); } catch { return null; }
+            let out;
+            try {
+                out = byShort(syms, await worker.sparkSeries(syms.map(ySym), REF_RANGE), ySym);
+            } catch {
+                return null;
+            }
+            // Yahoo, BIST alt endekslerinin çoğunda günlük (1d) seride tek çubuk döner; saatlik (60m/1y) grafikle tamamla.
+            if (typeof worker.chart === 'function') {
+                const missing = syms.filter(s => referenceClose(out[s], at, tz, '1m') === null);
+                const hasSomeHistory = missing.length < syms.length;
+                if (missing.length && (hasSomeHistory || m === 'bist')) {
+                    for (let i = 0; i < missing.length; i += CHART_FALLBACK_BATCH) {
+                        if (isStale()) return null;
+                        const batch = missing.slice(i, i + CHART_FALLBACK_BATCH);
+                        await Promise.all(batch.map(async s => {
+                            try {
+                                const r = await worker.chart(ySym(s), '60m', '1y');
+                                const ser = dailyFromBars(r?.bars, tz);
+                                if (ser && referenceClose(ser, at, tz, '1m') !== null) out[s] = ser;
+                            } catch { /* bu sembol eksik kalır, sonra tekrar denenir */ }
+                        }));
+                    }
+                }
+            }
+            return out;
         }
         const flags = await Promise.all(syms.map(s => binance.isListed(toBinanceSymbol(s)).catch(() => false)));
         const out = {};
@@ -98,7 +137,10 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
             else if (start - cur.at >= REF_RETRY_MS) refSyms = syms.filter(s => referenceClose(cur.map[s], start, tz, p) === null);
         }
 
-        const [live, refMap] = await Promise.all([fetchLive(m, syms), refSyms.length ? fetchRefs(m, refSyms) : null]);
+        const [live, refMap] = await Promise.all([
+            fetchLive(m, syms),
+            refSyms.length ? fetchRefs(m, refSyms, start, tz, () => my !== gen) : null
+        ]);
         if (my !== gen) return;
         if (live.quotes) quotes[m] = { ...(quotes[m] || {}), ...live.quotes };
         if (refSyms.length && cur) refs[m] = { gun, at: start.getTime(), map: { ...cur.map, ...(refMap || {}) } };

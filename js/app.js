@@ -1,24 +1,24 @@
 // Formasyon Asistanı — uygulama girişi: durumu tutar, parçaları bağlar.
-import { MARKETS, normalizeSymbol } from './markets.js?v=20261211a6';
-import { PREFS_KEY, parsePrefs, serializePrefs } from './prefs.js?v=20261211a6';
-import { DEFAULT_WATCHLIST, WATCHLIST_KEY, moveItem, parseWatchlist, removeAt, serializeWatchlist, toggleItem } from './watchlist.js?v=20261211a6';
-import { $, showToast } from './ui/dom.js?v=20261211a6';
-import { startClocks, updateSessionBadge } from './ui/header.js?v=20261211a6';
-import { bindControls, renderControls } from './ui/controls.js?v=20261211a6';
-import { bindWatchlist, renderWatchlist, updateWatchlistQuotes } from './ui/watchlistBar.js?v=20261211a6';
-import { TZ, formatClock } from './session.js?v=20261211a6';
-import { formatChange, formatPrice } from './format.js?v=20261211a6';
-import { WORKER_URL_KEY, createWorkerClient, parseWorkerUrl } from './data/workerClient.js?v=20261211a6';
-import { createBinanceClient } from './data/binanceClient.js?v=20261211a6';
-import { createFeed } from './data/feed.js?v=20261211a6';
-import { createQuotes } from './data/quotes.js?v=20261211a6';
-import { marketTz } from './data/timeframes.js?v=20261211a6';
-import { statusMessage } from './statusMessage.js?v=20261211a6';
-import { mountChart } from './ui/chart.js?v=20261211a6';
-import { bindWorkerModal } from './ui/workerModal.js?v=20261211a6';
-import { bindSearchSuggest } from './ui/searchSuggest.js?v=20261211a6';
-import { bindHeatmap, renderHeatPeriod, renderHeatmap } from './ui/heatmapBar.js?v=20261211a6';
-import { createHeatmapFeed } from './data/heatmapFeed.js?v=20261211a6';
+import { MARKETS, normalizeSymbol } from './markets.js?v=20261211a7';
+import { PREFS_KEY, parsePrefs, serializePrefs } from './prefs.js?v=20261211a7';
+import { DEFAULT_WATCHLIST, WATCHLIST_KEY, moveItem, parseWatchlist, removeAt, serializeWatchlist, toggleItem } from './watchlist.js?v=20261211a7';
+import { $, showToast } from './ui/dom.js?v=20261211a7';
+import { startClocks, updateSessionBadge } from './ui/header.js?v=20261211a7';
+import { bindControls, renderControls } from './ui/controls.js?v=20261211a7';
+import { bindWatchlist, renderWatchlist, updateWatchlistQuotes } from './ui/watchlistBar.js?v=20261211a7';
+import { TZ, formatClock } from './session.js?v=20261211a7';
+import { formatChange, formatPrice } from './format.js?v=20261211a7';
+import { WORKER_URL_KEY, createWorkerClient, parseWorkerUrl } from './data/workerClient.js?v=20261211a7';
+import { createBinanceClient } from './data/binanceClient.js?v=20261211a7';
+import { createFeed } from './data/feed.js?v=20261211a7';
+import { createQuotes } from './data/quotes.js?v=20261211a7';
+import { marketTz } from './data/timeframes.js?v=20261211a7';
+import { statusMessage } from './statusMessage.js?v=20261211a7';
+import { mountChart } from './ui/chart.js?v=20261211a7';
+import { bindWorkerModal } from './ui/workerModal.js?v=20261211a7';
+import { bindSearchSuggest } from './ui/searchSuggest.js?v=20261211a7';
+import { bindHeatmap, renderHeatPeriod, renderHeatmap } from './ui/heatmapBar.js?v=20261211a7';
+import { createHeatmapFeed } from './data/heatmapFeed.js?v=20261211a7';
 
 function readStore(key) {
     try { return localStorage.getItem(key); } catch { return null; }
