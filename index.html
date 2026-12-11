@@ -60,6 +60,18 @@
             <button id="editListBtn" type="button" class="shrink-0 px-2 py-1 rounded-lg border border-borderc text-slate-400 hover:text-white" aria-label="İzleme listesini düzenle" title="İzleme listesini düzenle">⚙</button>
         </div>
     </div>
+    <!-- Piyasa ısı haritası: seçili sekmenin endeksleri ve sektörleri -->
+    <div id="heatmapBar" class="border-t border-borderc/60">
+        <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2 flex items-start gap-3 text-xs">
+            <div class="flex shrink-0 bg-appbg border border-borderc rounded-xl p-0.5 font-mono text-[11px]" role="group" aria-label="Isı haritası dönemi">
+                <button type="button" data-heat-period="1d" class="px-2 py-1 rounded-lg">1G</button>
+                <button type="button" data-heat-period="1w" class="px-2 py-1 rounded-lg">1H</button>
+                <button type="button" data-heat-period="1m" class="px-2 py-1 rounded-lg">1A</button>
+            </div>
+            <div id="heatTiles" class="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap" aria-label="Piyasa ısı haritası"></div>
+            <div id="heatSource" class="hidden md:block shrink-0 text-right text-[11px] text-slate-500 whitespace-nowrap"></div>
+        </div>
+    </div>
 </header>
 
 <main class="max-w-[1920px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 sm:p-4">
