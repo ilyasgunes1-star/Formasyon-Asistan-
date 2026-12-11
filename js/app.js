@@ -1,10 +1,11 @@
 // Formasyon Asistanı — uygulama girişi: durumu tutar, parçaları bağlar.
 import { MARKETS, normalizeSymbol } from './markets.js?v=20261211a1';
 import { PREFS_KEY, parsePrefs, serializePrefs } from './prefs.js?v=20261211a1';
-import { WATCHLIST_KEY, parseWatchlist, serializeWatchlist } from './watchlist.js?v=20261211a1';
+import { DEFAULT_WATCHLIST, WATCHLIST_KEY, moveItem, parseWatchlist, removeAt, serializeWatchlist, toggleItem } from './watchlist.js?v=20261211a1';
 import { $, showToast } from './ui/dom.js?v=20261211a1';
 import { startClocks, updateSessionBadge } from './ui/header.js?v=20261211a1';
 import { bindControls, renderControls } from './ui/controls.js?v=20261211a1';
+import { bindWatchlist, renderWatchlist } from './ui/watchlistBar.js?v=20261211a1';
 
 function readStore(key) {
     try { return localStorage.getItem(key); } catch { return null; }
@@ -23,6 +24,7 @@ state.viewMarket = state.prefs.market;
 export function render() {
     renderControls(state.prefs, state.viewMarket);
     updateSessionBadge(state.viewMarket);
+    renderWatchlist(state);
 }
 
 export function setPrefs(patch) {
@@ -64,6 +66,17 @@ bindControls({
     },
     onTf(tf) { setPrefs({ tf }); },
     onScale(scale) { setPrefs({ scale }); }
+});
+
+bindWatchlist({
+    onSelect(item) { openSymbol(item.market, item.symbol); },
+    onToggleCurrent() {
+        const cur = { market: state.prefs.market, symbol: state.prefs.symbol };
+        setWatchlist(toggleItem(state.watchlist, cur));
+    },
+    onRemove(i) { setWatchlist(removeAt(state.watchlist, i)); },
+    onMove(i, delta) { setWatchlist(moveItem(state.watchlist, i, delta)); },
+    onReset() { setWatchlist(DEFAULT_WATCHLIST.map(x => ({ ...x }))); }
 });
 
 for (const id of ['cloudBtn', 'workerBtn']) {

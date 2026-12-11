@@ -87,6 +87,21 @@
     </aside>
 </main>
 
+<div id="watchlistModal" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="watchlistModalTitle" tabindex="-1"
+        class="w-full max-w-md bg-panel border border-borderc rounded-2xl shadow-xl flex flex-col max-h-[85vh] outline-none">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-borderc">
+            <h2 id="watchlistModalTitle" class="text-sm font-bold">İzleme Listesini Düzenle</h2>
+            <span id="watchlistCount" class="text-xs text-slate-500"></span>
+        </div>
+        <ul id="watchlistEditList" class="flex-1 overflow-y-auto divide-y divide-borderc/60"></ul>
+        <div class="flex items-center justify-between gap-2 px-4 py-3 border-t border-borderc">
+            <button id="resetListBtn" type="button" class="text-xs text-slate-400 hover:text-white">Varsayılana dön</button>
+            <button id="closeListBtn" type="button" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold px-4 py-1.5 rounded-xl text-xs">Kapat</button>
+        </div>
+    </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-4 right-4 z-50 max-w-sm bg-card border border-borderc text-slate-100 text-sm rounded-xl px-4 py-2.5 shadow-lg"></div>
 
 <script type="module" src="js/app.js?v=20261211a1"></script>
