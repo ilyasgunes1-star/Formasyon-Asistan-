@@ -1,6 +1,6 @@
 // Kullanıcı tercihleri: son piyasa, sembol, zaman dilimi, ölçek, ısı haritası dönemi (saf modül).
-import { normalizeSymbol } from './markets.js?v=20261211a11';
-import { HEAT_PERIODS } from './heatmap.js?v=20261211a11';
+import { normalizeSymbol } from './markets.js?v=20261211a12';
+import { HEAT_PERIODS } from './heatmap.js?v=20261211a12';
 
 export const PREFS_KEY = 'fa_prefs_v1';
 export const TIMEFRAMES = Object.freeze(['1h', '4h', '1d', '1w']);

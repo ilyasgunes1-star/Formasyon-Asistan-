@@ -1,14 +1,16 @@
 // İzleme listesi çubuğu (çipler + ekle/çıkar) ve düzenleme penceresi.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a11';
-import { MARKETS } from '../markets.js?v=20261211a11';
-import { MAX_WATCHLIST, hasItem } from '../watchlist.js?v=20261211a11';
-import { $ } from './dom.js?v=20261211a11';
+import { formatChange, formatPrice } from '../format.js?v=20261211a12';
+import { MARKETS } from '../markets.js?v=20261211a12';
+import { MAX_WATCHLIST, hasItem } from '../watchlist.js?v=20261211a12';
+import { $ } from './dom.js?v=20261211a12';
 
 const BADGE = {
     bist: { text: 'BIST', cls: 'bg-rose-500/20 text-rose-300' },
-    crypto: { text: 'KRİPTO', cls: 'bg-amber-500/20 text-amber-300' }
+    crypto: { text: '₿', cls: 'bg-amber-500/20 text-amber-300' }
 };
+const PRICE_BASE = 'font-mono text-[11px] leading-tight tabular-nums truncate w-full ';
+const CHANGE_BASE = 'font-mono text-[11px] font-semibold leading-tight tabular-nums truncate w-full ';
 
 function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -18,20 +20,23 @@ function el(tag, cls, text) {
 }
 
 function chip(item, active) {
-    const b = el('button', 'shrink-0 px-2.5 py-1 rounded-lg font-mono border flex items-center gap-2 whitespace-nowrap '
-        + (active ? 'bg-sky-400/10 border-sky-400/50' : 'bg-card border-borderc hover:bg-hoverc'));
+    const b = el('button', 'w-[76px] h-[76px] shrink-0 p-1.5 rounded-xl border flex flex-col justify-between text-left transition-colors '
+        + (active ? 'bg-sky-400/15 border-sky-400/60 ring-1 ring-sky-400/30' : 'bg-card border-borderc hover:bg-hoverc hover:border-slate-600'));
     b.type = 'button';
     b.dataset.wlMarket = item.market;
     b.dataset.symbol = item.symbol;
     b.title = `${item.symbol} (${MARKETS[item.market].ad})`;
-    b.append(el('span', 'font-semibold ' + (active ? 'text-sky-300' : 'text-slate-200'), item.symbol));
+    const head = el('div', 'w-full flex items-center justify-between gap-1');
+    head.append(el('span', 'font-mono text-[11px] font-bold leading-none truncate ' + (active ? 'text-sky-300' : 'text-slate-100'), item.symbol));
     const badge = BADGE[item.market];
-    if (badge) b.append(el('span', `px-1 rounded text-[9px] font-sans font-bold ${badge.cls}`, badge.text));
-    const price = el('span', 'text-slate-500', '—');
+    if (badge) head.append(el('span', `px-1 py-px rounded text-[8px] font-sans font-bold leading-none shrink-0 ${badge.cls}`, badge.text));
+    const metrics = el('div', 'w-full flex flex-col gap-0.5');
+    const price = el('span', PRICE_BASE + 'text-slate-500', '—');
     price.dataset.price = '';
-    const change = el('span', 'text-slate-500', '—');
+    const change = el('span', CHANGE_BASE + 'text-slate-500', '—');
     change.dataset.change = '';
-    b.append(price, change);
+    metrics.append(price, change);
+    b.append(head, metrics);
     return b;
 }
 
@@ -50,7 +55,7 @@ export function renderWatchlist(state) {
     const inList = hasItem(watchlist, current);
     const fav = $('toggleFavBtn');
     fav.textContent = inList ? '★ Çıkar' : '☆ Ekle';
-    fav.className = 'ml-1 shrink-0 px-2.5 py-1 rounded-lg border '
+    fav.className = 'shrink-0 px-2.5 py-0.5 rounded-lg border text-[11px] '
         + (inList ? 'border-amber-400/40 text-amber-300' : 'border-borderc text-slate-300 hover:text-white');
     fav.title = inList ? `${current.symbol} listeden çıkar` : `${current.symbol} listeye ekle`;
     fav.disabled = !inList && watchlist.length >= MAX_WATCHLIST;
@@ -88,9 +93,13 @@ function closeModal() {
     $('editListBtn').focus();
 }
 
-const CHANGE_CLS = { yukari: 'text-emerald-400', asagi: 'text-rose-400', notr: 'text-slate-500' };
+const CHANGE_CLS = {
+    yukari: CHANGE_BASE + 'text-emerald-400',
+    asagi: CHANGE_BASE + 'text-rose-400',
+    notr: CHANGE_BASE + 'text-slate-500'
+};
 
-/** quotes: { 'market:SEMBOL': Quote } — çiplerdeki fiyat ve değişimi doldurur; veri yoksa '—'. */
+/** quotes: { 'market:SEMBOL': Quote } — karelerdeki fiyat ve değişimi doldurur; veri yoksa '—'. */
 export function updateWatchlistQuotes(quotes) {
     document.querySelectorAll('#watchlistChips button[data-symbol]').forEach(b => {
         const q = quotes[`${b.dataset.wlMarket}:${b.dataset.symbol}`];
@@ -98,7 +107,7 @@ export function updateWatchlistQuotes(quotes) {
         const change = b.querySelector('[data-change]');
         const ch = formatChange(q ? q.degisim : null);
         price.textContent = q ? formatPrice(q.fiyat) : '—';
-        price.className = q ? 'text-slate-300' : 'text-slate-500';
+        price.className = PRICE_BASE + (q ? 'text-slate-300' : 'text-slate-500');
         change.textContent = ch.metin;
         change.className = CHANGE_CLS[ch.yon];
     });

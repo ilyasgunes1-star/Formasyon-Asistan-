@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/tailwind.css?v=20261211a11">
+    <link rel="stylesheet" href="css/tailwind.css?v=20261211a12">
 </head>
 <body class="bg-appbg text-slate-200 min-h-screen flex flex-col font-sans antialiased">
 <header class="bg-panel/95 border-b border-borderc">
@@ -45,13 +45,15 @@
             </form>
         </div>
     </div>
-    <!-- İzleme listesi -->
+    <!-- Favoriler / İzleme listesi -->
     <div class="border-t border-borderc/60 bg-appbg/40">
-        <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-1.5 flex items-center gap-1.5 text-xs">
-            <span class="text-slate-500 mr-1 shrink-0">İzleme Listesi:</span>
-            <div id="watchlistChips" class="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap min-w-0"></div>
-            <button id="toggleFavBtn" type="button" class="ml-1 shrink-0 px-2.5 py-1 rounded-lg border"></button>
-            <button id="editListBtn" type="button" class="shrink-0 px-2 py-1 rounded-lg border border-borderc text-slate-400 hover:text-white" aria-label="İzleme listesini düzenle" title="İzleme listesini düzenle">⚙</button>
+        <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2 text-xs space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-semibold text-slate-400 shrink-0">Favoriler</span>
+                <button id="toggleFavBtn" type="button" class="shrink-0 px-2.5 py-0.5 rounded-lg border text-[11px]"></button>
+                <button id="editListBtn" type="button" class="shrink-0 px-2 py-0.5 rounded-lg border border-borderc text-slate-400 hover:text-white text-[11px]" aria-label="Favorileri düzenle" title="Favorileri düzenle">⚙</button>
+            </div>
+            <div id="watchlistChips" class="flex flex-wrap items-center gap-1.5" aria-label="Favoriler"></div>
         </div>
     </div>
     <!-- Piyasa ısı haritası: seçili sekmenin endeksleri ve sektörleri -->
@@ -164,6 +166,6 @@
 
 <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-4 right-4 z-50 max-w-sm bg-card border border-borderc text-slate-100 text-sm rounded-xl px-4 py-2.5 shadow-lg"></div>
 
-<script type="module" src="js/app.js?v=20261211a11"></script>
+<script type="module" src="js/app.js?v=20261211a12"></script>
 </body>
 </html>

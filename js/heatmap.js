@@ -1,5 +1,5 @@
 // Piyasa ısı haritası: şerit listeleri, dönem kıyası ve renk kademesi (saf modül, DOM'a dokunmaz).
-import { localTime } from './session.js?v=20261211a11';
+import { localTime } from './session.js?v=20261211a12';
 
 export const HEAT_PERIODS = Object.freeze(['1d', '1w', '1m']);
 export const PERIOD_LABELS = Object.freeze({ '1d': '1G', '1w': '1H', '1m': '1A' });

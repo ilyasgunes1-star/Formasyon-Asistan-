@@ -1,7 +1,7 @@
 // Üst bar: NY ve İstanbul saatleri, seçili piyasanın seans rozeti.
-import { MARKETS } from '../markets.js?v=20261211a11';
-import { TZ, formatClock, getSessionStatus } from '../session.js?v=20261211a11';
-import { $ } from './dom.js?v=20261211a11';
+import { MARKETS } from '../markets.js?v=20261211a12';
+import { TZ, formatClock, getSessionStatus } from '../session.js?v=20261211a12';
+import { $ } from './dom.js?v=20261211a12';
 
 const BADGE_BASE = 'px-1.5 py-0.5 rounded-md border font-semibold whitespace-nowrap ';
 const BADGE_TONE = {
