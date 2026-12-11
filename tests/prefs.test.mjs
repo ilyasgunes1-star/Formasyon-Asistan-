@@ -34,3 +34,7 @@ test('serileştirme geri okunabilir', () => {
     const p = { market: 'crypto', symbol: 'ETH', tf: '4h', scale: 'lin' };
     assert.deepEqual(parsePrefs(serializePrefs(p)), p);
 });
+
+test('prototip adıyla piyasa içeren kayıt çökmeden varsayılana döner', () => {
+    assert.deepEqual(parsePrefs('{"market":"constructor","symbol":"X"}'), DEFAULT_PREFS);
+});

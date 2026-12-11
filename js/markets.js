@@ -20,7 +20,7 @@ const PATTERNS = {
  * Büyütme yerel ayarsızdır: Türkçe ayarda 'sise' → 'SİSE' olmamalı.
  */
 export function normalizeSymbol(market, input) {
-    if (!PATTERNS[market] || typeof input !== 'string') return null;
+    if (!Object.hasOwn(PATTERNS, market) || typeof input !== 'string') return null;
     let s = input.trim().toUpperCase();
     if (market === 'us') s = s.replace(/\./g, '-');
     else if (market === 'bist') s = s.replace(/\.IS$/, '');

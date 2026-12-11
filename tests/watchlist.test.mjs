@@ -74,3 +74,7 @@ test('removeAt ve moveItem', () => {
     assert.deepEqual(moveItem(l, 0, 1).map(x => x.symbol), ['AAPL', 'NVDA', 'SPY', 'THYAO', 'BTC']);
     assert.deepEqual(moveItem(l, 4, 1).map(x => x.symbol), ['NVDA', 'AAPL', 'SPY', 'THYAO', 'BTC']);
 });
+
+test('prototip adıyla piyasa içeren öğe çökmeden atılır', () => {
+    assert.deepEqual(parseWatchlist('[{"market":"toString","symbol":"X"},{"market":"us","symbol":"MSFT"}]'), [{ market: 'us', symbol: 'MSFT' }]);
+});

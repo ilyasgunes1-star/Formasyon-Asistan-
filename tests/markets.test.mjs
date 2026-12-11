@@ -41,3 +41,9 @@ test('Yahoo sembolüne çevirme', () => {
     assert.equal(toYahooSymbol('crypto', 'BTC'), 'BTC-USD');
     assert.equal(toYahooSymbol('us', 'NVDA'), 'NVDA');
 });
+
+test('nesne prototipindeki adlar piyasa sayılmaz, istisna fırlatılmaz', () => {
+    for (const m of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+        assert.equal(normalizeSymbol(m, 'X'), null);
+    }
+});
