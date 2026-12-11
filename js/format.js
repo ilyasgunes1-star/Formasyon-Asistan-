@@ -20,11 +20,11 @@ export function pricePrecision(n) {
     return Math.min(8, Math.max(4, firstSig + 3));
 }
 
-/** 1234.5 → '1.234,50'; geçersizse '—'. */
-export function formatPrice(n) {
+/** 1234.5 → '1.234,50'; geçersizse '—'. digits verilirse sabit ondalık (grafik ekseni için). */
+export function formatPrice(n, digits) {
     if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
     const v = Number(n);
-    const s = nf(pricePrecision(v)).format(Math.abs(v));
+    const s = nf(digits ?? pricePrecision(v)).format(Math.abs(v));
     return v < 0 ? MINUS + s : s;
 }
 

@@ -6,7 +6,8 @@ import { aggregate4h, mergeTail } from './candles.js?v=20261211a1';
 import { DataError } from './errors.js?v=20261211a1';
 import { historyPlan, marketTz, refreshMs, sourceLabel, tailFor } from './timeframes.js?v=20261211a1';
 
-export function createFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onHistory, onBar, onStatus }) {
+export function createFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onHistory, onBar, onStatus, onReplace = () => {} }) {
+    const RETRY_MS = 30000;
     let reqId = 0;
     let cur = null;
 
@@ -30,7 +31,11 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
     function apply(bars) {
         if (!bars.length) return;
         const prevLast = cur.bars.at(-1)?.t ?? -Infinity;
+        const known = new Set(cur.bars.map(b => b.t));
+        const fillsGap = bars.some(b => b.t < prevLast && !known.has(b.t));
         cur.bars = mergeTail(cur.bars, bars);
+        // Ortaya yeni mum girdiyse grafik update() ile güncellenemez: tüm seri yeniden verilir.
+        if (fillsGap) { onReplace(cur.bars); return; }
         for (const b of bars) if (b.t >= prevLast) onBar(b);
     }
 
@@ -50,6 +55,8 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
                 bars = await yahooBars(p, me.market, me.symbol);
             }
             if (me !== cur) return;
+            // Akış canlıyken son mum akıştan daha tazedir: REST yalnızca aradaki eksikleri doldurur.
+            if (me.live) { const last = me.bars.at(-1)?.t ?? -Infinity; bars = bars.filter(b => b.t < last); }
             apply(bars);
             status('hazir', { guncelleme: now() });
         } catch (e) {
@@ -138,7 +145,11 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
             status('hazir', { guncelleme: now() });
         } catch (e) {
             if (id !== reqId) return;
-            status('hata', { hata: e?.kod || 'ag' });
+            const kod = e?.kod || 'ag';
+            // Geçici hatada (ağ/sunucu) kendiliğinden yeniden dene; sembol yok ya da Worker yoksa bekleme anlamsız.
+            me.retriable = kod === 'ag' || kod === 'http';
+            if (me.retriable && !isHidden()) me.timer = timers.set(() => { if (me === cur) open({ market, symbol, tf }); }, RETRY_MS);
+            status('hata', { hata: kod });
         }
     }
 
@@ -146,7 +157,11 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
         open,
         close,
         async wake() {
-            if (!cur?.source) return;
+            if (!cur) return;
+            if (!cur.source) {
+                if (cur.retriable) await open({ market: cur.market, symbol: cur.symbol, tf: cur.tf });
+                return;
+            }
             await pullTail();
             schedule();
         }

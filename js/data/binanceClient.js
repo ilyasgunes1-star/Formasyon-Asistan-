@@ -7,6 +7,7 @@ import { parseKlineMessage, parseKlines, parseTicker24h, planKlineRequests, stre
 const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
 const WS = ['wss://stream.binance.com:9443/ws', 'wss://data-stream.binance.vision/ws'];
 const MAX_BACKOFF_S = 30;
+const SILENCE_MS = 60000; // kline akışı birkaç saniyede bir yazar; bu kadar sessizlik yarım açık bağlantı demektir
 const BLOCKED = [403, 429, 451]; // bölge engeli ya da hız sınırı: yedek uca geç
 
 export function createBinanceClient({
@@ -51,10 +52,10 @@ export function createBinanceClient({
         async isListed(pair) {
             if (listed.has(pair)) return listed.get(pair);
             const res = await get(`/api/v3/exchangeInfo?symbol=${pair}`);
+            if (res.status === 400) { listed.set(pair, false); return false; } // Binance: geçersiz sembol
+            if (!res.ok) return false; // geçici hata: önbelleğe alma, sonra yeniden sorulsun
             let value = false;
-            if (res.ok) {
-                try { value = (await res.json())?.symbols?.[0]?.status === 'TRADING'; } catch { value = false; }
-            }
+            try { value = (await res.json())?.symbols?.[0]?.status === 'TRADING'; } catch { return false; }
             listed.set(pair, value);
             return value;
         },
@@ -84,18 +85,18 @@ export function createBinanceClient({
             let backoff = 0;
             let closed = false;
             let timer = null;
+            let watchdog = null;
             let ws = null;
+            function stopWatchdog() {
+                if (watchdog) { timers.clear(watchdog); watchdog = null; }
+            }
             function connect() {
                 let opened = false;
-                ws = new WebSocketCtor(`${WS[wsIdx]}/${streamName(pair, interval)}`);
-                ws.onopen = () => { opened = true; failsToOpen = 0; backoff = 0; wsPreferred = wsIdx; onState('acik'); };
-                ws.onmessage = e => {
-                    let m = null;
-                    try { m = parseKlineMessage(JSON.parse(e.data)); } catch { m = null; }
-                    if (m) onBar(m.bar, m.kapandi);
-                };
-                ws.onerror = () => {};
-                ws.onclose = () => {
+                const sock = new WebSocketCtor(`${WS[wsIdx]}/${streamName(pair, interval)}`);
+                ws = sock;
+                const lost = () => {
+                    stopWatchdog();
+                    sock.onopen = sock.onmessage = sock.onclose = null;
                     if (closed) return;
                     if (!opened && ++failsToOpen >= 2 && wsIdx < WS.length - 1) { wsIdx++; failsToOpen = 0; }
                     onState('koptu');
@@ -103,12 +104,29 @@ export function createBinanceClient({
                     backoff++;
                     timer = timers.set(connect, wait);
                 };
+                const arm = () => {
+                    stopWatchdog();
+                    watchdog = timers.set(() => { // yarım açık: onclose gelmeyebilir, kendimiz kapatıp yeniden kuralım
+                        try { sock.close(); } catch { /* zaten kapalı */ }
+                        lost();
+                    }, SILENCE_MS);
+                };
+                sock.onopen = () => { opened = true; failsToOpen = 0; backoff = 0; wsPreferred = wsIdx; arm(); onState('acik'); };
+                sock.onmessage = e => {
+                    arm();
+                    let m = null;
+                    try { m = parseKlineMessage(JSON.parse(e.data)); } catch { m = null; }
+                    if (m) onBar(m.bar, m.kapandi);
+                };
+                sock.onerror = () => {};
+                sock.onclose = lost;
             }
             connect();
             return {
                 close() {
                     closed = true;
                     timers.clear(timer);
+                    stopWatchdog();
                     try { ws.close(); } catch { /* zaten kapalı */ }
                 }
             };

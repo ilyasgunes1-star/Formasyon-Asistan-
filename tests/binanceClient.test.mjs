@@ -163,3 +163,31 @@ test('askıda kalan istek zaman aşımıyla yedek uca geçer', { timeout: 2000 }
     assert.equal(bars.length, 1);
     assert.equal(urls.length, 2);
 });
+
+test('isListed geçici hatayı önbelleğe almaz', async () => {
+    let n = 0;
+    const c = createBinanceClient({
+        fetchFn: async () => (++n === 1 ? new Response('{}', { status: 418 }) : ok({ symbols: [{ symbol: 'BTCUSDT', status: 'TRADING' }] }))
+    });
+    assert.equal(await c.isListed('BTCUSDT'), false);
+    assert.equal(await c.isListed('BTCUSDT'), true);
+    assert.equal(await c.isListed('BTCUSDT'), true);
+    assert.equal(n, 2);
+});
+
+test('sessiz kalan (yarım açık) akış 60 sn sonra yeniden kurulur', () => {
+    FakeWS.all = [];
+    const timers = fakeTimers();
+    const states = [];
+    const c = createBinanceClient({ fetchFn: async () => ok([]), WebSocketCtor: FakeWS, timers });
+    c.stream('BTCUSDT', '1h', { onBar() {}, onState: st => states.push(st) });
+    FakeWS.all[0].open();
+    FakeWS.all[0].msg({ e: 'kline', k: { t: 0, o: '1', h: '1', l: '1', c: '1', v: '1', x: false } });
+    assert.equal(timers.runNext(), 60000);
+    assert.ok(FakeWS.all[0].closed);
+    assert.deepEqual(states, ['acik', 'koptu']);
+    assert.equal(timers.runNext(), 1000);
+    assert.equal(FakeWS.all.length, 2);
+    FakeWS.all[0].drop();
+    assert.equal(timers.list.filter(h => !h.done).length, 0);
+});

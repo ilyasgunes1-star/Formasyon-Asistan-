@@ -210,3 +210,44 @@ test('çok uzun boşlukta wake tam yeniden yükler', async () => {
     await s.feed.wake();
     assert.equal(histories, 2);
 });
+
+test('açılış ağ hatasında 30 sn sonra kendiliğinden yeniden dener; wake de dener', async () => {
+    let n = 0;
+    const s = setup({ worker: { chart: async () => { if (++n <= 2) throw new DataError('ag'); return { bars: [bar(SAT_T - 3600)], meta: { tz: 'America/New_York' } }; } } });
+    await s.feed.open({ market: 'us', symbol: 'NVDA', tf: '1d' });
+    assert.equal(s.timers.pending()[0].ms, 30000);
+    await s.timers.runNext();
+    assert.equal(n, 2);
+    await s.feed.wake();
+    assert.equal(n, 3);
+    assert.equal(s.ev.history.length, 1);
+});
+
+test('bulunamadı ve worker-yok için otomatik yeniden deneme yok', async () => {
+    const s = setup({ worker: { chart: async () => { throw new DataError('bulunamadi'); } } });
+    await s.feed.open({ market: 'us', symbol: 'YOK', tf: '1d' });
+    assert.equal(s.timers.pending().length, 0);
+});
+
+test('akış canlıyken REST kuyruğu son mumu eski değere döndürmez', async () => {
+    const s = setup({ binance: { klines: async () => [bar(SAT_T - 3600, 4)] } });
+    await s.feed.open({ market: 'crypto', symbol: 'BTC', tf: '1h' });
+    s.streams[0].cb.onState('acik');
+    s.streams[0].cb.onBar(bar(SAT_T - 3600, 5), false);
+    const before = s.ev.bars.length;
+    await s.feed.wake();
+    assert.equal(s.ev.bars.length, before);
+    assert.equal(s.ev.bars.at(-1).c, 5);
+});
+
+test('kuyruk ortaya eksik mum eklerse grafik bütünüyle yenilenir', async () => {
+    const replaced = [];
+    const s = setup({ binance: { history: async () => [bar(SAT_T - 7200), bar(SAT_T)], klines: async () => [bar(SAT_T - 3600, 7), bar(SAT_T, 8)] } });
+    const feed2 = (await import('../js/data/feed.js')).createFeed({
+        worker: s.fullWorker, binance: s.fullBinance, now: () => SAT, timers: s.timers, isHidden: () => false,
+        onHistory() {}, onBar() {}, onStatus() {}, onReplace: bars => replaced.push(bars.map(b => b.t))
+    });
+    await feed2.open({ market: 'crypto', symbol: 'BTC', tf: '1h' });
+    await feed2.wake();
+    assert.deepEqual(replaced.at(-1), [SAT_T - 7200, SAT_T - 3600, SAT_T]);
+});

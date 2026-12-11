@@ -161,3 +161,12 @@ test('önbellek: varsa yanıt public max-age ile saklanır ve sonraki istek orad
         delete globalThis.caches;
     }
 });
+
+test('yalnız noktadan oluşan sembol reddedilir', async () => {
+    mockFetch(() => json(200, {}));
+    for (const p of ['/chart?symbol=..&interval=1d&range=5d', '/chart?symbol=.&interval=1d&range=5d', '/spark?symbols=SPY,..']) {
+        assert.equal((await req(p)).status, 400, p);
+    }
+    assert.equal(calls.length, 0);
+    assert.equal((await req('/chart?symbol=BRK.B&interval=1d&range=5d')).status, 200);
+});

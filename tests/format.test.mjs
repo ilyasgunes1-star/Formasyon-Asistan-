@@ -28,3 +28,9 @@ test('değişim işaretli yüzde', () => {
     assert.deepEqual(formatChange(null), { metin: '—', yon: 'notr' });
     assert.deepEqual(formatChange(-0.00001), { metin: '0,00%', yon: 'notr' });
 });
+
+test('sabit hassasiyetle fiyat (eksen için)', () => {
+    assert.equal(formatPrice(1, 4), '1,0000');
+    assert.equal(formatPrice(0.999, 4), '0,9990');
+    assert.equal(formatPrice(1234.5, 2), '1.234,50');
+});

@@ -13,6 +13,7 @@ import { createBinanceClient } from './data/binanceClient.js?v=20261211a1';
 import { createFeed } from './data/feed.js?v=20261211a1';
 import { createQuotes } from './data/quotes.js?v=20261211a1';
 import { marketTz } from './data/timeframes.js?v=20261211a1';
+import { statusMessage } from './statusMessage.js?v=20261211a1';
 import { mountChart } from './ui/chart.js?v=20261211a1';
 import { bindWorkerModal } from './ui/workerModal.js?v=20261211a1';
 
@@ -64,15 +65,12 @@ function renderStatus(st) {
         return;
     }
     if (st.durum === 'hata' && !view.hasData) {
-        if (st.hata === 'worker-yok') chart.showMessage("Hisse verisi için Worker'ı ayarlayın", { label: 'Worker Ayarla', onClick: () => workerModal.open() });
-        else if (st.hata === 'bulunamadi') chart.showMessage(`${state.prefs.symbol} bulunamadı`);
-        else if (state.prefs.market !== 'crypto') {
-            // Yanlış/kapalı Worker adresi ağ hatası olarak görünür: kullanıcıyı ayara yönlendir.
-            chart.showMessage("Worker'a ulaşılamadı. Adresi ve kurulumu kontrol edin.", [
-                { label: 'Worker Ayarla', onClick: () => workerModal.open() },
-                { label: 'Tekrar dene', onClick: openCurrent }
-            ]);
-        } else chart.showMessage('Veri alınamadı', { label: 'Tekrar dene', onClick: openCurrent });
+        const m = statusMessage({ market: state.prefs.market, hata: st.hata, symbol: state.prefs.symbol });
+        const ACTIONS = {
+            worker: { label: 'Worker Ayarla', onClick: () => workerModal.open() },
+            tekrar: { label: 'Tekrar dene', onClick: openCurrent }
+        };
+        chart.showMessage(m.metin, m.eylemler.map(e => ACTIONS[e]));
         label.textContent = '';
         return;
     }
@@ -88,6 +86,11 @@ const feed = createFeed({
         chart.setBars(bars, { tf, tz: marketTz(market) });
         chart.setScale(state.prefs.scale);
         view.live = bars.at(-1)?.c ?? null;
+        renderHeaderQuote();
+    },
+    onReplace(bars) {
+        chart.replaceBars(bars);
+        view.live = bars.at(-1)?.c ?? view.live;
         renderHeaderQuote();
     },
     onBar(bar) {

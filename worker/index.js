@@ -11,7 +11,7 @@ const ALLOWED = ['https://ilyasgunes1-star.github.io'];
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 const YAHOO_HOSTS = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
-const SYMBOL_RE = /^[A-Z0-9^.=-]{1,20}$/;
+const SYMBOL_RE = /^(?=.*[A-Z0-9])[A-Z0-9^.=-]{1,20}$/; // en az bir harf/rakam: '..' gibi yol parçaları reddedilir
 const INTERVALS = ['60m', '1d', '1wk'];
 const RANGES = ['1d', '5d', '1mo', '1y', '2y', '10y', 'max'];
 const SHORT_RANGES = ['1d', '5d'];

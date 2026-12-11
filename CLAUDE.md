@@ -21,7 +21,7 @@ etki analizi, rejim barı + sektör pusulası ve merkezde kitabi formasyon + mum
 - Saf modüller (DOM'a dokunmaz, birim testli): `js/markets.js` (piyasalar, sembol çevirme: THYAO → THYAO.IS,
   BTC → BTC-USD), `js/session.js` (NY/İST saatleri, seans durumu), `js/watchlist.js` (izleme listesi, `fa_watchlist_v1`),
   `js/prefs.js` (son piyasa/sembol/zaman dilimi/ölçek, `fa_prefs_v1`).
-- Veri (saf, testli): `js/format.js` (Türkçe fiyat/yüzde), `js/data/yahoo.js` (chart/spark ayrıştırma, mumları ızgaraya
+- Veri (saf, testli): `js/format.js` (Türkçe fiyat/yüzde), `js/statusMessage.js` (grafik hata mesajları), `js/data/yahoo.js` (chart/spark ayrıştırma, mumları ızgaraya
   oturtma), `js/data/candles.js` (4H toplama, kuyruk birleştirme, grafik zamanı), `js/data/binance.js`,
   `js/data/timeframes.js` (geçmiş/kuyruk planı, yenileme aralıkları, kaynak etiketi).
 - Veri (ağ, bağımlılıkları parametreyle alır, sahtelerle testli): `js/data/workerClient.js` (`fa_worker_url_v1`),
