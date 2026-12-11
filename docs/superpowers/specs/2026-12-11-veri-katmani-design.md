@@ -66,21 +66,28 @@ Uçlar (hepsi `GET`):
 | Uç | Parametreler | Yahoo karşılığı |
 |---|---|---|
 | `/health` | — | yok; `{ok:true, surum:"…"}` döner |
-| `/chart` | `symbol`, `interval` (`60m`,`1d`,`1wk`), `range` (`1d`,`5d`,`1mo`,`1y`,`2y`,`10y`,`max`) | `v8/finance/chart/{symbol}?interval&range&includePrePost=false&events=div,splits` |
+| `/chart` | `symbol`, `interval` (`60m`,`1d`,`1wk`), `range` (`1d`,`5d`,`1mo`,`1y`,`2y`,`10y`,`max`) | `v8/finance/chart/{encodeURIComponent(symbol)}?interval&range&includePrePost=false` |
 | `/spark` | `symbols` (virgüllü, en çok 20) | `v7/finance/spark?symbols&range=1d&interval=1d` |
 
 Kurallar:
 
 - **Girdi doğrulama**: sembol `^[A-Z0-9^.=-]{1,20}$`, interval/range beyaz liste; aykırıysa 400.
   Worker serbest URL vekili değildir; yalnızca bu iki Yahoo yoluna gider.
-- **Origin koruması**: `Origin` başlığı izinli listede değilse 403. İzinli: `https://ilyasgunes1-star.github.io`,
-  `http://localhost:*` ve `http://127.0.0.1:*` (yerel deneme). Ek origin için isteğe bağlı `ALLOWED_ORIGINS` ortam değişkeni.
-  Origin'siz istek (tarayıcı adres çubuğu, curl) yalnızca `/health`'e izinli.
+- **Origin koruması**: `Origin` başlığı izinli değilse 403. İzinli: tam eşitlikle `https://ilyasgunes1-star.github.io`;
+  yerel deneme için `new URL(origin)` ile `protocol === 'http:'` ve `hostname` ∈ {`localhost`, `127.0.0.1`} (port serbest).
+  Önek/regex eşleşmesi yok (`http://localhost.evil.com` geçmemeli). Ek origin için isteğe bağlı `ALLOWED_ORIGINS`
+  (virgüllü, tam eşitlik). Origin'siz istek yalnızca `/health`'e izinli.
+  Not: Origin tarayıcı dışından taklit edilebilir; bu yalnızca başka sitelerin Worker'ı kullanmasını engeller, kimlik
+  doğrulama değildir. Asıl koruma, Worker'ın yalnızca beyaz listedeki iki Yahoo yoluna gitmesidir.
 - **CORS**: izinli origin'e `Access-Control-Allow-Origin` aynen yansıtılır; `OPTIONS` ön uçuşu yanıtlanır.
+- **User-Agent**: Yahoo, UA'sız isteğe 429 veriyor → Worker her istekte sabit bir tarayıcı `User-Agent` gönderir.
 - **Yahoo yedek ana makinesi**: önce `query1`, ağ hatası / 5xx / 429'da `query2`.
-- **Önbellek**: Cloudflare Cache API (`caches.default`), anahtar = Yahoo URL'si.
-  Süreler: `/spark` 4 sn; `/chart` 60m ve `range ≤ 5d` ise 4 sn; diğer `/chart` 60 sn.
-  (Aynı anda açık iki sekme Yahoo'ya iki kat yük bindirmez; 5 sn yenilemeyi de bozmaz.)
+- **Önbellek (yalnızca özel alan adında etkili)**: Cloudflare Cache API `*.workers.dev` üzerinde çalışmaz; Yahoo ayrıca
+  `cache-control: private, no-store` ve `vary: Origin` döner. Bu yüzden: yanıt yeni bir `Response`'a kopyalanır,
+  `Cache-Control: public, max-age=N` yazılır, `Set-Cookie`/`Vary` silinir, `ctx.waitUntil(cache.put(…))` ile saklanır;
+  `caches` yoksa ya da hata verirse sessizce atlanır. Süreler: `/spark` 4 sn; `/chart` kısa aralık (`range ≤ 5d`) 4 sn;
+  diğer `/chart` 60 sn. Tarayıcıya giden yanıtta `Cache-Control: no-store` (yenileme her zaman taze sorar).
+  workers.dev'de önbellek olmadan da tasarım çalışır; bu yalnızca "olsa iyi olur" katmanıdır.
 - Yahoo'nun JSON gövdesi **dönüştürülmeden** iletilir (ince Worker). Yahoo 404 → 404 aynen.
 - Hata gövdesi her zaman `{hata:"…"}` JSON.
 
@@ -92,14 +99,21 @@ Worker birim testlenir: Node 20'de `Request`/`Response`/`fetch` global; test `gl
 | Modül | Sorumluluk |
 |---|---|
 | `js/data/timeframes.js` | TF planı: her (piyasa, kaynak, TF) için `{interval, range}` ya da Binance `{interval, gün}`; 4H'nin 60m'den mi toplanacağı; kuyruk yenilemede kullanılacak kısa `range`; **yenileme aralığı** `refreshMs(market, seansDurumu, kaynak)`. |
-| `js/data/yahoo.js` | `parseChart(json)` → `{bars:[{t,o,h,l,c,v}], meta:{currency, exchangeTz, …}}` (null OHLC satırları atılır, zamana göre sıralı, tekrarsız). `parseSpark(json)` → `{[yahooSembol]: {fiyat, oncekiKapanis, zaman}}`. Bozuk/eksik girdide hata fırlatmaz, boş döner. |
-| `js/data/binance.js` | `toBinanceSymbol('BTC')` → `BTCUSDT`; `parseKlines(arr)`; `parseKlineMessage(ws)` → `{bar, kapandi}`; `parseTicker24h(arr)`; `planKlineRequests(baslangic, bitis, interval)` → 1000'lik sayfa listesi. |
+| `js/data/yahoo.js` | `parseChart(json, interval)` → `{bars:[{t,o,h,l,c,v}], meta:{currency, exchangeTz, regularStart, …}}` (null OHLC satırları atılır, zamana göre sıralı, tekrarsız; **zamanlar ızgaraya indirilir**, aşağıya bkz.). `parseSpark(json)` → `{[yahooSembol]: {fiyat, oncekiKapanis, zaman}}`. Bozuk/eksik girdide hata fırlatmaz, boş döner. |
+| `js/data/binance.js` | `toBinanceSymbol('BTC')` → `BTCUSDT` (WS akış adı için küçük harf: `btcusdt@kline_1h`); `parseKlines(arr)`; `parseKlineMessage(ws)` → `{bar, kapandi}`; `parseTicker24h(arr)`; `planKlineRequests(baslangic, bitis, interval)` → 1000'lik sayfa listesi. |
 | `js/data/candles.js` | `aggregate4h(bars, market)` (aşağıda); `mergeTail(bars, tail)` → aynı zamanlı mumu değiştirir, yenileri ekler, eskileri bozmaz; `toChartTime(bar, tf, tz)` (aşağıda). |
 | `js/format.js` | Türkçe sayı biçimi: `formatPrice(1234.5)` → `1.234,50`; büyüklüğe göre ondalık (≥1000: 2, ≥1: 2, <1: 4–6 anlamlı); `formatChange(-0.0347)` → `−3,47%` ve yön (`yukari/asagi/notr`). |
 
+**Yahoo mumlarını ızgaraya oturtma** (`parseChart` içinde): Yahoo'nun son satırı mumun başlangıcı değil, son işlem
+anıdır (ör. BIST 60m'de 11:11:28; SPY'de 15:30 mumundan sonra ayrı bir 16:00 satırı; 1wk'da son satır Pazartesi değil
+son işlem günü). Her satırın zamanı kendi kovasının başına indirilir — 60m: o günün ilk mumundan (ya da
+`currentTradingPeriod.regular.start`'tan) itibaren 1 saatlik ızgara; 1d: piyasa saat diliminde gün; 1wk: haftanın
+Pazartesi'si. Aynı kovaya düşen satırlar birleştirilir (o = ilk, h/l genişletilir, c = son, v toplanır). Böylece
+`mergeTail` her yoklamada sahte mum üretmez.
+
 **4H toplama** (yalnızca Yahoo kaynağında; Binance zaten yerel `4h` verir):
-- ABD ve BIST: her işlem günü **seans açılışına göre** demetlenir: ABD 09:30–13:30, 13:30–16:00 (NY saati);
-  BIST 10:00–14:00, 14:00–18:00 (İST). Yahoo'nun 60m mumları zaten seans açılışından başlar.
+- ABD ve BIST: sınırlar sabit saatten değil **veriden** türetilir: her işlem gününün ilk 60m mumundan başlayarak 4'er
+  mumluk demetler (ABD: 09:30–13:30 + 13:30–16:00; BIST'te Yahoo mumları 09:30'da başlar → 09:30–13:30 + 13:30–18:00).
 - Kripto (Yahoo yedeği): UTC 00:00'dan itibaren 4 saatlik dilimler (Binance ile aynı hizalama).
 - Demet: `o` = ilk açılış, `h`/`l` = en yüksek/düşük, `c` = son kapanış, `v` = toplam.
 
@@ -112,9 +126,9 @@ dizgisine çevrilir. Böylece eksende görünen saat, borsanın kendi saatidir. 
 | Modül | Sorumluluk |
 |---|---|
 | `js/data/workerClient.js` | Worker URL'si (`fa_worker_url_v1`, yalnızca `https://` kabul); `getChart`, `getSpark` (20'lik parçalara böler), `health`; 10 sn zaman aşımı, `AbortSignal` desteği. **Varsayılan URL yok**: ayarlanmamışsa açık bir "Worker ayarlanmadı" hatası. |
-| `js/data/binanceClient.js` | REST uç yedeği (api → data-api), sembolün Binance'te olup olmadığını `exchangeInfo` ile denetleyip oturum boyunca hatırlar, geçmişi sayfalayarak çeker (sayfalar sırayla), WebSocket `@kline_<tf>` akışı; kopunca artan beklemeyle (1, 2, 4… en çok 30 sn) yeniden bağlanır, birincil WS iki kez açılamazsa yedek WS'e geçer. |
+| `js/data/binanceClient.js` | REST uç yedeği: `api.binance.com` 451'i CORS'suz döndüğü için tarayıcıda yalnızca `TypeError` görünür → **her ağ hatasında** `data-api.binance.vision`'a geçilir ve çalışan uç oturum boyunca hatırlanır. Sembolün listede olup olmadığı `exchangeInfo?symbol=XUSDT` ile (parametresiz hali 18 MB!) denetlenir, `status === 'TRADING'` aranır, sonuç oturum boyunca hatırlanır; geçmişi sayfalayarak çeker (sayfalar sırayla), WebSocket `@kline_<tf>` akışı; kopunca artan beklemeyle (1, 2, 4… en çok 30 sn) yeniden bağlanır, birincil WS iki kez açılamazsa yedek WS'e geçer. **Her yeniden bağlanmada** (Binance bağlantıları en geç 24 saatte kapanır) ve sekme yeniden görünür olunca önce REST ile kısa bir kuyruk çekilip `mergeTail` yapılır, böylece kopukluk süresindeki mumlar eksik kalmaz. |
 | `js/data/feed.js` | Orkestra. `open({market, symbol, tf})`: önceki akışı/zamanlayıcıyı durdurur, geçmişi yükler, sonra yenilemeyi başlatır; olayları dinleyiciye iletir: `onHistory(bars, kaynak)`, `onBar(bar)`, `onStatus({kaynak, etiket, durum, hata})`. Her `open` bir **istek kimliği** alır; eski isteğin geç gelen yanıtı yok sayılır. Sekme gizliyken (`document.hidden`) yoklama durur, görünür olunca hemen bir yenileme yapılıp devam edilir. |
-| `js/data/quotes.js` | Favori fiyatları: hisseler için Worker `/spark`, kripto için Binance `ticker/24hr` (tek istek, sembol dizisi) — Binance'te olmayan coin ya da Binance hatasında Yahoo spark. Her 15 sn (tüm piyasalar kapalıysa ve listede kripto yoksa 1 dk), gizli sekmede durur. |
+| `js/data/quotes.js` | Fiyat ve değişimin **tek kaynağı** (hem favori çipleri hem grafik başlığı): hisseler için Worker `/spark` (`regularMarketPrice`, `chartPreviousClose` — `range=1d`), kripto için Binance `ticker/24hr` (tek istek, sembol dizisi; **yalnızca listede olduğu bilinen semboller** gönderilir, çünkü tek geçersiz sembol tüm isteği 400 yapar) — Binance'te olmayan coin ya da Binance hatasında Yahoo spark. Grafik verisinin `chartPreviousClose`'u isteğin aralığına göre değiştiği için değişim **grafik verisinden hesaplanmaz**; başlıktaki son fiyat ise canlı mumdan güncellenir. Açık olan sembol listede olmasa da sorguya eklenir. Her 15 sn (tüm piyasalar kapalıysa ve listede kripto yoksa 1 dk), gizli sekmede durur. |
 
 **Kaynak seçimi (kripto)**: `binanceClient.isListed(sym)` doğruysa Binance; değilse ya da Binance REST'in iki ucu da
 başarısızsa Yahoo (Worker gerekir). Binance geçmişi gelip akış kurulamazsa, grafik Binance'te kalır ve 5 sn REST
@@ -123,13 +137,22 @@ kuyruk yoklamasına düşer (etiket "Binance · 5 sn").
 **Yenileme (Yahoo)**: geçmiş bir kez yüklenir; sonra her aralıkta kısa bir kuyruk istenir (60m → `range=1d`,
 4H → 60m `range=5d` ve son demetler yeniden toplanır, 1D → `range=5d`, 1W → `range=1mo`) ve `mergeTail` ile birleştirilir.
 Seans durumu her yenilemede `session.js`'ten yeniden okunur; seans açılınca aralık kendiliğinden 5 sn'ye iner.
+BIST'te Yahoo mumları 09:30'da başladığı için `refreshMs` BIST'i 09:30–18:10 arasında "aktif" sayar (rozetteki
+`session.js` 10:00 açılışı değişmez).
 
 ### 4. Arayüz
 
 - **Grafik** (`js/ui/chart.js`): lightweight-charts **5.4.0**, `vendor/lightweight-charts/lightweight-charts.standalone.production.mjs`
   olarak repoya konur (CDN yok; Apache-2.0 lisans dosyası yanında; kütüphanenin kendi atıf logosu açık kalır).
-  Mum serisi + altta hacim histogramı. Koyu tema renkleri mevcut tasarımla uyumlu (yükselen yeşil, düşen kırmızı).
-  LOG/LIN düğmeleri fiyat ölçeğini değiştirir (yeniden yükleme yok). Pencere boyutu değişince `autoSize`.
+  İçe aktarma: `import { createChart, CandlestickSeries, HistogramSeries, PriceScaleMode } from '../../vendor/…/lightweight-charts.standalone.production.mjs?v=…'`;
+  seriler v5 API'siyle `chart.addSeries(CandlestickSeries, …)`.
+  Mum serisi + altta hacim histogramı: hacim `priceScaleId: ''` bindirme ölçeğinde, `scaleMargins {top: 0.8, bottom: 0}`.
+  Koyu tema renkleri mevcut tasarımla uyumlu (yükselen yeşil, düşen kırmızı).
+  LOG/LIN yalnızca `chart.priceScale('right').applyOptions({mode})` ile değişir (hacim ölçeği etkilenmez, yeniden yükleme yok).
+  Fiyat hassasiyeti sembole göre: seriye `priceFormat {precision, minMove}` verilir (1'in altındaki coinlerde 4–8 ondalık);
+  eksen etiketleri `localization.priceFormatter` ile `format.js`'e bağlanır (Türkçe ondalık virgül).
+  Boyut: grafik, göreli konumlu kabın içinde `absolute inset-0` bir div'e kurulur, `autoSize: true` (içeriğe göre büyüme
+  döngüsü olmasın); LOG/LIN düğmeleri bu div'in üstünde durur.
   İlk görünüm: 1H ~1 ay, 4H ~3 ay, 1D ~6 ay, 1W ~3 yıl.
 - **Grafik başlığı**: `#activeSymbol`, son fiyat + günlük değişim, kaynak etiketi:
   `Binance · canlı` · `Binance · 5 sn` · `Yahoo · 5 sn` · `Yahoo · 15 sn · ~15 dk gecikmeli` · `Yahoo · 1 dk · piyasa kapalı`.
@@ -143,7 +166,9 @@ Seans durumu her yenilemede `session.js`'ten yeniden okunur; seans açılınca a
   Hisselerde değişim = önceki kapanışa göre günlük; kriptoda 24 saatlik (Binance) ya da UTC gününe göre (Yahoo yedeği).
   Para birimi yazılmaz.
 - **Worker Ayarla penceresi** (`js/ui/workerModal.js`, `#workerBtn` açar): URL alanı, **Test et** (`/health` + bir
-  `/chart?symbol=SPY` denemesi; sonucu "Çalışıyor (sürüm …)" ya da hatanın açıklaması), **Kaydet**, **Kodu kopyala**,
+  `/chart?symbol=SPY` denemesi; sonucu "Çalışıyor (sürüm …)" ya da hatanın açıklaması), **Kaydet**, **Kodu kopyala**
+  (`worker/index.js` pencere açılırken önceden okunur; tıklamada beklemeden `navigator.clipboard.writeText` çağrılır —
+  Safari/iOS gecikmeli yazmayı reddeder; olmazsa kod seçilebilir bir `<textarea>`'da gösterilir),
   kısa kurulum adımları (Cloudflare → Workers → Create → kodu yapıştır → Deploy → URL'yi buraya yaz).
   Esc / dış tıklama kapatır. Tüm dış metin `textContent` ile basılır.
 
@@ -152,6 +177,7 @@ Seans durumu her yenilemede `session.js`'ten yeniden okunur; seans açılınca a
 - Yahoo bazen son mumu null alanlarla ya da yinelenen zamanla verir → `parseChart` atar/tekilleştirir.
 - Sembol değişirken eski istek dönerse → istek kimliğiyle yok sayılır, eski WS kapatılır.
 - Binance sayfalamada bir sayfa düşerse → bir kez tekrar; yine olmazsa o ana kadar gelenle devam (etiket uyarır).
+- Spark'ta geçersiz sembol hata vermez, sonuçta yer almaz → o çip "—" kalır.
 - Spark 20 sembol sınırı → `getSpark` parçalara böler; bir parça başarısız olursa diğerleri yine işlenir.
 - localStorage'daki bozuk Worker URL'si → yok sayılır, "ayarlanmadı" sayılır.
 - Kripto sembolü Binance'te `USDT` çifti olmayan bir coin ise (ör. yalnızca BTC çifti) → Yahoo'ya düşer.
@@ -160,13 +186,15 @@ Seans durumu her yenilemede `session.js`'ten yeniden okunur; seans açılınca a
 
 - Saf modüller: `tests/timeframes.test.mjs`, `tests/yahoo.test.mjs`, `tests/binance.test.mjs`, `tests/candles.test.mjs`,
   `tests/format.test.mjs` — gerçek yanıtlardan kısaltılmış örnek JSON'lar `tests/fixtures/` altında.
-  Kapsanacaklar: null satırlar, 4H seans hizalaması (ABD yarım demeti 13:30–16:00, BIST), yaz saati geçişi haftası,
+  Kapsanacaklar: null satırlar, son satırın ızgaraya indirilip birleştirilmesi (BIST 11:11:28, SPY 16:00, 1wk son gün),
+  4H veriden türetilen demetler (ABD 13:30–16:00 yarım demet, BIST 09:30 başlangıcı), yaz saati geçişi haftası,
   `mergeTail` (aynı zaman değiştir / yeni ekle / boş kuyruk), sayfa planı sınırları, Türkçe biçim, `refreshMs` tablosu.
-- Worker: `tests/worker.test.mjs` — origin reddi, `/health` origin'siz, doğrulama 400'leri, query1→query2 yedeği,
-  spark 20 sınırı, CORS başlıkları.
+- Worker: `tests/worker.test.mjs` — origin reddi (`localhost.evil.com` dahil), `/health` origin'siz, doğrulama 400'leri,
+  sembolün yolda kaçırılması (`^GSPC` → `%5EGSPC`), User-Agent gönderimi, query1→query2 yedeği, spark 20 sınırı, CORS başlıkları.
 - Tarayıcı denetimi (Playwright, yerel sunucu, ağ istekleri sahte yanıtlarla): grafik çiziliyor, TF ve LOG/LIN
   değişiyor, kaynak etiketi doğru, favori çiplerinde fiyat görünüyor, Worker penceresi açılıp kapanıyor, 320 px taşma yok.
-- CI'ya yeni iş eklenmez; yeni testler mevcut `node --test tests/*.test.mjs` ile koşar. `vendor/` ESLint dışında tutulur.
+- CI'ya yeni iş eklenmez; yeni testler mevcut `node --test tests/*.test.mjs` ile koşar. `vendor/` ESLint dışında tutulur;
+  `worker/**/*.js` için ayrı bir ESLint bloğu eklenir (modül, Worker globalleri `caches` vb., `no-undef`).
 
 ### 7. Teslim ve kurulum
 
