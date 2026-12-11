@@ -37,10 +37,11 @@
                 <button type="button" data-market="bist" class="px-3 py-1.5 rounded-lg">🇹🇷 BIST</button>
                 <button type="button" data-market="crypto" class="px-3 py-1.5 rounded-lg">₿ Kripto</button>
             </div>
-            <form id="symbolForm" class="flex flex-1 min-w-[200px] max-w-xl gap-2" autocomplete="off">
-                <input id="symbolInput" type="text" spellcheck="false" aria-label="Sembol"
+            <form id="symbolForm" class="relative flex flex-1 min-w-[200px] max-w-xl gap-2" autocomplete="off">
+                <input id="symbolInput" type="text" spellcheck="false" aria-label="Sembol" role="combobox" aria-autocomplete="list" aria-controls="suggestList" aria-expanded="false"
                     class="flex-1 min-w-0 bg-appbg border border-borderc focus:border-sky-400 outline-none rounded-xl px-3 py-1.5 text-sm font-mono text-slate-100 placeholder-slate-500">
                 <button id="openBtn" type="submit" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold px-4 py-1.5 rounded-xl text-xs">Tara</button>
+                <ul id="suggestList" role="listbox" aria-label="Arama önerileri" class="hidden absolute left-0 right-16 top-full mt-1 z-30 max-h-80 overflow-y-auto bg-card border border-borderc rounded-xl shadow-lg py-1"></ul>
             </form>
             <div class="flex bg-appbg border border-borderc rounded-xl p-0.5 font-mono text-xs" role="group" aria-label="Zaman dilimi">
                 <button type="button" data-tf="1h" class="px-2.5 py-1.5 rounded-lg">1H</button>

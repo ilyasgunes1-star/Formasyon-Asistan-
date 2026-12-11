@@ -16,6 +16,7 @@ import { marketTz } from './data/timeframes.js?v=20261211a1';
 import { statusMessage } from './statusMessage.js?v=20261211a1';
 import { mountChart } from './ui/chart.js?v=20261211a1';
 import { bindWorkerModal } from './ui/workerModal.js?v=20261211a1';
+import { bindSearchSuggest } from './ui/searchSuggest.js?v=20261211a1';
 
 function readStore(key) {
     try { return localStorage.getItem(key); } catch { return null; }
@@ -164,6 +165,13 @@ export function openSymbol(market, symbol) {
     openCurrent();
 }
 
+const suggest = bindSearchSuggest({
+    input: $('symbolInput'),
+    list: $('suggestList'),
+    search: (q, signal) => worker.search(q, signal),
+    onPick: it => openSymbol(it.market, it.symbol)
+});
+
 bindControls({
     onMarket(id) {
         if (state.viewMarket === id) return;
@@ -173,6 +181,7 @@ bindControls({
         $('symbolInput').focus();
     },
     onSubmit(text) {
+        suggest.close();
         const market = state.viewMarket;
         const symbol = normalizeSymbol(market, text);
         if (!symbol) {
