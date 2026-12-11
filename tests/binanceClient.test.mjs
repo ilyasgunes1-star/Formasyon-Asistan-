@@ -60,23 +60,24 @@ test('isListed tek sembollü exchangeInfo, TRADING denetimi, önbellek', async (
     assert.ok(urls[0].endsWith('/api/v3/exchangeInfo?symbol=BTCUSDT'));
 });
 
-test('history sayfaları sırayla çeker; sayfa iki kez düşerse elde olanla döner', async () => {
-    const urls = [];
+test('history sayfaları yeniden eskiye çeker; bir sayfa düşerse en yeni kısım kalır', async () => {
+    const starts = [];
     const now = Date.parse('2026-12-11T00:00:00Z');
+    let n = 0;
     const c = createBinanceClient({
         now: () => now,
         fetchFn: async url => {
-            urls.push(url);
             const start = Number(new URL(url).searchParams.get('startTime'));
-            if (urls.length >= 3) throw new TypeError('x');
-            return ok([kline(start, urls.length)]);
+            if (++n >= 3) throw new TypeError('x');
+            starts.push(start);
+            return ok([kline(start, n)]);
         }
     });
     const bars = await c.history('BTCUSDT', '1h', 365);
     assert.equal(bars.length, 2);
     assert.ok(bars[0].t < bars[1].t);
-    const third = urls.filter(u => u.includes('data-api') || u.includes('api.binance.com')).length;
-    assert.ok(third >= 4);
+    assert.ok(starts[0] > starts[1], 'ilk istenen sayfa en yeni olmalı');
+    assert.ok(now - bars[1].t * 1000 < 1000 * 3600e3, 'en yeni sayfa elde olmalı');
     const all = createBinanceClient({ fetchFn: async () => ok([kline(0, 1)]) });
     const w = await all.history('BTCUSDT', '1w', null);
     assert.equal(w.length, 1);

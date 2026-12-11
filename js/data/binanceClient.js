@@ -58,16 +58,17 @@ export function createBinanceClient({
         async history(pair, interval, days) {
             if (days === null) return klines(pair, interval, { limit: 1000 });
             const end = now();
-            const out = [];
-            for (const page of planKlineRequests(end - days * 86400e3, end, interval)) {
+            // Yeniden eskiye: bir sayfa düşerse eksik kalan en eski kısım olur, grafiğin ortasında boşluk oluşmaz.
+            const pages = [];
+            for (const page of planKlineRequests(end - days * 86400e3, end, interval).reverse()) {
                 let bars = null;
                 for (let attempt = 0; attempt < 2 && bars === null; attempt++) {
                     try { bars = await klines(pair, interval, page); } catch { bars = null; }
                 }
                 if (bars === null) break;
-                out.push(...bars);
+                pages.unshift(bars);
             }
-            return out;
+            return pages.flat();
         },
         async ticker24h(pairs) {
             if (!pairs.length) return {};
