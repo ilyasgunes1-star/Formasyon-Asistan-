@@ -133,12 +133,12 @@
 **Interfaces:**
 - Consumes: `watchlist.js` (Task 3), `setPrefs`, `showToast` (Task 4).
 - Produces: `renderWatchlist(state)` ve `bindWatchlist({ onSelect(item), onToggleCurrent(), onRemove(i), onMove(i, delta), onReset() })`.
-- Çubuk: "İzleme Listesi:" + çipler (sembol; ABD dışında rozet: BIST kırmızı, KRİPTO amber; aktif sembol sky çerçeve) + `#toggleFavBtn` ("☆ Ekle" / "★ Çıkar", aktif sembol için) + `#editListBtn` "⚙". Liste boşsa "Liste boş — ☆ ile ekleyin" yazar. Dar ekranda çipler yatay kayar.
+- Çubuk: "İzleme Listesi:" + çipler (sembol; ABD dışında rozet: BIST kırmızı, KRİPTO amber; ardından `[data-price]` ve `[data-change]` alanları, bu adımda ikisi de "—" (slate); aktif sembol sky çerçeve) + `#toggleFavBtn` ("☆ Ekle" / "★ Çıkar", aktif sembol için) + `#editListBtn` "⚙". Liste boşsa "Liste boş — ☆ ile ekleyin" yazar. Dar ekranda çipler yatay kayar.
 - Pencere `#watchlistModal`: her satırda sembol, piyasa, ↑ ↓ ve Sil düğmeleri; altta "Varsayılana dön" ve "Kapat". Esc ve arka plan tıklaması kapatır; açılınca odak pencereye gider.
 - Her değişiklik `serializeWatchlist` ile `fa_watchlist_v1`'e yazılır. Çipe tıklamak piyasa + sembol seçer.
 
 - [ ] **Step 1:** Uygula; `npm run build:css`.
 - [ ] **Step 2:** `npm run lint -- --max-warnings 0 && npm test && node scripts/bumpVersion.mjs --check` → PASS.
-- [ ] **Step 3: Tarayıcı kontrolü:** varsayılan 5 çip görünür; THYAO çipi → piyasa BIST, başlık THYAO; Kripto'da `sol` aç → ☆ Ekle → çip `SOL KRİPTO`; ABD'de `SOL` ekle → iki ayrı çip; pencerede ilk öğeyi aşağı taşı, birini sil, yenile → sıra korunur; Varsayılana dön → 5 çip; localStorage'a `{bozuk` yazıp yenile → varsayılan liste, konsol hatası 0. Masaüstü ve mobil ekran görüntüsü al, kullanıcıya göster.
+- [ ] **Step 3: Tarayıcı kontrolü:** varsayılan 5 çip görünür, her birinde fiyat ve değişim "—"; THYAO çipi → piyasa BIST, başlık THYAO; Kripto'da `sol` aç → ☆ Ekle → çip `SOL KRİPTO`; ABD'de `SOL` ekle → iki ayrı çip; pencerede ilk öğeyi aşağı taşı, birini sil, yenile → sıra korunur; Varsayılana dön → 5 çip; localStorage'a `{bozuk` yazıp yenile → varsayılan liste, konsol hatası 0. Masaüstü ve mobil ekran görüntüsü al, kullanıcıya göster.
 - [ ] **Step 4:** Commit: `İzleme listesi çubuğu ve düzenleme penceresi`
 - [ ] **Step 5:** `CLAUDE.md` dosya listesine yeni modülleri ekle; commit; dalı gönder. PR, kullanıcı isterse açılır.

@@ -35,6 +35,9 @@ Geniş ekranda grafik 7/12, kartlar 5/12 sütun (eski düzen); dar ekranda alt a
   - Kripto: her zaman "7/24".
   Resmi tatiller ve yarım günler bilinmez (sonra eklenebilir).
 - **İzleme listesi:** favoriler `{piyasa, sembol}` çifti olarak saklanır; çipte ABD dışındakiler küçük piyasa rozeti taşır.
+  Her çip sembol, son fiyat ve günlük değişimi gösterir (yükseliş yeşil ▲, düşüş kırmızı ▼). Bu adımda veri olmadığı için
+  fiyat ve değişim yerinde "—" yazar; veri katmanı adımında dolar (hisse: önceki kapanışa göre günlük %, kripto: 24 saat;
+  açık seansta 30 sn'de bir yenileme; Türkçe ondalık virgül; para birimi gösterilmez).
   Çipe tıklamak piyasayı ve sembolü seçer. "☆ Ekle / ★ Çıkar" aktif sembol için; "⚙" düzenleme penceresi: listeyi görme, silme,
   sırayı değiştirme (yukarı/aşağı), varsayılana dönme. Liste tarayıcıda (localStorage) saklanır.
 - **Zaman dilimi (1H/4H/1D/1W):** arama satırında. **Ölçek (LOG/LIN):** grafik alanının sağ üst köşesinde, grafiğin üstünde yüzer.
