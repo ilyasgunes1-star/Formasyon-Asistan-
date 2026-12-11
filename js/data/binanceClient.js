@@ -13,7 +13,8 @@ export function createBinanceClient({
     fetchFn = (...a) => fetch(...a),
     WebSocketCtor = globalThis.WebSocket,
     timers = { set: (fn, ms) => setTimeout(fn, ms), clear: h => clearTimeout(h) },
-    now = () => Date.now()
+    now = () => Date.now(),
+    timeoutMs = 8000
 } = {}) {
     let restIdx = 0;
     let wsPreferred = 0;
@@ -21,8 +22,11 @@ export function createBinanceClient({
 
     async function get(pathQuery) {
         for (let i = restIdx; i < REST.length; i++) {
+            // Paketleri sessizce düşüren ağlarda fetch dakikalarca asılı kalabilir: süre sınırı koy.
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
             let res;
-            try { res = await fetchFn(REST[i] + pathQuery); } catch { continue; }
+            try { res = await fetchFn(REST[i] + pathQuery, { signal: ctrl.signal }); } catch { continue; } finally { clearTimeout(timer); }
             if (res.status >= 500 || BLOCKED.includes(res.status)) continue;
             restIdx = i;
             return res;

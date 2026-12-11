@@ -146,3 +146,20 @@ test('451 / 403 / 429 yanıtında da yedek uca geçer', async () => {
         assert.equal(urls.length, 2);
     }
 });
+
+test('askıda kalan istek zaman aşımıyla yedek uca geçer', { timeout: 2000 }, async () => {
+    const urls = [];
+    const c = createBinanceClient({
+        timeoutMs: 20,
+        fetchFn: (url, init) => {
+            urls.push(url);
+            if (url.startsWith('https://api.binance.com')) {
+                return new Promise((_, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('abort'))));
+            }
+            return Promise.resolve(ok([kline(0, 1)]));
+        }
+    });
+    const bars = await c.klines('BTCUSDT', '1h', { limit: 3 });
+    assert.equal(bars.length, 1);
+    assert.equal(urls.length, 2);
+});

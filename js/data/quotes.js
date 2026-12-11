@@ -18,33 +18,32 @@ export function createQuotes({ worker, binance, now = () => new Date(), timers, 
         stopTimer();
         const my = ++gen;
         const out = {};
-        const viaYahoo = items.filter(i => i.market !== 'crypto');
-        const cryptos = items.filter(i => i.market === 'crypto');
-        if (cryptos.length) {
+        const put = (list, map, keyOf) => { for (const i of list) { const v = map[keyOf(i)]; if (v) out[`${i.market}:${i.symbol}`] = v; } };
+        const ySym = i => toYahooSymbol(i.market, i.symbol);
+        const viaSpark = async list => {
+            if (!list.length) return;
+            try { put(list, await worker.spark(list.map(ySym)), ySym); } catch { /* Worker yok ya da hata: son değerler kalır */ }
+        };
+        // Hisse ve kripto kolları paralel: Binance askıda kalsa da hisse fiyatları gelir.
+        const stocks = viaSpark(items.filter(i => i.market !== 'crypto'));
+        const crypto = (async () => {
+            const cryptos = items.filter(i => i.market === 'crypto');
+            if (!cryptos.length) return;
             const flags = await Promise.all(cryptos.map(c => binance.isListed(toBinanceSymbol(c.symbol)).catch(() => false)));
             const listed = cryptos.filter((_, i) => flags[i]);
-            viaYahoo.push(...cryptos.filter((_, i) => !flags[i]));
+            const fallback = cryptos.filter((_, i) => !flags[i]);
             if (listed.length) {
                 try {
-                    const t = await binance.ticker24h(listed.map(c => toBinanceSymbol(c.symbol)));
-                    for (const c of listed) {
-                        const v = t[toBinanceSymbol(c.symbol)];
-                        if (v) out[`crypto:${c.symbol}`] = v;
-                    }
+                    put(listed, await binance.ticker24h(listed.map(c => toBinanceSymbol(c.symbol))), c => toBinanceSymbol(c.symbol));
                 } catch {
-                    viaYahoo.push(...listed);
+                    fallback.push(...listed);
                 }
             }
-        }
-        if (viaYahoo.length) {
-            try {
-                const s = await worker.spark(viaYahoo.map(i => toYahooSymbol(i.market, i.symbol)));
-                for (const i of viaYahoo) {
-                    const v = s[toYahooSymbol(i.market, i.symbol)];
-                    if (v) out[`${i.market}:${i.symbol}`] = v;
-                }
-            } catch { /* Worker yok ya da hata: son değerler kalır */ }
-        }
+            await viaSpark(fallback);
+        })();
+        // Kollardan biri biter bitmez ara sonuç bildirilir; diğeri bitince tamamı.
+        stocks.then(() => { if (my === gen) onQuotes({ ...latest, ...out }); });
+        await Promise.all([stocks, crypto]);
         if (my !== gen) return;
         latest = { ...latest, ...out };
         onQuotes(latest);

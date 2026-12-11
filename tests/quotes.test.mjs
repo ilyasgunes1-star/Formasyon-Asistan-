@@ -83,3 +83,18 @@ test('zamanlama: kripto varsa 15 sn, yalnız kapalı borsalar 1 dk, gizliyken yo
     await s.quotes.refresh();
     assert.equal(s.timers.pending().length, 0);
 });
+
+test('kripto kolu askıda kalsa da hisse fiyatları gelir', async () => {
+    const out = [];
+    const timers = { set: () => ({}), clear() {} };
+    const quotes = createQuotes({
+        worker: { spark: async syms => Object.fromEntries(syms.map(s => [s, q(7)])) },
+        binance: { isListed: () => new Promise(() => {}), ticker24h: async () => ({}) },
+        now: () => SAT, timers, isHidden: () => false,
+        onQuotes: m => out.push(m)
+    });
+    quotes.setSymbols([{ market: 'us', symbol: 'SPY' }, { market: 'crypto', symbol: 'BTC' }]);
+    quotes.refresh();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(out.at(-1)?.['us:SPY']?.fiyat, 7);
+});
