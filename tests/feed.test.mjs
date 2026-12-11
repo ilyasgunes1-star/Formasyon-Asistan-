@@ -6,6 +6,8 @@ import { DataError } from '../js/data/errors.js';
 const SAT = new Date('2026-12-12T16:00:00Z');
 const TUE_OPEN = new Date('2026-12-08T16:00:00Z');
 const bar = (t, c = 1) => ({ t, o: c, h: c, l: c, c, v: 1 });
+const SAT_T = SAT / 1000;
+const TUE_T = TUE_OPEN / 1000;
 
 function fakeTimers() {
     const list = [];
@@ -26,8 +28,8 @@ function setup({ worker = {}, binance = {}, now = SAT, hidden = false } = {}) {
     const streams = [];
     const fullBinance = {
         isListed: async () => true,
-        history: async () => [bar(3600), bar(7200)],
-        klines: async () => [bar(7200, 2)],
+        history: async () => [bar(SAT_T - 7200), bar(SAT_T - 3600)],
+        klines: async () => [bar(SAT_T - 3600, 2)],
         stream(pair, interval, cb) { const s = { pair, interval, cb, closed: false, close() { this.closed = true; } }; streams.push(s); return s; },
         ...binance
     };
@@ -134,8 +136,8 @@ test('binance akışı: açılmadan önce 5 sn REST, açılınca canlı, kopup g
     assert.equal(timers.pending().length, 0);
     assert.equal(ev.status.at(-1).etiket, 'Binance · canlı');
     assert.equal(klineCalls.length, 0);
-    streams[0].cb.onBar(bar(10800, 3), false);
-    assert.deepEqual(ev.bars.at(-1), bar(10800, 3));
+    streams[0].cb.onBar(bar(SAT_T, 3), false);
+    assert.deepEqual(ev.bars.at(-1), bar(SAT_T, 3));
     streams[0].cb.onState('koptu');
     assert.equal(timers.pending()[0].ms, 5000);
     streams[0].cb.onState('acik');
@@ -149,12 +151,12 @@ test('kuyruk yoklaması mergeTail ve onBar; hata son veriyi korur ve yeniden kur
         now: TUE_OPEN,
         worker: { chart: async (s, interval, range) => {
             if (fail) throw new DataError('ag');
-            return range === '5d' ? { bars: [bar(7200, 5), bar(10800, 6)], meta: { tz: 'America/New_York' } } : { bars: [bar(3600), bar(7200)], meta: { tz: 'America/New_York' } };
+            return range === '5d' ? { bars: [bar(TUE_T - 3600, 5), bar(TUE_T, 6)], meta: { tz: 'America/New_York' } } : { bars: [bar(TUE_T - 7200), bar(TUE_T - 3600)], meta: { tz: 'America/New_York' } };
         } }
     });
     await feed.open({ market: 'us', symbol: 'NVDA', tf: '1d' });
     await timers.runNext();
-    assert.deepEqual(ev.bars, [bar(7200, 5), bar(10800, 6)]);
+    assert.deepEqual(ev.bars, [bar(TUE_T - 3600, 5), bar(TUE_T, 6)]);
     fail = true;
     await timers.runNext();
     assert.equal(ev.status.at(-1).durum, 'hata');
@@ -164,7 +166,7 @@ test('kuyruk yoklaması mergeTail ve onBar; hata son veriyi korur ve yeniden kur
 
 test('gizliyken zamanlayıcı kurulmaz; wake kuyruk çeker', async () => {
     const calls = [];
-    const s = setup({ hidden: true, worker: { chart: async (...a) => { calls.push(a); return { bars: [bar(1)], meta: { tz: 'America/New_York' } }; } } });
+    const s = setup({ hidden: true, worker: { chart: async (...a) => { calls.push(a); return { bars: [bar(SAT_T - 86400)], meta: { tz: 'America/New_York' } }; } } });
     await s.feed.open({ market: 'us', symbol: 'NVDA', tf: '1d' });
     assert.equal(s.timers.pending().length, 0);
     await s.feed.wake();
@@ -177,4 +179,34 @@ test('close akışı ve zamanlayıcıyı durdurur', async () => {
     feed.close();
     assert.ok(streams[0].closed);
     assert.equal(timers.pending().length, 0);
+});
+
+test('8 saatlik uykudan sonra wake boşluğu kapatır (Binance)', async () => {
+    const NOW = new Date('2026-12-12T18:30:00Z');
+    const t0 = Date.parse('2026-12-12T10:00:00Z') / 1000;
+    const calls = [];
+    const s = setup({
+        now: NOW,
+        binance: {
+            history: async () => [bar(t0 - 3600), bar(t0)],
+            klines: async (pair, interval, opts) => { calls.push(opts); return Array.from({ length: opts.limit }, (_, i) => bar(t0 + 3600 * (i + 11 - opts.limit), 2)).filter(b => b.t <= NOW / 1000); }
+        }
+    });
+    await s.feed.open({ market: 'crypto', symbol: 'BTC', tf: '1h' });
+    await s.feed.wake();
+    assert.ok(calls.at(-1).limit >= 10, JSON.stringify(calls.at(-1)));
+    const ts = s.ev.bars.map(b => b.t);
+    for (let h = 1; h <= 8; h++) assert.ok(ts.includes(t0 + h * 3600), `eksik saat ${h}`);
+});
+
+test('çok uzun boşlukta wake tam yeniden yükler', async () => {
+    const NOW = new Date('2026-12-12T18:30:00Z');
+    let histories = 0;
+    const s = setup({
+        now: NOW,
+        worker: { chart: async (sym, interval, range) => { if (range === '10y') histories++; return { bars: [bar(Date.parse('2026-10-01T13:30:00Z') / 1000)], meta: { tz: 'America/New_York' } }; } }
+    });
+    await s.feed.open({ market: 'us', symbol: 'NVDA', tf: '1d' });
+    await s.feed.wake();
+    assert.equal(histories, 2);
 });

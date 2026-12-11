@@ -73,3 +73,22 @@ test('kaynak etiketleri', () => {
     assert.equal(sourceLabel({ market: 'us', source: 'yahoo', ms: 60000, live: false }), 'Yahoo · 1 dk · piyasa kapalı');
     assert.equal(sourceLabel({ market: 'bist', source: 'yahoo', ms: 60000, live: false }), 'Yahoo · 1 dk · piyasa kapalı');
 });
+
+test('boşluğa göre kuyruk: kısa boşlukta temel plan, uzunda genişler, çok uzunda yeniden yükleme', async () => {
+    const { tailFor } = await import('../js/data/timeframes.js');
+    const H = 3600;
+    assert.deepEqual(tailFor('yahoo', '1h', 2 * H), { interval: '60m', range: '1d', aggregate: false });
+    assert.deepEqual(tailFor('yahoo', '1h', 18 * H), { interval: '60m', range: '5d', aggregate: false });
+    assert.deepEqual(tailFor('yahoo', '1h', 10 * 24 * H), { interval: '60m', range: '1mo', aggregate: false });
+    assert.equal(tailFor('yahoo', '1h', 40 * 24 * H), null);
+    assert.deepEqual(tailFor('yahoo', '4h', 3 * 24 * H), { interval: '60m', range: '5d', aggregate: true });
+    assert.deepEqual(tailFor('yahoo', '1d', 3 * 24 * H), { interval: '1d', range: '5d', aggregate: false });
+    assert.deepEqual(tailFor('yahoo', '1d', 20 * 24 * H), { interval: '1d', range: '1mo', aggregate: false });
+    assert.equal(tailFor('yahoo', '1d', 40 * 24 * H), null);
+    assert.deepEqual(tailFor('yahoo', '1w', 20 * 24 * H), { interval: '1wk', range: '1mo', aggregate: false });
+    assert.equal(tailFor('yahoo', '1w', 40 * 24 * H), null);
+    assert.deepEqual(tailFor('binance', '1h', 30 * 60), { interval: '1h', limit: 3 });
+    assert.deepEqual(tailFor('binance', '1h', 8 * H), { interval: '1h', limit: 10 });
+    assert.deepEqual(tailFor('binance', '4h', 8 * H), { interval: '4h', limit: 4 });
+    assert.equal(tailFor('binance', '1h', 1200 * H), null);
+});

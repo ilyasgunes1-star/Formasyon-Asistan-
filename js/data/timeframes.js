@@ -36,6 +36,28 @@ export function tailPlan(source, tf) {
     return source === 'binance' ? { interval: tf, limit: 3 } : { ...YAHOO_TAIL[tf] };
 }
 
+const H = 3600;
+const D = 86400;
+const BINANCE_SEC = { '1h': H, '4h': 4 * H, '1d': D, '1w': 7 * D };
+
+/**
+ * Son mumdan bu yana geçen süreye (gapSec) göre kuyruk planı; boşluğu kapatamıyorsa null (tam yeniden yükleme).
+ * Uyku/gizli sekme/WS kopukluğu sonrasında aradaki mumların kaybolmaması için.
+ */
+export function tailFor(source, tf, gapSec) {
+    if (source === 'binance') {
+        const limit = Math.max(3, Math.ceil(gapSec / BINANCE_SEC[tf]) + 2);
+        return limit > 1000 ? null : { interval: tf, limit };
+    }
+    const base = tailPlan('yahoo', tf);
+    let range;
+    if ((tf === '1h') && gapSec < 12 * H) range = base.range;
+    else if (tf !== '1w' && gapSec <= 5 * D) range = '5d';
+    else if (gapSec <= 28 * D) range = '1mo';
+    else return null;
+    return { ...base, range };
+}
+
 export function initialRangeDays(tf) {
     return INITIAL_DAYS[tf];
 }

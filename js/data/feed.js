@@ -4,7 +4,7 @@ import { toYahooSymbol } from '../markets.js?v=20261211a1';
 import { toBinanceSymbol } from './binance.js?v=20261211a1';
 import { aggregate4h, mergeTail } from './candles.js?v=20261211a1';
 import { DataError } from './errors.js?v=20261211a1';
-import { historyPlan, marketTz, refreshMs, sourceLabel, tailPlan } from './timeframes.js?v=20261211a1';
+import { historyPlan, marketTz, refreshMs, sourceLabel, tailFor } from './timeframes.js?v=20261211a1';
 
 export function createFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onHistory, onBar, onStatus }) {
     let reqId = 0;
@@ -37,12 +37,17 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
     async function pullTail() {
         const me = cur;
         try {
+            const gap = now() / 1000 - (me.bars.at(-1)?.t ?? 0);
+            const p = tailFor(me.source, me.tf, gap);
+            if (!p) { // boşluk kuyrukla kapanamayacak kadar uzun: baştan yükle
+                await open({ market: me.market, symbol: me.symbol, tf: me.tf });
+                return;
+            }
             let bars;
             if (me.source === 'binance') {
-                const p = tailPlan('binance', me.tf);
                 bars = await binance.klines(me.pair, p.interval, { limit: p.limit });
             } else {
-                bars = await yahooBars(tailPlan('yahoo', me.tf), me.market, me.symbol);
+                bars = await yahooBars(p, me.market, me.symbol);
             }
             if (me !== cur) return;
             apply(bars);
