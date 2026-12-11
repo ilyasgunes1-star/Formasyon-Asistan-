@@ -1,6 +1,6 @@
-// Worker istemcisi: Yahoo chart/spark verisini kullanıcının Worker'ı üzerinden çeker.
+// Worker istemcisi: Yahoo chart/spark/search verisini kullanıcının Worker'ı üzerinden çeker.
 import { DataError } from './errors.js?v=20261211a1';
-import { parseChart, parseSpark } from './yahoo.js?v=20261211a1';
+import { parseChart, parseSearch, parseSpark, parseSparkSeries } from './yahoo.js?v=20261211a1';
 
 export const WORKER_URL_KEY = 'fa_worker_url_v1';
 const SPARK_CHUNK = 20;
@@ -36,19 +36,31 @@ export function createWorkerClient({ getUrl, fetchFn = (...a) => fetch(...a), ti
         try { return await res.json(); } catch { throw new DataError('http', 'Worker yanıtı okunamadı'); }
     }
 
+    // 20'lik parçalar paralel; başarısız parça diğerlerini bozmaz, hepsi düşerse ilk hata.
+    async function sparkChunks(yahooSyms, extra, parse) {
+        if (!yahooSyms.length) return {};
+        const chunks = [];
+        for (let i = 0; i < yahooSyms.length; i += SPARK_CHUNK) chunks.push(yahooSyms.slice(i, i + SPARK_CHUNK));
+        const results = await Promise.allSettled(chunks.map(c => request(`/spark?symbols=${c.map(encodeURIComponent).join(',')}${extra}`)));
+        const ok = results.filter(r => r.status === 'fulfilled');
+        if (!ok.length) throw results[0].reason;
+        return Object.assign({}, ...ok.map(r => parse(r.value)));
+    }
+
     return {
         async chart(yahooSym, interval, range, signal) {
             const q = `symbol=${encodeURIComponent(yahooSym)}&interval=${interval}&range=${range}`;
             return parseChart(await request(`/chart?${q}`, signal), interval);
         },
-        async spark(yahooSyms) {
-            if (!yahooSyms.length) return {};
-            const chunks = [];
-            for (let i = 0; i < yahooSyms.length; i += SPARK_CHUNK) chunks.push(yahooSyms.slice(i, i + SPARK_CHUNK));
-            const results = await Promise.allSettled(chunks.map(c => request(`/spark?symbols=${c.map(encodeURIComponent).join(',')}`)));
-            const ok = results.filter(r => r.status === 'fulfilled');
-            if (!ok.length) throw results[0].reason;
-            return Object.assign({}, ...ok.map(r => parseSpark(r.value)));
+        spark(yahooSyms) {
+            return sparkChunks(yahooSyms, '', parseSpark);
+        },
+        /** Günlük kapanış serileri (range: '1mo' | '3mo'). */
+        sparkSeries(yahooSyms, range) {
+            return sparkChunks(yahooSyms, `&range=${range}`, parseSparkSeries);
+        },
+        async search(q, signal) {
+            return parseSearch(await request(`/search?q=${encodeURIComponent(q)}`, signal));
         },
         health() {
             return request('/health');
