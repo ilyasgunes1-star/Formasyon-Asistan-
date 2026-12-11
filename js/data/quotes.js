@@ -1,8 +1,8 @@
 // Fiyat ve değişimin tek kaynağı (favori çipleri ve grafik başlığı):
 // hisseler Worker /spark, kripto Binance ticker/24hr (yalnızca listede olduğu bilinen çiftler), yedek Yahoo spark.
-import { toYahooSymbol } from '../markets.js?v=20261211a9';
-import { toBinanceSymbol } from './binance.js?v=20261211a9';
-import { quotesRefreshMs } from './timeframes.js?v=20261211a9';
+import { toYahooSymbol } from '../markets.js?v=20261211a10';
+import { toBinanceSymbol } from './binance.js?v=20261211a10';
+import { quotesRefreshMs } from './timeframes.js?v=20261211a10';
 
 export function createQuotes({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onQuotes }) {
     let items = [];

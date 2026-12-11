@@ -60,6 +60,33 @@ test('isListed tek sembollü exchangeInfo, TRADING denetimi, önbellek', async (
     assert.ok(urls[0].endsWith('/api/v3/exchangeInfo?symbol=BTCUSDT'));
 });
 
+test('areListed tek toplu exchangeInfo isteğiyle önbelleği doldurur, 400 dönünce tek tek sorar', async () => {
+    const urls = [];
+    const c = createBinanceClient({
+        fetchFn: async url => {
+            urls.push(url);
+            if (url.includes('symbols=')) return ok({ symbols: [{ symbol: 'BTCUSDT', status: 'TRADING' }, { symbol: 'ETHUSDT', status: 'TRADING' }] });
+            return ok({ symbols: [] });
+        }
+    });
+    assert.deepEqual(await c.areListed(['BTCUSDT', 'ETHUSDT']), { BTCUSDT: true, ETHUSDT: true });
+    assert.equal(urls.length, 1);
+    assert.equal(await c.isListed('BTCUSDT'), true);
+    assert.equal(urls.length, 1);
+
+    const urls2 = [];
+    const c2 = createBinanceClient({
+        fetchFn: async url => {
+            urls2.push(url);
+            if (url.includes('symbols=')) return new Response('{"code":-1121}', { status: 400 });
+            if (url.includes('YOKUSDT')) return new Response('{"code":-1121}', { status: 400 });
+            return ok({ symbols: [{ symbol: 'BTCUSDT', status: 'TRADING' }] });
+        }
+    });
+    assert.deepEqual(await c2.areListed(['BTCUSDT', 'YOKUSDT']), { BTCUSDT: true, YOKUSDT: false });
+    assert.equal(urls2.length, 3);
+});
+
 test('history sayfaları yeniden eskiye çeker; bir sayfa düşerse en yeni kısım kalır', async () => {
     const starts = [];
     const now = Date.parse('2026-12-11T00:00:00Z');

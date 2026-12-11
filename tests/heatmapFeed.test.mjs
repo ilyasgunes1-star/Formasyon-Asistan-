@@ -125,7 +125,7 @@ test('kıyas çekimi hata verirse saklanmaz, sonraki turda yeniden denenir', asy
 test('kripto: listedekiler ticker24h, olmayan Yahoo -USD, 5 sn', async () => {
     const { feed, calls, out, timers } = setup({ now: SAT });
     await feed.setMarket('crypto');
-    assert.equal(calls.ticker[0].length, 19);
+    assert.equal(calls.ticker[0].length, 49);
     assert.ok(!calls.ticker[0].includes('TRXUSDT'));
     assert.deepEqual(calls.spark.at(-1), ['TRX-USD']);
     const v = out.at(-1);
@@ -139,7 +139,7 @@ test('kripto: listedekiler ticker24h, olmayan Yahoo -USD, 5 sn', async () => {
 test('kripto Binance hatasında hepsi Yahoo -USD', async () => {
     const { feed, calls, out } = setup({ binance: { ticker24h: async () => { throw new DataError('ag'); } } });
     await feed.setMarket('crypto');
-    assert.equal(calls.spark.at(-1).length, 20);
+    assert.equal(calls.spark.at(-1).length, 50);
     assert.equal(out.at(-1).kaynak, 'yahoo');
     assert.equal(out.at(-1).items[0].fiyat, 110);
 });
@@ -148,7 +148,7 @@ test('kripto kıyası Binance günlük mumlarından, listede olmayan Yahoo seris
     const { feed, calls, out } = setup();
     await feed.setMarket('crypto');
     await feed.setPeriod('1w');
-    assert.equal(calls.klines.length, 19);
+    assert.equal(calls.klines.length, 49);
     assert.deepEqual(calls.klines[0], { pair: 'BTCUSDT', interval: '1d', opts: { limit: 40 } });
     assert.deepEqual(calls.series.at(-1).syms, ['TRX-USD']);
     assert.ok(Math.abs(out.at(-1).items[0].degisim - 0.1) < 1e-12);

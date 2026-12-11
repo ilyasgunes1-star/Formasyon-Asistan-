@@ -1,15 +1,16 @@
 // Isı haritası verisi: seçili piyasanın endeks/sektör (kriptoda büyük coin) fiyatları grafik sıklığında yenilenir;
 // 1H/1A kıyas kapanışları piyasa günü başına bir kez çekilir ve değişim tarayıcıda hesaplanır.
-import { toYahooSymbol } from '../markets.js?v=20261211a9';
-import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a9';
-import { localTime } from '../session.js?v=20261211a9';
-import { toBinanceSymbol } from './binance.js?v=20261211a9';
-import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a9';
+import { toYahooSymbol } from '../markets.js?v=20261211a10';
+import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a10';
+import { localTime } from '../session.js?v=20261211a10';
+import { toBinanceSymbol } from './binance.js?v=20261211a10';
+import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a10';
 
 const REF_RANGE = '3mo';
 const REF_DAYS = 40;
 const REF_RETRY_MS = 60000; // eksik kıyaslar (eski Worker, yarım yanıt) en sık bu aralıkla yeniden sorulur
 const CHART_FALLBACK_BATCH = 4;
+const KLINE_BATCH = 10;
 
 /** Saatlik mumlardan yerel gün sonu kapanış serisi ({ t, c }) üretir. */
 function dailyFromBars(bars, tz) {
@@ -48,9 +49,12 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
                 return { quotes: null, kaynak: 'yahoo', hata: e?.kod || 'ag' };
             }
         }
-        const flags = await Promise.all(syms.map(s => binance.isListed(toBinanceSymbol(s)).catch(() => false)));
-        let listed = syms.filter((_, i) => flags[i]);
-        const fallback = syms.filter((_, i) => !flags[i]);
+        const pairs = syms.map(toBinanceSymbol);
+        const listedMap = typeof binance.areListed === 'function'
+            ? await binance.areListed(pairs).catch(() => ({}))
+            : Object.fromEntries(await Promise.all(pairs.map(async p => [p, await binance.isListed(p).catch(() => false)])));
+        let listed = syms.filter((_, i) => listedMap[pairs[i]]);
+        const fallback = syms.filter((_, i) => !listedMap[pairs[i]]);
         const out = {};
         let hata = null;
         if (listed.length) {
@@ -101,18 +105,29 @@ export function createHeatmapFeed({ worker, binance, now = () => new Date(), tim
             }
             return out;
         }
-        const flags = await Promise.all(syms.map(s => binance.isListed(toBinanceSymbol(s)).catch(() => false)));
+        const pairs = syms.map(toBinanceSymbol);
+        const listedMap = typeof binance.areListed === 'function'
+            ? await binance.areListed(pairs).catch(() => ({}))
+            : Object.fromEntries(await Promise.all(pairs.map(async p => [p, await binance.isListed(p).catch(() => false)])));
         const out = {};
         const fallback = [];
-        await Promise.all(syms.map(async (s, i) => {
-            if (!flags[i]) { fallback.push(s); return; }
-            try {
-                const bars = await binance.klines(toBinanceSymbol(s), '1d', { limit: REF_DAYS });
-                out[s] = { t: bars.map(b => b.t), c: bars.map(b => b.c) };
-            } catch {
-                fallback.push(s);
-            }
-        }));
+        const listedSyms = [];
+        for (let i = 0; i < syms.length; i++) {
+            if (listedMap[pairs[i]]) listedSyms.push(syms[i]);
+            else fallback.push(syms[i]);
+        }
+        for (let i = 0; i < listedSyms.length; i += KLINE_BATCH) {
+            if (isStale()) return null;
+            const batch = listedSyms.slice(i, i + KLINE_BATCH);
+            await Promise.all(batch.map(async s => {
+                try {
+                    const bars = await binance.klines(toBinanceSymbol(s), '1d', { limit: REF_DAYS });
+                    out[s] = { t: bars.map(b => b.t), c: bars.map(b => b.c) };
+                } catch {
+                    fallback.push(s);
+                }
+            }));
+        }
         if (fallback.length) {
             try { Object.assign(out, byShort(fallback, await worker.sparkSeries(fallback.map(ySym), REF_RANGE), ySym)); } catch { /* yedek de yok */ }
         }

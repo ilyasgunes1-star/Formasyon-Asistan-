@@ -1,9 +1,9 @@
 // Piyasa ısı haritası şeridi: dönem seçici, endeks/sektör kutuları, kaynak ve tazelik.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a9';
-import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a9';
-import { TZ, formatClock } from '../session.js?v=20261211a9';
-import { $ } from './dom.js?v=20261211a9';
+import { formatChange, formatPrice } from '../format.js?v=20261211a10';
+import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a10';
+import { TZ, formatClock } from '../session.js?v=20261211a10';
+import { $ } from './dom.js?v=20261211a10';
 
 // Sınıflar burada tam yazılır ki Tailwind derleyicisi görsün.
 const LEVEL_CLS = {
@@ -97,7 +97,10 @@ export function renderHeatmap(view) {
     const ORDER = { endeks: 0, sektor: 1, coin: 0 };
     groups.sort((a, b) => (ORDER[a.grup] ?? 9) - (ORDER[b.grup] ?? 9));
     const multi = groups.length > 1;
-    const colCounts = groups.map(g => Math.max(1, Math.ceil(g.items.length / 2)));
+    const colCounts = groups.map(g => {
+        const n = Math.max(1, Math.ceil(g.items.length / 2));
+        return multi ? n : Math.min(10, n);
+    });
     const totalCols = colCounts.reduce((sum, n) => sum + n, 0);
     host.className = multi && OUTER_COLS[totalCols] ? OUTER_COLS[totalCols] : 'grid grid-cols-1 gap-2.5';
     groups.forEach((g, gi) => {

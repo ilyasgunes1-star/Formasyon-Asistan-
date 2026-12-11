@@ -1,5 +1,5 @@
 // İzleme listesi işlemleri (saf modül). Öğe: { market, symbol } — symbol kısa addır (THYAO, BTC).
-import { normalizeSymbol } from './markets.js?v=20261211a9';
+import { normalizeSymbol } from './markets.js?v=20261211a10';
 
 export const WATCHLIST_KEY = 'fa_watchlist_v1';
 export const MAX_WATCHLIST = 60;

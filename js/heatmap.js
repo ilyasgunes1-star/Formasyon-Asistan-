@@ -1,5 +1,5 @@
 // Piyasa ısı haritası: şerit listeleri, dönem kıyası ve renk kademesi (saf modül, DOM'a dokunmaz).
-import { localTime } from './session.js?v=20261211a9';
+import { localTime } from './session.js?v=20261211a10';
 
 export const HEAT_PERIODS = Object.freeze(['1d', '1w', '1m']);
 export const PERIOD_LABELS = Object.freeze({ '1d': '1G', '1w': '1H', '1m': '1A' });
@@ -25,7 +25,13 @@ export const HEATMAP_SETS = Object.freeze({
         ['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['BNB', 'BNB'], ['XRP', 'XRP'], ['SOL', 'Solana'],
         ['TRX', 'Tron'], ['HYPE', 'Hyperliquid'], ['ZEC', 'Zcash'], ['DOGE', 'Dogecoin'], ['LINK', 'Chainlink'],
         ['ADA', 'Cardano'], ['XLM', 'Stellar'], ['BCH', 'Bitcoin Cash'], ['NEAR', 'NEAR'], ['LTC', 'Litecoin'],
-        ['AVAX', 'Avalanche'], ['SUI', 'Sui'], ['UNI', 'Uniswap'], ['HBAR', 'Hedera'], ['SHIB', 'Shiba Inu']
+        ['AVAX', 'Avalanche'], ['SUI', 'Sui'], ['UNI', 'Uniswap'], ['HBAR', 'Hedera'], ['SHIB', 'Shiba Inu'],
+        ['TAO', 'Bittensor'], ['QNT', 'Quant'], ['PEPE', 'Pepe'], ['AAVE', 'Aave'], ['ENA', 'Ethena'],
+        ['JST', 'JUST'], ['ONDO', 'Ondo'], ['ASTER', 'Aster'], ['DOT', 'Polkadot'], ['SKY', 'Sky'],
+        ['MORPHO', 'Morpho'], ['ALGO', 'Algorand'], ['ICP', 'ICP'], ['PUMP', 'Pump.fun'], ['WLD', 'Worldcoin'],
+        ['ETC', 'Eth Classic'], ['ARB', 'Arbitrum'], ['NIGHT', 'Midnight'], ['POL', 'Polygon'], ['JUP', 'Jupiter'],
+        ['RENDER', 'Render'], ['ATOM', 'Cosmos'], ['NEXO', 'Nexo'], ['INJ', 'Injective'], ['CAKE', 'PancakeSwap'],
+        ['ZRO', 'LayerZero'], ['STX', 'Stacks'], ['DASH', 'Dash'], ['VET', 'VeChain'], ['ETHFI', 'Ether.fi']
     ].map(item('coin')))
 });
 

@@ -1,8 +1,8 @@
 // Binance istemcisi: REST (uç yedekli) ve WebSocket mum akışı.
 // api.binance.com bazı bölgelerde 451'i CORS başlığı olmadan döndürür; tarayıcı bunu yalnızca ağ hatası olarak
 // görür. Bu yüzden her ağ hatasında yedek uca geçilir ve çalışan uç oturum boyunca hatırlanır.
-import { DataError } from './errors.js?v=20261211a9';
-import { parseKlineMessage, parseKlines, parseTicker24h, planKlineRequests, streamName } from './binance.js?v=20261211a9';
+import { DataError } from './errors.js?v=20261211a10';
+import { parseKlineMessage, parseKlines, parseTicker24h, planKlineRequests, streamName } from './binance.js?v=20261211a10';
 
 const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
 const WS = ['wss://stream.binance.com:9443/ws', 'wss://data-stream.binance.vision/ws'];
@@ -48,16 +48,32 @@ export function createBinanceClient({
         return parseKlines(await getJson(q));
     }
 
+    async function isListed(pair) {
+        if (listed.has(pair)) return listed.get(pair);
+        const res = await get(`/api/v3/exchangeInfo?symbol=${pair}`);
+        if (res.status === 400) { listed.set(pair, false); return false; } // Binance: geçersiz sembol
+        if (!res.ok) return false; // geçici hata: önbelleğe alma, sonra yeniden sorulsun
+        let value = false;
+        try { value = (await res.json())?.symbols?.[0]?.status === 'TRADING'; } catch { return false; }
+        listed.set(pair, value);
+        return value;
+    }
+
     return {
-        async isListed(pair) {
-            if (listed.has(pair)) return listed.get(pair);
-            const res = await get(`/api/v3/exchangeInfo?symbol=${pair}`);
-            if (res.status === 400) { listed.set(pair, false); return false; } // Binance: geçersiz sembol
-            if (!res.ok) return false; // geçici hata: önbelleğe alma, sonra yeniden sorulsun
-            let value = false;
-            try { value = (await res.json())?.symbols?.[0]?.status === 'TRADING'; } catch { return false; }
-            listed.set(pair, value);
-            return value;
+        isListed,
+        async areListed(pairs) {
+            const missing = pairs.filter(p => !listed.has(p));
+            if (missing.length > 1) {
+                try {
+                    const res = await get(`/api/v3/exchangeInfo?symbols=${encodeURIComponent(JSON.stringify(missing))}`);
+                    if (res.ok) {
+                        const map = new Map(((await res.json())?.symbols || []).map(s => [s.symbol, s.status === 'TRADING']));
+                        for (const p of missing) listed.set(p, map.get(p) === true);
+                    }
+                } catch { /* toplu sorgu başarısızsa aşağıda tek tek sorulur */ }
+            }
+            const flags = await Promise.all(pairs.map(p => isListed(p).catch(() => false)));
+            return Object.fromEntries(pairs.map((p, i) => [p, flags[i]]));
         },
         klines,
         async history(pair, interval, days) {
