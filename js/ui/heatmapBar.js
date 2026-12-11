@@ -1,9 +1,9 @@
 // Piyasa ısı haritası şeridi: dönem seçici, endeks/sektör kutuları, kaynak ve tazelik.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a1';
-import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a1';
-import { TZ, formatClock } from '../session.js?v=20261211a1';
-import { $ } from './dom.js?v=20261211a1';
+import { formatChange, formatPrice } from '../format.js?v=20261211a2';
+import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a2';
+import { TZ, formatClock } from '../session.js?v=20261211a2';
+import { $ } from './dom.js?v=20261211a2';
 
 // Sınıflar burada tam yazılır ki Tailwind derleyicisi görsün.
 const LEVEL_CLS = {
@@ -41,7 +41,7 @@ export function renderHeatPeriod(period) {
 
 function tile(it, view) {
     const lvl = heatLevel(it.degisim, view.period);
-    const b = el('button', `shrink-0 w-[100px] rounded-lg px-2 py-1.5 text-left leading-tight hover:ring-1 hover:ring-sky-400/60 ${LEVEL_CLS[lvl ?? 'yok']}`);
+    const b = el('button', `w-full min-w-0 rounded-lg px-2 py-1.5 text-left leading-tight hover:ring-1 hover:ring-sky-400/60 ${LEVEL_CLS[lvl ?? 'yok']}`);
     b.type = 'button';
     b.dataset.heatSymbol = it.symbol;
     b.dataset.heatMarket = view.market;
@@ -60,7 +60,7 @@ export function renderHeatmap(view) {
     const src = $('heatSource');
     host.replaceChildren();
     if (view.hata === 'worker-yok' && !view.items.some(i => i.fiyat !== null)) {
-        const msg = el('div', 'flex items-center gap-2 text-xs text-slate-400 py-1');
+        const msg = el('div', 'col-span-full flex flex-wrap items-center gap-2 text-xs text-slate-400 py-1');
         const btn = el('button', 'px-2.5 py-1 rounded-lg border border-borderc text-slate-200 hover:bg-hoverc', 'Worker Ayarla');
         btn.type = 'button';
         btn.dataset.heatWorker = '';
@@ -76,13 +76,19 @@ export function renderHeatmap(view) {
     }
     const multi = groups.length > 1;
     groups.forEach((g, gi) => {
-        if (gi > 0) host.append(el('div', 'hidden sm:block shrink-0 self-stretch w-px bg-borderc', ''));
-        const colCls = multi && gi === 0
-            ? 'shrink-0 sm:w-[210px] lg:w-[316px] flex flex-col gap-1'
-            : 'flex-1 min-w-0 flex flex-col gap-1';
+        const colCls = !multi
+            ? 'col-span-full flex flex-col gap-1.5 min-w-0'
+            : gi === 0
+                ? 'sm:col-span-4 xl:col-span-3 sm:border-r sm:border-borderc sm:pr-3 flex flex-col gap-1.5 min-w-0'
+                : 'sm:col-span-8 xl:col-span-9 flex flex-col gap-1.5 min-w-0';
+        const gridCls = !multi
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(105px,1fr))] gap-1.5'
+            : gi === 0
+                ? 'grid grid-cols-[repeat(auto-fill,minmax(90px,1fr))] gap-1.5'
+                : 'grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5';
         const col = el('div', colCls);
-        col.append(el('div', 'text-[10px] uppercase tracking-wide text-slate-500', GROUP_TITLES[g.grup]));
-        const grid = el('div', 'flex items-center gap-1.5 overflow-x-auto sm:flex-wrap');
+        col.append(el('div', 'text-[10px] font-semibold uppercase tracking-wider text-slate-500', GROUP_TITLES[g.grup]));
+        const grid = el('div', gridCls);
         for (const it of g.items) grid.append(tile(it, view));
         col.append(grid);
         host.append(col);

@@ -1,6 +1,6 @@
 // Worker Ayarla penceresi: adres, test, kaydet, Worker kodunu kopyala.
-import { createWorkerClient, parseWorkerUrl } from '../data/workerClient.js?v=20261211a1';
-import { $, showToast } from './dom.js?v=20261211a1';
+import { createWorkerClient, parseWorkerUrl } from '../data/workerClient.js?v=20261211a2';
+import { $, showToast } from './dom.js?v=20261211a2';
 
 const CODE_URL = new URL('../../worker/index.js', import.meta.url);
 const HATA = {

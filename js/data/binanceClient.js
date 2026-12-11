@@ -1,8 +1,8 @@
 // Binance istemcisi: REST (uç yedekli) ve WebSocket mum akışı.
 // api.binance.com bazı bölgelerde 451'i CORS başlığı olmadan döndürür; tarayıcı bunu yalnızca ağ hatası olarak
 // görür. Bu yüzden her ağ hatasında yedek uca geçilir ve çalışan uç oturum boyunca hatırlanır.
-import { DataError } from './errors.js?v=20261211a1';
-import { parseKlineMessage, parseKlines, parseTicker24h, planKlineRequests, streamName } from './binance.js?v=20261211a1';
+import { DataError } from './errors.js?v=20261211a2';
+import { parseKlineMessage, parseKlines, parseTicker24h, planKlineRequests, streamName } from './binance.js?v=20261211a2';
 
 const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
 const WS = ['wss://stream.binance.com:9443/ws', 'wss://data-stream.binance.vision/ws'];

@@ -1,6 +1,6 @@
 // Worker istemcisi: Yahoo chart/spark/search verisini kullanıcının Worker'ı üzerinden çeker.
-import { DataError } from './errors.js?v=20261211a1';
-import { parseChart, parseSearch, parseSpark, parseSparkSeries } from './yahoo.js?v=20261211a1';
+import { DataError } from './errors.js?v=20261211a2';
+import { parseChart, parseSearch, parseSpark, parseSparkSeries } from './yahoo.js?v=20261211a2';
 
 export const WORKER_URL_KEY = 'fa_worker_url_v1';
 const SPARK_CHUNK = 20;
