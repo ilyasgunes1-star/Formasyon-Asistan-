@@ -1,6 +1,6 @@
 // Kontroller: piyasa sekmeleri, sembol girişi, zaman dilimi, ölçek, aktif sembol başlığı.
-import { MARKETS } from '../markets.js?v=20261211a5';
-import { $ } from './dom.js?v=20261211a5';
+import { MARKETS } from '../markets.js?v=20261211a6';
+import { $ } from './dom.js?v=20261211a6';
 
 export const TF_LABELS = Object.freeze({ '1h': 'Saatlik', '4h': '4 Saatlik', '1d': 'Günlük', '1w': 'Haftalık' });
 

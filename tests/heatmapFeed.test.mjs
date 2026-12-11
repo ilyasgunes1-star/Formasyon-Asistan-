@@ -48,7 +48,7 @@ test('us: spark tek istek, 1G değişimi, 5 sn aralık', async () => {
     const { feed, calls, out, timers } = setup();
     await feed.setMarket('us');
     assert.equal(calls.spark.length, 1);
-    assert.equal(calls.spark[0].length, 16);
+    assert.equal(calls.spark[0].length, 18);
     assert.ok(calls.spark[0].includes('^GSPC'));
     const v = out.at(-1);
     assert.equal(v.market, 'us');
@@ -69,7 +69,7 @@ test('bist kapalıyken 60 sn, semboller .IS', async () => {
     const { feed, calls, timers, out } = setup({ now: SAT });
     await feed.setMarket('bist');
     assert.ok(calls.spark[0].includes('XU100.IS'));
-    assert.equal(calls.spark[0].length, 18);
+    assert.equal(calls.spark[0].length, 20);
     assert.equal(timers.pending()[0].ms, 60000);
     assert.equal(out.at(-1).items[0].etiket, 'BIST 100');
 });
@@ -176,7 +176,7 @@ test('worker yokken hisse: hata worker-yok, fiyatsız; zamanlayıcı kurulur', a
     await feed.setMarket('us');
     const v = out.at(-1);
     assert.equal(v.hata, 'worker-yok');
-    assert.equal(v.items.length, 16);
+    assert.equal(v.items.length, 18);
     assert.ok(v.items.every(i => i.fiyat === null && i.degisim === null));
     assert.equal(timers.pending().length, 1);
 });

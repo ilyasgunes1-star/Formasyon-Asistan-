@@ -1,5 +1,5 @@
 // Piyasa ısı haritası: şerit listeleri, dönem kıyası ve renk kademesi (saf modül, DOM'a dokunmaz).
-import { localTime } from './session.js?v=20261211a5';
+import { localTime } from './session.js?v=20261211a6';
 
 export const HEAT_PERIODS = Object.freeze(['1d', '1w', '1m']);
 export const PERIOD_LABELS = Object.freeze({ '1d': '1G', '1w': '1H', '1m': '1A' });
@@ -10,14 +10,14 @@ const item = grup => ([symbol, etiket]) => Object.freeze({ symbol, etiket, grup 
 
 export const HEATMAP_SETS = Object.freeze({
     us: Object.freeze([
-        ...[['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000'], ['^VIX', 'VIX']].map(item('endeks')),
+        ...[['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^NDX', 'Nasdaq 100'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000'], ['^VIX', 'VIX']].map(item('endeks')),
         ...[['XLK', 'Teknoloji'], ['XLF', 'Finans'], ['XLV', 'Sağlık'], ['XLY', 'İsteğe Bağlı'], ['XLP', 'Temel Tüketim'],
             ['XLE', 'Enerji'], ['XLI', 'Sanayi'], ['XLB', 'Malzeme'], ['XLU', 'Kamu Hizm.'], ['XLRE', 'Gayrimenkul'],
-            ['XLC', 'İletişim']].map(item('sektor'))
+            ['XLC', 'İletişim'], ['SMH', 'Yarı İletken']].map(item('sektor'))
     ]),
     bist: Object.freeze([
-        ...[['XU100', 'BIST 100'], ['XU030', 'BIST 30'], ['XU050', 'BIST 50']].map(item('endeks')),
-        ...[['XBANK', 'Banka'], ['XUSIN', 'Sınai'], ['XHOLD', 'Holding'], ['XELKT', 'Elektrik'], ['XGIDA', 'Gıda'],
+        ...[['XU100', 'BIST 100'], ['XU030', 'BIST 30'], ['XU050', 'BIST 50'], ['XUTUM', 'BIST Tüm']].map(item('endeks')),
+        ...[['XBANK', 'Banka'], ['XUSIN', 'Sınai'], ['XHOLD', 'Holding'], ['XUHIZ', 'Hizmetler'], ['XELKT', 'Elektrik'], ['XGIDA', 'Gıda'],
             ['XULAS', 'Ulaştırma'], ['XTCRT', 'Ticaret'], ['XMANA', 'Metal Ana'], ['XKMYA', 'Kimya'], ['XINSA', 'İnşaat'],
             ['XILTM', 'İletişim'], ['XUTEK', 'Teknoloji'], ['XSGRT', 'Sigorta'], ['XGMYO', 'GYO'], ['XTEKS', 'Tekstil']].map(item('sektor'))
     ]),

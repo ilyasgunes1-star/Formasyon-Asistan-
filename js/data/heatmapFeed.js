@@ -1,10 +1,10 @@
 // Isı haritası verisi: seçili piyasanın endeks/sektör (kriptoda büyük coin) fiyatları grafik sıklığında yenilenir;
 // 1H/1A kıyas kapanışları piyasa günü başına bir kez çekilir ve değişim tarayıcıda hesaplanır.
-import { toYahooSymbol } from '../markets.js?v=20261211a5';
-import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a5';
-import { localTime } from '../session.js?v=20261211a5';
-import { toBinanceSymbol } from './binance.js?v=20261211a5';
-import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a5';
+import { toYahooSymbol } from '../markets.js?v=20261211a6';
+import { HEATMAP_SETS, HEAT_TZ, changeFor, referenceClose } from '../heatmap.js?v=20261211a6';
+import { localTime } from '../session.js?v=20261211a6';
+import { toBinanceSymbol } from './binance.js?v=20261211a6';
+import { refreshMs, sourceLabel } from './timeframes.js?v=20261211a6';
 
 const REF_RANGE = '3mo';
 const REF_DAYS = 40;

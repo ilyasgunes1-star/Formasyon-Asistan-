@@ -76,17 +76,24 @@ test('heatLevel kademeleri', () => {
 });
 
 test('HEATMAP_SETS uzunlukları ve geçerli semboller', () => {
-    assert.equal(HEATMAP_SETS.us.length, 16);
-    assert.equal(HEATMAP_SETS.bist.length, 18);
+    assert.equal(HEATMAP_SETS.us.length, 18);
+    assert.equal(HEATMAP_SETS.bist.length, 20);
     assert.equal(HEATMAP_SETS.crypto.length, 10);
     for (const m of ['us', 'bist', 'crypto']) {
+        const counts = {};
         for (const it of HEATMAP_SETS[m]) {
             assert.equal(normalizeSymbol(m, it.symbol), it.symbol, `${m}:${it.symbol}`);
             assert.ok(it.etiket);
+            counts[it.grup] = (counts[it.grup] || 0) + 1;
+        }
+        for (const [grup, n] of Object.entries(counts)) {
+            assert.equal(n % 2, 0, `${m}:${grup} çift sayıda olmalı (${n})`);
         }
     }
-    assert.deepEqual(HEATMAP_SETS.us.slice(0, 5).map(x => x.grup), Array(5).fill('endeks'));
-    assert.equal(HEATMAP_SETS.us[5].grup, 'sektor');
+    assert.deepEqual(HEATMAP_SETS.us.slice(0, 6).map(x => x.grup), Array(6).fill('endeks'));
+    assert.equal(HEATMAP_SETS.us[6].grup, 'sektor');
+    assert.deepEqual(HEATMAP_SETS.bist.slice(0, 4).map(x => x.grup), Array(4).fill('endeks'));
+    assert.equal(HEATMAP_SETS.bist[4].grup, 'sektor');
     assert.equal(HEATMAP_SETS.bist[0].etiket, 'BIST 100');
     assert.ok(HEATMAP_SETS.crypto.every(x => x.grup === 'coin'));
 });
