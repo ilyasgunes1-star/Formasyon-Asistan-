@@ -41,7 +41,7 @@ export function renderHeatPeriod(period) {
 
 function tile(it, view) {
     const lvl = heatLevel(it.degisim, view.period);
-    const b = el('button', `shrink-0 w-[92px] rounded-lg px-2 py-1.5 text-left leading-tight hover:ring-1 hover:ring-sky-400/60 ${LEVEL_CLS[lvl ?? 'yok']}`);
+    const b = el('button', `shrink-0 w-[100px] rounded-lg px-2 py-1.5 text-left leading-tight hover:ring-1 hover:ring-sky-400/60 ${LEVEL_CLS[lvl ?? 'yok']}`);
     b.type = 'button';
     b.dataset.heatSymbol = it.symbol;
     b.dataset.heatMarket = view.market;

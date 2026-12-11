@@ -11,7 +11,7 @@ const item = grup => ([symbol, etiket]) => Object.freeze({ symbol, etiket, grup 
 export const HEATMAP_SETS = Object.freeze({
     us: Object.freeze([
         ...[['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['^DJI', 'Dow'], ['^RUT', 'Russell 2000'], ['^VIX', 'VIX']].map(item('endeks')),
-        ...[['XLK', 'Teknoloji'], ['XLF', 'Finans'], ['XLV', 'Sağlık'], ['XLY', 'Zor. Olmayan Tük.'], ['XLP', 'Temel Tüketim'],
+        ...[['XLK', 'Teknoloji'], ['XLF', 'Finans'], ['XLV', 'Sağlık'], ['XLY', 'İsteğe Bağlı'], ['XLP', 'Temel Tüketim'],
             ['XLE', 'Enerji'], ['XLI', 'Sanayi'], ['XLB', 'Malzeme'], ['XLU', 'Kamu Hizm.'], ['XLRE', 'Gayrimenkul'],
             ['XLC', 'İletişim']].map(item('sektor'))
     ]),

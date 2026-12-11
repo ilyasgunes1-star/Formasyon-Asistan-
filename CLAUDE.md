@@ -20,17 +20,20 @@ etki analizi, rejim barı + sektör pusulası ve merkezde kitabi formasyon + mum
 - `js/app.js` — uygulama girişi: durumu (`state`: tercihler, izleme listesi, seçili sekme) tutar, parçaları bağlar.
 - Saf modüller (DOM'a dokunmaz, birim testli): `js/markets.js` (piyasalar, sembol çevirme: THYAO → THYAO.IS,
   BTC → BTC-USD), `js/session.js` (NY/İST saatleri, seans durumu), `js/watchlist.js` (izleme listesi, `fa_watchlist_v1`),
-  `js/prefs.js` (son piyasa/sembol/zaman dilimi/ölçek, `fa_prefs_v1`).
-- Veri (saf, testli): `js/format.js` (Türkçe fiyat/yüzde), `js/statusMessage.js` (grafik hata mesajları), `js/data/yahoo.js` (chart/spark ayrıştırma, mumları ızgaraya
+  `js/prefs.js` (son piyasa/sembol/zaman dilimi/ölçek/ısı haritası dönemi, `fa_prefs_v1`),
+  `js/heatmap.js` (ısı haritası listeleri, takvimle 1H/1A kıyas kapanışı, renk kademesi).
+- Veri (saf, testli): `js/format.js` (Türkçe fiyat/yüzde), `js/statusMessage.js` (grafik hata mesajları), `js/data/yahoo.js` (chart/spark/search ayrıştırma, mumları ızgaraya
   oturtma), `js/data/candles.js` (4H toplama, kuyruk birleştirme, grafik zamanı), `js/data/binance.js`,
   `js/data/timeframes.js` (geçmiş/kuyruk planı, yenileme aralıkları, kaynak etiketi).
 - Veri (ağ, bağımlılıkları parametreyle alır, sahtelerle testli): `js/data/workerClient.js` (`fa_worker_url_v1`),
   `js/data/binanceClient.js` (api.binance.com → data-api.binance.vision yedeği, WS akışı), `js/data/feed.js` (grafik
-  verisi, kaynak seçimi, yenileme), `js/data/quotes.js` (favori/başlık fiyatları), `js/data/errors.js`.
-- `worker/index.js` — ince Cloudflare Worker (Yahoo vekili). **Değişirse kullanıcı Cloudflare'de yeniden yayınlamalı**;
+  verisi, kaynak seçimi, yenileme), `js/data/quotes.js` (favori/başlık fiyatları), `js/data/heatmapFeed.js` (ısı haritası: canlı fiyat grafik
+  sıklığında, kıyas kapanışları günde bir), `js/data/errors.js`.
+- `worker/index.js` — ince Cloudflare Worker (Yahoo vekili: `/health`, `/chart`, `/spark` (`range` 1d/1mo/3mo), `/search`). **Değişirse kullanıcı Cloudflare'de yeniden yayınlamalı**;
   PR açıklamasında bunu belirt. `vendor/lightweight-charts/` — grafik kütüphanesi 5.4.0 (CDN yok, ESLint dışı).
 - Arayüz: `js/ui/chart.js` (mum grafiği), `js/ui/workerModal.js` (Worker Ayarla), `js/ui/dom.js` (`$`, `escHtml`, `showToast`), `js/ui/header.js` (saatler, seans rozeti),
-  `js/ui/controls.js` (piyasa sekmeleri, sembol, zaman dilimi, ölçek), `js/ui/watchlistBar.js` (çipler, düzenleme penceresi).
+  `js/ui/controls.js` (piyasa sekmeleri, sembol, zaman dilimi, ölçek), `js/ui/watchlistBar.js` (çipler, düzenleme penceresi), `js/ui/searchSuggest.js` (arama önerileri),
+  `js/ui/heatmapBar.js` (ısı haritası şeridi).
 - `css/tailwind.input.css` → `css/tailwind.css` (derlenmiş, repoda tutulur), `tailwind.config.js`.
 - `scripts/bumpVersion.mjs` — sürüm etiketi aracı.
 
