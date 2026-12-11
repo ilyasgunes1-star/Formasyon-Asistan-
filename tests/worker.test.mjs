@@ -61,7 +61,7 @@ test('OPTIONS ön uçuşu', async () => {
     assert.match(r.headers.get('access-control-allow-methods'), /GET/);
 });
 
-test('girdi doğrulama 400 ve bilinmeyen yol 404', async () => {
+test('girdi doğrulama ve bilinmeyen yol 400', async () => {
     mockFetch(() => json(200, {}));
     const bad = [
         '/chart?symbol=%3Cscript%3E&interval=1d&range=5d',
@@ -77,7 +77,8 @@ test('girdi doğrulama 400 ve bilinmeyen yol 404', async () => {
         assert.equal(r.status, 400, p);
         assert.ok((await r.json()).hata);
     }
-    assert.equal((await req('/x')).status, 404);
+    assert.equal((await req('/x')).status, 400); // Bilinmeyen yol 404 değil: istemci 'sembol bulunamadı' ile karıştırmasın
+    assert.equal((await req('/foo/chart?symbol=SPY&interval=1d&range=5d')).status, 400);
     assert.equal(calls.length, 0);
 });
 

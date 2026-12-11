@@ -100,7 +100,7 @@ export default {
             return reply(200, { ok: true, surum: SURUM }, origin);
         }
         const route = url.pathname === '/chart' ? chartPath : url.pathname === '/spark' ? sparkPath : null;
-        if (!route) return reply(404, { hata: 'Bilinmeyen yol' }, origin);
+        if (!route) return reply(400, { hata: 'Bilinmeyen yol' }, origin); // 404 yalnız Yahoo'nun 'sembol yok' yanıtı
         if (!origin) return reply(403, { hata: 'Bu origin için izin yok' }, null);
 
         if (request.method === 'OPTIONS') {

@@ -57,20 +57,26 @@ export function mountChart({ host, message }) {
         setScale(scale) {
             chart.priceScale('right').applyOptions({ mode: scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal });
         },
-        /** text null ise gizler; action { label, onClick } ise altına düğme ekler. */
-        showMessage(text, action) {
+        /** text null ise gizler; actions { label, onClick } ya da bunların dizisi ise altına düğmeler ekler. */
+        showMessage(text, actions) {
             message.replaceChildren();
             if (text === null) { message.classList.add('hidden'); return; }
             const p = document.createElement('p');
             p.textContent = text;
             message.append(p);
-            if (action) {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'bg-card border border-borderc hover:bg-hoverc rounded-xl px-3 py-1.5 text-xs text-slate-200';
-                b.textContent = action.label;
-                b.addEventListener('click', action.onClick);
-                message.append(b);
+            const list = actions ? [].concat(actions) : [];
+            if (list.length) {
+                const row = document.createElement('div');
+                row.className = 'flex flex-wrap justify-center gap-2';
+                for (const action of list) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'bg-card border border-borderc hover:bg-hoverc rounded-xl px-3 py-1.5 text-xs text-slate-200';
+                    b.textContent = action.label;
+                    b.addEventListener('click', action.onClick);
+                    row.append(b);
+                }
+                message.append(row);
             }
             message.classList.remove('hidden');
         }

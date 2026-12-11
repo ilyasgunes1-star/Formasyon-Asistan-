@@ -66,7 +66,13 @@ function renderStatus(st) {
     if (st.durum === 'hata' && !view.hasData) {
         if (st.hata === 'worker-yok') chart.showMessage("Hisse verisi için Worker'ı ayarlayın", { label: 'Worker Ayarla', onClick: () => workerModal.open() });
         else if (st.hata === 'bulunamadi') chart.showMessage(`${state.prefs.symbol} bulunamadı`);
-        else chart.showMessage('Veri alınamadı', { label: 'Tekrar dene', onClick: openCurrent });
+        else if (state.prefs.market !== 'crypto') {
+            // Yanlış/kapalı Worker adresi ağ hatası olarak görünür: kullanıcıyı ayara yönlendir.
+            chart.showMessage("Worker'a ulaşılamadı. Adresi ve kurulumu kontrol edin.", [
+                { label: 'Worker Ayarla', onClick: () => workerModal.open() },
+                { label: 'Tekrar dene', onClick: openCurrent }
+            ]);
+        } else chart.showMessage('Veri alınamadı', { label: 'Tekrar dene', onClick: openCurrent });
         label.textContent = '';
         return;
     }
