@@ -21,7 +21,7 @@ test('health Origin olmadan da çalışır', async () => {
     mockFetch(() => json(200, {}));
     const r = await req('/health', { origin: null });
     assert.equal(r.status, 200);
-    assert.deepEqual(await r.json(), { ok: true, surum: '2026-12-11' });
+    assert.deepEqual(await r.json(), { ok: true, surum: '2026-12-11b' });
     assert.equal(calls.length, 0);
 });
 
@@ -169,4 +169,49 @@ test('yalnız noktadan oluşan sembol reddedilir', async () => {
     }
     assert.equal(calls.length, 0);
     assert.equal((await req('/chart?symbol=BRK.B&interval=1d&range=5d')).status, 200);
+});
+
+test('search geçerli sorguyu Yahoo aramasına iletir', async () => {
+    mockFetch(() => json(200, { quotes: [] }));
+    const r = await req('/search?q=thy');
+    assert.equal(r.status, 200);
+    assert.ok(calls[0].url.startsWith('https://query1.finance.yahoo.com/v1/finance/search?'));
+    assert.ok(calls[0].url.endsWith('/v1/finance/search?q=thy&quotesCount=15&newsCount=0&listsCount=0&enableFuzzyQuery=false'));
+});
+
+test('search Türkçe harf ve boşluk kabul eder', async () => {
+    for (const q of ['türk hava', 's&p 500', "o'reilly", '^gspc']) {
+        mockFetch(() => json(200, { quotes: [] }));
+        const r = await req(`/search?q=${encodeURIComponent('  ' + q + ' ')}`);
+        assert.equal(r.status, 200, q);
+        assert.ok(calls[0].url.includes(`?q=${encodeURIComponent(q)}&quotesCount=15`), calls[0].url);
+    }
+});
+
+test('search geçersiz sorguyu reddeder', async () => {
+    mockFetch(() => json(200, {}));
+    for (const q of ['', '   ', 'a'.repeat(41), '<script>', 'a/b']) {
+        const r = await req(`/search?q=${encodeURIComponent(q)}`);
+        assert.equal(r.status, 400, q);
+    }
+    const r = await req('/search');
+    assert.equal(r.status, 400);
+    assert.equal(calls.length, 0);
+});
+
+test('spark range izin listesi', async () => {
+    mockFetch(() => json(200, { spark: {} }));
+    let r = await req('/spark?symbols=XLK,XU100.IS&range=3mo');
+    assert.equal(r.status, 200);
+    assert.ok(calls[0].url.endsWith('&range=3mo&interval=1d'), calls[0].url);
+    mockFetch(() => json(200, { spark: {} }));
+    r = await req('/spark?symbols=XLK&range=1mo');
+    assert.ok(calls[0].url.endsWith('&range=1mo&interval=1d'));
+    mockFetch(() => json(200, { spark: {} }));
+    r = await req('/spark?symbols=XLK');
+    assert.ok(calls[0].url.endsWith('&range=1d&interval=1d'));
+    mockFetch(() => json(200, { spark: {} }));
+    r = await req('/spark?symbols=XLK&range=10y');
+    assert.equal(r.status, 400);
+    assert.equal(calls.length, 0);
 });

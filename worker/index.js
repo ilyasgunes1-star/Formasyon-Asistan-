@@ -3,10 +3,11 @@
 // Çıkan https://….workers.dev adresini uygulamadaki "Worker Ayarla" penceresine girin.
 // İsteğe bağlı ortam değişkeni ALLOWED_ORIGINS: virgülle ayrılmış ek izinli origin'ler.
 //
-// Uçlar: GET /health · GET /chart?symbol&interval&range · GET /spark?symbols (en çok 20)
+// Uçlar: GET /health · GET /chart?symbol&interval&range · GET /spark?symbols (en çok 20)&range(1d|1mo|3mo)
+//       GET /search?q (sembol arama önerileri)
 // Worker serbest bir vekil değildir: yalnızca iki Yahoo yoluna, doğrulanmış parametrelerle gider.
 
-const SURUM = '2026-12-11';
+const SURUM = '2026-12-11b';
 const ALLOWED = ['https://ilyasgunes1-star.github.io'];
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 const YAHOO_HOSTS = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
@@ -15,6 +16,8 @@ const SYMBOL_RE = /^(?=.*[A-Z0-9])[A-Z0-9^.=-]{1,20}$/; // en az bir harf/rakam:
 const INTERVALS = ['60m', '1d', '1wk'];
 const RANGES = ['1d', '5d', '1mo', '1y', '2y', '10y', 'max'];
 const SHORT_RANGES = ['1d', '5d'];
+const SPARK_RANGES = ['1d', '1mo', '3mo'];
+const QUERY_RE = /^[\p{L}\p{N} .&^'-]{1,40}$/u;
 const MAX_SPARK = 20;
 const TTL_SHORT = 4;
 const TTL_LONG = 60;
@@ -59,7 +62,21 @@ function sparkPath(params) {
     const symbols = (params.get('symbols') || '').split(',').filter(Boolean);
     if (!symbols.length || symbols.length > MAX_SPARK) return { hata: `1–${MAX_SPARK} sembol gerekli` };
     if (!symbols.every(s => SYMBOL_RE.test(s))) return { hata: 'Geçersiz sembol' };
-    return { path: `/v7/finance/spark?symbols=${symbols.map(encodeURIComponent).join(',')}&range=1d&interval=1d`, ttl: TTL_SHORT };
+    const range = params.get('range') || '1d';
+    if (!SPARK_RANGES.includes(range)) return { hata: 'Geçersiz range' };
+    return {
+        path: `/v7/finance/spark?symbols=${symbols.map(encodeURIComponent).join(',')}&range=${range}&interval=1d`,
+        ttl: range === '1d' ? TTL_SHORT : TTL_LONG
+    };
+}
+
+function searchPath(params) {
+    const q = (params.get('q') || '').trim();
+    if (!QUERY_RE.test(q)) return { hata: 'Geçersiz arama' };
+    return {
+        path: `/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0&listsCount=0&enableFuzzyQuery=false`,
+        ttl: TTL_LONG
+    };
 }
 
 async function fromYahoo(path, ttl, ctx) {
@@ -99,7 +116,7 @@ export default {
         if (url.pathname === '/health' && request.method === 'GET') {
             return reply(200, { ok: true, surum: SURUM }, origin);
         }
-        const route = url.pathname === '/chart' ? chartPath : url.pathname === '/spark' ? sparkPath : null;
+        const route = { '/chart': chartPath, '/spark': sparkPath, '/search': searchPath }[url.pathname] || null;
         if (!route) return reply(400, { hata: 'Bilinmeyen yol' }, origin); // 404 yalnız Yahoo'nun 'sembol yok' yanıtı
         if (!origin) return reply(403, { hata: 'Bu origin için izin yok' }, null);
 
