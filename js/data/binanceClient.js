@@ -1,0 +1,112 @@
+// Binance istemcisi: REST (uç yedekli) ve WebSocket mum akışı.
+// api.binance.com bazı bölgelerde 451'i CORS başlığı olmadan döndürür; tarayıcı bunu yalnızca ağ hatası olarak
+// görür. Bu yüzden her ağ hatasında yedek uca geçilir ve çalışan uç oturum boyunca hatırlanır.
+import { DataError } from './errors.js?v=20261211a1';
+import { parseKlineMessage, parseKlines, parseTicker24h, planKlineRequests, streamName } from './binance.js?v=20261211a1';
+
+const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
+const WS = ['wss://stream.binance.com:9443/ws', 'wss://data-stream.binance.vision/ws'];
+const MAX_BACKOFF_S = 30;
+const BLOCKED = [403, 429, 451]; // bölge engeli ya da hız sınırı: yedek uca geç
+
+export function createBinanceClient({
+    fetchFn = (...a) => fetch(...a),
+    WebSocketCtor = globalThis.WebSocket,
+    timers = { set: (fn, ms) => setTimeout(fn, ms), clear: h => clearTimeout(h) },
+    now = () => Date.now()
+} = {}) {
+    let restIdx = 0;
+    let wsPreferred = 0;
+    const listed = new Map();
+
+    async function get(pathQuery) {
+        for (let i = restIdx; i < REST.length; i++) {
+            let res;
+            try { res = await fetchFn(REST[i] + pathQuery); } catch { continue; }
+            if (res.status >= 500 || BLOCKED.includes(res.status)) continue;
+            restIdx = i;
+            return res;
+        }
+        throw new DataError('ag', 'Binance\'e ulaşılamadı');
+    }
+
+    async function getJson(pathQuery) {
+        const res = await get(pathQuery);
+        if (!res.ok) throw new DataError('http', `Binance yanıtı ${res.status}`);
+        return res.json();
+    }
+
+    async function klines(pair, interval, { startTime, endTime, limit }) {
+        let q = `/api/v3/klines?symbol=${pair}&interval=${interval}&limit=${limit}`;
+        if (startTime !== undefined) q += `&startTime=${startTime}`;
+        if (endTime !== undefined) q += `&endTime=${endTime}`;
+        return parseKlines(await getJson(q));
+    }
+
+    return {
+        async isListed(pair) {
+            if (listed.has(pair)) return listed.get(pair);
+            const res = await get(`/api/v3/exchangeInfo?symbol=${pair}`);
+            let value = false;
+            if (res.ok) {
+                try { value = (await res.json())?.symbols?.[0]?.status === 'TRADING'; } catch { value = false; }
+            }
+            listed.set(pair, value);
+            return value;
+        },
+        klines,
+        async history(pair, interval, days) {
+            if (days === null) return klines(pair, interval, { limit: 1000 });
+            const end = now();
+            const out = [];
+            for (const page of planKlineRequests(end - days * 86400e3, end, interval)) {
+                let bars = null;
+                for (let attempt = 0; attempt < 2 && bars === null; attempt++) {
+                    try { bars = await klines(pair, interval, page); } catch { bars = null; }
+                }
+                if (bars === null) break;
+                out.push(...bars);
+            }
+            return out;
+        },
+        async ticker24h(pairs) {
+            if (!pairs.length) return {};
+            return parseTicker24h(await getJson(`/api/v3/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(pairs))}`));
+        },
+        stream(pair, interval, { onBar, onState }) {
+            let wsIdx = wsPreferred;
+            let failsToOpen = 0;
+            let backoff = 0;
+            let closed = false;
+            let timer = null;
+            let ws = null;
+            function connect() {
+                let opened = false;
+                ws = new WebSocketCtor(`${WS[wsIdx]}/${streamName(pair, interval)}`);
+                ws.onopen = () => { opened = true; failsToOpen = 0; backoff = 0; wsPreferred = wsIdx; onState('acik'); };
+                ws.onmessage = e => {
+                    let m = null;
+                    try { m = parseKlineMessage(JSON.parse(e.data)); } catch { m = null; }
+                    if (m) onBar(m.bar, m.kapandi);
+                };
+                ws.onerror = () => {};
+                ws.onclose = () => {
+                    if (closed) return;
+                    if (!opened && ++failsToOpen >= 2 && wsIdx < WS.length - 1) { wsIdx++; failsToOpen = 0; }
+                    onState('koptu');
+                    const wait = Math.min(MAX_BACKOFF_S, 2 ** backoff) * 1000;
+                    backoff++;
+                    timer = timers.set(connect, wait);
+                };
+            }
+            connect();
+            return {
+                close() {
+                    closed = true;
+                    timers.clear(timer);
+                    try { ws.close(); } catch { /* zaten kapalı */ }
+                }
+            };
+        }
+    };
+}
