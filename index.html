@@ -68,11 +68,18 @@
                 <span id="activeSymbol" class="font-mono font-bold text-lg text-white truncate"></span>
                 <span id="activeMeta" class="text-xs text-slate-500 whitespace-nowrap"></span>
             </div>
-            <span class="text-[11px] text-slate-500 text-right">Veri bağlantısı sonraki adımda</span>
+            <div class="flex flex-col items-end min-w-0">
+                <div class="flex items-baseline gap-2">
+                    <span id="activePrice" class="font-mono text-sm font-bold text-white"></span>
+                    <span id="activeChange" class="font-mono text-xs text-slate-500"></span>
+                </div>
+                <div class="text-[11px] text-slate-500 whitespace-nowrap"><span id="sourceLabel"></span> <span id="sourceTime" class="font-mono"></span></div>
+            </div>
         </div>
-        <div class="relative flex-1 m-3 rounded-xl border border-dashed border-borderc flex items-center justify-center text-slate-600 text-sm">
-            Grafik alanı
-            <div class="absolute top-2 right-2 flex bg-appbg/90 border border-borderc rounded-lg p-0.5 font-mono text-[11px]" role="group" aria-label="Ölçek">
+        <div class="relative flex-1 m-3 min-h-[320px] rounded-xl border border-borderc overflow-hidden">
+            <div id="chartHost" class="absolute inset-0"></div>
+            <div id="chartMessage" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-400 bg-panel/85"></div>
+            <div class="absolute top-2 right-2 z-20 flex bg-appbg/90 border border-borderc rounded-lg p-0.5 font-mono text-[11px]" role="group" aria-label="Ölçek">
                 <button type="button" data-scale="log" class="px-2 py-1 rounded-md">LOG</button>
                 <button type="button" data-scale="lin" class="px-2 py-1 rounded-md">LIN</button>
             </div>
