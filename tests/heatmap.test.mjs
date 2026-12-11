@@ -78,7 +78,7 @@ test('heatLevel kademeleri', () => {
 test('HEATMAP_SETS uzunlukları ve geçerli semboller', () => {
     assert.equal(HEATMAP_SETS.us.length, 18);
     assert.equal(HEATMAP_SETS.bist.length, 20);
-    assert.equal(HEATMAP_SETS.crypto.length, 50);
+    assert.equal(HEATMAP_SETS.crypto.length, 30);
     for (const m of ['us', 'bist', 'crypto']) {
         const counts = {};
         for (const it of HEATMAP_SETS[m]) {

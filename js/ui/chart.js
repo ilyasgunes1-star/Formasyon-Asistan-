@@ -1,8 +1,8 @@
 // Mum grafiği: lightweight-charts 5.4.0 (vendor/ altında, CDN yok). Mum + hacim, LOG/LIN, Türkçe fiyat ekseni.
-import { CandlestickSeries, HistogramSeries, PriceScaleMode, createChart } from '../../vendor/lightweight-charts/lightweight-charts.standalone.production.mjs?v=20261211a10';
-import { formatPrice, pricePrecision } from '../format.js?v=20261211a10';
-import { toChartTime } from '../data/candles.js?v=20261211a10';
-import { initialRangeDays } from '../data/timeframes.js?v=20261211a10';
+import { CandlestickSeries, HistogramSeries, PriceScaleMode, createChart } from '../../vendor/lightweight-charts/lightweight-charts.standalone.production.mjs?v=20261211a11';
+import { formatPrice, pricePrecision } from '../format.js?v=20261211a11';
+import { toChartTime } from '../data/candles.js?v=20261211a11';
+import { initialRangeDays } from '../data/timeframes.js?v=20261211a11';
 
 const UP = '#10b981';
 const DOWN = '#f43f5e';

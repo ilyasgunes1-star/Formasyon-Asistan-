@@ -1,9 +1,9 @@
 // Piyasa ısı haritası şeridi: dönem seçici, endeks/sektör kutuları, kaynak ve tazelik.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a10';
-import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a10';
-import { TZ, formatClock } from '../session.js?v=20261211a10';
-import { $ } from './dom.js?v=20261211a10';
+import { formatChange, formatPrice } from '../format.js?v=20261211a11';
+import { PERIOD_LABELS, heatLevel } from '../heatmap.js?v=20261211a11';
+import { TZ, formatClock } from '../session.js?v=20261211a11';
+import { $ } from './dom.js?v=20261211a11';
 
 // Sınıflar burada tam yazılır ki Tailwind derleyicisi görsün.
 const LEVEL_CLS = {
