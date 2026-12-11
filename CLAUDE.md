@@ -17,7 +17,12 @@ Cloudflare Worker + Yahoo veri katmanı, bulut senkronizasyonu (Firebase), çizi
 etki analizi, rejim barı + sektör pusulası ve merkezde kitabi formasyon + mum formasyonu motoru.
 
 - `index.html` — tek sayfa; `js/app.js`'i modül olarak yükler.
-- `js/app.js` — uygulama girişi.
+- `js/app.js` — uygulama girişi: durumu (`state`: tercihler, izleme listesi, seçili sekme) tutar, parçaları bağlar.
+- Saf modüller (DOM'a dokunmaz, birim testli): `js/markets.js` (piyasalar, sembol çevirme: THYAO → THYAO.IS,
+  BTC → BTC-USD), `js/session.js` (NY/İST saatleri, seans durumu), `js/watchlist.js` (izleme listesi, `fa_watchlist_v1`),
+  `js/prefs.js` (son piyasa/sembol/zaman dilimi/ölçek, `fa_prefs_v1`).
+- Arayüz: `js/ui/dom.js` (`$`, `escHtml`, `showToast`), `js/ui/header.js` (saatler, seans rozeti),
+  `js/ui/controls.js` (piyasa sekmeleri, sembol, zaman dilimi, ölçek), `js/ui/watchlistBar.js` (çipler, düzenleme penceresi).
 - `css/tailwind.input.css` → `css/tailwind.css` (derlenmiş, repoda tutulur), `tailwind.config.js`.
 - `scripts/bumpVersion.mjs` — sürüm etiketi aracı.
 
