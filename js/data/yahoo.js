@@ -1,7 +1,8 @@
-// Yahoo v8 chart ve v7 spark yanıtlarını ayrıştırır (saf modül).
+// Yahoo v8 chart, v7 spark ve v1 search yanıtlarını ayrıştırır (saf modül).
 // Yahoo'nun son satırı mumun başlangıcı değil son işlem anıdır; her satır kendi kovasının başına indirilir ve
 // aynı kovaya düşen satırlar tek mumda birleştirilir.
 import { localTime } from '../session.js?v=20261211a1';
+import { normalizeSymbol } from '../markets.js?v=20261211a1';
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 
@@ -104,6 +105,60 @@ export function parseSpark(json) {
             degisim: onceki ? fiyat / onceki - 1 : null,
             zaman: num(m.regularMarketTime) ?? 0
         };
+    }
+    return out;
+}
+
+/** spark (range=1mo/3mo) yanıtı → { sembol: { t: [...], c: [...] } }; kapanışı olmayan günler atılır. */
+export function parseSparkSeries(json) {
+    const out = {};
+    const list = json?.spark?.result;
+    if (!Array.isArray(list)) return out;
+    for (const item of list) {
+        const r = item?.response?.[0];
+        const ts = r?.timestamp;
+        const cl = r?.indicators?.quote?.[0]?.close;
+        if (!item?.symbol || !Array.isArray(ts) || !Array.isArray(cl)) continue;
+        const t = [];
+        const c = [];
+        ts.forEach((x, i) => {
+            if (num(x) !== null && num(cl[i]) !== null) { t.push(x); c.push(cl[i]); }
+        });
+        out[item.symbol] = { t, c };
+    }
+    return out;
+}
+
+const US_EXCHANGES = new Set(['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS']);
+const BIST_TYPES = new Set(['EQUITY', 'INDEX', 'ETF']);
+const MAX_SUGGEST = 8;
+const MAX_AD = 40;
+
+function searchMarket(q) {
+    const sym = q.symbol;
+    if (q.quoteType === 'CRYPTOCURRENCY') return sym.endsWith('-USD') ? 'crypto' : null;
+    if (q.exchange === 'IST') return BIST_TYPES.has(q.quoteType) ? 'bist' : null;
+    if (US_EXCHANGES.has(q.exchange) || (q.quoteType === 'INDEX' && sym.startsWith('^'))) return 'us';
+    return null; // yabancı borsa, OTC, vadeli, fon
+}
+
+/** search yanıtı → en çok 8 öneri [{ market, symbol (kısa), ad, tur }]; desteklenmeyen sonuçlar atılır. */
+export function parseSearch(json) {
+    const list = json?.quotes;
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const q of list) {
+        if (out.length >= MAX_SUGGEST) break;
+        if (typeof q?.symbol !== 'string') continue;
+        const market = searchMarket(q);
+        const symbol = market && normalizeSymbol(market, q.symbol);
+        if (!symbol) continue;
+        const key = `${market}:${symbol}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const ad = String(q.shortname || q.longname || symbol).trim().slice(0, MAX_AD).trim();
+        out.push({ market, symbol, ad, tur: String(q.quoteType || '') });
     }
     return out;
 }

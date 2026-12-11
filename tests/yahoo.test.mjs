@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseChart, parseSpark } from '../js/data/yahoo.js';
+import { parseChart, parseSearch, parseSpark, parseSparkSeries } from '../js/data/yahoo.js';
 import { localTime } from '../js/session.js';
 
 const fx = name => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
@@ -102,4 +102,63 @@ test('parseSpark fiyat, önceki kapanış ve değişim', () => {
 test('parseSpark bozuk girdide boş nesne', () => {
     assert.deepEqual(parseSpark(null), {});
     assert.deepEqual(parseSpark({ spark: { result: null } }), {});
+});
+
+const keys = list => list.map(x => `${x.market}:${x.symbol}`);
+
+test('parseSearch piyasaları eşler ve desteklenmeyenleri atar', () => {
+    const thy = keys(parseSearch(fx('yahoo-search-thy')));
+    assert.ok(thy.includes('bist:THYAO'));
+    assert.ok(thy.includes('us:THY'));
+    for (const k of thy) assert.ok(!/TKA|TKAMY|NCH2/.test(k), k);
+    const thyao = parseSearch(fx('yahoo-search-thy')).find(x => x.symbol === 'THYAO');
+    assert.equal(thyao.ad, 'TURK HAVA YOLLARI');
+
+    const sp = keys(parseSearch(fx('yahoo-search-sp500')));
+    assert.ok(sp.includes('us:^GSPC') && sp.includes('us:SPY') && sp.includes('us:^SPX'));
+    assert.ok(!sp.some(k => k.includes('ES=F')));
+
+    const btc = keys(parseSearch(fx('yahoo-search-btc')));
+    assert.ok(btc.includes('crypto:BTC'));
+    assert.ok(!btc.some(k => k.includes('=F') || k.includes('.TO')));
+
+    const bist = keys(parseSearch(fx('yahoo-search-bist100')));
+    assert.ok(bist.includes('bist:XU100'));
+    assert.ok(!bist.some(k => k.includes('_')));
+
+    const garan = keys(parseSearch(fx('yahoo-search-garan')));
+    assert.ok(garan.includes('bist:GARAN'));
+    assert.ok(!garan.some(k => /TKGBY|0P0|CFIB/.test(k)));
+});
+
+test('parseSearch en çok 8 ve tekrarsız', () => {
+    const quotes = Array.from({ length: 12 }, (_, i) => ({ symbol: `AB${String.fromCharCode(65 + i)}`, exchange: 'NMS', quoteType: 'EQUITY', shortname: 'x' }));
+    quotes.splice(1, 0, { ...quotes[0] });
+    const out = parseSearch({ quotes });
+    assert.equal(out.length, 8);
+    assert.equal(new Set(keys(out)).size, 8);
+    assert.equal(out[1].symbol, 'ABB');
+});
+
+test('parseSearch BIST varantlarını atar', () => {
+    assert.deepEqual(parseSearch({ quotes: [{ symbol: 'XYZ1V.IS', exchange: 'IST', quoteType: 'WARRANT' }] }), []);
+});
+
+test('parseSearch ad yoksa sembolü kullanır, bozuk girdide boş dizi', () => {
+    assert.deepEqual(parseSearch(null), []);
+    assert.deepEqual(parseSearch({ quotes: 'x' }), []);
+    const [a] = parseSearch({ quotes: [{ symbol: 'NVDA', exchange: 'NMS', quoteType: 'EQUITY' }] });
+    assert.deepEqual(a, { market: 'us', symbol: 'NVDA', ad: 'NVDA', tur: 'EQUITY' });
+    const [b] = parseSearch({ quotes: [{ symbol: 'NVDA', exchange: 'NMS', quoteType: 'EQUITY', shortname: 'y'.repeat(60) }] });
+    assert.equal(b.ad.length, 40);
+});
+
+test('parseSparkSeries t/c dizileri, null kapanış atılır', () => {
+    const s = parseSparkSeries(fx('yahoo-spark-3mo'));
+    assert.ok(s.XLK.t.length > 50);
+    assert.equal(s.XLK.t.length, s.XLK.c.length);
+    assert.ok(s['XU100.IS'] && s['BTC-USD']);
+    const m = parseSparkSeries({ spark: { result: [{ symbol: 'A', response: [{ timestamp: [1, 2, 3], indicators: { quote: [{ close: [1, null, 3] }] } }] }] } });
+    assert.deepEqual(m.A, { t: [1, 3], c: [1, 3] });
+    assert.deepEqual(parseSparkSeries(null), {});
 });
