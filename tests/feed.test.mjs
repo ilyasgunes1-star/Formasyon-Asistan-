@@ -251,3 +251,48 @@ test('kuyruk ortaya eksik mum eklerse grafik bütünüyle yenilenir', async () =
     await feed2.wake();
     assert.deepEqual(replaced.at(-1), [SAT_T - 7200, SAT_T - 3600, SAT_T]);
 });
+
+test('BIST 1d/1w tek mum dönünce 60m/2y veriden günlük ve haftalık mumlar üretilir, kuyruk 60m ile yenilenir', async () => {
+    const calls = [];
+    const h = (iso, c) => ({ t: Date.parse(iso) / 1000, o: c, h: c + 1, l: c - 1, c, v: 10 });
+    const history60m = [
+        h('2026-12-01T07:30:00Z', 100), h('2026-12-01T08:30:00Z', 102),
+        h('2026-12-08T07:30:00Z', 105), h('2026-12-08T08:30:00Z', 108),
+        h('2026-12-11T07:30:00Z', 110), h('2026-12-11T08:30:00Z', 112)
+    ];
+    const tail60m = [
+        h('2026-12-08T08:30:00Z', 999), // kayan pencerenin ilk (eksik) günü: eski günü ezmemeli
+        h('2026-12-11T07:30:00Z', 110), h('2026-12-11T09:30:00Z', 115)
+    ];
+    const worker = {
+        chart: async (sym, interval, range) => {
+            calls.push([sym, interval, range]);
+            if (interval === '60m' && range === '2y') return { bars: history60m, meta: { tz: 'Europe/Istanbul' } };
+            if (interval === '60m') return { bars: tail60m, meta: { tz: 'Europe/Istanbul' } };
+            return { bars: [h('2026-12-11T08:30:00Z', 112)], meta: { tz: 'Europe/Istanbul' } };
+        }
+    };
+
+    const d = setup({ now: SAT, worker });
+    await d.feed.open({ market: 'bist', symbol: 'XHOLD', tf: '1d' });
+    assert.deepEqual(calls.slice(0, 2), [['XHOLD.IS', '1d', '10y'], ['XHOLD.IS', '60m', '2y']]);
+    assert.equal(d.ev.history[0].bars.length, 3);
+    assert.equal(d.ev.history[0].bars[1].c, 108);
+    assert.equal(d.ev.history[0].bars[2].c, 112);
+
+    await d.feed.wake();
+    assert.deepEqual(calls.at(-1), ['XHOLD.IS', '60m', '5d']);
+    assert.equal(d.ev.bars.at(-1).c, 115);
+    assert.ok(d.ev.bars.every(b => b.c !== 999));
+
+    calls.length = 0;
+    const w = setup({ now: SAT, worker });
+    await w.feed.open({ market: 'bist', symbol: 'XHOLD', tf: '1w' });
+    assert.deepEqual(calls.slice(0, 2), [['XHOLD.IS', '1wk', 'max'], ['XHOLD.IS', '60m', '2y']]);
+    assert.equal(w.ev.history[0].bars.length, 2); // 1 Ara haftası + 8/11 Ara haftası
+    assert.equal(w.ev.history[0].bars[1].o, 105);
+    assert.equal(w.ev.history[0].bars[1].c, 112);
+
+    await w.feed.wake();
+    assert.deepEqual(calls.at(-1), ['XHOLD.IS', '60m', '1mo']);
+});

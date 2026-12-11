@@ -1,5 +1,5 @@
 // Mum işlemleri (saf modül): 4 saatlik toplama, kuyruk birleştirme, grafik zamanı.
-import { localTime } from '../session.js?v=20261211a8';
+import { localTime } from '../session.js?v=20261211a9';
 
 const H4 = 4 * 3600;
 
@@ -26,6 +26,41 @@ export function aggregate4h(bars, { tz, crypto }) {
             cur.v += b.v;
         } else {
             out.push({ t: key, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
+            lastKey = key;
+        }
+    }
+    return out;
+}
+
+const DAYS = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+
+function mondayOf(ymd, weekday) {
+    const d = new Date(`${ymd}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - DAYS[weekday]);
+    return d.toISOString().slice(0, 10);
+}
+
+function localMidnight(ymd, tz) {
+    const noon = Date.parse(`${ymd}T12:00:00Z`) / 1000;
+    return noon - localTime(new Date(noon * 1000), tz).min * 60;
+}
+
+/** 60m mumları günlük ('1d') ya da haftalık ('1w', Pazartesi) OHLCV mumlarına toplar. */
+export function aggregatePeriod(bars, tf, tz) {
+    const zone = tz || 'UTC';
+    const out = [];
+    let lastKey;
+    for (const b of bars) {
+        const l = localTime(new Date(b.t * 1000), zone);
+        const key = tf === '1w' ? mondayOf(l.ymd, l.weekday) : l.ymd;
+        const cur = out.at(-1);
+        if (cur && key === lastKey) {
+            cur.h = Math.max(cur.h, b.h);
+            cur.l = Math.min(cur.l, b.l);
+            cur.c = b.c;
+            cur.v += b.v;
+        } else {
+            out.push({ t: localMidnight(key, zone), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
             lastKey = key;
         }
     }

@@ -1,10 +1,10 @@
 // Grafik veri akışı: geçmişi yükler, kaynağı seçer (kripto: Binance → Yahoo), yenilemeyi yürütür.
 // Her open() bir istek kimliği alır; eski isteğin geç gelen yanıtı yok sayılır.
-import { toYahooSymbol } from '../markets.js?v=20261211a8';
-import { toBinanceSymbol } from './binance.js?v=20261211a8';
-import { aggregate4h, mergeTail } from './candles.js?v=20261211a8';
-import { DataError } from './errors.js?v=20261211a8';
-import { historyPlan, marketTz, refreshMs, sourceLabel, tailFor } from './timeframes.js?v=20261211a8';
+import { toYahooSymbol } from '../markets.js?v=20261211a9';
+import { toBinanceSymbol } from './binance.js?v=20261211a9';
+import { aggregate4h, aggregatePeriod, mergeTail } from './candles.js?v=20261211a9';
+import { DataError } from './errors.js?v=20261211a9';
+import { historyPlan, marketTz, refreshMs, sourceLabel, tailFor } from './timeframes.js?v=20261211a9';
 
 export function createFeed({ worker, binance, now = () => new Date(), timers, isHidden = () => false, onHistory, onBar, onStatus, onReplace = () => {} }) {
     const RETRY_MS = 30000;
@@ -25,7 +25,9 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
     async function yahooBars(plan, market, symbol) {
         const res = await worker.chart(toYahooSymbol(market, symbol), plan.interval, plan.range);
         if (!plan.aggregate) return res.bars;
-        return aggregate4h(res.bars, { tz: res.meta.tz || marketTz(market), crypto: market === 'crypto' });
+        const tz = res.meta.tz || marketTz(market);
+        if (plan.aggregate === '1d' || plan.aggregate === '1w') return aggregatePeriod(res.bars, plan.aggregate, tz);
+        return aggregate4h(res.bars, { tz, crypto: market === 'crypto' });
     }
 
     function apply(bars) {
@@ -51,6 +53,11 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
             let bars;
             if (me.source === 'binance') {
                 bars = await binance.klines(me.pair, p.interval, { limit: p.limit });
+            } else if (me.hourlyFallback) {
+                bars = await yahooBars({ interval: '60m', range: p.range, aggregate: me.tf }, me.market, me.symbol);
+                // Kayan saatlik pencerenin ilk kovası eksik başlayabilir; daha önce yüklenmiş eski mumu ezme.
+                const prevLast = me.bars.at(-1)?.t ?? -Infinity;
+                if (bars.length > 1 && bars[0].t < prevLast) bars = bars.slice(1);
             } else {
                 bars = await yahooBars(p, me.market, me.symbol);
             }
@@ -115,7 +122,7 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
     async function open({ market, symbol, tf }) {
         close();
         const id = ++reqId;
-        const me = { market, symbol, tf, source: null, pair: null, bars: [], live: false, stream: null, timer: null };
+        const me = { market, symbol, tf, source: null, pair: null, bars: [], live: false, hourlyFallback: false, stream: null, timer: null };
         cur = me;
         status('yukleniyor');
         try {
@@ -135,6 +142,17 @@ export function createFeed({ worker, binance, now = () => new Date(), timers, is
             if (!bars) {
                 bars = await yahooBars(historyPlan('yahoo', tf), market, symbol);
                 if (id !== reqId) return;
+                // Yahoo, BIST alt endekslerinin çoğunda 1d/1wk geçmişte tek mum döner; 60m/2y veriden topla.
+                if (market === 'bist' && (tf === '1d' || tf === '1w') && bars.length <= 1) {
+                    try {
+                        const agg = await yahooBars({ interval: '60m', range: '2y', aggregate: tf }, market, symbol);
+                        if (id !== reqId) return;
+                        if (agg.length > bars.length) {
+                            bars = agg;
+                            me.hourlyFallback = true;
+                        }
+                    } catch { /* yedek de yoksa eldeki sonucu kullan */ }
+                }
                 if (!bars.length) throw new DataError('bulunamadi');
                 me.source = 'yahoo';
             }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregate4h, mergeTail, toChartTime } from '../js/data/candles.js';
+import { aggregate4h, aggregatePeriod, mergeTail, toChartTime } from '../js/data/candles.js';
 import { localTime } from '../js/session.js';
 
 const NY = 'America/New_York';
@@ -62,4 +62,28 @@ test('toChartTime gün içi yerel saate kaydırır, günlük/haftalık tarih diz
     assert.equal(toChartTime(winter, '4h', IST), winter + 3 * 3600);
     assert.equal(toChartTime(winter, '1d', NY), '2026-12-10');
     assert.equal(toChartTime(Date.parse('2026-12-07T05:00:00Z') / 1000, '1w', NY), '2026-12-07');
+});
+
+test('aggregatePeriod 1d ve 1w saatlik mumları günlük/haftalık OHLCV mumlarına toplar', () => {
+    const mon = day('2026-12-07T06:30:00Z', 3); // Pazartesi BIST 09:30–11:30
+    const tue = day('2026-12-08T06:30:00Z', 2); // Salı BIST 09:30–10:30
+    const nextMon = day('2026-12-14T06:30:00Z', 2); // Sonraki Pazartesi
+    const all = [...mon, ...tue, ...nextMon];
+
+    const daily = aggregatePeriod(all, '1d', IST);
+    assert.deepEqual(daily.map(b => toChartTime(b.t, '1d', IST)), ['2026-12-07', '2026-12-08', '2026-12-14']);
+    assert.deepEqual({ o: daily[0].o, h: daily[0].h, l: daily[0].l, c: daily[0].c, v: daily[0].v }, { o: 10, h: 22, l: 5, c: 13, v: 300 });
+    assert.equal(hhmm(daily[0].t, IST), '00:00');
+
+    const weekly = aggregatePeriod(all, '1w', IST);
+    assert.deepEqual(weekly.map(b => toChartTime(b.t, '1w', IST)), ['2026-12-07', '2026-12-14']);
+    assert.deepEqual({ o: weekly[0].o, h: weekly[0].h, l: weekly[0].l, c: weekly[0].c, v: weekly[0].v }, { o: 10, h: 22, l: 5, c: 12, v: 500 });
+    assert.equal(hhmm(weekly[0].t, IST), '00:00');
+
+    // NY yaz saati geçiş haftasında Pazartesi yerel gece yarısı korunur
+    const dst = [...day('2026-03-09T13:30:00Z', 2), ...day('2026-03-10T13:30:00Z', 2)];
+    const nyWeek = aggregatePeriod(dst, '1w', NY);
+    assert.equal(nyWeek.length, 1);
+    assert.equal(toChartTime(nyWeek[0].t, '1w', NY), '2026-03-09');
+    assert.equal(hhmm(nyWeek[0].t, NY), '00:00');
 });

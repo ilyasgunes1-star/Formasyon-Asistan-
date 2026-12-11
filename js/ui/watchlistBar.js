@@ -1,9 +1,9 @@
 // İzleme listesi çubuğu (çipler + ekle/çıkar) ve düzenleme penceresi.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
-import { formatChange, formatPrice } from '../format.js?v=20261211a8';
-import { MARKETS } from '../markets.js?v=20261211a8';
-import { MAX_WATCHLIST, hasItem } from '../watchlist.js?v=20261211a8';
-import { $ } from './dom.js?v=20261211a8';
+import { formatChange, formatPrice } from '../format.js?v=20261211a9';
+import { MARKETS } from '../markets.js?v=20261211a9';
+import { MAX_WATCHLIST, hasItem } from '../watchlist.js?v=20261211a9';
+import { $ } from './dom.js?v=20261211a9';
 
 const BADGE = {
     bist: { text: 'BIST', cls: 'bg-rose-500/20 text-rose-300' },
