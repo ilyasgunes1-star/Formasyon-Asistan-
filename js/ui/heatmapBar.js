@@ -74,12 +74,16 @@ export function renderHeatmap(view) {
         if (groups.at(-1)?.grup !== it.grup) groups.push({ grup: it.grup, items: [] });
         groups.at(-1).items.push(it);
     }
+    // Endeksler solda tek satır, sektörler sağda kalan genişlikte sarar; dar ekranda tümü yatay kayar.
     groups.forEach((g, gi) => {
-        if (gi > 0) host.append(el('div', 'shrink-0 self-stretch w-px bg-borderc mx-1', ''));
-        const wrap = el('div', 'flex items-center gap-1.5 sm:flex-wrap');
-        wrap.append(el('span', 'shrink-0 text-[10px] uppercase tracking-wide text-slate-500 mr-0.5', GROUP_TITLES[g.grup]));
-        for (const it of g.items) wrap.append(tile(it, view));
-        host.append(wrap);
+        if (gi > 0) host.append(el('div', 'shrink-0 w-px bg-borderc', ''));
+        const last = gi === groups.length - 1;
+        const col = el('div', `flex flex-col gap-1 ${last && groups.length > 1 ? 'shrink-0 sm:shrink sm:flex-1 sm:min-w-0' : 'shrink-0'}`);
+        col.append(el('span', 'text-[10px] uppercase tracking-wide text-slate-500', GROUP_TITLES[g.grup]));
+        const row = el('div', `flex gap-1.5 ${last ? 'sm:flex-wrap' : ''}`);
+        for (const it of g.items) row.append(tile(it, view));
+        col.append(row);
+        host.append(col);
     });
     const parts = [view.etiket];
     if (view.guncelleme) parts.push(formatClock(view.guncelleme, TZ.ist));
