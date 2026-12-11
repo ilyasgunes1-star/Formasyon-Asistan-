@@ -1,5 +1,6 @@
 // İzleme listesi çubuğu (çipler + ekle/çıkar) ve düzenleme penceresi.
 // Tüm metinler textContent ile yazılır; innerHTML kullanılmaz.
+import { formatChange, formatPrice } from '../format.js?v=20261211a1';
 import { MARKETS } from '../markets.js?v=20261211a1';
 import { MAX_WATCHLIST, hasItem } from '../watchlist.js?v=20261211a1';
 import { $ } from './dom.js?v=20261211a1';
@@ -85,6 +86,22 @@ function openModal() {
 function closeModal() {
     $('watchlistModal').classList.add('hidden');
     $('editListBtn').focus();
+}
+
+const CHANGE_CLS = { yukari: 'text-emerald-400', asagi: 'text-rose-400', notr: 'text-slate-500' };
+
+/** quotes: { 'market:SEMBOL': Quote } — çiplerdeki fiyat ve değişimi doldurur; veri yoksa '—'. */
+export function updateWatchlistQuotes(quotes) {
+    document.querySelectorAll('#watchlistChips button[data-symbol]').forEach(b => {
+        const q = quotes[`${b.dataset.wlMarket}:${b.dataset.symbol}`];
+        const price = b.querySelector('[data-price]');
+        const change = b.querySelector('[data-change]');
+        const ch = formatChange(q ? q.degisim : null);
+        price.textContent = q ? formatPrice(q.fiyat) : '—';
+        price.className = q ? 'text-slate-300' : 'text-slate-500';
+        change.textContent = ch.metin;
+        change.className = CHANGE_CLS[ch.yon];
+    });
 }
 
 export function bindWatchlist({ onSelect, onToggleCurrent, onRemove, onMove, onReset }) {
