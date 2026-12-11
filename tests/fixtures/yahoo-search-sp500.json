@@ -1,0 +1,52 @@
+{
+ "quotes": [
+  {
+   "symbol": "^GSPC",
+   "exchange": "SNP",
+   "quoteType": "INDEX",
+   "shortname": "S&P 500",
+   "longname": "S&P 500"
+  },
+  {
+   "symbol": "SPY",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "State Street SPDR S&P 500 ETF T",
+   "longname": "State Street SPDR S&P 500 ETF Trust"
+  },
+  {
+   "symbol": "VOO",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "Vanguard S&P 500 ETF",
+   "longname": "Vanguard S&P 500 ETF"
+  },
+  {
+   "symbol": "ES=F",
+   "exchange": "CME",
+   "quoteType": "FUTURE",
+   "shortname": "E-Mini S&P 500 Dec 26"
+  },
+  {
+   "symbol": "^SPX",
+   "exchange": "WCB",
+   "quoteType": "INDEX",
+   "shortname": "S&P 500 INDEX",
+   "longname": "S&P 500 INDEX"
+  },
+  {
+   "symbol": "RSP",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "Invesco S&P 500 Equal Weight ET",
+   "longname": "Invesco S&P 500 Equal Weight ETF"
+  },
+  {
+   "symbol": "SPYM",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "State Street SPDR Portfolio S&P",
+   "longname": "State Street SPDR Portfolio S&P 500 ETF"
+  }
+ ]
+}

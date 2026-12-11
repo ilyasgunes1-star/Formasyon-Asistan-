@@ -16,6 +16,9 @@ import { marketTz } from './data/timeframes.js?v=20261211a1';
 import { statusMessage } from './statusMessage.js?v=20261211a1';
 import { mountChart } from './ui/chart.js?v=20261211a1';
 import { bindWorkerModal } from './ui/workerModal.js?v=20261211a1';
+import { bindSearchSuggest } from './ui/searchSuggest.js?v=20261211a1';
+import { bindHeatmap, renderHeatPeriod, renderHeatmap } from './ui/heatmapBar.js?v=20261211a1';
+import { createHeatmapFeed } from './data/heatmapFeed.js?v=20261211a1';
 
 function readStore(key) {
     try { return localStorage.getItem(key); } catch { return null; }
@@ -110,6 +113,8 @@ const quotes = createQuotes({
     }
 });
 
+const heat = createHeatmapFeed({ worker, binance, timers, isHidden, onData: renderHeatmap });
+
 function syncQuotes() {
     quotes.setSymbols([...state.watchlist, { market: state.prefs.market, symbol: state.prefs.symbol }]);
     quotes.refresh();
@@ -132,6 +137,7 @@ const workerModal = bindWorkerModal({
         writeStore(WORKER_URL_KEY, url || '');
         renderWorkerDot();
         openCurrent();
+        heat.invalidate();
     }
 });
 
@@ -141,6 +147,7 @@ export function render() {
     renderWatchlist(state);
     updateWatchlistQuotes(view.quotes);
     renderHeaderQuote();
+    renderHeatPeriod(state.prefs.heatPeriod);
 }
 
 export function setPrefs(patch) {
@@ -158,21 +165,31 @@ export function setWatchlist(items) {
 
 /** Piyasa + sembolü aktif yapar ve verisini yükler. */
 export function openSymbol(market, symbol) {
+    if (state.viewMarket !== market) heat.setMarket(market);
     state.viewMarket = market;
     $('symbolInput').value = symbol;
     setPrefs({ market, symbol });
     openCurrent();
 }
 
+const suggest = bindSearchSuggest({
+    input: $('symbolInput'),
+    list: $('suggestList'),
+    search: (q, signal) => worker.search(q, signal),
+    onPick: it => openSymbol(it.market, it.symbol)
+});
+
 bindControls({
     onMarket(id) {
         if (state.viewMarket === id) return;
         state.viewMarket = id;
+        heat.setMarket(id);
         $('symbolInput').value = '';
         render();
         $('symbolInput').focus();
     },
     onSubmit(text) {
+        suggest.close();
         const market = state.viewMarket;
         const symbol = normalizeSymbol(market, text);
         if (!symbol) {
@@ -204,12 +221,23 @@ bindWatchlist({
     onReset() { setWatchlist(DEFAULT_WATCHLIST.map(x => ({ ...x }))); }
 });
 
+bindHeatmap({
+    onPeriod(p) {
+        if (p === state.prefs.heatPeriod) return;
+        setPrefs({ heatPeriod: p });
+        heat.setPeriod(p);
+    },
+    onPick(market, symbol) { openSymbol(market, symbol); },
+    onWorker() { workerModal.open(); }
+});
+
 $('cloudBtn').addEventListener('click', () => showToast('Bu bölüm sonraki adımlarda kurulacak.'));
 
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     feed.wake();
     quotes.refresh();
+    heat.refresh();
 });
 
 $('symbolInput').value = state.prefs.symbol;
@@ -217,3 +245,5 @@ startClocks(() => state.viewMarket);
 renderWorkerDot();
 render();
 openCurrent();
+heat.setPeriod(state.prefs.heatPeriod);
+heat.setMarket(state.viewMarket);

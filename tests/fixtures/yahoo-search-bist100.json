@@ -1,0 +1,53 @@
+{
+ "quotes": [
+  {
+   "symbol": "XU100.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100",
+   "longname": "BIST 100"
+  },
+  {
+   "symbol": "XU100_CFNNTLUS.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100 GETIRI (ABD DOLARI)",
+   "longname": "BIST 100 GETIRI (ABD DOLARI)"
+  },
+  {
+   "symbol": "XYUZO_CFNNTLTL.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100-30 GETIRI",
+   "longname": "BIST 100-30 GETIRI"
+  },
+  {
+   "symbol": "RK100G30.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100 RK %30 (GETIRI)",
+   "longname": "BIST 100 RK %30 (GETIRI)"
+  },
+  {
+   "symbol": "RK100G20.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100 RK %20 (GETIRI)",
+   "longname": "BIST 100 RK %20 (GETIRI)"
+  },
+  {
+   "symbol": "XYUZO_CFNPTLER.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100-30 (EURO)",
+   "longname": "BIST 100-30 (EURO)"
+  },
+  {
+   "symbol": "RK100T25.IS",
+   "exchange": "IST",
+   "quoteType": "INDEX",
+   "shortname": "BIST 100 RK %25 (TOPLAM GETIRI)",
+   "longname": "BIST 100 RK %25 (TOPLAM GETIRI)"
+  }
+ ]
+}

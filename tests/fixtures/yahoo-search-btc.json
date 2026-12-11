@@ -1,0 +1,48 @@
+{
+ "quotes": [
+  {
+   "symbol": "BTC-USD",
+   "exchange": "CCC",
+   "quoteType": "CRYPTOCURRENCY",
+   "shortname": "Bitcoin USD",
+   "longname": "Bitcoin USD"
+  },
+  {
+   "symbol": "BTCC-B.TO",
+   "exchange": "TOR",
+   "quoteType": "EQUITY",
+   "longname": "Purpose Bitcoin ETF"
+  },
+  {
+   "symbol": "BTCC-U.TO",
+   "exchange": "TOR",
+   "quoteType": "EQUITY",
+   "longname": "Purpose Bitcoin ETF"
+  },
+  {
+   "symbol": "BTC=F",
+   "exchange": "CME",
+   "quoteType": "FUTURE",
+   "shortname": "Bitcoin Futures,Dec-2026"
+  },
+  {
+   "symbol": "BTCV=F",
+   "exchange": "CME",
+   "quoteType": "FUTURE",
+   "shortname": "BTCV Future DEC 2026 Trading Se"
+  },
+  {
+   "symbol": "GBTC",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "Grayscale Bitcoin Trust (BTC)",
+   "longname": "Grayscale Bitcoin Trust ETF"
+  },
+  {
+   "symbol": "BTCI",
+   "exchange": "BTS",
+   "quoteType": "ETF",
+   "shortname": "NEOS Bitcoin High Income ETF"
+  }
+ ]
+}

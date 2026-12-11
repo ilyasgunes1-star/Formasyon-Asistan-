@@ -1,0 +1,53 @@
+{
+ "quotes": [
+  {
+   "symbol": "THY",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "Toews Agility Shares Dynamic Ta",
+   "longname": "Toews Agility Shares Dynamic Tactical Income ETF"
+  },
+  {
+   "symbol": "TKA.DE",
+   "exchange": "GER",
+   "quoteType": "EQUITY",
+   "shortname": "thyssenkrupp AG               I",
+   "longname": "thyssenkrupp AG"
+  },
+  {
+   "symbol": "THYAO.IS",
+   "exchange": "IST",
+   "quoteType": "EQUITY",
+   "shortname": "TURK HAVA YOLLARI",
+   "longname": "Türk Hava Yollari Anonim Ortakligi"
+  },
+  {
+   "symbol": "TKAMY",
+   "exchange": "PNK",
+   "quoteType": "EQUITY",
+   "shortname": "ThyssenKrupp AG",
+   "longname": "thyssenkrupp AG"
+  },
+  {
+   "symbol": "NCH2.DE",
+   "exchange": "GER",
+   "quoteType": "EQUITY",
+   "shortname": "thyssenkrupp nucera AG&Co.KGaAI",
+   "longname": "thyssenkrupp nucera AG & Co. KGaA"
+  },
+  {
+   "symbol": "THYP",
+   "exchange": "NGM",
+   "quoteType": "ETF",
+   "shortname": "21shares Hyperliquid Staking ET",
+   "longname": "21shares Hyperliquid Staking ETF"
+  },
+  {
+   "symbol": "THYF",
+   "exchange": "PCX",
+   "quoteType": "ETF",
+   "shortname": "T. Rowe Price U.S. High Yield E",
+   "longname": "T. Rowe Price U.S. High Yield ETF"
+  }
+ ]
+}

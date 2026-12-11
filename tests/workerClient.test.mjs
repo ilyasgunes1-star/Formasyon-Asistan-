@@ -66,3 +66,44 @@ test('health', async () => {
     const c = createWorkerClient({ getUrl: () => BASE, fetchFn: async url => new Response(JSON.stringify({ ok: true, surum: 'x', url })) });
     assert.deepEqual(await c.health(), { ok: true, surum: 'x', url: `${BASE}/health` });
 });
+
+const searchFx = fs.readFileSync(new URL('./fixtures/yahoo-search-thy.json', import.meta.url), 'utf8');
+const spark3Fx = fs.readFileSync(new URL('./fixtures/yahoo-spark-3mo.json', import.meta.url), 'utf8');
+
+test('search URL ve ayrıştırma', async () => {
+    const urls = [];
+    const c = createWorkerClient({ getUrl: () => BASE, fetchFn: async url => { urls.push(url); return new Response(searchFx); } });
+    const out = await c.search('türk');
+    assert.equal(urls[0], `${BASE}/search?q=t%C3%BCrk`);
+    assert.ok(out.some(x => x.market === 'bist' && x.symbol === 'THYAO'));
+});
+
+test('search signal iletir', async () => {
+    let seen = null;
+    const c = createWorkerClient({
+        getUrl: () => BASE,
+        fetchFn: (url, init) => { seen = init.signal; return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('abort')))); }
+    });
+    const ctrl = new AbortController();
+    const p = c.search('thy', ctrl.signal);
+    ctrl.abort();
+    await assert.rejects(p);
+    assert.equal(seen.aborted, true);
+});
+
+test('sparkSeries range parametresi ve parçalar', async () => {
+    const urls = [];
+    const c = createWorkerClient({ getUrl: () => BASE, fetchFn: async url => { urls.push(url); return new Response(spark3Fx); } });
+    const syms = Array.from({ length: 25 }, (_, i) => `S${i}`);
+    const out = await c.sparkSeries(syms, '3mo');
+    assert.equal(urls.length, 2);
+    assert.ok(urls.every(u => u.endsWith('&range=3mo')));
+    assert.ok(out.XLK.c.length > 50);
+    assert.deepEqual(await c.sparkSeries([], '3mo'), {});
+});
+
+test('worker yokken search ve sparkSeries worker-yok', async () => {
+    const c = createWorkerClient({ getUrl: () => null, fetchFn: async () => { throw new Error('çağrılmamalı'); } });
+    await assert.rejects(c.search('thy'), { kod: 'worker-yok' });
+    await assert.rejects(c.sparkSeries(['XLK'], '3mo'), { kod: 'worker-yok' });
+});

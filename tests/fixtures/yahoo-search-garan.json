@@ -1,0 +1,53 @@
+{
+ "quotes": [
+  {
+   "symbol": "GARAN.IS",
+   "exchange": "IST",
+   "quoteType": "EQUITY",
+   "shortname": "GARANTI BANKASI",
+   "longname": "Turkiye Garanti Bankasi A.S."
+  },
+  {
+   "symbol": "TKGBY",
+   "exchange": "OQX",
+   "quoteType": "EQUITY",
+   "shortname": "Turkiye Garanti Bankasi A.S.",
+   "longname": "Turkiye Garanti Bankasi A.S."
+  },
+  {
+   "symbol": "GARFA.IS",
+   "exchange": "IST",
+   "quoteType": "EQUITY",
+   "shortname": "GARANTI FAKTORING",
+   "longname": "Garanti Faktoring A.S."
+  },
+  {
+   "symbol": "0P0001IPP5.F",
+   "exchange": "FRA",
+   "quoteType": "MUTUALFUND",
+   "shortname": "0P0001IPP5.F",
+   "longname": "Mapfre Puente Garantizado PP"
+  },
+  {
+   "symbol": "GRNYO.IS",
+   "exchange": "IST",
+   "quoteType": "EQUITY",
+   "shortname": "GARANTI YAT. ORT.",
+   "longname": "Garanti Yatirim Ortakligi A.S."
+  },
+  {
+   "symbol": "CFIBTGFGIA.SN",
+   "exchange": "SGO",
+   "quoteType": "EQUITY",
+   "shortname": "BTG P. FINANC. C/GTIAS. INMOB. ",
+   "longname": "BTG Pactual Chile S.A. Administradora General De Fondos - BTF Finacimiento Garantias Inmov Fund"
+  },
+  {
+   "symbol": "0P00017ID9.F",
+   "exchange": "FRA",
+   "quoteType": "MUTUALFUND",
+   "shortname": "0P00017ID9.F",
+   "longname": "Italiana Linea Garantita"
+  }
+ ]
+}

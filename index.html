@@ -37,10 +37,11 @@
                 <button type="button" data-market="bist" class="px-3 py-1.5 rounded-lg">🇹🇷 BIST</button>
                 <button type="button" data-market="crypto" class="px-3 py-1.5 rounded-lg">₿ Kripto</button>
             </div>
-            <form id="symbolForm" class="flex flex-1 min-w-[200px] max-w-xl gap-2" autocomplete="off">
-                <input id="symbolInput" type="text" spellcheck="false" aria-label="Sembol"
+            <form id="symbolForm" class="relative flex flex-1 min-w-[200px] max-w-xl gap-2" autocomplete="off">
+                <input id="symbolInput" type="text" spellcheck="false" aria-label="Sembol" role="combobox" aria-autocomplete="list" aria-controls="suggestList" aria-expanded="false"
                     class="flex-1 min-w-0 bg-appbg border border-borderc focus:border-sky-400 outline-none rounded-xl px-3 py-1.5 text-sm font-mono text-slate-100 placeholder-slate-500">
                 <button id="openBtn" type="submit" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold px-4 py-1.5 rounded-xl text-xs">Tara</button>
+                <ul id="suggestList" role="listbox" aria-label="Arama önerileri" class="hidden absolute left-0 right-16 top-full mt-1 z-30 max-h-80 overflow-y-auto bg-card border border-borderc rounded-xl shadow-lg py-1"></ul>
             </form>
             <div class="flex bg-appbg border border-borderc rounded-xl p-0.5 font-mono text-xs" role="group" aria-label="Zaman dilimi">
                 <button type="button" data-tf="1h" class="px-2.5 py-1.5 rounded-lg">1H</button>
@@ -57,6 +58,18 @@
             <div id="watchlistChips" class="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap min-w-0"></div>
             <button id="toggleFavBtn" type="button" class="ml-1 shrink-0 px-2.5 py-1 rounded-lg border"></button>
             <button id="editListBtn" type="button" class="shrink-0 px-2 py-1 rounded-lg border border-borderc text-slate-400 hover:text-white" aria-label="İzleme listesini düzenle" title="İzleme listesini düzenle">⚙</button>
+        </div>
+    </div>
+    <!-- Piyasa ısı haritası: seçili sekmenin endeksleri ve sektörleri -->
+    <div id="heatmapBar" class="border-t border-borderc/60">
+        <div class="max-w-[1920px] mx-auto px-3 sm:px-4 py-2 flex items-start gap-3 text-xs">
+            <div class="flex shrink-0 bg-appbg border border-borderc rounded-xl p-0.5 font-mono text-[11px]" role="group" aria-label="Isı haritası dönemi">
+                <button type="button" data-heat-period="1d" class="px-2 py-1 rounded-lg">1G</button>
+                <button type="button" data-heat-period="1w" class="px-2 py-1 rounded-lg">1H</button>
+                <button type="button" data-heat-period="1m" class="px-2 py-1 rounded-lg">1A</button>
+            </div>
+            <div id="heatTiles" class="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap" aria-label="Piyasa ısı haritası"></div>
+            <div id="heatSource" class="hidden md:block shrink-0 text-right text-[11px] text-slate-500 whitespace-nowrap"></div>
         </div>
     </div>
 </header>
